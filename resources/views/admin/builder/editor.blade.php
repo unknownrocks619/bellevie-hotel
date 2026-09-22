@@ -953,7 +953,7 @@ const BLOCK_TYPES = {
       autoplay: true,
       autoplaySpeed: '5',
       overlay: '0.4',
-      imageFit: 'cover',
+      imageFit: 'auto',
       heights: {
         phone:   { preset: 'compact',   custom: '320' },
         tablet:  { preset: 'standard',  custom: '520' },
@@ -968,7 +968,7 @@ const BLOCK_TYPES = {
 
     fields: [
       { key: 'heights',      label: 'Slider Height per Screen Size',  type: 'breakpoint-heights' },
-      { key: 'imageFit',     label: 'Image Fit (cover = fill & crop edges, contain = show whole image)', type: 'select', options: ['cover','contain'] },
+      { key: 'imageFit',     label: 'Image Fit (auto = height follows image, no crop/gaps; contain = fixed height, whole image; cover = fixed height, crops edges)', type: 'select', options: ['auto','contain','cover'] },
       { key: 'animation',    label: 'Transition Effect',              type: 'select', options: ['fade','slide','zoom'] },
       { key: 'autoplay',     label: 'Auto-advance slides',            type: 'toggle' },
       { key: 'autoplaySpeed',label: 'Seconds per slide',              type: 'number' },
