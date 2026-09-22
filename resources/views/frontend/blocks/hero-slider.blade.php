@@ -139,7 +139,10 @@
                 'desktop' => $hDesktop,
             };
             $hPx = $cssToPx($hCss, $breakpointVH[$bp]);
-            $imgUrls[$i][$bp] = $pid && $cloudName ? $buildCldUrl($pid, $w, $hPx) : $slide['imageUrl']; // fallback: original URL
+            // Optional per-screen image; falls back to the main (desktop) image
+            $src = $slide['images'][$bp]['url'] ?? '' ?: $slide['imageUrl'];
+            $srcPid = $extractPublicId($src);
+            $imgUrls[$i][$bp] = $srcPid && $cloudName ? $buildCldUrl($srcPid, $w, $hPx) : $src; // fallback: original URL
         }
     }
 @endphp
