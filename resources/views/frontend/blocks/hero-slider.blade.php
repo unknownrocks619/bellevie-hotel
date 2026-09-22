@@ -4,6 +4,9 @@
     $autoplay = $config['autoplay'] ?? true;
     $autoplaySpeed = (int) ($config['autoplaySpeed'] ?? 5) * 1000;
     $overlay = $config['overlay'] ?? 0.4;
+    // cover   = fill the slider, cropping edges when aspect ratios differ
+    // contain = always show the whole image; empty space is filled with a blurred copy
+    $imageFit = ($config['imageFit'] ?? 'cover') === 'contain' ? 'contain' : 'cover';
     $sliderId = 'hs_' . uniqid();
     $cloudName = config('cloudinary.cloud_name');
 
@@ -94,11 +97,14 @@
      * Uses c_fill + g_auto (smart AI focal-point crop) so the most
      * important part of the image is always visible.
      */
-    $buildCldUrl = function (string $publicId, int $w, int $h) use ($cloudName): string {
+    $buildCldUrl = function (string $publicId, int $w, int $h) use ($cloudName, $imageFit): string {
         if (!$cloudName) {
             return '';
         }
-        $t = "c_fill,w_{$w},h_{$h},g_auto,q_auto,f_auto";
+        // c_limit scales down to fit inside w×h without cropping anything
+        $t = $imageFit === 'contain'
+            ? "c_limit,w_{$w},h_{$h},q_auto,f_auto"
+            : "c_fill,w_{$w},h_{$h},g_auto,q_auto,f_auto";
         return "https://res.cloudinary.com/{$cloudName}/image/upload/{$t}/{$publicId}";
     };
 
@@ -110,8 +116,13 @@
 
     // Build the image URL map:  $imgUrls[$slideIndex][$breakpoint] = url
     $imgUrls = [];
+    $blurUrls = [];
     foreach ($slides as $i => $slide) {
         $pid = $extractPublicId($slide['imageUrl']);
+        // Small, heavily blurred copy used as the backdrop in "contain" mode
+        $blurUrls[$i] = $pid && $cloudName
+            ? "https://res.cloudinary.com/{$cloudName}/image/upload/c_fill,w_480,h_320,e_blur:1500,q_auto:low,f_auto/{$pid}"
+            : $slide['imageUrl'];
 
         foreach (['phone', 'tablet', 'laptop', 'desktop'] as $bp) {
             $w = $breakpointWidths[$bp];
@@ -220,10 +231,19 @@
                     pointer-events:{{ $i === 0 ? 'auto' : 'none' }};
                     z-index:{{ $i === 0 ? 2 : 1 }};">
 
+                @if ($imageFit === 'contain')
+                    {{-- Blurred backdrop fills the space around the uncropped image --}}
+                    <div
+                        style="position:absolute;inset:-40px;
+                            background:url('{{ $blurUrls[$i] }}') center/cover no-repeat;
+                            filter:blur(24px) brightness(.75);">
+                    </div>
+                @endif
+
                 {{-- Background image (responsive, Cloudinary-optimised) --}}
                 <div class="bhs-bg-{{ $i }}"
                     style="position:absolute;inset:0;
-                        background-size:cover;
+                        background-size:{{ $imageFit }};
                         background-position:center center;
                         background-repeat:no-repeat;">
                 </div>

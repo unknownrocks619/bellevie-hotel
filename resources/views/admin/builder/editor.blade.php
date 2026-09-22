@@ -953,6 +953,7 @@ const BLOCK_TYPES = {
       autoplay: true,
       autoplaySpeed: '5',
       overlay: '0.4',
+      imageFit: 'cover',
       heights: {
         phone:   { preset: 'compact',   custom: '320' },
         tablet:  { preset: 'standard',  custom: '520' },
@@ -967,6 +968,7 @@ const BLOCK_TYPES = {
 
     fields: [
       { key: 'heights',      label: 'Slider Height per Screen Size',  type: 'breakpoint-heights' },
+      { key: 'imageFit',     label: 'Image Fit (cover = fill & crop edges, contain = show whole image)', type: 'select', options: ['cover','contain'] },
       { key: 'animation',    label: 'Transition Effect',              type: 'select', options: ['fade','slide','zoom'] },
       { key: 'autoplay',     label: 'Auto-advance slides',            type: 'toggle' },
       { key: 'autoplaySpeed',label: 'Seconds per slide',              type: 'number' },
@@ -990,7 +992,9 @@ const BLOCK_TYPES = {
       const align     = slide.textPosition === 'left' ? 'flex-start' : slide.textPosition === 'right' ? 'flex-end' : 'center';
       const textAlign = slide.textPosition === 'left' ? 'left' : slide.textPosition === 'right' ? 'right' : 'center';
       const bg = slide.imageUrl
-        ? `url('${slide.imageUrl}') center/cover no-repeat`
+        ? (cfg.imageFit === 'contain'
+            ? `url('${slide.imageUrl}') center/contain no-repeat, #0D1B2A`
+            : `url('${slide.imageUrl}') center/cover no-repeat`)
         : `linear-gradient(135deg,#0D1B2A 0%,#1a3a5c 60%,#C9A22730 100%)`;
 
       // Compact height summary for the preview badge
