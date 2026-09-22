@@ -4,9 +4,13 @@
     $autoplay = $config['autoplay'] ?? true;
     $autoplaySpeed = (int) ($config['autoplaySpeed'] ?? 5) * 1000;
     $overlay = $config['overlay'] ?? 0.4;
-    // cover   = fill the slider, cropping edges when aspect ratios differ
-    // contain = always show the whole image; empty space is filled with a blurred copy
-    $imageFit = ($config['imageFit'] ?? 'cover') === 'contain' ? 'contain' : 'cover';
+    // auto    = slider height follows the image's aspect ratio — nothing cropped, no gaps (default)
+    // contain = fixed slider height, whole image shown; empty space filled with a blurred copy
+    // cover   = fixed slider height, image fills it and edges are cropped
+    $imageFit = in_array($config['imageFit'] ?? 'auto', ['auto', 'contain', 'cover'], true)
+        ? $config['imageFit'] ?? 'auto'
+        : 'auto';
+    $isAuto = $imageFit === 'auto';
     $sliderId = 'hs_' . uniqid();
     $cloudName = config('cloudinary.cloud_name');
 
@@ -101,10 +105,12 @@
         if (!$cloudName) {
             return '';
         }
-        // c_limit scales down to fit inside w×h without cropping anything
-        $t = $imageFit === 'contain'
-            ? "c_limit,w_{$w},h_{$h},q_auto,f_auto"
-            : "c_fill,w_{$w},h_{$h},g_auto,q_auto,f_auto";
+        // c_limit scales down without cropping; auto mode constrains width only
+        $t = match ($imageFit) {
+            'auto' => "c_limit,w_{$w},q_auto,f_auto",
+            'contain' => "c_limit,w_{$w},h_{$h},q_auto,f_auto",
+            default => "c_fill,w_{$w},h_{$h},g_auto,q_auto,f_auto",
+        };
         return "https://res.cloudinary.com/{$cloudName}/image/upload/{$t}/{$publicId}";
     };
 
@@ -145,6 +151,34 @@
      current screen — never the original full-resolution file.
 ────────────────────────────────────────────────────────────────────────── --}}
 <style>
+    @if ($isAuto)
+    /* Auto height: slides share one grid cell, so the track takes the image's natural height */
+    #{{ $sliderId }} .bhs-track {
+        display: grid;
+    }
+
+    #{{ $sliderId }} .bhs-slide {
+        grid-area: 1 / 1;
+        position: relative !important;
+    }
+
+    #{{ $sliderId }} .bhs-slide picture {
+        display: block;
+        height: 100%;
+    }
+
+    #{{ $sliderId }} .bhs-img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    #{{ $sliderId }} .bhs-content {
+        position: absolute !important;
+        inset: 0;
+    }
+    @else
     /* Heights */
     #{{ $sliderId }},
     #{{ $sliderId }} .bhs-track {
@@ -207,6 +241,7 @@
             }
         }
     @endforeach
+    @endif
 </style>
 
 <section id="{{ $sliderId }}" class="bellevie-hero-slider"
@@ -231,6 +266,17 @@
                     pointer-events:{{ $i === 0 ? 'auto' : 'none' }};
                     z-index:{{ $i === 0 ? 2 : 1 }};">
 
+                @if ($isAuto)
+                    {{-- In-flow image: its natural proportions set the slider height --}}
+                    <picture>
+                        <source media="(max-width: 575px)" srcset="{{ $imgUrls[$i]['phone'] }}">
+                        <source media="(max-width: 991px)" srcset="{{ $imgUrls[$i]['tablet'] }}">
+                        <source media="(max-width: 1199px)" srcset="{{ $imgUrls[$i]['laptop'] }}">
+                        <img class="bhs-img" src="{{ $imgUrls[$i]['desktop'] }}"
+                            alt="{{ $slide['title'] ?? '' }}" {!! $i === 0 ? 'fetchpriority="high"' : 'loading="lazy"' !!}>
+                    </picture>
+                @endif
+
                 @if ($imageFit === 'contain')
                     {{-- Blurred backdrop fills the space around the uncropped image --}}
                     <div
@@ -241,12 +287,14 @@
                 @endif
 
                 {{-- Background image (responsive, Cloudinary-optimised) --}}
+                @unless ($isAuto)
                 <div class="bhs-bg-{{ $i }}"
                     style="position:absolute;inset:0;
                         background-size:{{ $imageFit }};
                         background-position:center center;
                         background-repeat:no-repeat;">
                 </div>
+                @endunless
 
                 {{-- Overlay --}}
                 <div style="position:absolute;inset:0;background:rgba(0,0,0,{{ $overlay }});"></div>
