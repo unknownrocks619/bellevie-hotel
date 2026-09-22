@@ -1757,7 +1757,7 @@ function renderSettings() {
                     </div>
                     <div style="padding:10px;display:flex;flex-direction:column;gap:8px;">
                         <div>
-                            <label style="font-size:0.72rem;font-weight:600;color:#555;display:block;margin-bottom:3px;">Background Image</label>
+                            <label style="font-size:0.72rem;font-weight:600;color:#555;display:block;margin-bottom:3px;"><i class="bi bi-display me-1"></i>Desktop Image <span style="font-weight:400;color:#999;">(default for all screens)</span></label>
                             ${thumbUrl
                                 ? `<img src="${escHtml(thumbUrl)}" style="width:100%;height:70px;object-fit:cover;border-radius:5px;border:2px solid #C9A227;cursor:pointer;display:block;"
                                        onclick="slPickImage('${sec.id}',${i})">`
@@ -1769,6 +1769,26 @@ function renderSettings() {
                                 onclick="slPickImage('${sec.id}',${i})">
                                 <i class="bi bi-images me-1"></i>Choose Image
                             </button>
+                        </div>
+                        <div>
+                            <label style="font-size:0.72rem;font-weight:600;color:#555;display:block;margin-bottom:3px;">
+                                Other Screen Sizes <span style="font-weight:400;color:#999;">(optional — empty uses the desktop image)</span>
+                            </label>
+                            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+                                ${[['phone','bi-phone','Phone'],['tablet','bi-tablet','Tablet'],['laptop','bi-laptop','Laptop']].map(([bp,icon,lbl]) => {
+                                    const u = slide.images?.[bp]?.url || '';
+                                    return `<div style="text-align:center;">
+                                        ${u
+                                            ? `<img src="${escHtml(u)}" title="Change ${lbl} image" style="width:100%;height:54px;object-fit:cover;border-radius:5px;border:2px solid #C9A227;cursor:pointer;display:block;"
+                                                   onclick="slPickImage('${sec.id}',${i},'${bp}')">`
+                                            : `<div title="Choose ${lbl} image" style="width:100%;height:54px;border:2px dashed #ccc;border-radius:5px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:#fff;color:#aaa;"
+                                                   onclick="slPickImage('${sec.id}',${i},'${bp}')"><i class="bi ${icon}"></i></div>`}
+                                        <div style="font-size:0.66rem;color:#666;margin-top:2px;">
+                                            ${lbl}${u ? ` · <a href="#" style="color:#e53935;text-decoration:none;" onclick="event.preventDefault();slClearBpImage('${sec.id}',${i},'${bp}')">✕</a>` : ''}
+                                        </div>
+                                    </div>`;
+                                }).join('')}
+                            </div>
                         </div>
                         <div>
                             <label style="font-size:0.72rem;font-weight:600;color:#555;display:block;margin-bottom:3px;">Title</label>
@@ -2107,13 +2127,23 @@ function slUpdate(sectionId, index, key, value) {
     setDirty();
 }
 
-function slPickImage(sectionId, slideIndex) {
+// bp: '' = main (desktop) image, or 'phone' | 'tablet' | 'laptop' for a per-screen override
+function slPickImage(sectionId, slideIndex, bp = '') {
     _builderImgSectionId = sectionId;
-    _builderImgKey       = '__slide__';
+    _builderImgKey       = bp ? '__slide_bp__' : '__slide__';
+    _builderImgSlideBp   = bp;
     _builderImgSlideIdx  = slideIndex;
     _builderImgSelection = null;
     ipLibraryLoad(1);
     new bootstrap.Modal(document.getElementById('ipLibraryModal')).show();
+}
+
+function slClearBpImage(sectionId, slideIndex, bp) {
+    const sec = sections.find(s => s.id === sectionId);
+    if (!sec || !Array.isArray(sec.config.slides) || !sec.config.slides[slideIndex]) return;
+    if (sec.config.slides[slideIndex].images) delete sec.config.slides[slideIndex].images[bp];
+    renderSettings();
+    setDirty();
 }
 
 // Kept for backward compatibility — delegates to the generic version
@@ -2425,6 +2455,7 @@ function renderColumnsPanel(sec) {
 let _builderImgSectionId = null;
 let _builderImgKey       = null;
 let _builderImgSlideIdx  = null;   // set when picking image for a specific slide
+let _builderImgSlideBp   = '';     // per-screen slide image: phone | tablet | laptop
 let _builderImgSelection = null;
 
 function builderPickImage(sectionId, key) {
@@ -2446,6 +2477,12 @@ function builderLibraryConfirm() {
             if (!sec.config.slides[_builderImgSlideIdx]) sec.config.slides[_builderImgSlideIdx] = {};
             sec.config.slides[_builderImgSlideIdx].imageId  = _builderImgSelection.id;
             sec.config.slides[_builderImgSlideIdx].imageUrl = _builderImgSelection.url;
+        } else if (_builderImgKey === '__slide_bp__' && _builderImgSlideIdx !== null && _builderImgSlideBp) {
+            if (!Array.isArray(sec.config.slides)) sec.config.slides = [];
+            const slide = sec.config.slides[_builderImgSlideIdx] ||= {};
+            // Plain object — a JS array here would serialise to [] in JSON
+            if (!slide.images || Array.isArray(slide.images)) slide.images = {};
+            slide.images[_builderImgSlideBp] = { id: _builderImgSelection.id, url: _builderImgSelection.url };
         } else {
             sec.config[_builderImgKey] = _builderImgSelection.id;
             const urlKey = _builderImgKey.replace(/Id$/, 'Url');
