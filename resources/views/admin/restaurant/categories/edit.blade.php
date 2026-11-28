@@ -43,10 +43,12 @@
         <div class="tab-pane fade p-4" id="items-pane" role="tabpanel" aria-labelledby="items-tab">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <span class="text-muted small">All menu items in the <strong>{{ $category->name }}</strong> category.</span>
+                @canroute('admin.restaurant.menu-items.create')
                 <a href="{{ route('admin.restaurant.menu-items.create', ['category_id' => $category->id]) }}"
                    class="btn btn-sm text-white" style="background:#C9A227;border:none;">
                     <i class="bi bi-plus-circle me-1"></i>Add Menu Item
                 </a>
+                @endcanroute
             </div>
 
             <div class="table-responsive">
@@ -93,19 +95,23 @@
                                 @endif
                             </td>
                             <td>
+                                @canroute('admin.restaurant.menu-items.edit')
                                 <a href="{{ route('admin.restaurant.menu-items.edit', $item) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                                @endcanroute
+                                @canroute('admin.restaurant.menu-items.destroy')
                                 <form action="{{ route('admin.restaurant.menu-items.destroy', $item) }}" method="POST" class="d-inline"
                                       onsubmit="return confirm('Delete this menu item?')">
                                     @csrf @method('DELETE')
                                     <button class="btn btn-sm btn-outline-danger">Del</button>
                                 </form>
+                                @endcanroute
                             </td>
                         </tr>
                         @empty
                         <tr>
                             <td colspan="5" class="text-center text-muted py-4">
                                 No menu items in this category yet.
-                                <a href="{{ route('admin.restaurant.menu-items.create', ['category_id' => $category->id]) }}">Add the first one</a>.
+                                @canroute('admin.restaurant.menu-items.create')<a href="{{ route('admin.restaurant.menu-items.create', ['category_id' => $category->id]) }}">Add the first one</a>@endcanroute.
                             </td>
                         </tr>
                         @endforelse

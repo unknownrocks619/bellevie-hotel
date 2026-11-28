@@ -4,9 +4,11 @@
 @section('content')
 <div class="row mb-4">
     <div class="col">
+        @canroute('admin.rooms.create')
         <a href="{{ route('admin.rooms.create') }}" class="btn btn-primary">
             <i class="bi bi-plus-lg"></i> Add Room
         </a>
+        @endcanroute
     </div>
 </div>
 
@@ -64,6 +66,7 @@
                         <td>{{ $room->max_adults }} pax</td>
                         <td>${{ $room->price_per_night }}</td>
                         <td>
+                            @canroute('admin.rooms.toggle')
                             <form action="{{ route('admin.rooms.toggle', $room) }}" method="POST" style="display: inline;">
                                 @csrf
                                 <div class="form-check form-switch" onclick="this.querySelector('button').click()">
@@ -71,14 +74,19 @@
                                 </div>
                                 <button type="submit" style="display: none;"></button>
                             </form>
+                            @endcanroute
                         </td>
                         <td>
+                            @canroute('admin.rooms.edit')
                             <a href="{{ route('admin.rooms.edit', $room) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                            @endcanroute
+                            @canroute('admin.rooms.destroy')
                             <form action="{{ route('admin.rooms.destroy', $room) }}" method="POST" style="display: inline;">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete?')">Delete</button>
                             </form>
+                            @endcanroute
                         </td>
                     </tr>
                     @endforeach

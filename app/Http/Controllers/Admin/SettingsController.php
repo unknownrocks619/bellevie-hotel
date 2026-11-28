@@ -60,6 +60,11 @@ class SettingsController extends Controller
             'logo_image_id'        => 'nullable|exists:images,id',
             'recaptcha_site_key'   => 'nullable|string',
             'recaptcha_secret_key' => 'nullable|string',
+            'lead_alert_email'     => 'nullable|email',
+            'hotel_pan_number'     => 'nullable|string|max:50',
+            'service_charge_rate'  => 'nullable|numeric|min:0|max:100',
+            'proforma_bank_details'=> 'nullable|string|max:2000',
+            'proforma_terms'       => 'nullable|string|max:5000',
         ]);
 
         $settingKeys = [
@@ -71,6 +76,8 @@ class SettingsController extends Controller
             'mail_from_name', 'mail_from_address', 'booking_enquiry_email',
             'primary_color', 'site_logo_type',
             'recaptcha_site_key', 'recaptcha_secret_key',
+            'lead_alert_email', 'hotel_pan_number', 'service_charge_rate',
+            'proforma_bank_details', 'proforma_terms',
         ];
 
         foreach ($settingKeys as $key) {
@@ -82,6 +89,8 @@ class SettingsController extends Controller
         // Boolean toggles — checkboxes are absent when unchecked, so handle explicitly
         Setting::set('show_featured_room_price', $request->has('show_featured_room_price') ? '1' : '0');
         Setting::set('recaptcha_enabled', $request->has('recaptcha_enabled') ? '1' : '0');
+        Setting::set('analytics_enabled', $request->has('analytics_enabled') ? '1' : '0', 'analytics');
+        Setting::set('analytics_respect_dnt', $request->has('analytics_respect_dnt') ? '1' : '0', 'analytics');
 
         // Handle logo image from picker
         if ($request->filled('logo_image_id')) {

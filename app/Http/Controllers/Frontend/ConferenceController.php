@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Frontend;
 use App\Http\Controllers\Controller;
 use App\Models\ConferenceInquiry;
 use App\Models\ConferencePage;
+use App\Services\LeadCapture;
 use Illuminate\Http\Request;
 
 class ConferenceController extends Controller
@@ -18,7 +19,7 @@ class ConferenceController extends Controller
         return view('frontend.conference.index', compact('page', 'galleryImages'));
     }
 
-    public function storeInquiry(Request $request)
+    public function storeInquiry(Request $request, LeadCapture $capture)
     {
         $request->validate([
             'name'         => 'required|string|max:255',
@@ -40,6 +41,19 @@ class ConferenceController extends Controller
             'message'      => $request->message,
             'status'       => 'new',
         ]);
+
+        $capture->fromWebsite($request, [
+            'contact_name'          => $request->name,
+            'email'                 => $request->email,
+            'phone'                 => $request->phone,
+            'organization'          => $request->company,
+            'enquiry_type'          => 'conference',
+            'source'                => 'website_conference',
+            'needs_conference'      => true,
+            'conference_pax'        => $request->guests_count,
+            'conference_start_date' => $request->event_date,
+            'priority'              => 'hot',
+        ], $request->message);
 
         return back()->with('conference_success', 'Thank you for your inquiry. Our events team will contact you shortly.');
     }

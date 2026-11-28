@@ -7,11 +7,15 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>{{ $image->title ?? 'Untitled' }}</span>
                 <div>
+                    @canroute('admin.gallery.edit')
                     <a href="{{ route('admin.gallery.edit',$image) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                    @endcanroute
+                    @canroute('admin.gallery.destroy')
                     <form action="{{ route('admin.gallery.destroy',$image) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this image?')">
                         @csrf @method('DELETE')
                         <button class="btn btn-sm btn-outline-danger">Delete</button>
                     </form>
+                    @endcanroute
                 </div>
             </div>
             <div class="card-body">

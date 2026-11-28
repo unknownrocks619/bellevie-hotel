@@ -48,7 +48,9 @@
                         <label class="form-label">Admin Notes</label>
                         <textarea name="admin_notes" class="form-control" rows="4">{{ old('admin_notes', $inquiry->admin_notes) }}</textarea>
                     </div>
+                    @canroute('admin.conference-inquiries.update')
                     <button class="btn text-white" style="background:#C9A227;border:none;">Save</button>
+                    @endcanroute
                     <a href="{{ route('admin.conference-inquiries.index') }}" class="btn btn-secondary">Back to List</a>
                 </form>
             </div>

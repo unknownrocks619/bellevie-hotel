@@ -6,7 +6,9 @@
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>Guest Information</span>
+                @canroute('admin.guests.edit')
                 <a href="{{ route('admin.guests.edit',$guest) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                @endcanroute
             </div>
             <div class="card-body">
                 <div class="row">
@@ -82,9 +84,11 @@
                                       placeholder="Write a note about this guest…" required></textarea>
                         </div>
                     </div>
+                    @canroute('admin.guests.note')
                     <button class="btn btn-sm" style="background:#C9A227;color:white;border:none;">
                         <i class="bi bi-plus-circle me-1"></i>Add Note
                     </button>
+                    @endcanroute
                 </form>
             </div>
         </div>
@@ -118,11 +122,15 @@
         <div class="card">
             <div class="card-header">Actions</div>
             <div class="card-body d-grid gap-2">
+                @canroute('admin.guests.edit')
                 <a href="{{ route('admin.guests.edit',$guest) }}" class="btn btn-outline-primary">Edit Guest</a>
+                @endcanroute
+                @canroute('admin.guests.destroy')
                 <form action="{{ route('admin.guests.destroy',$guest) }}" method="POST" onsubmit="return confirm('Delete this guest?')">
                     @csrf @method('DELETE')
                     <button class="btn btn-outline-danger w-100">Delete Guest</button>
                 </form>
+                @endcanroute
             </div>
         </div>
     </div>

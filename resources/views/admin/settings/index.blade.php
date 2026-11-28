@@ -29,6 +29,10 @@
                     <button class="nav-link px-3 text-dark" id="security-tab" data-bs-toggle="tab" data-bs-target="#security"
                         type="button" role="tab">Security</button>
                 </li>
+                <li class="nav-item px-1" role="presentation">
+                    <button class="nav-link px-3 text-dark" id="leads-tab" data-bs-toggle="tab" data-bs-target="#leads"
+                        type="button" role="tab">Leads &amp; Analytics</button>
+                </li>
             </ul>
 
             <form action="{{ route('admin.settings.update') }}" method="POST" id="settingsForm">
@@ -133,8 +137,10 @@
                             <small class="text-muted">In Google Maps → Share → Embed a map → Copy HTML. This appears on the Contact page.</small>
                         </div>
 
+                        @canroute('admin.settings.update')
                         <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save
                             General Settings</button>
+                        @endcanroute
                     </div>
 
                     <!-- Appearance Tab -->
@@ -210,8 +216,10 @@
                             </div>
                         </div>
 
+                        @canroute('admin.settings.update')
                         <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save
                             Appearance Settings</button>
+                        @endcanroute
                     </div>
 
                     <!-- Pricing Tab -->
@@ -278,8 +286,10 @@
                             </div>
                         </div>
 
+                        @canroute('admin.settings.update')
                         <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save
                             Pricing Settings</button>
+                        @endcanroute
                     </div>
 
                     <!-- Email / SMTP Tab -->
@@ -379,8 +389,10 @@
                             </div>
                         </div>
 
+                        @canroute('admin.settings.update')
                         <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save Email
                             Settings</button>
+                        @endcanroute
                     </div>
 
                     <!-- Social Media Tab -->
@@ -418,8 +430,10 @@
                             @enderror
                         </div>
 
+                        @canroute('admin.settings.update')
                         <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save
                             Social Media Settings</button>
+                        @endcanroute
                     </div>
 
                     <!-- Security Tab -->
@@ -470,8 +484,66 @@
                             </div>
                         </div>
 
+                        @canroute('admin.settings.update')
                         <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save
                             Security Settings</button>
+                        @endcanroute
+                    </div>
+
+                    <!-- Leads & Analytics Tab -->
+                    <div class="tab-pane fade" id="leads" role="tabpanel">
+                        <h6 class="mb-3">Lead Alerts</h6>
+                        <div class="mb-3">
+                            <label class="form-label">Lead Alert Email</label>
+                            <input type="email" name="lead_alert_email"
+                                class="form-control @error('lead_alert_email') is-invalid @enderror"
+                                value="{{ old('lead_alert_email', $settings['lead_alert_email'] ?? '') }}"
+                                placeholder="sales@yourhotel.com — falls back to the Booking Enquiry Email">
+                            @error('lead_alert_email')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            <small class="text-muted">Receives new-enquiry alerts, deal won / lost alerts and the daily 9:00 follow-up reminder.
+                                The reminder needs the Laravel scheduler running (<code>* * * * * php artisan schedule:run</code> in cron).</small>
+                        </div>
+
+                        <h6 class="mt-4 mb-3">Proforma Invoice</h6>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Hotel PAN / VAT Number</label>
+                                <input type="text" name="hotel_pan_number" class="form-control"
+                                    value="{{ old('hotel_pan_number', $settings['hotel_pan_number'] ?? '') }}">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Default Service Charge (%)</label>
+                                <input type="number" step="0.01" min="0" name="service_charge_rate" class="form-control"
+                                    value="{{ old('service_charge_rate', $settings['service_charge_rate'] ?? '0') }}">
+                                <small class="text-muted">VAT uses the Tax Rate from the Pricing tab and is skipped for tax-exempt clients.</small>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Bank Details (printed on proforma)</label>
+                            <textarea name="proforma_bank_details" rows="3" class="form-control"
+                                placeholder="Bank: …&#10;Account name: …&#10;Account no: …">{{ old('proforma_bank_details', $settings['proforma_bank_details'] ?? '') }}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Default Terms &amp; Conditions</label>
+                            <textarea name="proforma_terms" rows="4" class="form-control">{{ old('proforma_terms', $settings['proforma_terms'] ?? '') }}</textarea>
+                        </div>
+
+                        <h6 class="mt-4 mb-3">Website Analytics</h6>
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" name="analytics_enabled" value="1" id="analytics_enabled"
+                                {{ (old('analytics_enabled', $settings['analytics_enabled'] ?? '1') == '1') ? 'checked' : '' }}>
+                            <label class="form-check-label" for="analytics_enabled">Track visitor sessions and page views</label>
+                        </div>
+                        <div class="form-check form-switch mb-4">
+                            <input class="form-check-input" type="checkbox" name="analytics_respect_dnt" value="1" id="analytics_respect_dnt"
+                                {{ (old('analytics_respect_dnt', $settings['analytics_respect_dnt'] ?? '0') == '1') ? 'checked' : '' }}>
+                            <label class="form-check-label" for="analytics_respect_dnt">Skip visitors whose browser sends “Do Not Track”</label>
+                        </div>
+
+                        @canroute('admin.settings.update')
+                        <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save
+                            Leads &amp; Analytics Settings</button>
+                        @endcanroute
                     </div>
                 </div>
             </form>

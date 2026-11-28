@@ -169,6 +169,7 @@
             <div class="card-footer border-0 px-3 pb-3 pt-0">
                 <div class="d-flex gap-2">
                     {{-- Reset to original price --}}
+                    @canroute('admin.pricing.reset')
                     <form action="{{ route('admin.pricing.reset', $room) }}" method="POST" class="flex-fill">
                         @csrf
                         <button type="submit"
@@ -179,8 +180,10 @@
                             Reset to ${{ number_format($cd['old_price'], 0) }}
                         </button>
                     </form>
+                    @endcanroute
 
                     {{-- Clear monitoring period only --}}
+                    @canroute('admin.pricing.clear-cooldown')
                     <form action="{{ route('admin.pricing.clear-cooldown', $room) }}" method="POST" class="flex-fill">
                         @csrf
                         <button type="submit"
@@ -191,6 +194,7 @@
                             Analyse Now
                         </button>
                     </form>
+                    @endcanroute
                 </div>
                 <p class="text-muted mb-0 mt-2" style="font-size:0.73rem; text-align:center;">
                     Reset restores the original price &amp; clears history &nbsp;·&nbsp; Analyse Now keeps the new price and generates a fresh recommendation
@@ -276,6 +280,7 @@
             </div>
             @else
             <div class="card-footer border-0 p-3 pt-0">
+                @canroute('admin.pricing.apply')
                 <form action="{{ route('admin.pricing.apply', $room) }}" method="POST">
                     @csrf
                     <input type="hidden" name="new_price" value="{{ $rec['recommended_price'] }}">
@@ -286,8 +291,10 @@
                         Apply Recommendation
                     </button>
                 </form>
+                @endcanroute
                 @if($isDown)
                 <div class="text-center mt-2">
+                    @canroute('admin.pricing.apply')
                     <form action="{{ route('admin.pricing.apply', $room) }}" method="POST" class="d-inline">
                         @csrf
                         <input type="hidden" name="new_price" value="{{ round($rec['current_price'] * 0.95, 2) }}">
@@ -295,9 +302,11 @@
                             Apply smaller 5% discount instead
                         </button>
                     </form>
+                    @endcanroute
                 </div>
                 @elseif($isUp)
                 <div class="text-center mt-2">
+                    @canroute('admin.pricing.apply')
                     <form action="{{ route('admin.pricing.apply', $room) }}" method="POST" class="d-inline">
                         @csrf
                         <input type="hidden" name="new_price" value="{{ round($rec['current_price'] * 1.05, 2) }}">
@@ -305,6 +314,7 @@
                             Apply smaller 5% increase instead
                         </button>
                     </form>
+                    @endcanroute
                 </div>
                 @endif
             </div>

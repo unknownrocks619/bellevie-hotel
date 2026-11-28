@@ -24,10 +24,12 @@
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <span><i class="bi bi-layout-text-window-reverse me-2" style="color:#C9A227;"></i>Header Menu</span>
+                    @canroute('admin.menus.create')
                     <a href="{{ route('admin.menus.create', ['menu' => 'header']) }}" class="btn btn-sm text-white"
                         style="background:#C9A227;border:none;">
                         <i class="bi bi-plus-circle me-1"></i>Add Item
                     </a>
+                    @endcanroute
                 </div>
                 <div class="card-body p-0">
                     @if ($headerItems->count() > 0)
@@ -56,10 +58,13 @@
                                         <span class="badge bg-secondary" style="font-size:0.68rem;">Inactive</span>
                                     @endif
                                     <div class="d-flex gap-1 flex-shrink-0">
+                                        @canroute('admin.menus.edit')
                                         <a href="{{ route('admin.menus.edit', $item) }}"
                                             class="btn btn-sm btn-outline-primary" title="Edit">
                                             <i class="bi bi-pencil"></i>
                                         </a>
+                                        @endcanroute
+                                        @canroute('admin.menus.destroy')
                                         <form action="{{ route('admin.menus.destroy', $item) }}" method="POST"
                                             class="d-inline" onsubmit="return confirm('Delete this item?')">
                                             @csrf @method('DELETE')
@@ -67,6 +72,7 @@
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
+                                        @endcanroute
                                     </div>
                                 </li>
                             @endforeach
@@ -78,7 +84,7 @@
                         <div class="text-center py-5 text-muted">
                             <i class="bi bi-menu-button-wide" style="font-size:2rem;display:block;margin-bottom:8px;"></i>
                             No header menu items yet.
-                            <a href="{{ route('admin.menus.create', ['menu' => 'header']) }}">Add the first one</a>.
+                            @canroute('admin.menus.create')<a href="{{ route('admin.menus.create', ['menu' => 'header']) }}">Add the first one</a>@endcanroute.
                         </div>
                     @endif
                 </div>
@@ -90,10 +96,12 @@
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <span><i class="bi bi-layout-text-window me-2" style="color:#C9A227;"></i>Footer Menu</span>
+                    @canroute('admin.menus.create')
                     <a href="{{ route('admin.menus.create', ['menu' => 'footer']) }}" class="btn btn-sm text-white"
                         style="background:#C9A227;border:none;">
                         <i class="bi bi-plus-circle me-1"></i>Add Item
                     </a>
+                    @endcanroute
                 </div>
                 <div class="card-body p-0">
                     @if ($footerItems->count() > 0)
@@ -115,10 +123,13 @@
                                         <span class="badge bg-secondary" style="font-size:0.68rem;">Inactive</span>
                                     @endif
                                     <div class="d-flex gap-1 flex-shrink-0">
+                                        @canroute('admin.menus.edit')
                                         <a href="{{ route('admin.menus.edit', $item) }}"
                                             class="btn btn-sm btn-outline-primary" title="Edit">
                                             <i class="bi bi-pencil"></i>
                                         </a>
+                                        @endcanroute
+                                        @canroute('admin.menus.destroy')
                                         <form action="{{ route('admin.menus.destroy', $item) }}" method="POST"
                                             class="d-inline" onsubmit="return confirm('Delete this item?')">
                                             @csrf @method('DELETE')
@@ -126,6 +137,7 @@
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
+                                        @endcanroute
                                     </div>
                                 </li>
                             @endforeach
@@ -137,7 +149,7 @@
                         <div class="text-center py-5 text-muted">
                             <i class="bi bi-menu-button-wide" style="font-size:2rem;display:block;margin-bottom:8px;"></i>
                             No footer menu items yet.
-                            <a href="{{ route('admin.menus.create', ['menu' => 'footer']) }}">Add the first one</a>.
+                            @canroute('admin.menus.create')<a href="{{ route('admin.menus.create', ['menu' => 'footer']) }}">Add the first one</a>@endcanroute.
                         </div>
                     @endif
                 </div>
@@ -167,6 +179,7 @@
             if (!el) return;
 
             Sortable.create(el, {
+                disabled: @json(!auth()->user()->canRoute('admin.menus.reorder')),
                 animation: 180,
                 handle: '.drag-handle',
                 ghostClass: 'sortable-ghost',

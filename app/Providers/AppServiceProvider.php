@@ -2,6 +2,7 @@
 namespace App\Providers;
 
 use App\Models\Setting;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 
@@ -15,6 +16,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureMail();
+
+        // @canroute('admin.rooms.create') ... @endcanroute — hides admin action
+        // buttons the signed-in staff member has no permission for.
+        Blade::if('canroute', fn (string $route) => (bool) auth()->user()?->canRoute($route));
     }
 
     /**

@@ -3,7 +3,9 @@
 @section('content')
 <div class="row mb-3">
     <div class="col-md-12">
+        @canroute('admin.room-types.create')
         <a href="{{ route('admin.room-types.create') }}" class="btn btn-primary" style="background:#C9A227;border:none;"><i class="bi bi-plus-circle"></i> Add Room Type</a>
+        @endcanroute
     </div>
 </div>
 <div class="card">
@@ -29,11 +31,15 @@
                         @endif
                     </td>
                     <td>
+                        @canroute('admin.room-types.edit')
                         <a href="{{ route('admin.room-types.edit',$type) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        @endcanroute
+                        @canroute('admin.room-types.destroy')
                         <form action="{{ route('admin.room-types.destroy',$type) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this room type?')">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Delete</button>
                         </form>
+                        @endcanroute
                     </td>
                 </tr>
                 @empty

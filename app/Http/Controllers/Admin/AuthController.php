@@ -23,9 +23,13 @@ class AuthController extends Controller
 
         if (Auth::attempt(['email' => $request->email, 'password' => $request->password], $request->boolean('remember'))) {
             if (!Auth::user()->isAdmin()) {
+                $inactive = !Auth::user()->is_active;
                 Auth::logout();
-                return back()->withErrors(['email' => 'Invalid credentials or insufficient permissions.']);
+                return back()->withErrors(['email' => $inactive ? 'Your account has been deactivated. Please contact the administrator.' : 'Invalid credentials or insufficient permissions.']);
             }
+
+            $request->session()->regenerate();
+            Auth::user()->forceFill(['last_login_at' => now()])->saveQuietly();
 
             return redirect()->route('admin.dashboard');
         }

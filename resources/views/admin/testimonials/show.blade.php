@@ -7,11 +7,15 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>{{ $testimonial->guest_name }}</span>
                 <div>
+                    @canroute('admin.testimonials.edit')
                     <a href="{{ route('admin.testimonials.edit',$testimonial) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                    @endcanroute
+                    @canroute('admin.testimonials.destroy')
                     <form action="{{ route('admin.testimonials.destroy',$testimonial) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this testimonial?')">
                         @csrf @method('DELETE')
                         <button class="btn btn-sm btn-outline-danger">Delete</button>
                     </form>
+                    @endcanroute
                 </div>
             </div>
             <div class="card-body">

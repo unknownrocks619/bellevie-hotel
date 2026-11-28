@@ -121,6 +121,16 @@ class BookingController extends Controller
             'source' => 'website',
         ]);
 
+        // Attribute the booking to the visitor's analytics session
+        try {
+            $visit = app(\App\Services\VisitorTracker::class)->currentSession($request);
+            if ($visit && !$visit->booking_id) {
+                $visit->update(['booking_id' => $booking->id]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Could not attribute booking to visit: ' . $e->getMessage());
+        }
+
         $confirmationUrl = URL::temporarySignedRoute(
             'booking.confirmation',
             now()->addHour(),

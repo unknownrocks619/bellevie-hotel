@@ -206,31 +206,50 @@
         <div class="sidebar-brand">Bellevie<span>.</span></div>
         <div class="sidebar-subtitle">Hotel Management System</div>
 
-        <div class="nav-section-title">Main</div>
+        @php
+            $__navUser = Auth::user();
+            $__navShow = [];
+            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index', 'admin.bookings.calendar'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.settings.index']] as $__sec => $__routes) {
+                $__navShow[$__sec] = collect($__routes)->contains(fn ($r) => $__navUser->canRoute($r));
+            }
+            $__navShow['System'] = $__navShow['System'] || $__navUser->isSuperAdmin();
+        @endphp
+        @if(!empty($__navShow['Main']))<div class="nav-section-title">Main</div>@endif
+        @if($__navUser->canRoute('admin.dashboard'))
         <a href="{{ route('admin.dashboard') }}"
             class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
             <i class="bi bi-speedometer2"></i> Dashboard
         </a>
+        @endif
 
-        <div class="nav-section-title">Rooms</div>
+        @if(!empty($__navShow['Rooms']))<div class="nav-section-title">Rooms</div>@endif
+        @if($__navUser->canRoute('admin.rooms.index'))
         <a href="{{ route('admin.rooms.index') }}"
             class="nav-link {{ request()->routeIs('admin.rooms.*') ? 'active' : '' }}">
             <i class="bi bi-door-closed"></i> Rooms
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.room-types.index'))
         <a href="{{ route('admin.room-types.index') }}"
             class="nav-link {{ request()->routeIs('admin.room-types.*') ? 'active' : '' }}">
             <i class="bi bi-tag"></i> Room Types
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.amenities.index'))
         <a href="{{ route('admin.amenities.index') }}"
             class="nav-link {{ request()->routeIs('admin.amenities.*') ? 'active' : '' }}">
             <i class="bi bi-stars"></i> Amenities
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.pricing.index'))
         <a href="{{ route('admin.pricing.index') }}"
             class="nav-link {{ request()->routeIs('admin.pricing.*') ? 'active' : '' }}">
             <i class="bi bi-graph-up-arrow"></i> Pricing Optimizer
         </a>
+        @endif
 
-        <div class="nav-section-title">Reservations</div>
+        @if(!empty($__navShow['Reservations']))<div class="nav-section-title">Reservations</div>@endif
+        @if($__navUser->canRoute('admin.bookings.index'))
         <a href="{{ route('admin.bookings.index') }}"
             class="nav-link {{ request()->routeIs('admin.bookings.*') ? 'active' : '' }}">
             <i class="bi bi-calendar-check"></i> All Bookings
@@ -241,76 +260,148 @@
                 <span class="badge badge-pending ms-auto">{{ $pendingCount }}</span>
             @endif
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.bookings.calendar'))
         <a href="{{ route('admin.bookings.calendar') }}"
             class="nav-link {{ request()->routeIs('admin.bookings.calendar') ? 'active' : '' }}">
             <i class="bi bi-calendar-month"></i> Calendar
         </a>
+        @endif
 
-        <div class="nav-section-title">CRM</div>
+        @if(!empty($__navShow['Analytics']))<div class="nav-section-title">Analytics</div>@endif
+        @if($__navUser->canRoute('admin.analytics.index'))
+        <a href="{{ route('admin.analytics.index') }}"
+            class="nav-link {{ request()->routeIs('admin.analytics.index') ? 'active' : '' }}">
+            <i class="bi bi-bar-chart-line"></i> Traffic Overview
+        </a>
+        @endif
+        @if($__navUser->canRoute('admin.analytics.sessions'))
+        <a href="{{ route('admin.analytics.sessions') }}"
+            class="nav-link {{ request()->routeIs('admin.analytics.sessions*') ? 'active' : '' }}">
+            <i class="bi bi-person-lines-fill"></i> Visitor Sessions
+        </a>
+        @endif
+        @if($__navUser->canRoute('admin.analytics.leads'))
+        <a href="{{ route('admin.analytics.leads') }}"
+            class="nav-link {{ request()->routeIs('admin.analytics.leads') ? 'active' : '' }}">
+            <i class="bi bi-pie-chart"></i> Lead Report
+        </a>
+        @endif
+
+        @if(!empty($__navShow['CRM']))<div class="nav-section-title">CRM</div>@endif
+        @if($__navUser->canRoute('admin.leads.index'))
+        <a href="{{ route('admin.leads.index') }}"
+            class="nav-link {{ request()->routeIs('admin.leads.*') ? 'active' : '' }}">
+            <i class="bi bi-funnel"></i> Leads &amp; Enquiries
+            @php
+                $leadAttention = \App\Models\Lead::needsAttention()->count();
+            @endphp
+            @if ($leadAttention > 0)
+                <span class="badge bg-danger ms-auto" title="Need follow-up">{{ $leadAttention }}</span>
+            @endif
+        </a>
+        @endif
+        @if($__navUser->canRoute('admin.guests.index'))
         <a href="{{ route('admin.guests.index') }}"
             class="nav-link {{ request()->routeIs('admin.guests.*') ? 'active' : '' }}">
             <i class="bi bi-people"></i> Guests
         </a>
+        @endif
 
-        <div class="nav-section-title">Content</div>
+        @if(!empty($__navShow['Content']))<div class="nav-section-title">Content</div>@endif
+        @if($__navUser->canRoute('admin.blog.index'))
         <a href="{{ route('admin.blog.index') }}"
             class="nav-link {{ request()->routeIs('admin.blog.*') ? 'active' : '' }}">
             <i class="bi bi-file-text"></i> Blog
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.blog-categories.index'))
         <a href="{{ route('admin.blog-categories.index') }}"
             class="nav-link {{ request()->routeIs('admin.blog-categories.*') ? 'active' : '' }}">
             <i class="bi bi-tags"></i> Blog Categories
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.pages.index'))
         <a href="{{ route('admin.pages.index') }}"
             class="nav-link {{ request()->routeIs('admin.pages.*') ? 'active' : '' }}">
             <i class="bi bi-file-earmark"></i> Pages
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.gallery.index'))
         <a href="{{ route('admin.gallery.index') }}"
             class="nav-link {{ request()->routeIs('admin.gallery.*') ? 'active' : '' }}">
             <i class="bi bi-image"></i> Gallery
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.testimonials.index'))
         <a href="{{ route('admin.testimonials.index') }}"
             class="nav-link {{ request()->routeIs('admin.testimonials.*') ? 'active' : '' }}">
             <i class="bi bi-chat-quote"></i> Testimonials
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.faqs.index'))
         <a href="{{ route('admin.faqs.index') }}"
             class="nav-link {{ request()->routeIs('admin.faqs.*') ? 'active' : '' }}">
             <i class="bi bi-question-circle"></i> FAQ
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.events.index'))
         <a href="{{ route('admin.events.index') }}"
             class="nav-link {{ request()->routeIs('admin.events.*') ? 'active' : '' }}">
             <i class="bi bi-calendar-event"></i> Events &amp; Conferences
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.restaurant.edit'))
         <a href="{{ route('admin.restaurant.edit') }}"
             class="nav-link {{ request()->routeIs('admin.restaurant.*') ? 'active' : '' }}">
             <i class="bi bi-egg-fried"></i> Restaurant
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.conference.edit'))
         <a href="{{ route('admin.conference.edit') }}"
             class="nav-link {{ request()->routeIs('admin.conference.*') || request()->routeIs('admin.conference-inquiries.*') ? 'active' : '' }}">
             <i class="bi bi-easel"></i> Conference Hall
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.menus.index'))
         <a href="{{ route('admin.menus.index') }}"
             class="nav-link {{ request()->routeIs('admin.menus.*') ? 'active' : '' }}">
             <i class="bi bi-list"></i> Menus
         </a>
+        @endif
 
-        <div class="nav-section-title">System</div>
+        @if(!empty($__navShow['System']))<div class="nav-section-title">System</div>@endif
+        @if($__navUser->canRoute('admin.builder.editHome'))
         <a href="{{ route('admin.builder.editHome') }}"
             class="nav-link {{ request()->is('admin/home/builder') ? 'active' : '' }}">
             <i class="bi bi-grid-1x2"></i> Page Builder
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.builder.editContact'))
         <a href="{{ route('admin.builder.editContact') }}"
             class="nav-link {{ request()->is('admin/contact/builder') ? 'active' : '' }}">
             <i class="bi bi-envelope-paper"></i> Contact Page
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.email-templates.index'))
         <a href="{{ route('admin.email-templates.index') }}"
             class="nav-link {{ request()->routeIs('admin.email-templates.*') ? 'active' : '' }}">
             <i class="bi bi-envelope-paper"></i> Email Templates
         </a>
+        @endif
+        @if($__navUser->canRoute('admin.settings.index'))
         <a href="{{ route('admin.settings.index') }}"
             class="nav-link {{ request()->routeIs('admin.settings.*') ? 'active' : '' }}">
             <i class="bi bi-gear"></i> Settings
         </a>
+        @endif
+        @if($__navUser->isSuperAdmin())
+        <a href="{{ route('admin.staff.index') }}"
+            class="nav-link {{ request()->routeIs('admin.staff.*') ? 'active' : '' }}">
+            <i class="bi bi-person-badge"></i> Staffs
+        </a>
+        @endif
+
         <a href="{{ route('home') }}" class="nav-link" target="_blank">
             <i class="bi bi-globe"></i> View Website
         </a>
@@ -319,7 +410,11 @@
 
         <div style="margin-top: 2rem; padding-top: 2rem; border-top: 1px solid #333;">
             <p style="font-size: 0.85rem; color: #999; margin: 0 0 0.5rem 0;">Logged in as</p>
-            <p style="color: white; margin: 0 0 1rem 0; font-weight: 600;">{{ Auth::user()->name }}</p>
+            <p style="color: white; margin: 0 0 0.25rem 0; font-weight: 600;">{{ Auth::user()->name }}</p>
+            <p style="font-size: 0.75rem; color: #C9A227; margin: 0 0 0.75rem 0;">{{ Auth::user()->role_label }}</p>
+            <a href="{{ route('admin.profile.edit') }}" class="btn btn-sm btn-outline-light w-100 mb-2 {{ request()->routeIs('admin.profile.*') ? 'active' : '' }}">
+                <i class="bi bi-person-gear me-1"></i> My Account
+            </a>
             <form action="{{ route('admin.logout') }}" method="POST" style="margin: 0;">
                 @csrf
                 <button type="submit" class="btn btn-sm btn-outline-danger w-100">Logout</button>

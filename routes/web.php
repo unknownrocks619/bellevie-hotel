@@ -35,6 +35,10 @@ use App\Http\Controllers\Admin\ConferenceAdminController;
 use App\Http\Controllers\Admin\ConferenceInquiryController;
 use App\Http\Controllers\Frontend\RestaurantController;
 use App\Http\Controllers\Frontend\ConferenceController;
+use App\Http\Controllers\Admin\AnalyticsController;
+use App\Http\Controllers\Admin\LeadController;
+use App\Http\Controllers\Admin\ProfileController;
+use App\Http\Controllers\Admin\StaffController;
 
 // Frontend Routes
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -65,8 +69,17 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.post');
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-    Route::middleware('admin.auth')->group(function () {
+    // Every route below is checked against the staff member's permissions (App\Support\Permissions)
+    Route::middleware(['admin.auth', 'admin.permission'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        // My account
+        Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+        Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::put('/profile/password', [ProfileController::class, 'password'])->name('profile.password');
+        // Staff & permissions (super admin only)
+        Route::post('/staff/{staff}/reset-password', [StaffController::class, 'resetPassword'])->name('staff.reset-password');
+        Route::post('/staff/{staff}/toggle', [StaffController::class, 'toggle'])->name('staff.toggle');
+        Route::resource('/staff', StaffController::class)->except('show')->parameters(['staff' => 'staff']);
         Route::resource('/room-types', RoomTypeController::class);
         Route::resource('/rooms', RoomAdminController::class);
         Route::post('/rooms/{room}/toggle-status', [RoomAdminController::class, 'toggleStatus'])->name('rooms.toggle');
@@ -85,6 +98,19 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::patch('/guests/{guest}', [GuestController::class, 'update'])->name('guests.update');
         Route::delete('/guests/{guest}', [GuestController::class, 'destroy'])->name('guests.destroy');
         Route::post('/guests/{guest}/note', [GuestController::class, 'addNote'])->name('guests.note');
+        // Analytics
+        Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics.index');
+        Route::get('/analytics/sessions', [AnalyticsController::class, 'sessions'])->name('analytics.sessions');
+        Route::get('/analytics/sessions/{session}', [AnalyticsController::class, 'showSession'])->name('analytics.sessions.show');
+        Route::get('/analytics/leads', [AnalyticsController::class, 'leads'])->name('analytics.leads');
+        // Leads / enquiry pipeline
+        Route::patch('/leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
+        Route::post('/leads/{lead}/activity', [LeadController::class, 'addActivity'])->name('leads.activity');
+        Route::post('/leads/{lead}/assign', [LeadController::class, 'assign'])->name('leads.assign');
+        Route::post('/leads/{lead}/proformas', [LeadController::class, 'storeProforma'])->name('leads.proformas.store');
+        Route::get('/leads/{lead}/proformas/{proforma}', [LeadController::class, 'showProforma'])->name('leads.proformas.show');
+        Route::delete('/leads/{lead}/proformas/{proforma}', [LeadController::class, 'destroyProforma'])->name('leads.proformas.destroy');
+        Route::resource('/leads', LeadController::class);
         Route::resource('/blog', BlogAdminController::class);
         Route::resource('/blog-categories', BlogCategoryController::class);
         // Menu routes — edit/update/destroy work on MenuItem (type hint resolves correctly)

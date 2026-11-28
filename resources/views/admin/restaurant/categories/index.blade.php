@@ -10,12 +10,16 @@
 @endif
 
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    @canroute('admin.restaurant.edit')
     <a href="{{ route('admin.restaurant.edit') }}" class="btn btn-sm btn-outline-secondary">
         <i class="bi bi-arrow-left me-1"></i>Back to Restaurant Page
     </a>
+    @endcanroute
+    @canroute('admin.restaurant.categories.create')
     <a href="{{ route('admin.restaurant.categories.create') }}" class="btn btn-sm text-white" style="background:#C9A227;border:none;">
         <i class="bi bi-plus-circle me-1"></i>New Category
     </a>
+    @endcanroute
 </div>
 
 <p class="text-muted small mb-2"><i class="bi bi-arrows-move me-1"></i>Drag by the handle to reorder categories.</p>
@@ -49,18 +53,22 @@
                         @endif
                     </td>
                     <td>
+                        @canroute('admin.restaurant.categories.edit')
                         <a href="{{ route('admin.restaurant.categories.edit', $category) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        @endcanroute
+                        @canroute('admin.restaurant.categories.destroy')
                         <form action="{{ route('admin.restaurant.categories.destroy', $category) }}" method="POST" class="d-inline"
                               onsubmit="return confirm('Delete this category and all its menu items?')">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Del</button>
                         </form>
+                        @endcanroute
                     </td>
                 </tr>
                 @empty
                 <tr>
                     <td colspan="5" class="text-center py-5 text-muted">
-                        No menu categories yet. <a href="{{ route('admin.restaurant.categories.create') }}">Add the first one</a>.
+                        No menu categories yet. @canroute('admin.restaurant.categories.create')<a href="{{ route('admin.restaurant.categories.create') }}">Add the first one</a>@endcanroute.
                     </td>
                 </tr>
                 @endforelse
@@ -79,6 +87,7 @@
     const reorderUrl = '{{ route('admin.restaurant.categories.reorder') }}';
 
     Sortable.create(el, {
+        disabled: @json(!auth()->user()->canRoute('admin.restaurant.categories.reorder')),
         animation: 180,
         handle: '.drag-handle',
         ghostClass: 'sortable-ghost',

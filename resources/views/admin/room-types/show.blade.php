@@ -7,11 +7,15 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>{{ $roomType->name }}</span>
                 <div>
+                    @canroute('admin.room-types.edit')
                     <a href="{{ route('admin.room-types.edit',$roomType) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                    @endcanroute
+                    @canroute('admin.room-types.destroy')
                     <form action="{{ route('admin.room-types.destroy',$roomType) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this room type?')">
                         @csrf @method('DELETE')
                         <button class="btn btn-sm btn-outline-danger">Delete</button>
                     </form>
+                    @endcanroute
                 </div>
             </div>
             <div class="card-body">

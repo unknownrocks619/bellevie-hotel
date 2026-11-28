@@ -3,7 +3,9 @@
 @section('content')
 <div class="row mb-3">
     <div class="col-md-12">
+        @canroute('admin.pages.create')
         <a href="{{ route('admin.pages.create') }}" class="btn btn-primary" style="background:#C9A227;border:none;"><i class="bi bi-plus-circle"></i> New Page</a>
+        @endcanroute
     </div>
 </div>
 <div class="card">
@@ -24,7 +26,9 @@
                     <td>{{ $page->sort_order }}</td>
                     <td>{{ $page->updated_at->format('M d, Y H:i') }}</td>
                     <td>
+                        @canroute('admin.pages.edit')
                         <a href="{{ route('admin.pages.edit',$page) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        @endcanroute
                         <a href="{{ route('admin.builder.editPage',$page) }}"
                            class="btn btn-sm btn-outline-warning"
                            title="Page Builder{{ $page->use_builder ? ' (active)' : '' }}">
@@ -34,10 +38,12 @@
                         @if($page->is_active)
                         <a href="{{ route('page.show', $page->slug) }}" target="_blank" class="btn btn-sm btn-outline-secondary" title="Preview"><i class="bi bi-eye"></i></a>
                         @endif
+                        @canroute('admin.pages.destroy')
                         <form action="{{ route('admin.pages.destroy',$page) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this page?')">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Delete</button>
                         </form>
+                        @endcanroute
                     </td>
                 </tr>
                 @empty

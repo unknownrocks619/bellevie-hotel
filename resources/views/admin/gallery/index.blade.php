@@ -38,10 +38,12 @@
 
     <div class="d-flex align-items-center gap-2">
         <span id="selectedCount" class="text-muted small d-none">0 selected</span>
+        @canroute('admin.gallery.bulkDestroy')
         <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btnBulkDelete"
                 onclick="galleryBulkDelete()">
             <i class="bi bi-trash me-1"></i>Delete Selected
         </button>
+        @endcanroute
     </div>
 </div>
 
@@ -109,6 +111,7 @@
                        {{ $gallery->is_active ? 1 : 0 }})">
                     <i class="bi bi-pencil"></i>
                 </a>
+                @canroute('admin.gallery.destroy')
                 <form action="{{ route('admin.gallery.destroy', $gallery) }}" method="POST"
                       onsubmit="return confirm('Remove this image from gallery?')"
                       onclick="event.stopPropagation()">
@@ -117,6 +120,7 @@
                         <i class="bi bi-trash"></i>
                     </button>
                 </form>
+                @endcanroute
             </div>
         </div>
     </div>
@@ -311,10 +315,12 @@
 </div>
 
 {{-- Bulk delete form --}}
+@canroute('admin.gallery.bulkDestroy')
 <form action="{{ route('admin.gallery.bulkDestroy') }}" method="POST" id="bulkDeleteForm">
     @csrf @method('DELETE')
     <div id="bulkIds"></div>
 </form>
+@endcanroute
 
 {{-- Toast --}}
 <div id="galToast" style="
@@ -375,6 +381,7 @@
     const grid = document.getElementById('galleryGrid');
     if (grid && grid.querySelector('[data-id]')) {
         Sortable.create(grid, {
+            disabled: @json(!auth()->user()->canRoute('admin.gallery.reorder')),
             animation: 180,
             handle: '.drag-handle',
             ghostClass: 'sortable-ghost',
@@ -636,10 +643,10 @@
         if (selected.length > 0) {
             count.textContent = selected.length + ' selected';
             count.classList.remove('d-none');
-            btn.classList.remove('d-none');
+            btn?.classList.remove('d-none');
         } else {
             count.classList.add('d-none');
-            btn.classList.add('d-none');
+            btn?.classList.add('d-none');
         }
     };
 

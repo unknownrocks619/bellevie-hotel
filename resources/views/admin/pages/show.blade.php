@@ -7,11 +7,15 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>{{ $page->title }}</span>
                 <div>
+                    @canroute('admin.pages.edit')
                     <a href="{{ route('admin.pages.edit',$page) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                    @endcanroute
+                    @canroute('admin.pages.destroy')
                     <form action="{{ route('admin.pages.destroy',$page) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this page?')">
                         @csrf @method('DELETE')
                         <button class="btn btn-sm btn-outline-danger">Delete</button>
                     </form>
+                    @endcanroute
                 </div>
             </div>
             <div class="card-body">

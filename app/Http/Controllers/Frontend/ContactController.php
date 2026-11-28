@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Frontend;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Rules\Recaptcha;
+use App\Services\LeadCapture;
 use Illuminate\Http\Request;
 
 class ContactController extends Controller
@@ -24,7 +25,7 @@ class ContactController extends Controller
         return view('frontend.contact', compact('settings', 'sections'));
     }
 
-    public function send(Request $request)
+    public function send(Request $request, LeadCapture $capture)
     {
         $request->validate([
             'name'    => 'required|string',
@@ -35,8 +36,27 @@ class ContactController extends Controller
             'g-recaptcha-response' => [new Recaptcha()],
         ]);
 
-        // TODO: send email or store to DB
+        $capture->fromWebsite($request, [
+            'contact_name' => $request->name,
+            'email'        => $request->email,
+            'phone'        => $request->phone,
+            'enquiry_type' => $this->enquiryType($request->subject),
+            'source'       => 'website_contact',
+        ], "Subject: {$request->subject}\n\n{$request->message}");
 
         return back()->with('contact_success', 'Thank you for contacting us. We will respond shortly.');
+    }
+
+    /** Map the contact form subject onto a lead enquiry type. */
+    private function enquiryType(?string $subject): string
+    {
+        $s = strtolower((string) $subject);
+        return match (true) {
+            str_contains($s, 'room') || str_contains($s, 'reservation') => 'rooms',
+            str_contains($s, 'conference') || str_contains($s, 'meeting') => 'conference',
+            str_contains($s, 'event') || str_contains($s, 'wedding') => 'event',
+            str_contains($s, 'restaurant') || str_contains($s, 'dining') => 'restaurant',
+            default => 'other',
+        };
     }
 }

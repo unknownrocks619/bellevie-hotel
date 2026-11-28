@@ -41,7 +41,9 @@
                     <td><span class="badge bg-light text-dark">{{ $guest->bookings_count ?? 0 }}</span></td>
                     <td>
                         <a href="{{ route('admin.guests.show',$guest) }}" class="btn btn-sm btn-outline-primary">View</a>
+                        @canroute('admin.guests.edit')
                         <a href="{{ route('admin.guests.edit',$guest) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
+                        @endcanroute
                     </td>
                 </tr>
                 @empty

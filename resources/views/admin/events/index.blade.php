@@ -35,12 +35,16 @@
             <input type="text" name="search" class="form-control form-control-sm" placeholder="Search…" value="{{ request('search') }}">
             <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>
         </form>
+        @canroute('admin.events.create')
         <a href="{{ route('admin.events.create', ['type' => 'event']) }}" class="btn btn-sm text-white" style="background:#C9A227;border:none;">
             <i class="bi bi-plus-circle me-1"></i>New Event
         </a>
+        @endcanroute
+        @canroute('admin.events.create')
         <a href="{{ route('admin.events.create', ['type' => 'conference']) }}" class="btn btn-sm btn-outline-secondary">
             <i class="bi bi-people me-1"></i>New Conference
         </a>
+        @endcanroute
     </div>
 </div>
 
@@ -95,12 +99,16 @@
                         @endif
                     </td>
                     <td>
+                        @canroute('admin.events.edit')
                         <a href="{{ route('admin.events.edit', $event) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        @endcanroute
+                        @canroute('admin.events.destroy')
                         <form action="{{ route('admin.events.destroy', $event) }}" method="POST" class="d-inline"
                               onsubmit="return confirm('Delete this {{ strtolower($event->type_label) }}?')">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Del</button>
                         </form>
+                        @endcanroute
                     </td>
                 </tr>
                 @empty
@@ -108,7 +116,7 @@
                     <td colspan="7" class="text-center py-5 text-muted">
                         <i class="bi bi-calendar-event" style="font-size:2rem;display:block;margin-bottom:8px;"></i>
                         No events or conferences yet.
-                        <a href="{{ route('admin.events.create') }}">Add the first one</a>.
+                        @canroute('admin.events.create')<a href="{{ route('admin.events.create') }}">Add the first one</a>@endcanroute.
                     </td>
                 </tr>
                 @endforelse

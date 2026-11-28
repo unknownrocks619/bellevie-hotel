@@ -96,7 +96,9 @@
                 </label>
             </div>
 
+            @canroute('admin.conference.update')
             <button class="btn text-white" style="background:#C9A227;border:none;">Save Changes</button>
+            @endcanroute
         </form>
     </div>
 </div>

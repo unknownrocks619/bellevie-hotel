@@ -22,9 +22,11 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-calendar-check me-2"></i>Booking Details</span>
                 <div class="d-flex align-items-center gap-2">
+                    @canroute('admin.bookings.send-confirmation-email')
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#emailConfirmationModal">
                         <i class="bi bi-envelope-check me-1"></i>Email Confirmation
                     </button>
+                    @endcanroute
                     <span class="badge bg-{{ $colors[$booking->status] ?? 'secondary' }} fs-6">
                         {{ ucfirst(str_replace('_', ' ', $booking->status)) }}
                     </span>
@@ -95,6 +97,7 @@
     <div class="col-lg-4">
 
         {{-- Update Status --}}
+        @canroute('admin.bookings.status')
         <div class="card mb-4">
             <div class="card-header"><i class="bi bi-arrow-repeat me-2"></i>Update Status</div>
             <div class="card-body">
@@ -113,6 +116,7 @@
                 </form>
             </div>
         </div>
+        @endcanroute
 
         {{-- Quick Links --}}
         <div class="card mb-4">
@@ -129,6 +133,7 @@
                 </a>
                 @endif
                 <hr class="my-1">
+                @canroute('admin.bookings.destroy')
                 <form action="{{ route('admin.bookings.destroy', $booking) }}" method="POST"
                       onsubmit="return confirm('Permanently delete this booking?')">
                     @csrf @method('DELETE')
@@ -136,6 +141,7 @@
                         <i class="bi bi-trash me-1"></i>Delete Booking
                     </button>
                 </form>
+                @endcanroute
             </div>
         </div>
 

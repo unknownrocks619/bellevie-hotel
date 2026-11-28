@@ -12,9 +12,11 @@
         </a>
     </div>
     <div class="col-auto">
+        @canroute('admin.bookings.create')
         <a href="{{ route('admin.bookings.create') }}" class="btn btn-sm" style="background:#C9A227;color:white;border:none;">
             <i class="bi bi-plus-circle me-1"></i>New Booking
         </a>
+        @endcanroute
     </div>
 </div>
 

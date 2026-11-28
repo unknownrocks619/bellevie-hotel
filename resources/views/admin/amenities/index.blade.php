@@ -3,7 +3,9 @@
 @section('content')
 <div class="row mb-3">
     <div class="col-md-12">
+        @canroute('admin.amenities.create')
         <a href="{{ route('admin.amenities.create') }}" class="btn btn-primary" style="background:#C9A227;border:none;"><i class="bi bi-plus-circle"></i> Add Amenity</a>
+        @endcanroute
     </div>
 </div>
 <div class="card">
@@ -26,11 +28,15 @@
                         @endif
                     </td>
                     <td>
+                        @canroute('admin.amenities.edit')
                         <a href="{{ route('admin.amenities.edit',$amenity) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        @endcanroute
+                        @canroute('admin.amenities.destroy')
                         <form action="{{ route('admin.amenities.destroy',$amenity) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this amenity?')">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Delete</button>
                         </form>
+                        @endcanroute
                     </td>
                 </tr>
                 @empty

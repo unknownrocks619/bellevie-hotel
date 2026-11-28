@@ -265,10 +265,9 @@ Setting::set('key', 'value');
 
 ## Auth System
 
-- Custom session-based auth (not Laravel's `Auth` facade)
-- `AdminAuth` middleware checks `session('admin_user')`
-- Login stores admin user data in session
-- Middleware registered as `admin.auth` in `Kernel.php`
+- Laravel `Auth` (web guard). `AdminAuth` (`admin.auth`) requires an active user with role `super_admin`, `staff` (or legacy `manager`); deactivated users are logged out.
+- Middleware aliases are registered in `bootstrap/app.php` (`app/Http/Kernel.php` is unused in Laravel 11).
+- See **Staff & Permissions** below for per-module access control.
 
 ---
 
@@ -297,3 +296,43 @@ Setting::set('key', 'value');
 4. When adding a new content type: model → migration → controller → routes → views → sidebar link
 5. When adding a new page builder block: add to `BLOCK_TYPES` in `editor.blade.php` AND create `frontend/blocks/{type}.blade.php`
 6. Always follow the Design System (gold `#C9A227`, Bootstrap 5, Bootstrap Icons)
+
+---
+
+## Analytics & Leads (added 2026-11-27)
+
+**Visit tracking** — `TrackVisit` middleware (appended to the `web` group in `bootstrap/app.php`) calls `App\Services\VisitorTracker`.
+- Cookies: `blv_vid` (visitor, 2 years) and `blv_sid` (session, 30 min inactivity). A new `utm_campaign` starts a new session.
+- Skips: non-GET, AJAX/JSON, non-200, non-HTML, `/admin/*`, logged-in admins, bots, and when setting `analytics_enabled` = 0.
+- Source classification: `direct | organic | social | referral | campaign | email | paid` (UTM params, gclid/fbclid, referrer host).
+- Tables: `visitor_sessions` (one row per visit, `lead_id` / `booking_id` = conversion), `page_views` (journey + seconds on page).
+
+**Leads (enquiry pipeline)** — `Lead`, `LeadItem`, `LeadActivity`, `Proforma` models; `Admin\LeadController`.
+- Stages: `new → contacted → quoted (Proforma Sent) → negotiation → won | lost` (lost requires `lost_reason`).
+- `LeadItem` rows (room / hall / food / service / other: qty × nights-or-days × rate) drive `leads.estimated_value` and proformas.
+- Proforma = snapshot of items + discount, service charge %, VAT % (0 when `tax_exempt`). Printable view `admin/leads/proforma.blade.php`.
+- Website capture: `App\Services\LeadCapture::fromWebsite()` — used by the contact form and conference inquiry form; links the lead to the visitor session.
+- Alerts (`LeadAlertService` + `LeadAlertMail`): new lead, deal won/lost, and daily 09:00 `php artisan leads:remind` digest (follow-up due or `expected_decision_date` passed). Needs the scheduler cron.
+- Winning a lead with an email creates/links a `Guest`.
+
+**Routes:** `admin.analytics.index|sessions|sessions.show|leads`, `resource admin.leads` + `leads.status` (PATCH), `leads.activity`, `leads.assign`, `leads.proformas.store|show|destroy`.
+
+**Settings (Leads & Analytics tab):** `lead_alert_email`, `hotel_pan_number`, `service_charge_rate`, `proforma_bank_details`, `proforma_terms`, `analytics_enabled`, `analytics_respect_dnt`.
+
+**Sidebar:** new **Analytics** section (Traffic Overview, Visitor Sessions, Lead Report); **CRM → Leads & Enquiries** (red badge = leads needing follow-up).
+
+---
+
+## Staff & Permissions (added 2026-11-28)
+
+- `users.permissions` (JSON array of `"module.action"`, e.g. `"rooms.edit"`); `super_admin` ignores it and can do everything.
+- Registry: `App\Support\Permissions` — groups → modules → actions (`view|create|edit|delete`) → route-name prefixes.
+- `CheckPermission` middleware (`admin.permission`) runs on every admin route and maps the route name to module + action
+  (index/show/calendar/export → view, create/store → create, destroy → delete, everything else → edit, plus `ACTION_OVERRIDES`).
+  Denied → `admin/errors/permission-denied.blade.php` (403) or JSON 403 for AJAX.
+- **When adding an admin route:** its name must match a module prefix in `Permissions::MODULES` (or `ALWAYS_ALLOWED`),
+  otherwise staff are denied by default. New sidebar links: wrap in `@if($__navUser->canRoute('admin.x.index'))` and add the route to the section list in the `@php` block at the top of the nav.
+- **Action buttons in views:** wrap Create/Edit/Delete (and other write) links, forms and buttons in `@canroute('admin.x.create') … @endcanroute` (Blade `if` directive registered in `AppServiceProvider`). Drag-to-reorder lists pass `disabled: @json(!auth()->user()->canRoute('admin.x.reorder'))` to Sortable.
+- `User::hasPermission($module, $action)`, `canAccessModule($module)`, `canRoute($routeName)`, `isSuperAdmin()`.
+- Staffs menu (super admin only): `admin.staff.*` — add/edit staff, permission matrix, activate/deactivate, reset password. Guards prevent removing the last active super admin or demoting yourself.
+- My Account: `admin.profile.*` — every user can edit their profile and change their own password.

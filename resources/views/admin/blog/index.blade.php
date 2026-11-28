@@ -3,7 +3,9 @@
 @section('content')
 <div class="row mb-3">
     <div class="col-md-12">
+        @canroute('admin.blog.create')
         <a href="{{ route('admin.blog.create') }}" class="btn btn-primary" style="background:#C9A227;border:none;"><i class="bi bi-plus-circle"></i> New Post</a>
+        @endcanroute
     </div>
 </div>
 <div class="card">
@@ -40,11 +42,15 @@
                         @endif
                     </td>
                     <td>
+                        @canroute('admin.blog.edit')
                         <a href="{{ route('admin.blog.edit',$post) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        @endcanroute
+                        @canroute('admin.blog.destroy')
                         <form action="{{ route('admin.blog.destroy',$post) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this post?')">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Delete</button>
                         </form>
+                        @endcanroute
                     </td>
                 </tr>
                 @empty

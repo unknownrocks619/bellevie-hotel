@@ -26,9 +26,11 @@
             <input type="text" name="search" class="form-control form-control-sm" placeholder="Search…" value="{{ request('search') }}">
             <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>
         </form>
+        @canroute('admin.conference.edit')
         <a href="{{ route('admin.conference.edit') }}" class="btn btn-sm btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i>Back to Page
         </a>
+        @endcanroute
     </div>
 </div>
 
@@ -65,11 +67,13 @@
                     </td>
                     <td>
                         <a href="{{ route('admin.conference-inquiries.show', $inquiry) }}" class="btn btn-sm btn-outline-primary">View</a>
+                        @canroute('admin.conference-inquiries.destroy')
                         <form action="{{ route('admin.conference-inquiries.destroy', $inquiry) }}" method="POST" class="d-inline"
                               onsubmit="return confirm('Delete this inquiry?')">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Del</button>
                         </form>
+                        @endcanroute
                     </td>
                 </tr>
                 @empty

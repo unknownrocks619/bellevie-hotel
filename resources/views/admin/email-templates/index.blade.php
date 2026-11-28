@@ -26,9 +26,11 @@
                     <td>{{ $template->name }}</td>
                     <td class="text-muted">{{ $template->subject }}</td>
                     <td>
+                        @canroute('admin.email-templates.edit')
                         <a href="{{ route('admin.email-templates.edit', $template) }}" class="btn btn-sm btn-outline-secondary">
                             <i class="bi bi-pencil me-1"></i>Edit
                         </a>
+                        @endcanroute
                     </td>
                 </tr>
                 @empty
