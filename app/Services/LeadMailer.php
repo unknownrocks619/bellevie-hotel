@@ -18,19 +18,12 @@ class LeadMailer
     /** Accounts a user may send from: any active account for a super admin, otherwise their own (or the default). */
     public function accountsFor(User $user): Collection
     {
-        if ($user->isSuperAdmin()) {
-            return MailAccount::active()->orderByDesc('is_default')->orderBy('name')->get();
-        }
-        return collect([MailAccount::forUser($user)])->filter()->values();
+        return MailAccount::choicesFor($user);
     }
 
     public function resolveAccount(User $user, ?int $requestedId): ?MailAccount
     {
-        $allowed = $this->accountsFor($user);
-        if ($requestedId && ($picked = $allowed->firstWhere('id', $requestedId))) {
-            return $picked;
-        }
-        return MailAccount::forUser($user) ?? $allowed->first();
+        return MailAccount::resolveFor($user, $requestedId);
     }
 
     /** "Re: Feedback" when replying to a website message that had a subject. */

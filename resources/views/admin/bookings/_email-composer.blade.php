@@ -1,6 +1,7 @@
 {{--
     Email composer modal on the booking page: edit on the left, live preview of the exact email on the right.
-    $modalId, $kind (confirmation|thank_you), $action, $title, $icon, $subject, $body, $note (HTML), $footerNote (optional)
+    $modalId, $kind (confirmation|thank_you), $action, $title, $icon, $subject, $body, $note (HTML), $footerNote (optional),
+    $mailAccounts (accounts the user may send from), $mailAccount (the one used by default)
 --}}
 @php $__cc = \App\Support\MailCc::current($booking->guest_email); @endphp
 <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-labelledby="{{ $modalId }}Label" aria-hidden="true">
@@ -17,6 +18,16 @@
                     <div class="row g-3">
                         <div class="col-lg-5">
                             <p class="text-muted small mb-3">{!! $note !!}</p>
+                            <div class="bm-field"><label for="{{ $modalId }}From">From</label>
+                                @if(($mailAccounts ?? collect())->count() > 1)
+                                    <select name="mail_account_id" id="{{ $modalId }}From" class="form-select form-select-sm">
+                                        @foreach($mailAccounts as $acc)<option value="{{ $acc->id }}" @selected((int) old('mail_account_id', $mailAccount?->id) === $acc->id)>{{ $acc->fromLabel() }} · {{ $acc->name }}</option>@endforeach
+                                    </select>
+                                @else
+                                    <input type="text" id="{{ $modalId }}From" class="form-control form-control-sm" value="{{ !empty($mailAccount) ? $mailAccount->fromLabel() : config('mail.from.name') . ' <' . config('mail.from.address') . '>' }}" readonly disabled title="{{ !empty($mailAccount) ? 'Sends through the ' . $mailAccount->name . ' account' : 'Server default mail settings' }}">
+                                    @if(!empty($mailAccount))<input type="hidden" name="mail_account_id" value="{{ $mailAccount->id }}">@endif
+                                @endif
+                            </div>
                             <div class="bm-field"><label>To</label><input type="text" class="form-control form-control-sm" value="{{ $booking->guest_email }}" readonly disabled></div>
                             <div class="bm-field"><label>Cc</label><input type="text" class="form-control form-control-sm" value="{{ implode(', ', $__cc) }}" placeholder="None — set “CC every outgoing email” in Settings → Email / SMTP" readonly disabled title="Set in Settings → Email / SMTP"></div>
                             <div class="mb-3 mt-3">

@@ -470,3 +470,11 @@ Setting::set('key', 'value');
 - `App\Services\SentFolderCopy` listens to `MessageSent` (registered in `AppServiceProvider`) and finds the account from the mailer name (`account_N`), else the From address, else the default account (outside local). It uploads the exact sent message with IMAP APPEND (`\Seen`) **after the response** (`app()->terminating`), so a send never waits on it. Failures are logged and shown on the account row in Settings, and the email is still sent. The Test button runs it inline (`SentFolderCopy::$inline`) and reports the folder or the error.
 - Folder: the configured name (must exist), else the folder the server flags `\Sent`, else common names (`INBOX.Sent`, `Sent`, …). A detected folder is saved to `sent_folder`.
 - `App\Support\ImapClient` is a small IMAP client written on raw sockets (LOGIN, LIST, APPEND, STARTTLS, literals), so the host doesn't need PHP's `imap` extension. Status columns are written with a query update (`recordSentCopy`) and listed in `historyHidden`.
+
+## Which account admin emails are sent from (2026-12-05)
+
+- **Rule for every email a user sends from the admin panel** (lead emails, booking confirmation, thank-you & review): `MailAccount::resolveFor($user, $requestedId)`. Staff send from their assigned active account, else the default account, else `.env` mail if there are no accounts. A **super admin** gets a From dropdown (`MailAccount::choicesFor()`, every active account, preselected with their own or the default) when there is more than one account. Staff can't pick: a posted `mail_account_id` outside their choices is ignored.
+- Booking composer (`_email-composer.blade.php`) shows From like the lead composer. `BookingConfirmationMail` takes the account (From / Reply-To from it) and is sent through `$account->mailer()`. Without an account it keeps the old From (`booking_enquiry_email` / `hotel_email`).
+- Automatic emails (website booking enquiry, lead alerts, daily reminder) always use the default mailer.
+- `LeadMailer::accountsFor()` / `resolveAccount()` delegate to the model.
+- Mail account **Test** opens a dialog to choose the recipient (own address or the last one used, kept in `session('mail_test_to')`).

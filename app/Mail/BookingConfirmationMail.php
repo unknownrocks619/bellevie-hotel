@@ -19,10 +19,19 @@ class BookingConfirmationMail extends Mailable
         public string $emailSubject,
         public string $emailBody,
         public string $heading = 'Booking Confirmed',
+        public ?\App\Models\MailAccount $account = null, // the account it goes out through (From / Reply-To)
     ) {}
 
     public function envelope(): Envelope
     {
+        if ($this->account) {
+            return new Envelope(
+                from: new Address($this->account->from_address, $this->account->from_name ?: Setting::get('hotel_name', 'Bellevie Hotel')),
+                replyTo: $this->account->reply_to ? [new Address($this->account->reply_to, $this->account->from_name ?: null)] : [],
+                subject: $this->emailSubject,
+            );
+        }
+
         // Send from the booking enquiry inbox, falling back to the general
         // hotel email, so guest replies land where staff actually check.
         $fromAddress = Setting::get('booking_enquiry_email') ?: Setting::get('hotel_email');

@@ -367,7 +367,7 @@
                                         <td class="text-center">{{ $acc->users_count ?: '—' }}</td>
                                         <td class="text-end pe-3 text-nowrap">
                                             @canroute('admin.settings.mail-accounts.test')
-                                            <button type="submit" form="mailTest{{ $acc->id }}" class="btn btn-sm btn-outline-secondary" title="Send a test email to {{ auth()->user()->email }}"><i class="bi bi-send"></i> Test</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" title="Send a test email" data-mail-test="{{ route('admin.settings.mail-accounts.test', $acc) }}" data-mail-test-name="{{ $acc->name }}" data-mail-test-sent="{{ $acc->save_to_sent ? 1 : 0 }}"><i class="bi bi-send"></i> Test</button>
                                             @endcanroute
                                             @canroute('admin.settings.mail-accounts.update')
                                             <button type="button" class="btn btn-sm btn-outline-secondary" data-mail-account="{{ json_encode($acc->formData()) }}"><i class="bi bi-pencil"></i></button>
@@ -548,9 +548,28 @@
 
     {{-- Mail account forms live outside the settings form (forms can't be nested). --}}
     @foreach($mailAccounts as $acc)
-        <form id="mailTest{{ $acc->id }}" action="{{ route('admin.settings.mail-accounts.test', $acc) }}" method="POST" class="d-none">@csrf<input type="hidden" name="to" value="{{ auth()->user()->email }}"></form>
         <form id="mailDel{{ $acc->id }}" action="{{ route('admin.settings.mail-accounts.destroy', $acc) }}" method="POST" class="d-none">@csrf @method('DELETE')</form>
     @endforeach
+    <div class="modal fade" id="mailTestModal" tabindex="-1" aria-labelledby="mailTestTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content" method="POST" id="mailTestForm">
+                @csrf
+                <div class="modal-header"><h5 class="modal-title" id="mailTestTitle">Send test email</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                <div class="modal-body">
+                    <label class="form-label" for="mailTestTo">Send the test to <span class="text-danger">*</span></label>
+                    <input type="email" name="to" id="mailTestTo" class="form-control" value="{{ old('to', session('mail_test_to', auth()->user()->email)) }}" required maxlength="255">
+                    <div class="d-flex flex-wrap gap-2 mt-2" id="mailTestQuick">
+                        <button type="button" class="btn btn-sm btn-light border" data-to="{{ auth()->user()->email }}"><i class="bi bi-person"></i> Me ({{ auth()->user()->email }})</button>
+                        @if(session('mail_test_to') && strcasecmp(session('mail_test_to'), auth()->user()->email) !== 0)
+                            <button type="button" class="btn btn-sm btn-light border" data-to="{{ session('mail_test_to') }}"><i class="bi bi-clock-history"></i> {{ session('mail_test_to') }}</button>
+                        @endif
+                    </div>
+                    <div class="form-text mt-2">Any address works, such as a Gmail inbox, to check that the email arrives and doesn't land in spam.<span id="mailTestSentNote" class="d-none"> A copy is also saved in this account's Sent folder.</span></div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn text-white" style="background:#C9A227;border:none;"><i class="bi bi-send"></i> Send test</button></div>
+            </form>
+        </div>
+    </div>
     <div class="modal fade" id="mailAccountModal" tabindex="-1" aria-labelledby="mailAccountTitle" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <form class="modal-content" method="POST" id="mailAccountForm" data-store="{{ route('admin.settings.mail-accounts.store') }}" data-update="{{ route('admin.settings.mail-accounts.update', '__ID__') }}">
@@ -624,6 +643,21 @@
                 toggleImap();
                 modal.show();
             };
+            const testModalEl = document.getElementById('mailTestModal');
+            const testForm = document.getElementById('mailTestForm');
+            const testModal = new bootstrap.Modal(testModalEl);
+            document.querySelectorAll('[data-mail-test]').forEach(b => b.addEventListener('click', () => {
+                testForm.action = b.dataset.mailTest;
+                document.getElementById('mailTestTitle').textContent = 'Send test email — ' + b.dataset.mailTestName;
+                document.getElementById('mailTestSentNote').classList.toggle('d-none', b.dataset.mailTestSent !== '1');
+                testModal.show();
+                testModalEl.addEventListener('shown.bs.modal', () => document.getElementById('mailTestTo').select(), { once: true });
+            }));
+            document.querySelectorAll('#mailTestQuick [data-to]').forEach(b => b.addEventListener('click', () => {
+                document.getElementById('mailTestTo').value = b.dataset.to;
+            }));
+            testForm.addEventListener('submit', () => testForm.querySelector('[type=submit]').disabled = true);
+
             const saveSent = document.getElementById('maSaveSent');
             const toggleImap = () => document.getElementById('maImap').classList.toggle('d-none', !saveSent.checked);
             saveSent.addEventListener('change', toggleImap);

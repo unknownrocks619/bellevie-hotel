@@ -60,6 +60,33 @@ class MailAccount extends Model
         return $own && $own->is_active ? $own : static::default();
     }
 
+    /** Accounts a user may send from: any active account for a super admin, otherwise only their own (or the default). */
+    public static function choicesFor(User $user): \Illuminate\Support\Collection
+    {
+        if ($user->isSuperAdmin()) {
+            return static::active()->orderByDesc('is_default')->orderBy('name')->get();
+        }
+        return collect([static::forUser($user)])->filter()->values();
+    }
+
+    /**
+     * The account an email from $user goes out through. Staff always send from their own account
+     * (else the default); a super admin may pick any active account ($requestedId).
+     */
+    public static function resolveFor(User $user, ?int $requestedId = null): ?self
+    {
+        if ($requestedId && ($picked = static::choicesFor($user)->firstWhere('id', $requestedId))) {
+            return $picked;
+        }
+        return static::forUser($user);
+    }
+
+    /** "Name <address>" for From fields. */
+    public function fromLabel(): string
+    {
+        return $this->from_name ? $this->from_name . ' <' . $this->from_address . '>' : $this->from_address;
+    }
+
     /** "Bellevie Reservations <reservations@…>" */
     public function getLabelAttribute(): string
     {

@@ -46,7 +46,8 @@ class MailAccountController extends Controller
     /** Send a short test message through the account to check the SMTP details. */
     public function test(Request $request, MailAccount $mailAccount)
     {
-        $to = $request->validate(['to' => 'required|email'])['to'];
+        $to = $request->validate(['to' => 'required|email|max:255'], [], ['to' => 'recipient'])['to'];
+        session(['mail_test_to' => $to]); // offered again next time
 
         \App\Services\SentFolderCopy::$inline = true; // report the Sent copy result on this page
         try {

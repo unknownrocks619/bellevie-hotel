@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Mail\BookingConfirmationMail;
 use App\Models\Booking;
+use App\Models\MailAccount;
 use App\Models\EmailTemplate;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -231,6 +232,8 @@ class BookingAdminController extends Controller
     /** Everything the composer partial needs for a booking and email kind (template text with shortcodes filled in). */
     private function composerData(Booking $booking, string $kind): array
     {
+        $user = auth()->user();
+        $accounts = ['mailAccounts' => MailAccount::choicesFor($user), 'mailAccount' => MailAccount::resolveFor($user)];
         $canTemplates = auth()->user()->canRoute('admin.email-templates.index');
         $tplLink = fn (string $text) => $canTemplates ? ' <a href="' . e(route('admin.email-templates.index')) . '" target="_blank">' . $text . '</a>.' : '';
 
@@ -245,7 +248,7 @@ class BookingAdminController extends Controller
                 'subject' => $mail['subject'], 'body' => $mail['body'],
                 'note'    => '<code>[review_button]</code> becomes a “Rate your stay” button and <code>[review_qr]</code> a QR code.' . $tplLink('Edit the default template'),
                 'footerNote' => $booking->thank_you_sent_at ? 'Already sent ' . $booking->thank_you_sent_at->diffForHumans() : null,
-            ];
+            ] + $accounts;
         }
 
         $tpl = EmailTemplate::where('key', 'booking_confirmation')->first();
@@ -258,7 +261,7 @@ class BookingAdminController extends Controller
             'subject' => $mail['subject'], 'body' => $mail['body'],
             'note'    => 'Edit the text before sending; the preview shows exactly what the guest receives.' . $tplLink('Manage the default template'),
             'footerNote' => null,
-        ];
+        ] + $accounts;
     }
 
     public function updateStatus(Request $request, Booking $booking)
@@ -315,10 +318,10 @@ class BookingAdminController extends Controller
      */
     public function sendConfirmationEmail(Request $request, Booking $booking)
     {
-        $data = $request->validate(['subject' => 'required|string|max:255', 'body' => 'required|string']);
+        $data = $request->validate(['subject' => 'required|string|max:255', 'body' => 'required|string', 'mail_account_id' => 'nullable|integer']);
 
         try {
-            $this->sendBookingEmail($booking, 'confirmation', $data['subject'], $data['body']);
+            $this->sendBookingEmail($booking, 'confirmation', $data['subject'], $data['body'], $data['mail_account_id'] ?? null);
         } catch (\Throwable $e) {
             report($e);
             return back()->with('error', 'The email could not be sent: ' . $e->getMessage())->with('open_email_modal', true)->withInput();
@@ -334,10 +337,10 @@ class BookingAdminController extends Controller
      */
     public function sendCompleteEmail(Request $request, Booking $booking)
     {
-        $data = $request->validate(['subject' => 'required|string|max:255', 'body' => 'required|string']);
+        $data = $request->validate(['subject' => 'required|string|max:255', 'body' => 'required|string', 'mail_account_id' => 'nullable|integer']);
 
         try {
-            $this->sendBookingEmail($booking, 'thank_you', $data['subject'], $data['body']);
+            $this->sendBookingEmail($booking, 'thank_you', $data['subject'], $data['body'], $data['mail_account_id'] ?? null);
         } catch (\Throwable $e) {
             report($e);
             return back()->with('error', 'The email could not be sent: ' . $e->getMessage());
@@ -370,19 +373,22 @@ class BookingAdminController extends Controller
         return response($email->html)->header('Content-Security-Policy', "default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'");
     }
 
-    private function mailable(Booking $booking, string $kind, string $subject, string $body): BookingConfirmationMail
+    private function mailable(Booking $booking, string $kind, string $subject, string $body, ?MailAccount $account = null): BookingConfirmationMail
     {
-        return new BookingConfirmationMail($booking, $subject, $body, self::EMAIL_HEADINGS[$kind]);
+        return new BookingConfirmationMail($booking, $subject, $body, self::EMAIL_HEADINGS[$kind], $account);
     }
 
     /** Send one booking email and keep a copy (to, system Cc, subject, text and the HTML as sent). */
-    private function sendBookingEmail(Booking $booking, string $kind, string $subject, string $body): \App\Models\BookingEmail
+    private function sendBookingEmail(Booking $booking, string $kind, string $subject, string $body, ?int $accountId = null): \App\Models\BookingEmail
     {
         $booking->loadMissing('room');
-        $mailable = $this->mailable($booking, $kind, $subject, $body);
+        // Staff send from their own account (else the default); a super admin may pick any active account.
+        $account = MailAccount::resolveFor(auth()->user(), $accountId);
+        $mailable = $this->mailable($booking, $kind, $subject, $body, $account);
         $html = $mailable->render();
 
-        Mail::to($booking->guest_email)->send($mailable); // the system Cc is added by App\Support\MailCc
+        // The system Cc is added by App\Support\MailCc.
+        ($account ? $account->mailer() : Mail::mailer())->to($booking->guest_email)->send($mailable);
 
         $envelope = $mailable->envelope();
         return $booking->emails()->create([
