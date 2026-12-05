@@ -35,6 +35,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Settings → Email / SMTP → "CC every outgoing email".
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, [\App\Support\MailCc::class, 'apply']);
+        // Settings → Email / SMTP → "Save a copy in the Sent folder" (IMAP upload after SMTP).
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSent::class, [\App\Services\SentFolderCopy::class, 'handle']);
 
         Blade::if('canroute', fn (string $route) => (bool) auth()->user()?->canRoute($route));
     }

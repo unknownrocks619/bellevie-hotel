@@ -13,11 +13,17 @@ use Illuminate\Support\Facades\Mail;
  */
 class MailAccount extends Model
 {
-    protected $fillable = ['name', 'host', 'port', 'encryption', 'username', 'password', 'from_address', 'from_name', 'reply_to', 'is_default', 'is_active'];
+    protected $fillable = ['name', 'host', 'port', 'encryption', 'username', 'password', 'from_address', 'from_name', 'reply_to', 'is_default', 'is_active',
+        'save_to_sent', 'imap_host', 'imap_port', 'imap_encryption', 'sent_folder'];
 
     protected $hidden = ['password'];
 
     public const ENCRYPTIONS = ['tls' => 'TLS (port 587)', 'ssl' => 'SSL (port 465)', '' => 'None'];
+
+    public const IMAP_ENCRYPTIONS = ['ssl' => 'SSL (port 993)', 'tls' => 'STARTTLS (port 143)', '' => 'None (port 143)'];
+
+    /** Status of the Sent-folder copy: changes are bookkeeping, not edits. */
+    public array $historyHidden = ['sent_copy_at', 'sent_copy_error'];
 
     protected function casts(): array
     {
@@ -26,6 +32,9 @@ class MailAccount extends Model
             'is_default' => 'boolean',
             'is_active'  => 'boolean',
             'port'       => 'integer',
+            'save_to_sent' => 'boolean',
+            'imap_port'    => 'integer',
+            'sent_copy_at' => 'datetime',
         ];
     }
 
@@ -78,8 +87,25 @@ class MailAccount extends Model
     /** Fields for the edit dialog (never the password itself). */
     public function formData(): array
     {
-        return $this->only(['id', 'name', 'host', 'port', 'encryption', 'username', 'from_address', 'from_name', 'reply_to', 'is_default', 'is_active'])
+        return $this->only(['id', 'name', 'host', 'port', 'encryption', 'username', 'from_address', 'from_name', 'reply_to', 'is_default', 'is_active',
+                'save_to_sent', 'imap_host', 'imap_port', 'imap_encryption', 'sent_folder'])
             + ['has_password' => (bool) $this->getRawOriginal('password')];
+    }
+
+    /** IMAP server for the Sent copy: its own host, else the SMTP host (cPanel uses the same one). */
+    public function imapHost(): string
+    {
+        return $this->imap_host ?: $this->host;
+    }
+
+    /** Record the outcome of a Sent-folder copy without touching updated_at or History. */
+    public function recordSentCopy(?string $error, ?string $folder = null): void
+    {
+        $data = $error === null
+            ? ['sent_copy_at' => now(), 'sent_copy_error' => null] + ($folder && !$this->sent_folder ? ['sent_folder' => $folder] : [])
+            : ['sent_copy_error' => mb_substr(now()->format('d M H:i') . ' — ' . $error, 0, 500)];
+        static::whereKey($this->id)->update($data); // query update: no model events
+        $this->forceFill($data);
     }
 
     /** Make this the only default account. */

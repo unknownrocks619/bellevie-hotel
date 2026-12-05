@@ -355,7 +355,15 @@
                                             @unless($acc->is_active)<span class="badge bg-light text-secondary border ms-1">Off</span>@endunless
                                         </td>
                                         <td>{{ $acc->from_name ?: '—' }}<div class="small text-muted">{{ $acc->from_address }}</div></td>
-                                        <td class="small">{{ $acc->host }}:{{ $acc->port }}<div class="text-muted">{{ $acc->encryption ? strtoupper($acc->encryption) : 'No encryption' }}{{ $acc->username ? ' · ' . $acc->username : '' }}</div></td>
+                                        <td class="small">{{ $acc->host }}:{{ $acc->port }}<div class="text-muted">{{ $acc->encryption ? strtoupper($acc->encryption) : 'No encryption' }}{{ $acc->username ? ' · ' . $acc->username : '' }}</div>
+                                            @if($acc->save_to_sent)
+                                                @if($acc->sent_copy_error)
+                                                    <div class="text-danger" title="{{ $acc->sent_copy_error }}"><i class="bi bi-exclamation-triangle"></i> Sent copy failed — {{ \Illuminate\Support\Str::limit($acc->sent_copy_error, 70) }}</div>
+                                                @else
+                                                    <div class="text-success"><i class="bi bi-folder-check"></i> Copies to {{ $acc->sent_folder ?: 'Sent folder' }}{{ $acc->sent_copy_at ? ' · last ' . $acc->sent_copy_at->diffForHumans() : '' }}</div>
+                                                @endif
+                                            @endif
+                                        </td>
                                         <td class="text-center">{{ $acc->users_count ?: '—' }}</td>
                                         <td class="text-end pe-3 text-nowrap">
                                             @canroute('admin.settings.mail-accounts.test')
@@ -564,6 +572,20 @@
                             <select name="encryption" class="form-select">@foreach(\App\Models\MailAccount::ENCRYPTIONS as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
                         <div class="col-md-6"><label class="form-label">Username</label><input name="username" class="form-control" autocomplete="off"></div>
                         <div class="col-md-6"><label class="form-label">Password</label><input type="password" name="password" class="form-control" autocomplete="new-password"><div class="form-text" id="maPwHint"></div></div>
+                        <div class="col-12"><hr class="my-1"></div>
+                        <div class="col-12">
+                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="save_to_sent" value="1" id="maSaveSent"><label class="form-check-label" for="maSaveSent">Save a copy in the mailbox's Sent folder</label></div>
+                            <div class="form-text">SMTP only delivers the email. With this on, the app also puts a copy in the Sent folder over IMAP (same username and password), so it shows in webmail and on phones. Use Test to check it.</div>
+                        </div>
+                        <div class="col-12" id="maImap">
+                            <div class="row g-3">
+                                <div class="col-md-6"><label class="form-label">IMAP host</label><input name="imap_host" class="form-control" placeholder="Same as SMTP host"></div>
+                                <div class="col-md-3"><label class="form-label">IMAP port</label><input type="number" name="imap_port" class="form-control" value="993" min="1" max="65535"></div>
+                                <div class="col-md-3"><label class="form-label">Encryption</label>
+                                    <select name="imap_encryption" class="form-select">@foreach(\App\Models\MailAccount::IMAP_ENCRYPTIONS as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
+                                <div class="col-md-6"><label class="form-label">Sent folder</label><input name="sent_folder" class="form-control" placeholder="Find automatically (e.g. INBOX.Sent)"></div>
+                            </div>
+                        </div>
                         <div class="col-12 d-flex gap-4">
                             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" value="1" id="maActive" checked><label class="form-check-label" for="maActive">Active</label></div>
                             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_default" value="1" id="maDefault"><label class="form-check-label" for="maDefault">Default account (system emails, staff without their own)</label></div>
@@ -594,9 +616,22 @@
                     form.elements.encryption.value = acc.encryption ?? '';
                     document.getElementById('maActive').checked = !!acc.is_active;
                     document.getElementById('maDefault').checked = !!acc.is_default;
+                    ['imap_host', 'sent_folder'].forEach(k => form.elements[k].value = acc[k] ?? '');
+                    form.elements.imap_port.value = acc.imap_port ?? 993;
+                    form.elements.imap_encryption.value = acc.imap_encryption ?? '';
+                    document.getElementById('maSaveSent').checked = !!acc.save_to_sent;
                 }
+                toggleImap();
                 modal.show();
             };
+            const saveSent = document.getElementById('maSaveSent');
+            const toggleImap = () => document.getElementById('maImap').classList.toggle('d-none', !saveSent.checked);
+            saveSent.addEventListener('change', toggleImap);
+            form.elements.imap_encryption.addEventListener('change', e => {
+                const port = form.elements.imap_port;
+                if (e.target.value === 'ssl' && port.value === '143') port.value = 993;
+                if (e.target.value !== 'ssl' && port.value === '993') port.value = 143;
+            });
             document.querySelectorAll('[data-mail-account]').forEach(b => b.addEventListener('click', () => {
                 open(b.dataset.mailAccount === 'new' ? null : JSON.parse(b.dataset.mailAccount));
             }));
