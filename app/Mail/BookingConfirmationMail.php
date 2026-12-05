@@ -20,6 +20,7 @@ class BookingConfirmationMail extends Mailable
         public string $emailBody,
         public string $heading = 'Booking Confirmed',
         public ?\App\Models\MailAccount $account = null, // the account it goes out through (From / Reply-To)
+        public string $kind = 'confirmation',               // confirmation | thank_you (emails/booking-confirmation.blade.php)
     ) {}
 
     public function envelope(): Envelope
@@ -51,6 +52,7 @@ class BookingConfirmationMail extends Mailable
                 'bodyText' => $this->emailBody,
                 'booking'  => $this->booking,
                 'heading'  => $this->heading,
+                'kind'     => $this->kind,
             ],
         );
     }

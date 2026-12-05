@@ -210,7 +210,7 @@
         @php
             $__navUser = Auth::user();
             $__navShow = [];
-            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.reviews.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.settings.index']] as $__sec => $__routes) {
+            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.reviews.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.email-design.index', 'admin.settings.index']] as $__sec => $__routes) {
                 $__navShow[$__sec] = collect($__routes)->contains(fn ($r) => $__navUser->canRoute($r));
             }
             $__navShow['System'] = $__navShow['System'] || $__navUser->isSuperAdmin() || $__navUser->canViewHistory();
@@ -400,6 +400,12 @@
         <a href="{{ route('admin.email-templates.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.email-templates.*') ? 'active' : '' }}">
             <i class="bi bi-envelope-paper"></i> Email Templates
+        </a>
+        @endif
+        @if($__navUser->canRoute('admin.email-design.index'))
+        <a href="{{ route('admin.email-design.index') }}"
+            class="nav-link {{ request()->routeIs('admin.email-design.*') ? 'active' : '' }}">
+            <i class="bi bi-palette"></i> Email Design
         </a>
         @endif
         @if($__navUser->canRoute('admin.settings.index'))

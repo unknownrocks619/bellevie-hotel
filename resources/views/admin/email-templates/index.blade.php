@@ -4,7 +4,9 @@
 
 
 <div class="card">
-    <div class="card-header"><i class="bi bi-envelope-paper me-2"></i>Email Templates</div>
+    <div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-envelope-paper me-2"></i>Email Templates</span>
+        @canroute('admin.email-design.index')<a href="{{ route('admin.email-design.index') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-palette me-1"></i>Email design &amp; previews</a>@endcanroute
+    </div>
     <div class="card-body p-0">
         <table class="table table-hover mb-0">
             <thead style="background:#f8f9fa;">

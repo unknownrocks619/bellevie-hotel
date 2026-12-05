@@ -19,6 +19,7 @@ use App\Http\Controllers\Admin\TestimonialController;
 use App\Http\Controllers\Admin\PageAdminController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\EmailTemplateController;
+use App\Http\Controllers\Admin\EmailDesignController;
 use App\Http\Controllers\Admin\MailAccountController;
 use App\Http\Controllers\Admin\LeadEmailController;
 use App\Http\Controllers\Admin\AmenityController;
@@ -209,5 +210,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/email-templates', [EmailTemplateController::class, 'index'])->name('email-templates.index');
         Route::get('/email-templates/{emailTemplate}/edit', [EmailTemplateController::class, 'edit'])->name('email-templates.edit');
         Route::put('/email-templates/{emailTemplate}', [EmailTemplateController::class, 'update'])->name('email-templates.update');
+        Route::get('/settings/email-design', [EmailDesignController::class, 'index'])->name('email-design.index');
+        Route::put('/settings/email-design', [EmailDesignController::class, 'update'])->name('email-design.update');
+        Route::get('/settings/email-design/preview/{design}', [EmailDesignController::class, 'preview'])->name('email-design.preview');
     });
 });

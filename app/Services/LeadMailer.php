@@ -53,6 +53,7 @@ class LeadMailer
             'subject'   => $subject,
             'bodyText'  => $body,
             'hotelName' => $hotel,
+            'reference' => $lead->reference,
             'signature' => [
                 'name'    => $sender->name,
                 'title'   => $sender->job_title,

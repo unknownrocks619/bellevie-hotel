@@ -21,7 +21,9 @@
                         <label class="form-label">Body</label>
                         <textarea name="body" id="tpl-body" rows="14" class="form-control" required>{{ old('body', $template->body) }}</textarea>
                         <div class="form-text">
-                            This is the message text only — the header, footer and styling of the email are fixed.
+                            This is the message text only — the header, footer and styling come from
+                            @if(auth()->user()->canRoute('admin.email-design.index'))<a href="{{ route('admin.email-design.index') }}" target="_blank">Email Design</a>@else Email Design @endif.
+                            Booking confirmations add the stay details card under this text automatically.
                             Use the shortcodes below and click one to insert it at your cursor.
                         </div>
                         @error('body') <div class="text-danger small mt-1">{{ $message }}</div> @enderror

@@ -87,6 +87,7 @@ class Permissions
         'System' => [
             'page_builder'    => ['label' => 'Page Builder (Home & Contact)', 'actions' => ['view', 'edit'], 'routes' => ['admin.builder.editHome', 'admin.builder.saveHome', 'admin.builder.editContact', 'admin.builder.saveContact']],
             'email_templates' => ['label' => 'Email Templates', 'actions' => ['view', 'edit'], 'routes' => ['admin.email-templates.']],
+            'email_design'    => ['label' => 'Email Design',    'hint' => 'Logo and footer of every email, with a preview of each email', 'actions' => ['view', 'edit'], 'routes' => ['admin.email-design.']],
             'settings'        => ['label' => 'Settings',        'actions' => ['view', 'edit'], 'routes' => ['admin.settings.']],
         ],
     ];
@@ -128,6 +129,7 @@ class Permissions
         'admin.bookings.invoice.destroy' => 'invoice_delete', // needs "Delete invoices"
         'admin.leads.assign'           => 'assign', // change the owner (needs "Assign to staff")
         'admin.leads.claim'            => 'view',   // take an unassigned lead: anyone who can see leads
+        'admin.email-design.preview'   => 'view',   // preview frames on the Email Design page
         'admin.gallery.import'         => 'create',
         'admin.gallery.cloudinaryLibrary' => 'view',
     ];

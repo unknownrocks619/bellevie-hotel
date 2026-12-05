@@ -334,6 +334,13 @@
                             <small class="text-muted">Every email the system sends (booking confirmations, lead replies, alerts, review requests…) is copied to this address. Separate several with commas. Leave empty to turn it off.</small>
                         </div>
 
+                        @canroute('admin.email-design.index')
+                        <div class="d-flex align-items-center gap-3 border rounded p-3 mt-4" style="background:#C9A2270a;">
+                            <i class="bi bi-palette fs-4" style="color:#8A6D12;"></i>
+                            <div class="flex-grow-1"><div class="fw-semibold">Email design</div><div class="small text-muted">Logo and footer of every email, and a preview of each email guests, clients and staff receive.</div></div>
+                            <a href="{{ route('admin.email-design.index') }}" class="btn btn-sm btn-outline-secondary text-nowrap">Open <i class="bi bi-arrow-right"></i></a>
+                        </div>
+                        @endcanroute
                         <div class="d-flex justify-content-between align-items-end mt-4 mb-2">
                             <div>
                                 <h6 class="mb-0">Sending accounts (SMTP)</h6>

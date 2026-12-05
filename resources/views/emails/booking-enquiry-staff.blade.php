@@ -1,128 +1,63 @@
-<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>New Booking Enquiry — {{ $booking->booking_reference }}</title>
-</head>
-<body style="margin:0;padding:0;background:#f4f4f4;font-family:Georgia,'Times New Roman',serif;color:#333;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:32px 0;">
-<tr>
-<td align="center">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:10px;overflow:hidden;">
+{{--
+    Staff alert: a guest submitted a booking enquiry on the website. Internal style.
+    Vars: $booking, $confirmationUrl (signed link, expires in 1 hour)
+--}}
+@extends('emails.layouts.brand')
+@php
+    $b = \App\Support\MailBrand::data();
+    $variant = 'internal';
+    $pageTitle = 'New booking enquiry — ' . $booking->booking_reference;
+    $headerRight = ['BOOKINGS · INTERNAL'];
+    $preheader = $booking->guest_first_name . ' ' . $booking->guest_last_name . ' · ' . ($booking->room->name ?? 'Room') . ' · ' . \Carbon\Carbon::parse($booking->check_in)->format('d M') . ' – ' . \Carbon\Carbon::parse($booking->check_out)->format('d M Y');
+    $label = 'font-size:10.5px;letter-spacing:.14em;color:#6B655A;';
+    $guests = $booking->adults . ' adult' . ($booking->adults == 1 ? '' : 's') . ($booking->children ? ', ' . $booking->children . ' child' . ($booking->children == 1 ? '' : 'ren') : '');
+@endphp
 
+@section('content')
     <tr>
-        <td style="background:#0D1B2A;padding:28px 32px;text-align:center;">
-            <div style="color:#C9A227;font-size:.7rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;margin-bottom:4px;">
-                Bellevie Hotel
-            </div>
-            <div style="color:#fff;font-size:1.3rem;">Booking Enquiry Received</div>
+        <td class="em-pad" style="padding:30px 36px 4px;">
+            <div style="font-size:11px;letter-spacing:.2em;color:{{ $b['goldText'] }};font-weight:600;">NEW BOOKING ENQUIRY FROM THE WEBSITE</div>
+            <div style="font-family:{{ $b['serif'] }};font-weight:600;font-size:28px;line-height:1.2;color:{{ $b['navy'] }};padding-top:8px;">{{ $booking->guest_first_name }} {{ $booking->guest_last_name }} would like to stay {{ $booking->nights }} night{{ $booking->nights == 1 ? '' : 's' }}</div>
+            <div style="font-size:13.5px;color:#5A5A5A;padding-top:6px;">Reference {{ $booking->booking_reference }} · please confirm availability with the guest.</div>
         </td>
     </tr>
 
     <tr>
-        <td style="padding:32px;">
-            <p style="margin:0 0 16px;font-size:1rem;line-height:1.6;">
-                Hello,
-            </p>
-            <p style="margin:0 0 24px;font-size:1rem;line-height:1.6;">
-                A new booking enquiry has been submitted on the website. Details below:
-            </p>
-
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-                   style="background:#f5f0e8;border-radius:8px;margin-bottom:24px;">
+        <td class="em-pad" style="padding:20px 36px 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E6DFD0;border-radius:4px;border-collapse:separate;font-size:13px;">
                 <tr>
-                    <td style="padding:20px 24px;">
-                        <div style="font-size:.75rem;color:#666;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">
-                            Enquiry Reference
-                        </div>
-                        <div style="font-size:1.4rem;font-weight:bold;color:#C9A227;letter-spacing:1px;font-family:'Courier New',monospace;">
-                            {{ $booking->booking_reference }}
-                        </div>
-                    </td>
-                </tr>
-            </table>
-
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
-                <tr>
-                    <td style="padding:6px 0;font-size:.9rem;color:#666;width:40%;">Guest</td>
-                    <td style="padding:6px 0;font-size:.9rem;font-weight:600;">{{ $booking->guest_first_name }} {{ $booking->guest_last_name }}</td>
+                    <td class="em-col" width="50%" valign="top" style="padding:12px 18px;border-bottom:1px solid #EFEAE0;border-right:1px solid #EFEAE0;"><div style="{{ $label }}">ROOM</div><div style="font-weight:500;padding-top:3px;">{{ $booking->room->name ?? '—' }}</div></td>
+                    <td class="em-col" valign="top" style="padding:12px 18px;border-bottom:1px solid #EFEAE0;"><div style="{{ $label }}">GUESTS</div><div style="font-weight:500;padding-top:3px;">{{ $guests }}</div></td>
                 </tr>
                 <tr>
-                    <td style="padding:6px 0;font-size:.9rem;color:#666;">Email</td>
-                    <td style="padding:6px 0;font-size:.9rem;font-weight:600;"><a href="mailto:{{ $booking->guest_email }}" style="color:#0D1B2A;">{{ $booking->guest_email }}</a></td>
-                </tr>
-                @if($booking->guest_phone)
-                <tr>
-                    <td style="padding:6px 0;font-size:.9rem;color:#666;">Phone</td>
-                    <td style="padding:6px 0;font-size:.9rem;font-weight:600;">{{ $booking->guest_phone }}</td>
-                </tr>
-                @endif
-                <tr>
-                    <td style="padding:6px 0;font-size:.9rem;color:#666;border-top:1px solid #eee;">Room</td>
-                    <td style="padding:6px 0;font-size:.9rem;font-weight:600;border-top:1px solid #eee;">{{ $booking->room->name ?? '—' }}</td>
+                    <td class="em-col" width="50%" valign="top" style="padding:12px 18px;border-bottom:1px solid #EFEAE0;border-right:1px solid #EFEAE0;"><div style="{{ $label }}">CHECK-IN</div><div style="font-weight:500;padding-top:3px;">{{ \Carbon\Carbon::parse($booking->check_in)->format('D, d M Y') }}</div></td>
+                    <td class="em-col" valign="top" style="padding:12px 18px;border-bottom:1px solid #EFEAE0;"><div style="{{ $label }}">CHECK-OUT</div><div style="font-weight:500;padding-top:3px;">{{ \Carbon\Carbon::parse($booking->check_out)->format('D, d M Y') }}</div></td>
                 </tr>
                 <tr>
-                    <td style="padding:6px 0;font-size:.9rem;color:#666;">Check-in</td>
-                    <td style="padding:6px 0;font-size:.9rem;font-weight:600;">{{ \Carbon\Carbon::parse($booking->check_in)->format('l, F d, Y') }}</td>
-                </tr>
-                <tr>
-                    <td style="padding:6px 0;font-size:.9rem;color:#666;">Check-out</td>
-                    <td style="padding:6px 0;font-size:.9rem;font-weight:600;">{{ \Carbon\Carbon::parse($booking->check_out)->format('l, F d, Y') }}</td>
-                </tr>
-                <tr>
-                    <td style="padding:6px 0;font-size:.9rem;color:#666;">Nights</td>
-                    <td style="padding:6px 0;font-size:.9rem;font-weight:600;">{{ $booking->nights }}</td>
-                </tr>
-                <tr>
-                    <td style="padding:6px 0;font-size:.9rem;color:#666;">Guests</td>
-                    <td style="padding:6px 0;font-size:.9rem;font-weight:600;">
-                        {{ $booking->adults }} Adult{{ $booking->adults > 1 ? 's' : '' }}
-                        @if($booking->children > 0), {{ $booking->children }} Child{{ $booking->children > 1 ? 'ren' : '' }}@endif
-                    </td>
+                    <td class="em-col" width="50%" valign="top" style="padding:12px 18px;border-right:1px solid #EFEAE0;"><div style="{{ $label }}">CONTACT</div><div style="font-weight:500;padding-top:3px;"><a href="mailto:{{ $booking->guest_email }}" style="color:{{ $b['navy'] }};">{{ $booking->guest_email }}</a>@if($booking->guest_phone)<br>{{ $booking->guest_phone }}@endif</div></td>
+                    <td class="em-col" valign="top" style="padding:12px 18px;"><div style="{{ $label }}">TOTAL</div><div style="font-family:{{ $b['serif'] }};font-size:20px;font-weight:600;color:{{ $b['navy'] }};padding-top:1px;">{{ \App\Support\MailBrand::money($booking->total_amount, $b['currency']) }}</div></td>
                 </tr>
                 @if($booking->special_requests)
                 <tr>
-                    <td style="padding:6px 0;font-size:.9rem;color:#666;">Special Requests</td>
-                    <td style="padding:6px 0;font-size:.9rem;font-weight:600;">{{ $booking->special_requests }}</td>
+                    <td colspan="2" style="padding:14px 18px;background:#FAF7F0;border-top:1px solid #E6DFD0;line-height:1.6;color:#3A3A3A;font-style:italic;">“{{ $booking->special_requests }}”</td>
                 </tr>
                 @endif
-                <tr>
-                    <td style="padding:10px 0 6px;font-size:.95rem;color:#0D1B2A;border-top:1px solid #eee;font-weight:700;">Total</td>
-                    <td style="padding:10px 0 6px;font-size:1.1rem;color:#C9A227;border-top:1px solid #eee;font-weight:700;">
-                        ${{ number_format((float) $booking->total_amount, 2) }}
-                    </td>
-                </tr>
             </table>
-
-            <div style="text-align:center;margin-bottom:24px;">
-                <a href="{{ $confirmationUrl }}"
-                   style="display:inline-block;background:#C9A227;color:#fff;text-decoration:none;
-                          padding:12px 32px;border-radius:6px;font-size:.95rem;font-weight:600;">
-                    View Enquiry Details
-                </a>
-            </div>
-
-            <p style="margin:0 0 8px;font-size:.8rem;color:#999;text-align:center;">
-                This link expires in 1 hour. Afterwards, look up this enquiry by its reference number
-                in Admin → Bookings.
-            </p>
-
-            <p style="margin:24px 0 0;font-size:.9rem;line-height:1.6;">
-                Please follow up with the guest to confirm availability and finalise the booking.
-            </p>
         </td>
     </tr>
 
     <tr>
-        <td style="background:#f8f9fa;padding:16px 32px;text-align:center;font-size:.75rem;color:#999;">
-            &copy; {{ date('Y') }} Bellevie Hotel. All rights reserved.
+        <td class="em-pad" style="padding:22px 36px 0;">
+            <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+                <td style="background:{{ $b['navy'] }};border-radius:2px;"><a href="{{ $confirmationUrl }}" style="display:inline-block;color:#FFFFFF;text-decoration:none;font-size:12px;letter-spacing:.1em;font-weight:600;padding:12px 24px;">VIEW ENQUIRY</a></td>
+            </tr></table>
+            <div style="font-size:12px;color:#6B655A;padding-top:10px;">This link expires in 1 hour. After that, find the enquiry by its reference in Admin › Bookings.</div>
         </td>
     </tr>
 
-</table>
-</td>
-</tr>
-</table>
-</body>
-</html>
+    <tr>
+        <td class="em-pad" style="padding:26px 36px 30px;">
+            <div style="border-top:1px solid #EFEAE0;padding-top:16px;font-size:11.5px;color:#6B655A;line-height:1.6;">Automated alert from the {{ $b['name'] }} website.</div>
+        </td>
+    </tr>
+@endsection

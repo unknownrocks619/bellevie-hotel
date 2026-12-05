@@ -1,40 +1,148 @@
-<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{{ $heading ?? 'Booking Confirmed' }} — {{ $booking->booking_reference }}</title>
-</head>
-<body style="margin:0;padding:0;background:#f4f4f4;font-family:Georgia,'Times New Roman',serif;color:#333;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:32px 0;">
-<tr>
-<td align="center">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:10px;overflow:hidden;">
+{{--
+    Guest emails sent from a booking: confirmation ($kind = confirmation) and thank-you & review ($kind = thank_you).
+    Vars: $booking, $bodyText (the message staff wrote), $heading, $kind.
+    Confirmation adds the stay card, payment summary and "Before you arrive" under the message.
+--}}
+@extends('emails.layouts.brand')
+@php
+    $b = \App\Support\MailBrand::data();
+    $kind = $kind ?? 'confirmation';
+    $variant = 'banner';
+    $first = $booking->guest_first_name ?: 'there';
+    $pageTitle = ($heading ?? 'Booking Confirmed') . ' — ' . $booking->booking_reference;
+    $isThanks = $kind === 'thank_you';
+    $preheader = $isThanks
+        ? 'Thank you for staying with us — tell us how it went.'
+        : 'Your stay is confirmed · ' . $booking->booking_reference . ' · ' . $booking->check_in?->format('d M') . ' – ' . $booking->check_out?->format('d M Y');
+    $footerReason = $isThanks ? 'You received this email because you stayed at ' . $b['name'] . '.' : 'You received this email because you booked a stay with ' . $b['name'] . '.';
+    $label = 'font-size:11px;letter-spacing:.14em;color:#6B655A;font-weight:500;';
+    $guests = $booking->adults . ' adult' . ($booking->adults == 1 ? '' : 's') . ($booking->children ? ', ' . $booking->children . ' child' . ($booking->children == 1 ? '' : 'ren') : '');
+    $money = fn ($v) => \App\Support\MailBrand::money($v, $b['currency']);
+    $paymentLabel = $booking->payment_status === 'pending' ? 'Due at the hotel' : \App\Models\Booking::PAYMENT_STYLES[$booking->payment_status]['label'] ?? ucfirst(str_replace('_', ' ', (string) $booking->payment_status));
+@endphp
 
+@section('content')
     <tr>
-        <td style="background:#0D1B2A;padding:28px 32px;text-align:center;">
-            <div style="color:#C9A227;font-size:.7rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;margin-bottom:4px;">
-                Bellevie Hotel
-            </div>
-            <div style="color:#fff;font-size:1.3rem;">{{ $heading ?? 'Booking Confirmed' }}</div>
+        <td class="em-pad" align="center" style="padding:44px 48px 6px;">
+            <div style="font-size:11px;letter-spacing:.24em;color:{{ $b['goldText'] }};font-weight:600;">{{ $isThanks ? 'THANK YOU' : 'RESERVATION CONFIRMED' }}</div>
+            <h1 class="em-h1" style="margin:12px 0 0;font-family:{{ $b['serif'] }};font-weight:500;font-size:38px;line-height:1.15;color:{{ $b['navy'] }};">
+                {{ $isThanks ? 'It was a pleasure to host you, ' . $first : 'We look forward to welcoming you, ' . $first }}
+            </h1>
         </td>
     </tr>
 
     <tr>
-        <td style="padding:32px;">
+        <td class="em-pad" style="padding:22px 48px 0;font-size:14.5px;line-height:1.75;color:#3A3A3A;">
             @include('emails.partials.booking-body')
         </td>
     </tr>
 
+    @unless($isThanks)
+    {{-- Stay card --}}
     <tr>
-        <td style="background:#f8f9fa;padding:16px 32px;text-align:center;font-size:.75rem;color:#999;">
-            &copy; {{ date('Y') }} Bellevie Hotel. All rights reserved.
+        <td class="em-pad" style="padding:30px 48px 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E6DFD0;border-radius:4px;border-collapse:separate;">
+                <tr>
+                    <td colspan="3" style="background:#FAF7F0;border-bottom:1px solid #E6DFD0;padding:16px 22px;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+                            <td style="{{ $label }}">CONFIRMATION NO.</td>
+                            <td align="right" style="font-family:{{ $b['serif'] }};font-size:22px;font-weight:600;color:{{ $b['navy'] }};letter-spacing:.04em;white-space:nowrap;padding-left:12px;">{{ $booking->booking_reference }}</td>
+                        </tr></table>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="3" style="padding:0;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+                            <td class="em-col" width="50%" valign="top" style="padding:20px 22px;border-right:1px solid #E6DFD0;">
+                                <div style="{{ $label }}">CHECK-IN</div>
+                                <div style="font-family:{{ $b['serif'] }};font-size:24px;color:{{ $b['navy'] }};padding-top:6px;font-weight:500;">{{ $booking->check_in?->format('D, d M Y') }}</div>
+                                @if($b['checkIn'])<div style="font-size:13px;color:#5A5A5A;padding-top:2px;">From {{ \App\Support\MailBrand::time($b['checkIn']) }}</div>@endif
+                            </td>
+                            <td class="em-col" width="50%" valign="top" style="padding:20px 22px;">
+                                <div style="{{ $label }}">CHECK-OUT</div>
+                                <div style="font-family:{{ $b['serif'] }};font-size:24px;color:{{ $b['navy'] }};padding-top:6px;font-weight:500;">{{ $booking->check_out?->format('D, d M Y') }}</div>
+                                @if($b['checkOut'])<div style="font-size:13px;color:#5A5A5A;padding-top:2px;">Until {{ \App\Support\MailBrand::time($b['checkOut']) }}</div>@endif
+                            </td>
+                        </tr></table>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="em-col" width="34%" valign="top" style="padding:16px 22px;border-top:1px solid #E6DFD0;"><div style="{{ $label }}">ROOM</div><div style="font-size:14px;padding-top:4px;font-weight:500;">{{ $booking->room->name ?? '—' }}</div></td>
+                    <td class="em-col" width="22%" valign="top" style="padding:16px 22px;border-top:1px solid #E6DFD0;"><div style="{{ $label }}">NIGHTS</div><div style="font-size:14px;padding-top:4px;font-weight:500;">{{ $booking->nights }}</div></td>
+                    <td class="em-col" valign="top" style="padding:16px 22px;border-top:1px solid #E6DFD0;"><div style="{{ $label }}">GUESTS</div><div style="font-size:14px;padding-top:4px;font-weight:500;">{{ $guests }}</div></td>
+                </tr>
+            </table>
         </td>
     </tr>
 
-</table>
-</td>
-</tr>
-</table>
-</body>
-</html>
+    {{-- Payment summary --}}
+    @if((float) $booking->total_amount > 0)
+    <tr>
+        <td class="em-pad" style="padding:28px 48px 0;">
+            <div style="{{ $label }}padding-bottom:6px;">PAYMENT SUMMARY</div>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
+                <tr>
+                    <td style="padding:9px 0;border-bottom:1px solid #EFEAE0;">{{ $booking->room->name ?? 'Room' }} · {{ $booking->nights }} night{{ $booking->nights == 1 ? '' : 's' }}@if($booking->price_per_night) × {{ $money($booking->price_per_night) }}@endif</td>
+                    <td align="right" style="padding:9px 0;border-bottom:1px solid #EFEAE0;white-space:nowrap;">{{ $money($booking->subtotal ?: $booking->price_per_night * $booking->nights) }}</td>
+                </tr>
+                @if((float) $booking->discount_amount > 0)
+                <tr>
+                    <td style="padding:9px 0;border-bottom:1px solid #EFEAE0;color:#5A5A5A;">Discount</td>
+                    <td align="right" style="padding:9px 0;border-bottom:1px solid #EFEAE0;color:#5A5A5A;white-space:nowrap;">− {{ $money($booking->discount_amount) }}</td>
+                </tr>
+                @endif
+                @if((float) $booking->tax_amount > 0)
+                <tr>
+                    <td style="padding:9px 0;border-bottom:1px solid #EFEAE0;color:#5A5A5A;">{{ \App\Models\Setting::vatLabel() }}</td>
+                    <td align="right" style="padding:9px 0;border-bottom:1px solid #EFEAE0;color:#5A5A5A;white-space:nowrap;">{{ $money($booking->tax_amount) }}</td>
+                </tr>
+                @endif
+                <tr>
+                    <td style="padding:14px 0 4px;font-weight:600;">Total</td>
+                    <td align="right" style="padding:14px 0 4px;font-family:{{ $b['serif'] }};font-size:26px;font-weight:600;color:{{ $b['navy'] }};white-space:nowrap;">{{ $money($booking->total_amount) }}</td>
+                </tr>
+                @if($booking->payment_status)
+                <tr><td colspan="2" align="right" style="font-size:12.5px;color:#5A5A5A;">Payment: <span style="color:{{ $b['goldText'] }};font-weight:500;">{{ $paymentLabel }}</span></td></tr>
+                @endif
+            </table>
+        </td>
+    </tr>
+    @endif
+
+    <tr>
+        <td class="em-pad" align="center" style="padding:30px 48px 0;font-size:12.5px;color:#5A5A5A;">
+            Need to change anything? Simply reply to this email.
+        </td>
+    </tr>
+
+    {{-- Before you arrive --}}
+    @if($b['address'] || $b['phone'] || $b['email'])
+    <tr>
+        <td class="em-pad" style="padding:30px 48px 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #EFEAE0;"><tr><td style="padding-top:24px;">
+                <div style="font-family:{{ $b['serif'] }};font-size:22px;color:{{ $b['navy'] }};font-weight:500;padding-bottom:12px;">Before you arrive</div>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+                    @if($b['address'])
+                    <td class="em-col" width="50%" valign="top" style="padding-right:16px;padding-bottom:12px;">
+                        <div style="font-size:13px;font-weight:600;"><span style="color:{{ $b['gold'] }};">&#9679;</span>&nbsp; Getting here</div>
+                        <div style="font-size:12.5px;color:#5A5A5A;line-height:1.6;padding-top:3px;">{{ $b['address'] }}<br><a href="https://www.google.com/maps/search/?api=1&amp;query={{ urlencode($b['name'] . ', ' . $b['address']) }}">Open in Maps</a></div>
+                    </td>
+                    @endif
+                    @if($b['phone'] || $b['email'])
+                    <td class="em-col" valign="top" style="padding-bottom:12px;">
+                        <div style="font-size:13px;font-weight:600;"><span style="color:{{ $b['gold'] }};">&#9679;</span>&nbsp; Front desk</div>
+                        <div style="font-size:12.5px;color:#5A5A5A;line-height:1.6;padding-top:3px;">
+                            @if($b['phone'])<a href="tel:{{ preg_replace('/[^0-9+]/', '', $b['phone']) }}" style="color:#5A5A5A;text-decoration:none;">{{ $b['phone'] }}</a><br>@endif
+                            @if($b['email'])<a href="mailto:{{ $b['email'] }}">{{ $b['email'] }}</a>@endif
+                        </div>
+                    </td>
+                    @endif
+                </tr></table>
+            </td></tr></table>
+        </td>
+    </tr>
+    @endif
+    @endunless
+
+    <tr><td style="padding:0 0 40px;font-size:0;line-height:0;">&nbsp;</td></tr>
+@endsection

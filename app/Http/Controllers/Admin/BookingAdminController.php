@@ -375,7 +375,7 @@ class BookingAdminController extends Controller
 
     private function mailable(Booking $booking, string $kind, string $subject, string $body, ?MailAccount $account = null): BookingConfirmationMail
     {
-        return new BookingConfirmationMail($booking, $subject, $body, self::EMAIL_HEADINGS[$kind], $account);
+        return new BookingConfirmationMail($booking, $subject, $body, self::EMAIL_HEADINGS[$kind], $account, $kind);
     }
 
     /** Send one booking email and keep a copy (to, system Cc, subject, text and the HTML as sent). */

@@ -65,7 +65,7 @@
                         <input type="hidden" name="via" value="{{ $via }}">
 
                         <div class="text-center mb-1 fw-semibold">Your overall rating</div>
-                        @php $current = (int) old('rating', $review->rating ?? 0); @endphp
+                        @php $current = (int) old('rating', $review->rating ?? (in_array((int) request('rating'), [1, 2, 3, 4, 5], true) ? (int) request('rating') : 0)); @endphp {{-- ?rating= from the stars in the thank-you email --}}
                         <div class="rv-stars" role="radiogroup" aria-label="Star rating">
                             @foreach([5 => 'Excellent', 4 => 'Very good', 3 => 'Good', 2 => 'Fair', 1 => 'Poor'] as $n => $word)
                                 <input type="radio" name="rating" id="star{{ $n }}" value="{{ $n }}" data-word="{{ $word }}" @checked($current === $n) required>
