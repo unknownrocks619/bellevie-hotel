@@ -19,6 +19,8 @@ use App\Http\Controllers\Admin\TestimonialController;
 use App\Http\Controllers\Admin\PageAdminController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\EmailTemplateController;
+use App\Http\Controllers\Admin\MailAccountController;
+use App\Http\Controllers\Admin\LeadEmailController;
 use App\Http\Controllers\Admin\AmenityController;
 use App\Http\Controllers\Admin\PricingOptimizerController;
 use App\Http\Controllers\Admin\SeoController;
@@ -54,6 +56,10 @@ Route::get('/booking/confirmation/{id}', [BookingController::class, 'confirmatio
     ->name('booking.confirmation')
     ->middleware('signed');
 Route::get('/booking/cancel/{booking}/{token}', [BookingController::class, 'cancel'])->name('booking.cancel');
+
+// Guest reviews ("rate your stay" — link from the thank-you email / QR code)
+Route::get('/review/{token}', [\App\Http\Controllers\Frontend\ReviewController::class, 'show'])->name('review.show');
+Route::post('/review/{token}', [\App\Http\Controllers\Frontend\ReviewController::class, 'store'])->middleware('throttle:10,1')->name('review.store');
 Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
 Route::get('/blog/{post}', [BlogController::class, 'show'])->name('blog.show');
 Route::get('/blog/category/{category}', [BlogController::class, 'category'])->name('blog.category');
@@ -70,7 +76,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->name('login.post');
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     // Every route below is checked against the staff member's permissions (App\Support\Permissions)
-    Route::middleware(['admin.auth', 'admin.permission'])->group(function () {
+    Route::middleware(['admin.auth', 'admin.permission', 'admin.history', 'admin.prefs'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         // My account
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -86,11 +92,26 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/bookings/create', [BookingAdminController::class, 'create'])->name('bookings.create');
         Route::post('/bookings', [BookingAdminController::class, 'store'])->name('bookings.store');
         Route::get('/bookings', [BookingAdminController::class, 'index'])->name('bookings.index');
+        Route::get('/bookings/open', [BookingAdminController::class, 'open'])->name('bookings.open');
         Route::get('/bookings/calendar', [BookingAdminController::class, 'calendar'])->name('bookings.calendar');
         Route::get('/bookings/export', [BookingAdminController::class, 'export'])->name('bookings.export');
         Route::get('/bookings/{booking}', [BookingAdminController::class, 'show'])->name('bookings.show');
         Route::patch('/bookings/{booking}/status', [BookingAdminController::class, 'updateStatus'])->name('bookings.status');
         Route::post('/bookings/{booking}/send-confirmation-email', [BookingAdminController::class, 'sendConfirmationEmail'])->name('bookings.send-confirmation-email');
+        Route::post('/bookings/{booking}/send-complete-email', [BookingAdminController::class, 'sendCompleteEmail'])->name('bookings.send-complete-email');
+        Route::post('/bookings/{booking}/email-preview', [BookingAdminController::class, 'previewEmail'])->name('bookings.email-preview');
+        Route::get('/bookings/{booking}/email-composer', [BookingAdminController::class, 'composer'])->name('bookings.email-composer');
+        Route::get('/bookings/{booking}/emails/{email}', [BookingAdminController::class, 'showEmail'])->name('bookings.emails.show');
+        Route::patch('/bookings/{booking}/payment', [BookingAdminController::class, 'updatePayment'])->name('bookings.payment');
+        Route::patch('/bookings/{booking}/dates', [BookingAdminController::class, 'updateDates'])->name('bookings.dates');
+        Route::patch('/bookings/{booking}/price', [BookingAdminController::class, 'updatePrice'])->name('bookings.price');
+        Route::post('/bookings/{booking}/invoice', [\App\Http\Controllers\Admin\BookingInvoiceController::class, 'store'])->name('bookings.invoice.store');
+        Route::get('/bookings/{booking}/invoice', [\App\Http\Controllers\Admin\BookingInvoiceController::class, 'show'])->name('bookings.invoice.show');
+        Route::delete('/bookings/{booking}/invoice', [\App\Http\Controllers\Admin\BookingInvoiceController::class, 'destroy'])->name('bookings.invoice.destroy');
+        Route::get('/amount-alerts', [\App\Http\Controllers\Admin\AmountAlertController::class, 'index'])->name('amount-alerts.index');
+        Route::post('/amount-alerts/review', [\App\Http\Controllers\Admin\AmountAlertController::class, 'review'])->name('amount-alerts.review');
+        Route::post('/disparities/{disparity}/resolve', [\App\Http\Controllers\Admin\DisparityController::class, 'resolve'])->name('disparities.resolve');
+        Route::post('/disparities/{disparity}/reject', [\App\Http\Controllers\Admin\DisparityController::class, 'reject'])->name('disparities.reject');
         Route::delete('/bookings/{booking}', [BookingAdminController::class, 'destroy'])->name('bookings.destroy');
         Route::get('/guests', [GuestController::class, 'index'])->name('guests.index');
         Route::get('/guests/{guest}', [GuestController::class, 'show'])->name('guests.show');
@@ -106,7 +127,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Leads / enquiry pipeline
         Route::patch('/leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
         Route::post('/leads/{lead}/activity', [LeadController::class, 'addActivity'])->name('leads.activity');
+        Route::patch('/leads/{lead}/quick', [LeadController::class, 'quickUpdate'])->name('leads.quick-update');
+        Route::post('/leads/{lead}/emails', [LeadEmailController::class, 'store'])->name('leads.emails.store');
+        Route::post('/leads/{lead}/emails/preview', [LeadEmailController::class, 'preview'])->name('leads.emails.preview');
+        Route::get('/leads/{lead}/emails/{email}', [LeadEmailController::class, 'show'])->name('leads.emails.show');
         Route::post('/leads/{lead}/assign', [LeadController::class, 'assign'])->name('leads.assign');
+        Route::post('/leads/{lead}/claim', [LeadController::class, 'claim'])->name('leads.claim');
+        Route::post('/leads/{lead}/requirements/amend', [LeadController::class, 'amendRequirements'])->name('leads.requirements.amend');
         Route::post('/leads/{lead}/proformas', [LeadController::class, 'storeProforma'])->name('leads.proformas.store');
         Route::get('/leads/{lead}/proformas/{proforma}', [LeadController::class, 'showProforma'])->name('leads.proformas.show');
         Route::delete('/leads/{lead}/proformas/{proforma}', [LeadController::class, 'destroyProforma'])->name('leads.proformas.destroy');
@@ -133,6 +160,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/gallery/reorder', [GalleryController::class, 'reorder'])->name('gallery.reorder');
         Route::resource('/gallery', GalleryController::class);
         Route::resource('/testimonials', TestimonialController::class);
+        Route::get('/history', [\App\Http\Controllers\Admin\HistoryController::class, 'index'])->name('history.index');
+        Route::get('/reviews', [\App\Http\Controllers\Admin\ReviewController::class, 'index'])->name('reviews.index');
+        Route::patch('/reviews/{review}/status', [\App\Http\Controllers\Admin\ReviewController::class, 'updateStatus'])->name('reviews.status');
+        Route::delete('/reviews/{review}', [\App\Http\Controllers\Admin\ReviewController::class, 'destroy'])->name('reviews.destroy');
         Route::resource('/pages', PageAdminController::class);
         // Page Builder routes
         Route::get('/pages/{page}/builder', [PageBuilderController::class, 'editPage'])->name('builder.editPage');
@@ -171,6 +202,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/pricing/{room}/clear-cooldown', [PricingOptimizerController::class, 'clearCooldown'])->name('pricing.clear-cooldown');
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
         Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
+        Route::post('/settings/mail-accounts', [MailAccountController::class, 'store'])->name('settings.mail-accounts.store');
+        Route::put('/settings/mail-accounts/{mailAccount}', [MailAccountController::class, 'update'])->name('settings.mail-accounts.update');
+        Route::delete('/settings/mail-accounts/{mailAccount}', [MailAccountController::class, 'destroy'])->name('settings.mail-accounts.destroy');
+        Route::post('/settings/mail-accounts/{mailAccount}/test', [MailAccountController::class, 'test'])->name('settings.mail-accounts.test');
         Route::get('/email-templates', [EmailTemplateController::class, 'index'])->name('email-templates.index');
         Route::get('/email-templates/{emailTemplate}/edit', [EmailTemplateController::class, 'edit'])->name('email-templates.edit');
         Route::put('/email-templates/{emailTemplate}', [EmailTemplateController::class, 'update'])->name('email-templates.update');

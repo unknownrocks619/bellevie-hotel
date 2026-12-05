@@ -2,12 +2,6 @@
 @section('page-title', 'Conference Inquiries')
 @section('content')
 
-@if(session('success'))
-<div class="alert alert-success alert-dismissible fade show">
-    {{ session('success') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
 
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
     <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -69,7 +63,7 @@
                         <a href="{{ route('admin.conference-inquiries.show', $inquiry) }}" class="btn btn-sm btn-outline-primary">View</a>
                         @canroute('admin.conference-inquiries.destroy')
                         <form action="{{ route('admin.conference-inquiries.destroy', $inquiry) }}" method="POST" class="d-inline"
-                              onsubmit="return confirm('Delete this inquiry?')">
+                              data-confirm="Delete this inquiry?">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Del</button>
                         </form>

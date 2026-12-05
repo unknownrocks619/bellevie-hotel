@@ -117,6 +117,10 @@
     </div>
 </div>
 
+@if($disparities)
+    @include('admin.analytics._disparities')
+@endif
+
 <div class="row">
     <div class="col-xl-12">
         <div class="ax-card">

@@ -2,12 +2,6 @@
 @section('page-title', 'Menu Management')
 @section('content')
 
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
 
     <div id="reorderToast"
         style="
@@ -66,7 +60,7 @@
                                         @endcanroute
                                         @canroute('admin.menus.destroy')
                                         <form action="{{ route('admin.menus.destroy', $item) }}" method="POST"
-                                            class="d-inline" onsubmit="return confirm('Delete this item?')">
+                                            class="d-inline" data-confirm="Delete this item?">
                                             @csrf @method('DELETE')
                                             <button class="btn btn-sm btn-outline-danger" title="Delete">
                                                 <i class="bi bi-trash"></i>
@@ -131,7 +125,7 @@
                                         @endcanroute
                                         @canroute('admin.menus.destroy')
                                         <form action="{{ route('admin.menus.destroy', $item) }}" method="POST"
-                                            class="d-inline" onsubmit="return confirm('Delete this item?')">
+                                            class="d-inline" data-confirm="Delete this item?">
                                             @csrf @method('DELETE')
                                             <button class="btn btn-sm btn-outline-danger" title="Delete">
                                                 <i class="bi bi-trash"></i>

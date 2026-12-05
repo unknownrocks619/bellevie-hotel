@@ -90,7 +90,7 @@ class GalleryController extends Controller
 
     public function show(Gallery $gallery)
     {
-        return view('admin.gallery.show', compact('gallery'));
+        return view('admin.gallery.show', ['image' => $gallery]);
     }
 
     public function edit(Gallery $gallery)

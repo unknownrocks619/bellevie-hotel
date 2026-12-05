@@ -1,0 +1,270 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ActivityLog;
+use App\Support\Permissions;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Builds the admin "History" trail.
+ *
+ * While an admin write request runs (RecordHistory middleware), every Eloquent
+ * create / update / delete is collected with its before → after values. When the
+ * request succeeds, one ActivityLog row is written describing the action, its main
+ * record, and all the field changes it caused.
+ */
+class HistoryRecorder
+{
+    /** Models never recorded (tracking data or the log itself). */
+    private const IGNORED_MODELS = [
+        \App\Models\ActivityLog::class,
+        \App\Models\VisitorSession::class,
+        \App\Models\PageView::class,
+        \App\Models\UserPreference::class,
+        \App\Models\BookingAlert::class,
+    ];
+
+    /** Fields never shown in history. */
+    private const IGNORED_FIELDS = ['created_at', 'updated_at', 'remember_token', 'last_login_at'];
+
+    /** Field names whose values are hidden (shown as "••••" when they change). */
+    private const SECRET_PATTERN = '/password|secret|token|api_key|apikey|private_key/i';
+
+    /** Wording for route actions; anything else becomes a headline of the route segment. */
+    private const VERBS = [
+        'store' => 'Created', 'update' => 'Updated', 'destroy' => 'Deleted', 'bulkDestroy' => 'Bulk deleted',
+        'status' => 'Changed status of', 'toggle' => 'Toggled', 'toggle-status' => 'Toggled', 'reorder' => 'Reordered',
+        'note' => 'Added a note to', 'activity' => 'Logged activity on', 'assign' => 'Reassigned',
+        'export' => 'Exported', 'reset-password' => 'Reset password for', 'password' => 'Changed password for',
+        'send-confirmation-email' => 'Sent confirmation email for', 'send-complete-email' => 'Sent thank-you email for',
+        'apply' => 'Applied suggested price to', 'reset' => 'Reset price of', 'clear-cooldown' => 'Cleared price cooldown of',
+        'save' => 'Saved', 'import' => 'Imported into', 'quick-update' => 'Updated',
+    ];
+
+    /** Wording for specific routes (wins over VERBS). */
+    private const ROUTE_VERBS = [
+        'admin.leads.emails.store'          => 'Emailed',
+        'admin.leads.proformas.store'       => 'Generated a proforma for',
+        'admin.leads.proformas.destroy'     => 'Deleted a proforma of',
+        'admin.leads.requirements.amend'    => 'Started a new requirement version for',
+        'admin.bookings.payment'            => 'Updated the payment of',
+        'admin.bookings.dates'              => 'Changed the stay dates of',
+        'admin.bookings.price'              => 'Changed the room price of',
+        'admin.bookings.invoice.store'      => 'Generated an invoice for',
+        'admin.bookings.invoice.destroy'    => 'Deleted the invoice of',
+        'admin.disparities.resolve'         => 'Resolved the invoice difference of',
+        'admin.disparities.reject'          => 'Rejected the invoice of',
+        'admin.settings.mail-accounts.test' => 'Sent a test email from',
+    ];
+
+    /** Write routes that change nothing (previews) and are never recorded. */
+    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview'];
+
+    /** GET routes that still count as an action worth recording. */
+    public const RECORDED_GET_ROUTES = ['admin.bookings.export'];
+
+    private bool $active = false;
+    private array $changes = [];
+    private ?Model $firstCreated = null;
+
+    public function start(): void
+    {
+        $this->active = true;
+        $this->changes = [];
+        $this->firstCreated = null;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->active;
+    }
+
+    /** Called for every eloquent.created / updated / deleted event. */
+    public function capture(string $event, Model $model): void
+    {
+        if (!$this->active || in_array($model::class, self::IGNORED_MODELS, true)) {
+            return;
+        }
+
+        $fields = [];
+        $hidden = property_exists($model, 'historyHidden') ? $model->historyHidden : [];
+        if ($event === 'updated') {
+            $raw = $model->getAttributes();
+            foreach (array_keys($model->getChanges()) as $field) {
+                if (in_array($field, self::IGNORED_FIELDS, true) || in_array($field, $hidden, true)) {
+                    continue;
+                }
+                $fields[$field] = [$this->clean($field, $model->getRawOriginal($field), $model), $this->clean($field, $raw[$field] ?? null, $model)];
+            }
+            if (!$fields) {
+                return;
+            }
+        } elseif ($event === 'created') {
+            foreach ($model->getAttributes() as $field => $value) {
+                if (!in_array($field, self::IGNORED_FIELDS, true) && !in_array($field, $hidden, true) && $field !== $model->getKeyName() && $value !== null && $value !== '') {
+                    $fields[$field] = [null, $this->clean($field, $value, $model)];
+                }
+            }
+            $this->firstCreated ??= $model;
+        }
+
+        $this->changes[] = [
+            'model' => Str::headline(class_basename($model)),
+            'id'    => $model->getKey(),
+            'label' => $this->label($model),
+            'event' => $event,
+            'fields' => $fields,
+            'link'  => $event !== 'deleted' && method_exists($model, 'historyLink') ? $model->historyLink() : null,
+        ];
+
+        // Keep one request from writing a huge row (e.g. bulk imports).
+        if (count($this->changes) > 200) {
+            array_pop($this->changes);
+        }
+    }
+
+    /** Write the history row for a finished admin request. */
+    public function finish(Request $request, Response $response): void
+    {
+        if (!$this->active) {
+            return;
+        }
+        $this->active = false;
+
+        $session = $request->hasSession() ? $request->session() : null;
+        $failed = $response->getStatusCode() >= 400
+            || in_array((string) optional($request->route())->getName(), self::NOT_RECORDED_ROUTES, true)
+            || ($session && !$this->changes && ($session->has('errors') || $session->has('error') || $session->has('email_error')));
+        if ($failed) {
+            return;
+        }
+
+        $route   = (string) optional($request->route())->getName();
+        $segment = substr($route, strrpos($route, '.') + 1);
+        [$module, $action] = $this->resolveModule($route);
+        $subject = $this->subject($request);
+
+        $verb  = self::ROUTE_VERBS[$route] ?? self::VERBS[$segment] ?? Str::headline($segment);
+        $what  = $subject ? $this->label($subject) : null;
+        $type  = $subject ? Str::lower(Str::headline(class_basename($subject))) : null;
+        $description = trim($verb . ' ' . ($what ? "{$type} “{$what}”" : Str::lower(ActivityLog::moduleLabel($module))));
+
+        $this->write([
+            'module'        => $module,
+            'action'        => $action,
+            'event'         => $segment,
+            'description'   => Str::limit($description, 250),
+            'subject_type'  => $subject ? $subject::class : null,
+            'subject_id'    => $subject?->getKey(),
+            'subject_label' => $what ? Str::limit($what, 250) : null,
+            'changes'       => $this->changes ?: null,
+            'route'         => $route,
+            'method'        => $request->method(),
+            'url'           => Str::limit($request->fullUrl(), 495),
+        ], $request);
+    }
+
+    /** Record something that does not go through the middleware (login, logout). */
+    public function log(string $module, string $action, string $event, string $description, ?Request $request = null, ?Model $subject = null): void
+    {
+        $this->write([
+            'module'        => $module,
+            'action'        => $action,
+            'event'         => $event,
+            'description'   => Str::limit($description, 250),
+            'subject_type'  => $subject ? $subject::class : null,
+            'subject_id'    => $subject?->getKey(),
+            'subject_label' => $subject ? $this->label($subject) : null,
+        ], $request ?? request());
+    }
+
+    private function write(array $row, Request $request): void
+    {
+        try {
+            $user = $request->user();
+            ActivityLog::create($row + [
+                'user_id'    => $user?->id,
+                'user_name'  => $user?->name,
+                'ip'         => $request->ip(),
+                'user_agent' => Str::limit((string) $request->userAgent(), 250),
+            ]);
+        } catch (\Throwable $e) {
+            report($e); // History must never break the action itself.
+        }
+    }
+
+    /** [module key, action] for a route; routes outside the permission matrix get a history-only module. */
+    private function resolveModule(string $route): array
+    {
+        if ($resolved = Permissions::forRoute($route)) {
+            // Extra permissions (invoice_create, proforma_delete, assign…) are filed as create / delete / edit.
+            [$module, $action] = $resolved;
+            if (!isset(ActivityLog::ACTIONS[$action])) {
+                $action = str_ends_with($action, '_create') ? 'create' : (str_ends_with($action, '_delete') ? 'delete' : 'edit');
+            }
+            return [$module, $action];
+        }
+        $segment = substr($route, strrpos($route, '.') + 1);
+        $action = match (true) {
+            in_array($segment, ['store', 'create'], true) => 'create',
+            in_array($segment, ['destroy', 'bulkDestroy'], true) => 'delete',
+            default => 'edit',
+        };
+        $module = match (true) {
+            str_starts_with($route, 'admin.staff.')   => 'staff',
+            str_starts_with($route, 'admin.profile.') => 'profile',
+            str_starts_with($route, 'admin.images.'), str_starts_with($route, 'admin.seo.') => 'media',
+            default => 'other',
+        };
+        return [$module, $action];
+    }
+
+    /** The main record of the request: the first bound route model, else the first record created. */
+    private function subject(Request $request): ?Model
+    {
+        foreach ((array) optional($request->route())->parameters() as $param) {
+            if ($param instanceof Model) {
+                return $param;
+            }
+        }
+        return $this->firstCreated;
+    }
+
+    /** A readable name for a record. */
+    public function label(Model $model): string
+    {
+        foreach (['name', 'title', 'booking_reference', 'reference', 'number', 'guest_name', 'key', 'email', 'description'] as $attr) {
+            $value = $model->getAttribute($attr);
+            if (is_scalar($value) && trim((string) $value) !== '') {
+                return Str::limit(strip_tags((string) $value), 80);
+            }
+        }
+        if ($model->getAttribute('first_name')) {
+            return trim($model->getAttribute('first_name') . ' ' . $model->getAttribute('last_name'));
+        }
+        return Str::headline(class_basename($model)) . ' #' . $model->getKey();
+    }
+
+    private function clean(string $field, mixed $value, Model $model): mixed
+    {
+        // Setting rows store secrets in "value" — mask by their key instead.
+        $name = $model instanceof \App\Models\Setting && $field === 'value' ? (string) $model->getAttribute('key') : $field;
+        if (preg_match(self::SECRET_PATTERN, $name)) {
+            return $value === null || $value === '' ? null : '••••';
+        }
+        if ($value !== null && $value !== '' && $model->hasCast($field, ['bool', 'boolean'])) {
+            return (bool) $value ? 'Yes' : 'No';
+        }
+        if (is_array($value) || is_object($value)) {
+            $value = json_encode($value);
+        }
+        if (is_string($value)) {
+            $value = Str::limit(trim(strip_tags($value)), 300);
+        }
+        return $value;
+    }
+}

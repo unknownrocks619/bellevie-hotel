@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Lead;
+use App\Models\LeadActivity;
+use App\Models\LeadEmail;
+use App\Services\LeadMailer;
+use Illuminate\Http\Request;
+
+/** Emailing a lead from the lead page: preview, send, and view what was sent. */
+class LeadEmailController extends Controller
+{
+    public function __construct(private LeadMailer $mailer) {}
+
+    public function store(Request $request, Lead $lead)
+    {
+        [$data, $quote] = $this->validated($request, $lead);
+        $user = $request->user();
+        $account = $this->mailer->resolveAccount($user, $request->integer('mail_account_id') ?: null);
+
+        try {
+            $email = $this->mailer->send($lead, $user, $account, $data, $quote);
+        } catch (\Throwable $e) {
+            report($e);
+            return back()->withInput()->with('email_error', 'The email could not be sent: ' . $e->getMessage());
+        }
+
+        $updates = ['last_contacted_at' => now()];
+        if (!empty($data['next_follow_up_at'])) {
+            $updates['next_follow_up_at'] = $data['next_follow_up_at'];
+            $updates['reminder_sent_at'] = null;
+        }
+        if ($lead->status === 'new') {
+            $updates['status'] = 'contacted';
+        }
+        $from = $lead->status_label;
+        $lead->update($updates);
+        if (isset($updates['status'])) {
+            $lead->log('status', "{$from} → {$lead->status_label}", ['to' => 'contacted']);
+        }
+
+        return redirect()->to(route('admin.leads.show', $lead) . '#activity-' . $email->lead_activity_id)
+            ->with('success', "Email sent to {$email->to_address}.");
+    }
+
+    /** Rendered HTML for the preview pane (nothing is sent or saved). */
+    public function preview(Request $request, Lead $lead)
+    {
+        [$data, $quote] = $this->validated($request, $lead, preview: true);
+        $user = $request->user();
+        $account = $this->mailer->resolveAccount($user, $request->integer('mail_account_id') ?: null);
+
+        return response($this->mailer->render($lead, $data['subject'] ?: '(no subject)', $data['body'] ?? '', $user, $account, $quote));
+    }
+
+    /** The email exactly as it was sent (shown in an iframe on the lead page and linked from History). */
+    public function show(Lead $lead, LeadEmail $email)
+    {
+        abort_unless($email->lead_id === $lead->id, 404);
+
+        return response($email->html)->header('Content-Security-Policy', "script-src 'none'");
+    }
+
+    /** @return array{0: array, 1: ?LeadActivity} */
+    private function validated(Request $request, Lead $lead, bool $preview = false): array
+    {
+        $data = $request->validate([
+            'to'                   => $preview ? 'nullable|email' : 'required|email|max:255',
+            'cc'                   => ['nullable', 'string', 'max:500', function ($attr, $value, $fail) {
+                foreach (preg_split('/[\s,;]+/', (string) $value, -1, PREG_SPLIT_NO_EMPTY) as $addr) {
+                    if (!filter_var($addr, FILTER_VALIDATE_EMAIL)) {
+                        $fail("\"{$addr}\" is not a valid email address.");
+                    }
+                }
+            }],
+            'subject'              => $preview ? 'nullable|string|max:255' : 'required|string|max:255',
+            'body'                 => $preview ? 'nullable|string|max:20000' : 'required|string|max:20000',
+            'mail_account_id'      => 'nullable|integer',
+            'reply_to_activity_id' => 'nullable|integer',
+            'quote'                => 'nullable|boolean',
+            'next_follow_up_at'    => 'nullable|date',
+        ]);
+
+        $quote = null;
+        if (!empty($data['reply_to_activity_id']) && $request->boolean('quote')) {
+            $quote = LeadActivity::where('lead_id', $lead->id)->find($data['reply_to_activity_id']);
+        }
+
+        return [$data, $quote];
+    }
+}

@@ -84,7 +84,7 @@
                             <form action="{{ route('admin.rooms.destroy', $room) }}" method="POST" style="display: inline;">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete?')">Delete</button>
+                                <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="Delete?">Delete</button>
                             </form>
                             @endcanroute
                         </td>

@@ -15,6 +15,9 @@ class LeadItem extends Model
             'duration'   => 'decimal:2',
             'unit_price' => 'decimal:2',
             'amount'     => 'decimal:2',
+            'price_includes_vat' => 'boolean',
+            'check_in'   => 'date',
+            'check_out'  => 'date',
         ];
     }
 
@@ -33,6 +36,37 @@ class LeadItem extends Model
         'service' => ['Projector & Screen', 'Sound System & Microphones', 'Flip Chart / Whiteboard', 'Stage Backdrop / Banner', 'Airport Transfer', 'Extra Bed', 'Interpreter Booth'],
         'hall' => ['Conference Hall (Full Day)', 'Conference Hall (Half Day)', 'Breakout Room'],
     ];
+
+    /** The line as printed on proformas and invoices: room numbers are internal (older documents stored them). */
+    public static function printedDescription(array $line): string
+    {
+        $text = (string) ($line['description'] ?? '');
+
+        return ($line['category'] ?? 'room') === 'room' ? preg_replace('/\s*#[\w\/-]+$/', '', $text) : $text;
+    }
+
+    public function hasOwnStay(): bool
+    {
+        return $this->category === 'room' && $this->check_in && $this->check_out;
+    }
+
+    /** [check-in, check-out] of a room line: its own dates, else the lead's. */
+    public function stay(Lead $lead): array
+    {
+        return $this->hasOwnStay() ? [$this->check_in, $this->check_out] : [$lead->check_in, $lead->check_out];
+    }
+
+    /** "20 Dec – 25 Dec 2026" from dates or date strings; null unless both are there. */
+    public static function stayText($from, $to): ?string
+    {
+        if (!$from || !$to) {
+            return null;
+        }
+        $from = \Illuminate\Support\Carbon::parse($from);
+        $to = \Illuminate\Support\Carbon::parse($to);
+
+        return $from->format($from->year === $to->year ? 'd M' : 'd M Y') . ' – ' . $to->format('d M Y');
+    }
 
     public function lead(): BelongsTo
     {
@@ -59,7 +93,9 @@ class LeadItem extends Model
     {
         $n = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
         $c = self::CATEGORIES[$this->category] ?? self::CATEGORIES['other'];
-        return "{$this->description} ×{$n($this->quantity)} ({$n($this->duration)} " . strtolower($c['dur']) . " @ " . number_format((float) $this->unit_price) . ')';
+        $own = $this->hasOwnStay() ? ' [' . self::stayText($this->check_in, $this->check_out) . ']' : '';
+
+        return "{$this->description}{$own} ×{$n($this->quantity)} ({$n($this->duration)} " . strtolower($c['dur']) . " @ " . number_format((float) $this->unit_price) . ')';
     }
 
     public function getQuantityLabelAttribute(): string

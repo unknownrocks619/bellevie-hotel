@@ -11,7 +11,7 @@
                     <a href="{{ route('admin.room-types.edit',$roomType) }}" class="btn btn-sm btn-outline-primary">Edit</a>
                     @endcanroute
                     @canroute('admin.room-types.destroy')
-                    <form action="{{ route('admin.room-types.destroy',$roomType) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this room type?')">
+                    <form action="{{ route('admin.room-types.destroy',$roomType) }}" method="POST" class="d-inline" data-confirm="Delete this room type?">
                         @csrf @method('DELETE')
                         <button class="btn btn-sm btn-outline-danger">Delete</button>
                     </form>
@@ -49,10 +49,9 @@
                         <tr>
                             <td>{{ $room->room_number }}</td>
                             <td><a href="{{ route('admin.rooms.show',$room) }}">{{ $room->name }}</a></td>
-                            <td>${{ number_format($room->price_per_night, 2) }}</td>
+                            <td>{{ \App\Models\Setting::get('currency_symbol', '$') }}{{ number_format($room->price_per_night, 2) }}</td>
                             <td>
-                                @php $statusColors=['available'=>'success','occupied'=>'danger','maintenance'=>'warning']; @endphp
-                                <span class="badge bg-{{ $statusColors[$room->status]??'secondary' }}">{{ ucfirst($room->status) }}</span>
+                                <span class="badge bg-{{ $room->is_active ? 'success' : 'secondary' }}">{{ $room->is_active ? 'Active' : 'Inactive' }}</span>
                             </td>
                         </tr>
                         @endforeach

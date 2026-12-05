@@ -11,14 +11,31 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(\App\Services\ImageService::class);
+        $this->app->singleton(\App\Services\HistoryRecorder::class);
     }
 
     public function boot(): void
     {
         $this->configureMail();
 
+        // The site is Bootstrap, not Tailwind: without this a bare ->links() renders giant arrows.
+        \Illuminate\Pagination\Paginator::useBootstrapFive();
+
         // @canroute('admin.rooms.create') ... @endcanroute — hides admin action
         // buttons the signed-in staff member has no permission for.
+        // History: collect every model change made during an admin write request (see RecordHistory middleware).
+        foreach (['created', 'updated', 'deleted'] as $event) {
+            \Illuminate\Support\Facades\Event::listen("eloquent.{$event}: *", function (string $name, array $payload) use ($event) {
+                $recorder = $this->app->make(\App\Services\HistoryRecorder::class);
+                if ($recorder->isActive() && ($payload[0] ?? null) instanceof \Illuminate\Database\Eloquent\Model) {
+                    $recorder->capture($event, $payload[0]);
+                }
+            });
+        }
+
+        // Settings → Email / SMTP → "CC every outgoing email".
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, [\App\Support\MailCc::class, 'apply']);
+
         Blade::if('canroute', fn (string $route) => (bool) auth()->user()?->canRoute($route));
     }
 
@@ -35,6 +52,21 @@ class AppServiceProvider extends ServiceProvider
 
         try {
             if (!Schema::hasTable('settings')) {
+                return;
+            }
+
+            // Default SMTP account (Settings → Email / SMTP); older installs fall back to the single mail_* settings.
+            if (Schema::hasTable('mail_accounts') && ($account = \App\Models\MailAccount::default())) {
+                config([
+                    'mail.default'                => 'smtp',
+                    'mail.mailers.smtp.host'       => $account->host,
+                    'mail.mailers.smtp.port'       => $account->port,
+                    'mail.mailers.smtp.encryption' => $account->encryption ?: null,
+                    'mail.mailers.smtp.username'   => $account->username,
+                    'mail.mailers.smtp.password'   => $account->password,
+                    'mail.from.address'            => $account->from_address,
+                    'mail.from.name'               => $account->from_name ?: Setting::get('hotel_name', config('mail.from.name')),
+                ]);
                 return;
             }
 

@@ -2,12 +2,6 @@
 @section('page-title', 'Email Templates')
 @section('content')
 
-@if(session('success'))
-<div class="alert alert-success alert-dismissible fade show">
-    {{ session('success') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
 
 <div class="card">
     <div class="card-header"><i class="bi bi-envelope-paper me-2"></i>Email Templates</div>

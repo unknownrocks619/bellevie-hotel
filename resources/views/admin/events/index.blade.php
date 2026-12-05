@@ -2,12 +2,6 @@
 @section('page-title', 'Events & Conferences')
 @section('content')
 
-@if(session('success'))
-<div class="alert alert-success alert-dismissible fade show">
-    {{ session('success') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
 
 {{-- Toolbar --}}
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
@@ -104,7 +98,7 @@
                         @endcanroute
                         @canroute('admin.events.destroy')
                         <form action="{{ route('admin.events.destroy', $event) }}" method="POST" class="d-inline"
-                              onsubmit="return confirm('Delete this {{ strtolower($event->type_label) }}?')">
+                              data-confirm="Delete this {{ strtolower($event->type_label) }}?">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Del</button>
                         </form>

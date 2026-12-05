@@ -15,7 +15,7 @@ class Room extends Model
         'room_type_id', 'name', 'slug', 'room_number', 'description', 'content',
         'price_per_night', 'weekend_price', 'size_sqft', 'max_adults', 'max_children',
         'bed_type', 'floor', 'view_type', 'featured_image', 'gallery_images',
-        'is_featured', 'is_active', 'show_price', 'sort_order'
+        'is_featured', 'is_active', 'show_price', 'sort_order', 'price_includes_vat'
     ];
 
     protected function casts(): array
@@ -25,6 +25,7 @@ class Room extends Model
             'is_featured'     => 'boolean',
             'is_active'       => 'boolean',
             'show_price'      => 'boolean',
+            'price_includes_vat' => 'boolean',
             'price_per_night' => 'decimal:2',
             'weekend_price'   => 'decimal:2',
         ];
@@ -43,6 +44,11 @@ class Room extends Model
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class);
     }
 
     public function isAvailable($checkIn, $checkOut): bool

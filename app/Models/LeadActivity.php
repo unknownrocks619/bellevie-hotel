@@ -22,6 +22,8 @@ class LeadActivity extends Model
         'status'   => ['label' => 'Stage Change',  'icon' => 'bi-arrow-right-circle'],
         'proforma' => ['label' => 'Proforma',      'icon' => 'bi-receipt'],
         'change'   => ['label' => 'Updated',       'icon' => 'bi-pencil-square'],
+        'stay'     => ['label' => 'Stay',          'icon' => 'bi-door-closed'],
+        'review'   => ['label' => 'Guest Review',  'icon' => 'bi-star-fill'],
         'system'   => ['label' => 'System',        'icon' => 'bi-info-circle'],
     ];
 

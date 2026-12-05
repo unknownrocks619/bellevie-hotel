@@ -142,6 +142,7 @@
         #saveStatus.saving { color: #ff9800; }
         #saveStatus.error { color: #f44336; }
     </style>
+    @include('partials.swal')
 </head>
 <body>
 
@@ -2011,7 +2012,7 @@ function blAdd(sectionId) {
     const sec = sections.find(s => s.id === sectionId);
     if (!sec) return;
     if (!Array.isArray(sec.config.buttons)) sec.config.buttons = [];
-    if (sec.config.buttons.length >= 3) { alert('Maximum 3 buttons per section.'); return; }
+    if (sec.config.buttons.length >= 3) { appAlert('Maximum 3 buttons per section.'); return; }
     sec.config.buttons.push({ text: 'Learn More', link: '', action: 'link', modalType: 'text', modalTitle: '', modalDescription: '', modalVideoType: 'youtube', modalVideoUrl: '' });
     renderSettings();
     _refreshBlockPreview(sectionId);
@@ -2038,7 +2039,7 @@ function blUpdate(sectionId, index, key, value) {
 function blUploadVideo(sectionId, buttonIndex) {
     const cloudName = @json(config('cloudinary.cloud_name'));
     const preset    = @json(config('cloudinary.upload_preset', ''));
-    if (!cloudName || !preset) { alert('Cloudinary upload preset not configured.'); return; }
+    if (!cloudName || !preset) { appAlert('Cloudinary upload preset not configured.'); return; }
     if (typeof window.cloudinary === 'undefined') {
         const s = document.createElement('script');
         s.src = 'https://widget.cloudinary.com/v2.0/global/all.js';
@@ -2178,7 +2179,7 @@ function colUpdateProp(sectionId, colIdx, key, value) {
 function colAddColumn(sectionId) {
     const sec = sections.find(s => s.id === sectionId);
     if (!sec || !Array.isArray(sec.config.columns)) return;
-    if (sec.config.columns.length >= 4) { alert('Maximum 4 columns per row.'); return; }
+    if (sec.config.columns.length >= 4) { appAlert('Maximum 4 columns per row.'); return; }
     sec.config.columns.push({
         id: 'col_' + Math.random().toString(36).slice(2, 8),
         colSm: '12', colMd: '12', colLg: '4',
@@ -2192,7 +2193,7 @@ function colAddColumn(sectionId) {
 function colRemoveColumn(sectionId, colIdx) {
     const sec = sections.find(s => s.id === sectionId);
     if (!sec || !Array.isArray(sec.config.columns)) return;
-    if (sec.config.columns.length <= 1) { alert('A row must have at least one column.'); return; }
+    if (sec.config.columns.length <= 1) { appAlert('A row must have at least one column.'); return; }
     sec.config.columns.splice(colIdx, 1);
     if (_colBlockEditing && _colBlockEditing.sectionId === sectionId && _colBlockEditing.colIdx === colIdx) {
         _colBlockEditing = null;

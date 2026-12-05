@@ -68,9 +68,15 @@
 <div class="ax">
     <div class="ax-nav">
         @php $q = request()->only('range','from','to'); @endphp
+        @canroute('admin.analytics.index')
         <a href="{{ route('admin.analytics.index', $q) }}" class="{{ request()->routeIs('admin.analytics.index') ? 'on' : '' }}"><i class="bi bi-graph-up"></i>Traffic</a>
+        @endcanroute
+        @canroute('admin.analytics.sessions')
         <a href="{{ route('admin.analytics.sessions', $q) }}" class="{{ request()->routeIs('admin.analytics.sessions*') ? 'on' : '' }}"><i class="bi bi-people"></i>Sessions</a>
+        @endcanroute
+        @canroute('admin.analytics.leads')
         <a href="{{ route('admin.analytics.leads', $q) }}" class="{{ request()->routeIs('admin.analytics.leads') ? 'on' : '' }}"><i class="bi bi-funnel"></i>Leads</a>
+        @endcanroute
     </div>
 </div>
 

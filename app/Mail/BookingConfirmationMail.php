@@ -18,6 +18,7 @@ class BookingConfirmationMail extends Mailable
         public Booking $booking,
         public string $emailSubject,
         public string $emailBody,
+        public string $heading = 'Booking Confirmed',
     ) {}
 
     public function envelope(): Envelope
@@ -40,6 +41,7 @@ class BookingConfirmationMail extends Mailable
             with: [
                 'bodyText' => $this->emailBody,
                 'booking'  => $this->booking,
+                'heading'  => $this->heading,
             ],
         );
     }

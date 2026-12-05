@@ -3,6 +3,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -13,8 +14,60 @@ class Booking extends Model
         'guest_email', 'guest_phone', 'check_in', 'check_out', 'nights', 'adults',
         'children', 'price_per_night', 'subtotal', 'tax_amount', 'discount_amount',
         'total_amount', 'status', 'payment_status', 'payment_method', 'special_requests',
-        'internal_notes', 'cancellation_token', 'cancelled_at', 'cancellation_reason', 'source'
+        'internal_notes', 'cancellation_token', 'cancelled_at', 'cancellation_reason', 'source',
+        'review_token', 'completed_at', 'thank_you_sent_at',
     ];
+
+    public const STATUSES = [
+        'pending'     => 'Pending',
+        'confirmed'   => 'Confirmed',
+        'checked_in'  => 'Checked in',
+        'checked_out' => 'Checked out / Complete',
+        'cancelled'   => 'Cancelled',
+        'no_show'     => 'No show',
+    ];
+
+    /** Soft pill colours for the admin lists (tint background + strong text). */
+    public const STATUS_STYLES = [
+        'pending'     => ['bg' => '#FEF5E7', 'fg' => '#B45309'],
+        'confirmed'   => ['bg' => '#EFF4FF', 'fg' => '#2563EB'],
+        'checked_in'  => ['bg' => '#ECFDF3', 'fg' => '#15803D'],
+        'checked_out' => ['bg' => '#F3F4F6', 'fg' => '#4B5563'],
+        'cancelled'   => ['bg' => '#FEF2F2', 'fg' => '#B91C1C'],
+        'no_show'     => ['bg' => '#F3F4F6', 'fg' => '#111827'],
+    ];
+
+    public const PAYMENT_STYLES = [
+        'paid'    => ['label' => 'Paid',    'fg' => '#15803D'],
+        'partial' => ['label' => 'Partial', 'fg' => '#B45309'],
+        'pending' => ['label' => 'Unpaid',  'fg' => '#9CA3AF'],
+        'refunded' => ['label' => 'Refunded', 'fg' => '#7C3AED'],
+    ];
+
+    public const PAYMENT_METHODS = [
+        'cash'          => 'Cash',
+        'card'          => 'Card',
+        'bank_transfer' => 'Bank transfer',
+        'online'        => 'Online wallet / gateway',
+        'cheque'        => 'Cheque',
+        'other'         => 'Other',
+    ];
+
+    /** Fields whose change is reported to the super admin ("Amount changes"). */
+    public const AMOUNT_FIELDS = [
+        'room_id'         => 'Room',
+        'check_in'        => 'Check-in',
+        'check_out'       => 'Check-out',
+        'nights'          => 'Nights',
+        'price_per_night' => 'Price per night',
+        'subtotal'        => 'Subtotal',
+        'tax_amount'      => 'Tax',
+        'discount_amount' => 'Discount',
+        'total_amount'    => 'Total',
+    ];
+
+    /** The only things that may still change once the booking is invoiced (emails and review links). */
+    private const EDITABLE_WHEN_INVOICED = ['thank_you_sent_at', 'review_token', 'updated_at'];
 
     protected function casts(): array
     {
@@ -22,6 +75,8 @@ class Booking extends Model
             'check_in' => 'date',
             'check_out' => 'date',
             'cancelled_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'thank_you_sent_at' => 'datetime',
             'price_per_night' => 'decimal:2',
             'subtotal' => 'decimal:2',
             'tax_amount' => 'decimal:2',
@@ -41,7 +96,104 @@ class Booking extends Model
             if (!$model->cancellation_token) {
                 $model->cancellation_token = Str::random(32);
             }
+            if (!$model->review_token) {
+                $model->review_token = Str::random(40);
+            }
         });
+    }
+
+    protected static function booted(): void
+    {
+        // An invoiced booking is frozen: the invoice has to be deleted first. This is the last line of
+        // defence for every code path; controllers check first to show a friendlier message.
+        static::updating(function (Booking $b) {
+            if (array_diff(array_keys($b->getDirty()), self::EDITABLE_WHEN_INVOICED)) {
+                $b->assertNotInvoiced();
+            }
+        });
+        static::deleting(fn (Booking $b) => $b->assertNotInvoiced());
+
+        static::updated(function (Booking $b) {
+            $changes = [];
+            foreach (array_intersect_key(self::AMOUNT_FIELDS, $b->getChanges()) as $field => $label) {
+                $from = $b->getRawOriginal($field);
+                $to = $b->getAttributes()[$field] ?? null;
+                $same = is_numeric($from) && is_numeric($to) ? (float) $from === (float) $to : substr((string) $from, 0, 19) === substr((string) $to, 0, 19);
+                if (!$same) {
+                    $changes[$label] = [$from, $to];
+                }
+            }
+            if ($changes) {
+                BookingAlert::raise($b, 'amount', $changes);
+            }
+            if ($b->guest && array_intersect(['status', 'total_amount', 'guest_id'], array_keys($b->getChanges()))) {
+                $b->guest->recalculateStats();
+            }
+        });
+
+        static::deleted(function (Booking $b) {
+            BookingAlert::raise($b, 'booking_deleted', ['Total' => [$b->total_amount, null]]);
+            $b->guest?->recalculateStats();
+        });
+    }
+
+    /**
+     * New nightly rate: nights × rate, with tax kept at the same share of the subtotal as before
+     * (website bookings add tax on top, front-desk ones store none).
+     */
+    public function repriced(float $pricePerNight): array
+    {
+        $oldSubtotal = (float) $this->subtotal;
+        $subtotal = round($pricePerNight * (int) $this->nights, 2);
+        $tax = $oldSubtotal > 0 ? round($subtotal * ((float) $this->tax_amount / $oldSubtotal), 2) : 0.0;
+        $discount = min((float) $this->discount_amount, $subtotal);
+
+        return [
+            'price_per_night' => $pricePerNight,
+            'subtotal'        => $subtotal,
+            'tax_amount'      => $tax,
+            'discount_amount' => $discount,
+            'total_amount'    => round($subtotal - $discount + $tax, 2),
+        ];
+    }
+
+    /** New stay: nights recounted at the same nightly rate, tax share kept (see repriced). */
+    public function restayed(string $checkIn, string $checkOut): array
+    {
+        $nights = (int) \Illuminate\Support\Carbon::parse($checkIn)->diffInDays(\Illuminate\Support\Carbon::parse($checkOut));
+        $oldSubtotal = (float) $this->subtotal;
+        $subtotal = round((float) $this->price_per_night * $nights, 2);
+        $tax = $oldSubtotal > 0 ? round($subtotal * ((float) $this->tax_amount / $oldSubtotal), 2) : 0.0;
+        $discount = min((float) $this->discount_amount, $subtotal);
+
+        return [
+            'check_in'        => $checkIn,
+            'check_out'       => $checkOut,
+            'nights'          => $nights,
+            'subtotal'        => $subtotal,
+            'tax_amount'      => $tax,
+            'discount_amount' => $discount,
+            'total_amount'    => round($subtotal - $discount + $tax, 2),
+        ];
+    }
+
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class);
+    }
+
+    public function isInvoiced(): bool
+    {
+        return $this->invoice()->exists();
+    }
+
+    public function assertNotInvoiced(): void
+    {
+        if ($number = $this->invoice()->value('number')) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'invoice' => "Booking {$this->booking_reference} is locked by invoice {$number}. Delete the invoice first to change anything.",
+            ]);
+        }
     }
 
     public function room(): BelongsTo
@@ -52,6 +204,64 @@ class Booking extends Model
     public function guest(): BelongsTo
     {
         return $this->belongsTo(Guest::class);
+    }
+
+    public function review(): HasOne
+    {
+        return $this->hasOne(Review::class);
+    }
+
+    /** Emails sent to the guest from the booking page, newest first. */
+    public function emails(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(BookingEmail::class)->latest('id');
+    }
+
+    /** Public "rate your stay" page. $via tags where the guest came from (email, qr, desk). */
+    public function reviewUrl(?string $via = null): string
+    {
+        if (!$this->review_token) {
+            $this->forceFill(['review_token' => Str::random(40)])->save();
+        }
+        return route('review.show', array_filter(['token' => $this->review_token, 'via' => $via]));
+    }
+
+    public function isComplete(): bool
+    {
+        return $this->status === 'checked_out';
+    }
+
+    /** The lead this booking was made from (on winning it), or the website enquiry it is linked to. */
+    public function sourceLead(): ?Lead
+    {
+        return ($this->lead_id ? Lead::find($this->lead_id) : null) ?? Lead::where('booking_id', $this->id)->first();
+    }
+
+    /** Leads this stay belongs to: linked directly, or the same guest / email. */
+    public function relatedLeads(): Builder
+    {
+        return Lead::query()->where(function ($q) {
+            $q->where('booking_id', $this->id);
+            if ($this->lead_id) {
+                $q->orWhere('id', $this->lead_id);
+            }
+            if ($this->guest_id) {
+                $q->orWhere('guest_id', $this->guest_id);
+            }
+            if ($this->guest_email) {
+                $q->orWhere('email', $this->guest_email);
+            }
+        });
+    }
+
+    /** Write the same timeline entry on every related lead. */
+    public function logToLeads(string $type, string $body, array $meta = []): void
+    {
+        try {
+            $this->relatedLeads()->get()->each(fn (Lead $lead) => $lead->log($type, $body, $meta + ['booking_id' => $this->id]));
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     public function getGuestNameAttribute(): string
@@ -70,6 +280,14 @@ class Booking extends Model
             'no_show' => 'badge-dark',
             default => 'badge-light',
         };
+    }
+
+    /** Bookings that hold a room for any night between the two dates (a check-out day is free again). */
+    public function scopeOverlapping(Builder $query, $checkIn, $checkOut): Builder
+    {
+        return $query->whereIn('status', ['pending', 'confirmed', 'checked_in'])
+            ->whereDate('check_in', '<', $checkOut)
+            ->whereDate('check_out', '>', $checkIn);
     }
 
     public function scopeActive(Builder $query): Builder

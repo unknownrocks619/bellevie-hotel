@@ -248,6 +248,24 @@
                             </p>
                         </div>
 
+                        {{-- VAT-inclusive price --}}
+                        <div class="rounded p-3 mb-4" style="background:#f6f7f9;border:1px solid #e3e6ea;">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <span class="fw-semibold" style="font-size:.85rem;color:#0D1B2A;">
+                                    <i class="bi bi-percent me-1" style="color:#C9A227;"></i>Price includes {{ \App\Models\Setting::vatLabel() }}
+                                </span>
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" name="price_includes_vat" id="price_includes_vat"
+                                        value="1" {{ old('price_includes_vat', false) ? 'checked' : '' }}>
+                                    <label class="form-check-label visually-hidden" for="price_includes_vat">Price includes {{ \App\Models\Setting::vatLabel() }}</label>
+                                </div>
+                            </div>
+                            <p class="mb-0" style="font-size:.74rem;color:#5b6470;line-height:1.4;">
+                                On: the price per night already contains {{ \App\Models\Setting::vatLabel() }}. Proformas show the amount without {{ \App\Models\Setting::vatLabel() }} as the subtotal,
+                                add {{ \App\Models\Setting::vatLabel() }}, and the total matches this price. Off: {{ \App\Models\Setting::vatLabel() }} is added on top.
+                            </p>
+                        </div>
+
                         <button type="submit" class="btn w-100 text-white"
                             style="background:#C9A227;border:none;">Create Room</button>
                         <a href="{{ route('admin.rooms.index') }}" class="btn btn-secondary w-100 mt-2">Cancel</a>

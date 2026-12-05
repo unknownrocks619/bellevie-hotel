@@ -30,8 +30,9 @@ class AuthController extends Controller
 
             $request->session()->regenerate();
             Auth::user()->forceFill(['last_login_at' => now()])->saveQuietly();
+            app(\App\Services\HistoryRecorder::class)->log('auth', 'login', 'login', 'Logged in', $request);
 
-            return redirect()->route('admin.dashboard');
+            return redirect()->intended(Auth::user()->homeUrl());
         }
 
         return back()->withErrors(['email' => 'Invalid credentials.']);
@@ -39,6 +40,9 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
+        if (Auth::check()) {
+            app(\App\Services\HistoryRecorder::class)->log('auth', 'logout', 'logout', 'Logged out', $request);
+        }
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

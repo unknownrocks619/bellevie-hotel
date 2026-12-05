@@ -2,12 +2,6 @@
 @section('page-title', 'Menu Categories')
 @section('content')
 
-@if(session('success'))
-<div class="alert alert-success alert-dismissible fade show">
-    {{ session('success') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
 
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
     @canroute('admin.restaurant.edit')
@@ -58,7 +52,7 @@
                         @endcanroute
                         @canroute('admin.restaurant.categories.destroy')
                         <form action="{{ route('admin.restaurant.categories.destroy', $category) }}" method="POST" class="d-inline"
-                              onsubmit="return confirm('Delete this category and all its menu items?')">
+                              data-confirm="Delete this category and all its menu items?">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Del</button>
                         </form>
@@ -104,7 +98,7 @@
                     'Accept': 'application/json',
                 },
                 body: JSON.stringify({ items: items }),
-            }).catch(function () { alert('Failed to save order — please try again.'); });
+            }).catch(function () { appAlert('Failed to save order — please try again.'); });
         },
     });
 })();

@@ -199,6 +199,7 @@
             }
         }
     </style>
+    @include('partials.swal')
 </head>
 
 <body>
@@ -209,10 +210,10 @@
         @php
             $__navUser = Auth::user();
             $__navShow = [];
-            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index', 'admin.bookings.calendar'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.settings.index']] as $__sec => $__routes) {
+            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.reviews.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.settings.index']] as $__sec => $__routes) {
                 $__navShow[$__sec] = collect($__routes)->contains(fn ($r) => $__navUser->canRoute($r));
             }
-            $__navShow['System'] = $__navShow['System'] || $__navUser->isSuperAdmin();
+            $__navShow['System'] = $__navShow['System'] || $__navUser->isSuperAdmin() || $__navUser->canViewHistory();
         @endphp
         @if(!empty($__navShow['Main']))<div class="nav-section-title">Main</div>@endif
         @if($__navUser->canRoute('admin.dashboard'))
@@ -224,25 +225,34 @@
 
         @if(!empty($__navShow['Rooms']))<div class="nav-section-title">Rooms</div>@endif
         @if($__navUser->canRoute('admin.rooms.index'))
-        <a href="{{ route('admin.rooms.index') }}"
+        <a href="{{ route('admin.rooms.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.rooms.*') ? 'active' : '' }}">
             <i class="bi bi-door-closed"></i> Rooms
         </a>
         @endif
         @if($__navUser->canRoute('admin.room-types.index'))
-        <a href="{{ route('admin.room-types.index') }}"
+        <a href="{{ route('admin.room-types.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.room-types.*') ? 'active' : '' }}">
             <i class="bi bi-tag"></i> Room Types
         </a>
         @endif
         @if($__navUser->canRoute('admin.amenities.index'))
-        <a href="{{ route('admin.amenities.index') }}"
+        <a href="{{ route('admin.amenities.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.amenities.*') ? 'active' : '' }}">
             <i class="bi bi-stars"></i> Amenities
         </a>
         @endif
+        @if($__navUser->canRoute('admin.reviews.index'))
+        <a href="{{ route('admin.reviews.index', ['restore' => 1]) }}"
+            class="nav-link {{ request()->routeIs('admin.reviews.*') ? 'active' : '' }}">
+            <i class="bi bi-star"></i> Guest Reviews
+            @if($__pendingReviews = \App\Models\Review::where('status', 'pending')->count())
+                <span class="badge rounded-pill ms-auto" style="background:#C9A227;" title="Awaiting approval">{{ $__pendingReviews }}</span>
+            @endif
+        </a>
+        @endif
         @if($__navUser->canRoute('admin.pricing.index'))
-        <a href="{{ route('admin.pricing.index') }}"
+        <a href="{{ route('admin.pricing.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.pricing.*') ? 'active' : '' }}">
             <i class="bi bi-graph-up-arrow"></i> Pricing Optimizer
         </a>
@@ -250,8 +260,8 @@
 
         @if(!empty($__navShow['Reservations']))<div class="nav-section-title">Reservations</div>@endif
         @if($__navUser->canRoute('admin.bookings.index'))
-        <a href="{{ route('admin.bookings.index') }}"
-            class="nav-link {{ request()->routeIs('admin.bookings.*') ? 'active' : '' }}">
+        <a href="{{ route('admin.bookings.open') }}"
+            class="nav-link {{ request()->routeIs('admin.bookings.*') ? 'active' : '' }}" title="Opens the list or the calendar, whichever you used last">
             <i class="bi bi-calendar-check"></i> All Bookings
             @php
                 $pendingCount = \App\Models\Booking::where('status', 'pending')->count();
@@ -261,40 +271,43 @@
             @endif
         </a>
         @endif
-        @if($__navUser->canRoute('admin.bookings.calendar'))
-        <a href="{{ route('admin.bookings.calendar') }}"
-            class="nav-link {{ request()->routeIs('admin.bookings.calendar') ? 'active' : '' }}">
-            <i class="bi bi-calendar-month"></i> Calendar
+        @if($__navUser->isSuperAdmin())
+        <a href="{{ route('admin.amount-alerts.index') }}"
+            class="nav-link {{ request()->routeIs('admin.amount-alerts.*') ? 'active' : '' }}">
+            <i class="bi bi-broadcast-pin"></i> Amount Changes
+            @php $alertCount = \App\Models\BookingAlert::unreviewed()->count(); @endphp
+            @if($alertCount > 0)<span class="badge bg-danger ms-auto">{{ $alertCount }}</span>@endif
         </a>
         @endif
 
         @if(!empty($__navShow['Analytics']))<div class="nav-section-title">Analytics</div>@endif
         @if($__navUser->canRoute('admin.analytics.index'))
-        <a href="{{ route('admin.analytics.index') }}"
+        <a href="{{ route('admin.analytics.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.analytics.index') ? 'active' : '' }}">
             <i class="bi bi-bar-chart-line"></i> Traffic Overview
         </a>
         @endif
         @if($__navUser->canRoute('admin.analytics.sessions'))
-        <a href="{{ route('admin.analytics.sessions') }}"
+        <a href="{{ route('admin.analytics.sessions', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.analytics.sessions*') ? 'active' : '' }}">
             <i class="bi bi-person-lines-fill"></i> Visitor Sessions
         </a>
         @endif
         @if($__navUser->canRoute('admin.analytics.leads'))
-        <a href="{{ route('admin.analytics.leads') }}"
+        <a href="{{ route('admin.analytics.leads', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.analytics.leads') ? 'active' : '' }}">
             <i class="bi bi-pie-chart"></i> Lead Report
+            @if($__navUser->isSuperAdmin() && ($diffCount = \App\Models\InvoiceDisparity::where('status', 'open')->count()))<span class="badge bg-danger ms-auto" title="Invoices that differ from their proforma">{{ $diffCount }}</span>@endif
         </a>
         @endif
 
         @if(!empty($__navShow['CRM']))<div class="nav-section-title">CRM</div>@endif
         @if($__navUser->canRoute('admin.leads.index'))
-        <a href="{{ route('admin.leads.index') }}"
+        <a href="{{ route('admin.leads.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.leads.*') ? 'active' : '' }}">
             <i class="bi bi-funnel"></i> Leads &amp; Enquiries
             @php
-                $leadAttention = \App\Models\Lead::needsAttention()->count();
+                $leadAttention = \App\Models\Lead::visibleTo(auth()->user())->needsAttention()->count();
             @endphp
             @if ($leadAttention > 0)
                 <span class="badge bg-danger ms-auto" title="Need follow-up">{{ $leadAttention }}</span>
@@ -302,7 +315,7 @@
         </a>
         @endif
         @if($__navUser->canRoute('admin.guests.index'))
-        <a href="{{ route('admin.guests.index') }}"
+        <a href="{{ route('admin.guests.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.guests.*') ? 'active' : '' }}">
             <i class="bi bi-people"></i> Guests
         </a>
@@ -310,43 +323,43 @@
 
         @if(!empty($__navShow['Content']))<div class="nav-section-title">Content</div>@endif
         @if($__navUser->canRoute('admin.blog.index'))
-        <a href="{{ route('admin.blog.index') }}"
+        <a href="{{ route('admin.blog.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.blog.*') ? 'active' : '' }}">
             <i class="bi bi-file-text"></i> Blog
         </a>
         @endif
         @if($__navUser->canRoute('admin.blog-categories.index'))
-        <a href="{{ route('admin.blog-categories.index') }}"
+        <a href="{{ route('admin.blog-categories.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.blog-categories.*') ? 'active' : '' }}">
             <i class="bi bi-tags"></i> Blog Categories
         </a>
         @endif
         @if($__navUser->canRoute('admin.pages.index'))
-        <a href="{{ route('admin.pages.index') }}"
+        <a href="{{ route('admin.pages.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.pages.*') ? 'active' : '' }}">
             <i class="bi bi-file-earmark"></i> Pages
         </a>
         @endif
         @if($__navUser->canRoute('admin.gallery.index'))
-        <a href="{{ route('admin.gallery.index') }}"
+        <a href="{{ route('admin.gallery.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.gallery.*') ? 'active' : '' }}">
             <i class="bi bi-image"></i> Gallery
         </a>
         @endif
         @if($__navUser->canRoute('admin.testimonials.index'))
-        <a href="{{ route('admin.testimonials.index') }}"
+        <a href="{{ route('admin.testimonials.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.testimonials.*') ? 'active' : '' }}">
             <i class="bi bi-chat-quote"></i> Testimonials
         </a>
         @endif
         @if($__navUser->canRoute('admin.faqs.index'))
-        <a href="{{ route('admin.faqs.index') }}"
+        <a href="{{ route('admin.faqs.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.faqs.*') ? 'active' : '' }}">
             <i class="bi bi-question-circle"></i> FAQ
         </a>
         @endif
         @if($__navUser->canRoute('admin.events.index'))
-        <a href="{{ route('admin.events.index') }}"
+        <a href="{{ route('admin.events.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.events.*') ? 'active' : '' }}">
             <i class="bi bi-calendar-event"></i> Events &amp; Conferences
         </a>
@@ -364,7 +377,7 @@
         </a>
         @endif
         @if($__navUser->canRoute('admin.menus.index'))
-        <a href="{{ route('admin.menus.index') }}"
+        <a href="{{ route('admin.menus.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.menus.*') ? 'active' : '' }}">
             <i class="bi bi-list"></i> Menus
         </a>
@@ -384,19 +397,25 @@
         </a>
         @endif
         @if($__navUser->canRoute('admin.email-templates.index'))
-        <a href="{{ route('admin.email-templates.index') }}"
+        <a href="{{ route('admin.email-templates.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.email-templates.*') ? 'active' : '' }}">
             <i class="bi bi-envelope-paper"></i> Email Templates
         </a>
         @endif
         @if($__navUser->canRoute('admin.settings.index'))
-        <a href="{{ route('admin.settings.index') }}"
+        <a href="{{ route('admin.settings.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.settings.*') ? 'active' : '' }}">
             <i class="bi bi-gear"></i> Settings
         </a>
         @endif
+        @if($__navUser->canViewHistory())
+        <a href="{{ route('admin.history.index') }}"
+            class="nav-link {{ request()->routeIs('admin.history.*') && !request('module') ? 'active' : '' }}">
+            <i class="bi bi-clock-history"></i> History
+        </a>
+        @endif
         @if($__navUser->isSuperAdmin())
-        <a href="{{ route('admin.staff.index') }}"
+        <a href="{{ route('admin.staff.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.staff.*') ? 'active' : '' }}">
             <i class="bi bi-person-badge"></i> Staffs
         </a>
@@ -430,22 +449,7 @@
     </div>
 
     <div class="main-content">
-        @if ($errors->any())
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                @foreach ($errors->all() as $error)
-                    <div>{{ $error }}</div>
-                @endforeach
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        @endif
-
-        @if (session('success'))
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
-                {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        @endif
-
+        @include('admin.history._section-tabs')
         @yield('content')
     </div>
 
@@ -471,6 +475,24 @@
                 pageLength: 15
             });
         });
+    </script>
+
+    {{-- Notices: success as a toast, problems as a pop-up the user has to close --}}
+    <script>
+        (function () {
+            if (!window.Swal) return;
+            var errors = @json($errors->all()), error = @json(session('error')), success = @json(session('success'));
+            if (error) errors = errors.concat(error);
+            if (errors.length) {
+                var list = document.createElement('ul');
+                list.className = 'text-start mb-0';
+                errors.forEach(function (m) { var li = document.createElement('li'); li.textContent = m; list.appendChild(li); });
+                if (errors.length === 1) appPopup({ icon: 'error', title: 'Please check', text: errors[0] });
+                else appPopup({ icon: 'error', title: 'Please check', html: list });
+            } else if (success) {
+                appToast(success);
+            }
+        })();
     </script>
 
     {{-- Image picker modal and shared JS — always rendered at body level --}}

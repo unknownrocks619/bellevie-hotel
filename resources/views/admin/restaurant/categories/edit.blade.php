@@ -2,12 +2,6 @@
 @section('page-title', 'Edit Menu Category')
 @section('content')
 
-@if(session('success'))
-<div class="alert alert-success alert-dismissible fade show">
-    {{ session('success') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
 
 <div class="card">
     <div class="card-header p-0">
@@ -100,7 +94,7 @@
                                 @endcanroute
                                 @canroute('admin.restaurant.menu-items.destroy')
                                 <form action="{{ route('admin.restaurant.menu-items.destroy', $item) }}" method="POST" class="d-inline"
-                                      onsubmit="return confirm('Delete this menu item?')">
+                                      data-confirm="Delete this menu item?">
                                     @csrf @method('DELETE')
                                     <button class="btn btn-sm btn-outline-danger">Del</button>
                                 </form>

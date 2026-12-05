@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Booking Confirmation — {{ $booking->booking_reference }}</title>
+<title>{{ $heading ?? 'Booking Confirmed' }} — {{ $booking->booking_reference }}</title>
 </head>
 <body style="margin:0;padding:0;background:#f4f4f4;font-family:Georgia,'Times New Roman',serif;color:#333;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:32px 0;">
@@ -16,13 +16,13 @@
             <div style="color:#C9A227;font-size:.7rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;margin-bottom:4px;">
                 Bellevie Hotel
             </div>
-            <div style="color:#fff;font-size:1.3rem;">Booking Confirmed</div>
+            <div style="color:#fff;font-size:1.3rem;">{{ $heading ?? 'Booking Confirmed' }}</div>
         </td>
     </tr>
 
     <tr>
         <td style="padding:32px;">
-            <div style="font-size:1rem;line-height:1.7;white-space:pre-line;">{{ $bodyText }}</div>
+            @include('emails.partials.booking-body')
         </td>
     </tr>
 

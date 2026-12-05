@@ -22,7 +22,7 @@
                         @error('password')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     <input type="text" name="password_confirmation" id="rpw2" class="form-control mb-2" placeholder="Confirm new password" autocomplete="new-password" required>
-                    <button class="btn btn-outline-dark w-100" onclick="return confirm('Reset the password for {{ addslashes($staff->name) }}?')">Reset Password</button>
+                    <button class="btn btn-outline-dark w-100" data-confirm="Reset the password for {{ $staff->name }}?">Reset Password</button>
                 </form>
             </div>
         </div>

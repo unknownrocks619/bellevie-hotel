@@ -70,7 +70,7 @@
                             <form action="{{ route('admin.staff.toggle', $u) }}" method="POST" class="d-inline">@csrf
                                 <button class="btn btn-sm btn-outline-secondary" title="{{ $u->is_active ? 'Deactivate' : 'Activate' }}"><i class="bi {{ $u->is_active ? 'bi-pause-circle' : 'bi-play-circle' }}"></i></button>
                             </form>
-                            <form action="{{ route('admin.staff.destroy', $u) }}" method="POST" class="d-inline" onsubmit="return confirm('Remove {{ addslashes($u->name) }}? Their leads will become unassigned.')">@csrf @method('DELETE')
+                            <form action="{{ route('admin.staff.destroy', $u) }}" method="POST" class="d-inline" data-confirm="Remove {{ $u->name }}? Their leads will become unassigned.">@csrf @method('DELETE')
                                 <button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-trash"></i></button>
                             </form>
                         @endif

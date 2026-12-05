@@ -122,6 +122,31 @@
                     </div>
                 @endif
 
+                <!-- Guest Reviews -->
+                @if ($reviews->isNotEmpty())
+                    <div class="mb-4 mt-4" id="reviews">
+                        <div class="d-flex align-items-center gap-3 mb-3 flex-wrap">
+                            <h5 class="fs-4 mb-0">Guest Reviews</h5>
+                            <span style="color:#C9A227;font-size:1.15rem;letter-spacing:.05em;" aria-hidden="true">
+                                {{ str_repeat('★', (int) round($reviewStats->average)) }}{{ str_repeat('☆', 5 - (int) round($reviewStats->average)) }}
+                            </span>
+                            <span class="text-muted">{{ number_format($reviewStats->average, 1) }} out of 5 · {{ $reviewStats->total }} {{ \Illuminate\Support\Str::plural('review', $reviewStats->total) }}</span>
+                        </div>
+                        <div class="row g-3">
+                            @foreach ($reviews as $rv)
+                                <div class="col-md-6">
+                                    <div class="h-100 p-3 rounded" style="background:#F5F0E8;">
+                                        <div style="color:#C9A227;" aria-label="{{ $rv->rating }} out of 5 stars">{{ $rv->stars }}</div>
+                                        @if ($rv->title)<div class="fw-semibold mt-1">{{ $rv->title }}</div>@endif
+                                        @if ($rv->comment)<p class="mb-2 mt-1 small" style="white-space:pre-line;">{{ \Illuminate\Support\Str::limit($rv->comment, 400) }}</p>@endif
+                                        <div class="small text-muted">— {{ $rv->guest_name }}, {{ $rv->created_at->format('M Y') }}</div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
                 <!-- Similar Rooms Section -->
                 @if ($similarRooms && $similarRooms->count() > 0)
                     <div class="mt-5">

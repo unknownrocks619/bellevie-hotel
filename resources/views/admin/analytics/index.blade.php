@@ -89,7 +89,7 @@
                     @foreach($bySource as $s)
                         <li>
                             <div class="row1">
-                                <span class="lbl"><a href="{{ route('admin.analytics.sessions', array_merge(request()->only('range','from','to'), ['source' => $s->source])) }}"><span class="ax-chip" style="background:none;padding:0;"><i class="dot" style="background:{{ $srcColor($s->source) }}"></i>{{ VisitorSession::SOURCES[$s->source] ?? $s->source }}</span></a></span>
+                                <span class="lbl">@canroute('admin.analytics.sessions')<a href="{{ route('admin.analytics.sessions', array_merge(request()->only('range','from','to'), ['source' => $s->source])) }}">@endcanroute<span class="ax-chip" style="background:none;padding:0;"><i class="dot" style="background:{{ $srcColor($s->source) }}"></i>{{ VisitorSession::SOURCES[$s->source] ?? $s->source }}</span>@canroute('admin.analytics.sessions')</a>@endcanroute</span>
                                 <span class="val">{{ number_format($s->sessions) }}<small>{{ round($s->sessions / $totalSessions * 100) }}%</small></span>
                             </div>
                             <div class="track"><div class="fill" style="width:{{ max(2, round($s->sessions / $totalSessions * 100)) }}%;background:{{ $srcColor($s->source) }}"></div></div>
@@ -175,7 +175,7 @@
                     @forelse($topPages as $p)
                         <li>
                             <div class="row1">
-                                <span class="lbl" title="{{ $p->path }}"><a href="{{ route('admin.analytics.sessions', array_merge(request()->only('range','from','to'), ['path' => $p->path])) }}">{{ Str::limit($p->path, 48) }}</a></span>
+                                <span class="lbl" title="{{ $p->path }}">@canroute('admin.analytics.sessions')<a href="{{ route('admin.analytics.sessions', array_merge(request()->only('range','from','to'), ['path' => $p->path])) }}">{{ Str::limit($p->path, 48) }}</a>@else{{ Str::limit($p->path, 48) }}@endcanroute</span>
                                 <span class="val">{{ number_format($p->views) }}<small>{{ $p->avg_time !== null ? $dur((int) $p->avg_time) : '—' }}</small></span>
                             </div>
                             <div class="track"><div class="fill" style="width:{{ max(2, round($p->views / $maxPage * 100)) }}%"></div></div>
@@ -243,7 +243,7 @@
     </div>
     <div class="col-xl-4">
         <div class="ax-card">
-            <div class="ax-card-head"><div><div class="ax-card-title">Leads by source</div><div class="ax-card-sub">All enquiries recorded this period</div></div><a href="{{ route('admin.analytics.leads', request()->only('range','from','to')) }}" style="font-size:.78rem;color:#8a6d12;text-decoration:none;">Lead report →</a></div>
+            <div class="ax-card-head"><div><div class="ax-card-title">Leads by source</div><div class="ax-card-sub">All enquiries recorded this period</div></div>@canroute('admin.analytics.leads')<a href="{{ route('admin.analytics.leads', request()->only('range','from','to')) }}" style="font-size:.78rem;color:#8a6d12;text-decoration:none;">Lead report →</a>@endcanroute</div>
             <div class="ax-card-body">
                 <ul class="ax-bars">
                     @forelse($leadsBySource as $src => $c)

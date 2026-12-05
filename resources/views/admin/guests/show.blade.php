@@ -126,7 +126,7 @@
                 <a href="{{ route('admin.guests.edit',$guest) }}" class="btn btn-outline-primary">Edit Guest</a>
                 @endcanroute
                 @canroute('admin.guests.destroy')
-                <form action="{{ route('admin.guests.destroy',$guest) }}" method="POST" onsubmit="return confirm('Delete this guest?')">
+                <form action="{{ route('admin.guests.destroy',$guest) }}" method="POST" data-confirm="Delete this guest?">
                     @csrf @method('DELETE')
                     <button class="btn btn-outline-danger w-100">Delete Guest</button>
                 </form>

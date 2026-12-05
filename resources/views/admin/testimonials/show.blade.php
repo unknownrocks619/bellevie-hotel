@@ -11,7 +11,7 @@
                     <a href="{{ route('admin.testimonials.edit',$testimonial) }}" class="btn btn-sm btn-outline-primary">Edit</a>
                     @endcanroute
                     @canroute('admin.testimonials.destroy')
-                    <form action="{{ route('admin.testimonials.destroy',$testimonial) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this testimonial?')">
+                    <form action="{{ route('admin.testimonials.destroy',$testimonial) }}" method="POST" class="d-inline" data-confirm="Delete this testimonial?">
                         @csrf @method('DELETE')
                         <button class="btn btn-sm btn-outline-danger">Delete</button>
                     </form>

@@ -34,6 +34,11 @@ class AmenityController extends Controller
         return redirect()->route('admin.amenities.index')->with('success', 'Amenity created successfully.');
     }
 
+    public function show(Amenity $amenity)
+    {
+        return view('admin.amenities.show', compact('amenity'));
+    }
+
     public function edit(Amenity $amenity)
     {
         return view('admin.amenities.edit', compact('amenity'));

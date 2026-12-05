@@ -61,6 +61,11 @@ class TestimonialController extends Controller
         return back()->with('success', 'Testimonial created');
     }
 
+    public function show(Testimonial $testimonial)
+    {
+        return view('admin.testimonials.show', compact('testimonial'));
+    }
+
     public function edit(Testimonial $testimonial)
     {
         $avatarImage = $this->images->first($testimonial, 'avatar');

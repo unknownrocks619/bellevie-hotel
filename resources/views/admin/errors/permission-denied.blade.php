@@ -12,8 +12,8 @@
         <p class="small mb-4" style="color:#8a6d12;">Required: <strong>{{ $needed }}</strong></p>
         <p class="small text-muted mb-4">If you need access, ask a super admin to update your permissions under <em>Staffs</em>.</p>
         <div class="d-flex gap-2 justify-content-center">
-            <a href="{{ url()->previous() !== url()->current() ? url()->previous() : route('admin.dashboard') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Go back</a>
-            <a href="{{ route('admin.dashboard') }}" class="btn text-white" style="background:#C9A227;border:none;">Dashboard</a>
+            <a href="{{ url()->previous() !== url()->current() ? url()->previous() : auth()->user()->homeUrl() }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Go back</a>
+            <a href="{{ auth()->user()->homeUrl() }}" class="btn text-white" style="background:#C9A227;border:none;">My start page</a>
         </div>
     </div>
 </div>

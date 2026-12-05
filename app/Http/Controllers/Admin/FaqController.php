@@ -52,6 +52,11 @@ class FaqController extends Controller
         return redirect()->route('admin.faqs.index')->with('success', 'FAQ created successfully.');
     }
 
+    public function show(Faq $faq)
+    {
+        return view('admin.faqs.show', compact('faq'));
+    }
+
     public function edit(Faq $faq)
     {
         $categories = Faq::CATEGORIES;

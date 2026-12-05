@@ -39,7 +39,7 @@
                             @foreach(Permissions::modules() as $key => $def)
                                 @php $acts = collect($def['actions'])->filter(fn($a) => $perms->contains("$key.$a")); @endphp
                                 @if($acts->isNotEmpty())
-                                    <tr><td>{{ $def['label'] }}</td><td class="text-end">@foreach($acts as $a)<span class="badge" style="background:#C9A22720;color:#8a6d12;border:1px solid #C9A22740;">{{ Permissions::ACTIONS[$a] }}</span> @endforeach</td></tr>
+                                    <tr><td>{{ $def['label'] }}</td><td class="text-end">@foreach($acts as $a)<span class="badge" style="background:#C9A22720;color:#8a6d12;border:1px solid #C9A22740;">{{ Permissions::actionLabel($key, $a) }}</span> @endforeach</td></tr>
                                 @endif
                             @endforeach
                         </table>

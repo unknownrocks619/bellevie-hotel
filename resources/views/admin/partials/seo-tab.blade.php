@@ -84,7 +84,7 @@
             {{-- Remove existing SEO image (legacy or current) --}}
             @if(!empty($seo->feature_image_seo) && $seo->id_seo)
             <form action="{{ route('admin.seo.remove-image', $seo->id_seo) }}" method="POST"
-                class="mt-2" onsubmit="return confirm('Remove the current SEO image?')">
+                class="mt-2" data-confirm="Remove the current SEO image?">
                 @csrf
                 <button type="submit" class="btn btn-sm btn-outline-danger">
                     <i class="bi bi-trash me-1"></i>Remove current SEO image

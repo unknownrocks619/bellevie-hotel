@@ -1,6 +1,8 @@
 @php
     use App\Models\Lead;
     $money = fn($v) => number_format((float) $v, 2);
+    $taxLabel = $proforma->tax_label ?: 'VAT';
+    $hasInclusive = collect($proforma->items)->contains(fn ($i) => !empty($i['vat_inclusive']));
     $words = null;
     if (class_exists(\NumberFormatter::class)) {
         try { $words = ucfirst((new \NumberFormatter('en', \NumberFormatter::SPELLOUT))->format(floor($proforma->total))); } catch (\Throwable $e) {}
@@ -45,8 +47,7 @@
     .block h4 { font-size:11px; text-transform:uppercase; letter-spacing:.1em; color:#C9A227; margin:0 0 6px; }
     .block div { white-space:pre-line; line-height:1.6; color:#444; }
     .exempt { display:inline-block; border:1px solid #198754; color:#198754; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:600; }
-    .sign { display:flex; justify-content:space-between; margin-top:50px; }
-    .sign div { width:40%; border-top:1px solid #999; padding-top:6px; text-align:center; font-size:11.5px; color:#555; }
+    .prepared { margin-top:28px; font-size:12px; color:#444; line-height:1.6; }
     .foot { margin-top:30px; text-align:center; font-size:10.5px; color:#999; }
     @media print {
         body { background:#fff; }
@@ -91,11 +92,19 @@
             @if($lead->organization)Attn: {{ $lead->contact_name }}@if($lead->position), {{ $lead->position }}@endif<br>@endif
             @if($lead->address){{ $lead->address }}<br>@endif
             {{ collect([$lead->phone, $lead->email])->filter()->join(' · ') }}
-            @if($proforma->tax_exempt)<div style="margin-top:4px;"><span class="exempt">VAT EXEMPT</span>@if($lead->tax_exempt_document) <small>— {{ $lead->tax_exempt_document }}</small>@endif</div>@endif
+            @if($proforma->tax_exempt)<div style="margin-top:4px;"><span class="exempt">{{ strtoupper($taxLabel) }} EXEMPT</span>@if($lead->tax_exempt_document) <small>— {{ $lead->tax_exempt_document }}</small>@endif</div>@endif
         </div>
         <div class="party">
             <div class="lbl">Booking Details</div>
-            @if($lead->check_in)Stay: <strong>{{ $lead->check_in->format('d M Y') }}</strong>@if($lead->check_out) to <strong>{{ $lead->check_out->format('d M Y') }}</strong> ({{ $lead->nights }} nights)@endif<br>@endif
+            @php $stays = collect($proforma->items)->filter(fn ($i) => !empty($i['check_in']) && !empty($i['check_out']))->map(fn ($i) => $i['check_in'] . '|' . $i['check_out'])->unique(); @endphp
+            @if($stays->count() > 1)
+                Stay: dates shown on each room line<br>
+            @elseif($stays->count() === 1)
+                @php [$from, $to] = array_map(fn ($d) => \Illuminate\Support\Carbon::parse($d), explode('|', $stays->first())); @endphp
+                Stay: <strong>{{ $from->format('d M Y') }}</strong> to <strong>{{ $to->format('d M Y') }}</strong> ({{ (int) $from->diffInDays($to) }} nights)<br>
+            @elseif($lead->check_in)
+                Stay: <strong>{{ $lead->check_in->format('d M Y') }}</strong>@if($lead->check_out) to <strong>{{ $lead->check_out->format('d M Y') }}</strong> ({{ $lead->nights }} nights)@endif<br>
+            @endif
             @if($lead->adults)Guests: {{ $lead->adults }} adults{{ $lead->children ? ', '.$lead->children.' children' : '' }}<br>@endif
             @if($lead->needs_conference)
                 Conference: {{ $lead->conference_pax }} pax × {{ $lead->conference_days }} day(s)
@@ -116,9 +125,9 @@
         @foreach($proforma->items as $i => $item)
             <tr>
                 <td>{{ $i + 1 }}</td>
-                <td><div class="cat">{{ \App\Models\LeadItem::CATEGORIES[$item['category']]['label'] ?? '' }}</div>{{ $item['description'] }}</td>
+                <td><div class="cat">{{ \App\Models\LeadItem::CATEGORIES[$item['category']]['label'] ?? '' }}</div>{{ \App\Models\LeadItem::printedDescription($item) }}@if($stay = \App\Models\LeadItem::stayText($item['check_in'] ?? null, $item['check_out'] ?? null))<div class="cat" style="text-transform:none;">{{ $stay }}</div>@endif</td>
                 <td>{{ $item['qty_label'] }}</td>
-                <td class="num">{{ $money($item['unit_price']) }}</td>
+                <td class="num">{{ $money($item['unit_price']) }}@if(!empty($item['vat_inclusive']))<div class="cat">incl. {{ $taxLabel }}: {{ $money($item['gross_unit_price']) }}</div>@endif</td>
                 <td class="num">{{ $money($item['amount']) }}</td>
             </tr>
         @endforeach
@@ -126,15 +135,15 @@
     </table>
 
     <table class="totals">
-        <tr><td>Subtotal</td><td>{{ $currency }} {{ $money($proforma->subtotal) }}</td></tr>
+        <tr><td>Subtotal{{ $hasInclusive || $proforma->tax > 0 ? ' (excl. ' . $taxLabel . ')' : '' }}</td><td>{{ $currency }} {{ $money($proforma->subtotal) }}</td></tr>
         @if($proforma->discount > 0)<tr><td>Discount</td><td>− {{ $currency }} {{ $money($proforma->discount) }}</td></tr>@endif
         @if($proforma->service_charge_rate > 0)<tr><td>Service Charge ({{ rtrim(rtrim($proforma->service_charge_rate,'0'),'.') }}%)</td><td>{{ $currency }} {{ $money($proforma->service_charge) }}</td></tr>@endif
         @if($proforma->tax_exempt)
-            <tr><td>VAT</td><td>Exempt</td></tr>
+            <tr><td>{{ $taxLabel }}</td><td>Exempt</td></tr>
         @elseif($proforma->tax_rate > 0)
-            <tr><td>VAT ({{ rtrim(rtrim($proforma->tax_rate,'0'),'.') }}%)</td><td>{{ $currency }} {{ $money($proforma->tax) }}</td></tr>
+            <tr><td>{{ $taxLabel }} ({{ rtrim(rtrim($proforma->tax_rate,'0'),'.') }}%)</td><td>{{ $currency }} {{ $money($proforma->tax) }}</td></tr>
         @endif
-        <tr class="grand"><td>Total</td><td>{{ $currency }} {{ $money($proforma->total) }}</td></tr>
+        <tr class="grand"><td>Gross Total</td><td>{{ $currency }} {{ $money($proforma->total) }}</td></tr>
     </table>
     @if($words)<div class="words">In words: {{ $words }} only.</div>@endif
 
@@ -151,10 +160,13 @@
         <div class="block"><h4>Terms &amp; Conditions</h4><div>{{ $proforma->terms }}</div></div>
     @endif
 
-    <div class="sign">
-        <div>Prepared by: {{ $proforma->creator->name ?? '' }}</div>
-        <div>Authorized Signature &amp; Stamp</div>
+    @if($proforma->creator)
+    <div class="prepared">
+        Prepared by: <strong>{{ $proforma->creator->name }}</strong>@if($proforma->creator->job_title), {{ $proforma->creator->job_title }}@endif
+        @if($proforma->creator->phone)<br>{{ $proforma->creator->phone }}@endif
+        @if($proforma->creator->email) · {{ $proforma->creator->email }}@endif
     </div>
+    @endif
     <div class="foot">This is a proforma invoice issued for quotation purposes and is not a tax invoice.</div>
 </div>
 </body>

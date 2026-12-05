@@ -2,6 +2,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\InvoiceDisparity;
 use App\Models\Lead;
 use App\Models\PageView;
 use App\Models\Setting;
@@ -52,7 +53,7 @@ class AnalyticsController extends Controller
             'avg_duration'  => (int) round((float) $row->avg_duration),
             'conversions'   => (int) $row->conversions,
             'conv_rate'     => $sessions ? round($row->conversions / $sessions * 100, 2) : 0,
-            'leads'         => Lead::whereBetween('created_at', [$from, $to])->count(),
+            'leads'         => Lead::visibleTo(auth()->user())->whereBetween('created_at', [$from, $to])->count(),
         ];
     }
 
@@ -70,7 +71,7 @@ class AnalyticsController extends Controller
                 SUM(CASE WHEN page_views = 1 THEN 1 ELSE 0 END) as bounces,
                 AVG(TIMESTAMPDIFF(SECOND, started_at, last_activity_at)) as duration')
             ->groupBy('d')->get()->keyBy('d');
-        $leadDaily = Lead::whereBetween('created_at', [$from, $to])
+        $leadDaily = Lead::visibleTo(auth()->user())->whereBetween('created_at', [$from, $to])
             ->selectRaw('DATE(created_at) as d, COUNT(*) as c')->groupBy('d')->pluck('c', 'd');
         $trend = ['labels' => [], 'sessions' => [], 'visitors' => [], 'views' => [], 'leads' => [], 'conversions' => [], 'bounce' => [], 'duration' => [], 'pages_per' => []];
         foreach (CarbonPeriod::create($from->copy()->startOfDay(), $to->copy()->startOfDay()) as $day) {
@@ -132,7 +133,7 @@ class AnalyticsController extends Controller
 
         $live = VisitorSession::where('last_activity_at', '>=', now()->subMinutes(5))->count();
 
-        $leadsBySource = Lead::whereBetween('created_at', [$from, $to])
+        $leadsBySource = Lead::visibleTo(auth()->user())->whereBetween('created_at', [$from, $to])
             ->selectRaw('source, COUNT(*) as c')->groupBy('source')->orderByDesc('c')->pluck('c', 'source');
 
         return view('admin.analytics.index', compact(
@@ -176,7 +177,7 @@ class AnalyticsController extends Controller
         [$from, $to] = $this->period($request);
         $currency = Setting::get('currency_symbol', '$');
 
-        $created = Lead::whereBetween('leads.created_at', [$from, $to]);
+        $created = Lead::visibleTo(auth()->user())->whereBetween('leads.created_at', [$from, $to]);
 
         $funnel = [];
         $total = (clone $created)->count();
@@ -185,6 +186,7 @@ class AnalyticsController extends Controller
         $reachedViaLog = DB::table('lead_activities')
             ->join('leads', 'leads.id', '=', 'lead_activities.lead_id')
             ->whereBetween('leads.created_at', [$from, $to])->whereNull('leads.deleted_at')
+            ->when(!auth()->user()->hasPermission('leads', 'view_all'), fn ($q) => $q->where(fn ($q) => $q->where('leads.assigned_to', auth()->id())->orWhereNull('leads.assigned_to')))
             ->where('lead_activities.type', 'status')
             ->selectRaw("JSON_UNQUOTE(JSON_EXTRACT(lead_activities.meta, '$.to')) as stage, COUNT(DISTINCT leads.id) as c")
             ->groupBy('stage')->pluck('c', 'stage');
@@ -248,7 +250,7 @@ class AnalyticsController extends Controller
         }
 
         // Won revenue by month (last 12 months, by close date)
-        $wonMonthly = Lead::where('status', 'won')->where('closed_at', '>=', now()->subMonths(11)->startOfMonth())
+        $wonMonthly = Lead::visibleTo(auth()->user())->where('status', 'won')->where('closed_at', '>=', now()->subMonths(11)->startOfMonth())
             ->selectRaw("DATE_FORMAT(closed_at, '%Y-%m') as m, SUM(estimated_value) as v, COUNT(*) as c")
             ->groupBy('m')->get()->keyBy('m');
         $revenue = ['labels' => [], 'value' => [], 'count' => []];
@@ -259,8 +261,21 @@ class AnalyticsController extends Controller
             $revenue['count'][]  = (int) ($wonMonthly[$m->format('Y-m')]->c ?? 0);
         }
 
+        // Proforma vs invoice, for super admins. Rejected invoices no longer count as money billed.
+        $disparities = null;
+        if (auth()->user()->isSuperAdmin()) {
+            $kept = fn () => InvoiceDisparity::where('status', '!=', 'rejected');
+            $disparities = [
+                'open'   => InvoiceDisparity::where('status', 'open')->count(),
+                'over'   => (float) $kept()->where('difference', '>', 0)->sum('difference'),
+                'under'  => abs((float) $kept()->where('difference', '<', 0)->sum('difference')),
+                'latest' => InvoiceDisparity::with(['lead', 'handler:id,name'])->orderByRaw("status = 'open' desc")->latest('id')->limit(25)->get(),
+                'chart'  => $kept()->with('lead')->latest('id')->limit(12)->get()->reverse()->values(),
+            ];
+        }
+
         return view('admin.analytics.leads', compact('leadTrend', 'revenue',
-            'from', 'to', 'currency', 'funnel', 'stats', 'bySource', 'byOrgType', 'byType', 'lostReasons', 'byStaff', 'webChannels'
+            'from', 'to', 'currency', 'funnel', 'stats', 'bySource', 'byOrgType', 'byType', 'lostReasons', 'byStaff', 'webChannels', 'disparities'
         ));
     }
 }

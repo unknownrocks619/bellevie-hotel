@@ -85,7 +85,8 @@ class BookingController extends Controller
             return back()->withErrors(['room' => 'Room not available for selected dates']);
         }
 
-        $nights = \Carbon\Carbon::parse($request->check_out)->diffInDays(\Carbon\Carbon::parse($request->check_in));
+        // Carbon 3 returns a signed difference: always measure from check-in to check-out.
+        $nights = (int) \Carbon\Carbon::parse($request->check_in)->diffInDays(\Carbon\Carbon::parse($request->check_out));
         $pricePerNight = $room->price_per_night;
         $subtotal = $nights * $pricePerNight;
         $taxRate = (float) Setting::get('tax_rate', 10) / 100;

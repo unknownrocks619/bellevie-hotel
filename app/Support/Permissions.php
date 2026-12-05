@@ -17,23 +17,56 @@ class Permissions
         'create' => 'Create',
         'edit'   => 'Edit',
         'delete' => 'Delete',
+        'history' => 'History',
     ];
+
+    /**
+     * Extra, module-specific permissions shown under the module in the staff matrix.
+     * module => [action => [label, hint]]
+     */
+    public const EXTRAS = [
+        'bookings' => [
+            'stats'  => ['label' => 'See booking figures', 'hint' => 'Arrivals, in-house, pending and revenue figures at the top of the bookings list.'],
+            'export' => ['label' => 'Export CSV',          'hint' => 'Download the bookings list (with guest contact details) as a spreadsheet.'],
+            'dates'          => ['label' => 'Change stay dates',     'hint' => 'Change check-in and check-out on a booking. The room must be free; the super admin is told about every change.'],
+            'price'          => ['label' => 'Change room price',     'hint' => 'Change the nightly rate on a booking. The super admin is told about every change.'],
+            'invoice_create' => ['label' => 'Generate invoices',    'hint' => 'Issue the invoice after check-out. The booking is then locked.'],
+            'invoice_print'  => ['label' => 'Open / print invoices', 'hint' => 'Open an issued invoice, to print or save it as PDF.'],
+            'invoice_delete' => ['label' => 'Delete invoices',       'hint' => 'Delete an issued invoice, which unlocks the booking for changes.'],
+        ],
+        'leads' => [
+            'view_all' => ['label' => 'See all leads',   'hint' => 'Without this, staff only see leads assigned to them and unassigned leads.'],
+            'assign'   => ['label' => 'Assign to staff', 'hint' => 'Change who a lead is assigned to. Anyone can still take an unassigned lead for themselves.'],
+            'proforma_create' => ['label' => 'Generate proformas', 'hint' => 'Issue a proforma from the lead\'s requirements (this locks that requirement version).'],
+            'proforma_print'  => ['label' => 'Open / print proformas', 'hint' => 'Open a proforma that was issued, to print or save it as PDF.'],
+            'proforma_delete' => ['label' => 'Delete proformas', 'hint' => 'Delete an issued proforma. Deleting the last one of a requirement version unlocks it again.'],
+        ],
+    ];
+
+    /** Read-only "History" permission every module gets in addition to its own actions. */
+    public const HISTORY = 'history';
 
     private const CRUD = ['view', 'create', 'edit', 'delete'];
 
     /** group => [module key => [label, actions, route prefixes / exact names]] */
     public const MODULES = [
+        'General' => [
+            'dashboard'  => ['label' => 'Dashboard', 'hint' => 'Revenue, occupancy and booking figures', 'actions' => ['view'], 'routes' => ['admin.dashboard'], 'no_history' => true],
+        ],
         'Rooms' => [
             'rooms'      => ['label' => 'Rooms',             'actions' => self::CRUD, 'routes' => ['admin.rooms.']],
             'room_types' => ['label' => 'Room Types',        'actions' => self::CRUD, 'routes' => ['admin.room-types.']],
             'amenities'  => ['label' => 'Amenities',         'actions' => self::CRUD, 'routes' => ['admin.amenities.']],
             'pricing'    => ['label' => 'Pricing Optimizer', 'actions' => ['view', 'edit'], 'routes' => ['admin.pricing.']],
+            'reviews'    => ['label' => 'Guest Reviews',     'actions' => ['view', 'edit', 'delete'], 'routes' => ['admin.reviews.']],
         ],
         'Reservations' => [
             'bookings'   => ['label' => 'Bookings & Calendar', 'actions' => self::CRUD, 'routes' => ['admin.bookings.']],
         ],
         'Analytics' => [
-            'analytics'  => ['label' => 'Analytics & Reports', 'actions' => ['view'], 'routes' => ['admin.analytics.']],
+            'analytics_traffic'  => ['label' => 'Traffic Overview', 'actions' => ['view'], 'routes' => ['admin.analytics.index']],
+            'analytics_sessions' => ['label' => 'Visitor Sessions', 'actions' => ['view'], 'routes' => ['admin.analytics.sessions', 'admin.analytics.sessions.']],
+            'analytics_leads'    => ['label' => 'Lead Report',      'actions' => ['view'], 'routes' => ['admin.analytics.leads']],
         ],
         'CRM' => [
             'leads'      => ['label' => 'Leads & Enquiries', 'actions' => self::CRUD, 'routes' => ['admin.leads.']],
@@ -60,12 +93,13 @@ class Permissions
 
     /** Routes any logged-in staff member may use (dashboard, own profile, shared image picker, helpers). */
     public const ALWAYS_ALLOWED = [
-        'admin.dashboard', 'admin.profile.', 'admin.images.index', 'admin.images.save',
+        'admin.profile.', 'admin.images.index', 'admin.images.save',
         'admin.seo.remove-image', 'admin.faqs.by-category',
+        'admin.history.', // the controller limits it to the modules the user has History permission for
     ];
 
     /** Routes only a super admin may use. */
-    public const SUPER_ADMIN_ONLY = ['admin.staff.'];
+    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.amount-alerts.', 'admin.disparities.'];
 
     /** Exact route-name → action overrides (where the last segment is misleading). */
     private const ACTION_OVERRIDES = [
@@ -76,9 +110,24 @@ class Permissions
         'admin.builder.editHome'       => 'view',
         'admin.builder.editContact'    => 'view',
         'admin.builder.editPage'       => 'view',
-        'admin.leads.proformas.show'   => 'view',
-        'admin.leads.proformas.store'  => 'edit',
-        'admin.leads.proformas.destroy'=> 'delete',
+        'admin.leads.proformas.show'   => 'proforma_print',  // needs "Open / print proformas"
+        'admin.leads.proformas.store'  => 'proforma_create', // needs "Generate proformas"
+        'admin.leads.proformas.destroy'=> 'proforma_delete', // needs "Delete proformas"
+        'admin.leads.requirements.amend' => 'edit',          // start a new requirement version
+        'admin.leads.emails.store'     => 'edit',   // emailing a lead = working the lead
+        'admin.leads.emails.preview'   => 'edit',
+        'admin.bookings.email-preview' => 'edit',   // composing a booking email
+        'admin.bookings.email-composer'=> 'edit',
+        'admin.bookings.open'          => 'view',   // sidebar link: list or calendar, whichever they used last
+        'admin.bookings.export'        => 'export', // needs "Export CSV"
+        'admin.bookings.emails.show'   => 'view',
+        'admin.bookings.dates'           => 'dates',          // needs "Change stay dates"
+        'admin.bookings.price'           => 'price',          // needs "Change room price"
+        'admin.bookings.invoice.store'   => 'invoice_create', // needs "Generate invoices"
+        'admin.bookings.invoice.show'    => 'invoice_print',  // needs "Open / print invoices"
+        'admin.bookings.invoice.destroy' => 'invoice_delete', // needs "Delete invoices"
+        'admin.leads.assign'           => 'assign', // change the owner (needs "Assign to staff")
+        'admin.leads.claim'            => 'view',   // take an unassigned lead: anyone who can see leads
         'admin.gallery.import'         => 'create',
         'admin.gallery.cloudinaryLibrary' => 'view',
     ];
@@ -95,10 +144,37 @@ class Permissions
         $out = [];
         foreach (self::MODULES as $group => $mods) {
             foreach ($mods as $key => $def) {
+                if (empty($def['no_history'])) {
+                    $def['actions'][] = self::HISTORY;
+                }
+                $def['extras'] = self::EXTRAS[$key] ?? [];
+                array_push($def['actions'], ...array_keys($def['extras']));
                 $out[$key] = $def + ['group' => $group];
             }
         }
         return $out;
+    }
+
+    /**
+     * Pages a staff member can be sent to after signing in: route name => "Group › Label".
+     * Only pages without route parameters (the section's main page).
+     */
+    public static function landingPages(): array
+    {
+        $out = [];
+        foreach (self::modules() as $key => $def) {
+            $route = \App\Http\Controllers\Admin\HistoryController::sectionRoute($key);
+            if ($route && !isset($out[$route])) {
+                $out[$route] = ($def['group'] === 'General' ? '' : $def['group'] . ' › ') . $def['label'];
+            }
+        }
+        return $out;
+    }
+
+    /** Display name of an action, including module extras ("Assign to staff"). */
+    public static function actionLabel(string $module, string $action): string
+    {
+        return self::EXTRAS[$module][$action]['label'] ?? self::ACTIONS[$action] ?? ucfirst($action);
     }
 
     /** Every valid "module.action" string. */

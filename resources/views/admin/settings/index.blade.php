@@ -251,14 +251,26 @@
                             </div>
                         </div>
 
-                        <div class="mb-3">
-                            <label class="form-label">Tax Rate (%)</label>
-                            <input type="number" step="0.01" name="tax_rate"
-                                class="form-control @error('tax_rate') is-invalid @enderror"
-                                value="{{ old('tax_rate', $settings['tax_rate'] ?? '10') }}">
-                            @error('tax_rate')
-                                <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Tax Rate (%)</label>
+                                <input type="number" step="0.01" name="tax_rate"
+                                    class="form-control @error('tax_rate') is-invalid @enderror"
+                                    value="{{ old('tax_rate', $settings['tax_rate'] ?? '10') }}">
+                                @error('tax_rate')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label" for="vatLabel">Tax Label</label>
+                                <input type="text" name="vat_label" id="vatLabel" maxlength="40"
+                                    class="form-control @error('vat_label') is-invalid @enderror"
+                                    value="{{ old('vat_label', $settings['vat_label'] ?? '') }}" placeholder="VAT">
+                                @error('vat_label')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                                <small class="text-muted">Name of the tax on proforma invoices, e.g. "VAT" or "GST". Leave empty to use VAT.</small>
+                            </div>
                         </div>
 
                         <div class="row">
@@ -310,88 +322,64 @@
                             @enderror
                         </div>
 
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label class="form-label">Mail Host</label>
-                                    <input type="text" name="mail_host"
-                                        class="form-control @error('mail_host') is-invalid @enderror"
-                                        value="{{ old('mail_host', $settings['mail_host'] ?? '') }}"
-                                        placeholder="e.g., smtp.mailtrap.io">
-                                    @error('mail_host')
-                                        <div class="invalid-feedback">{{ $message }}</div>
-                                    @enderror
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label class="form-label">Mail Port</label>
-                                    <input type="number" name="mail_port"
-                                        class="form-control @error('mail_port') is-invalid @enderror"
-                                        value="{{ old('mail_port', $settings['mail_port'] ?? '587') }}">
-                                    @error('mail_port')
-                                        <div class="invalid-feedback">{{ $message }}</div>
-                                    @enderror
-                                </div>
-                            </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="mailCcAll">CC every outgoing email</label>
+                            <input type="text" name="mail_cc_all" id="mailCcAll"
+                                class="form-control @error('mail_cc_all') is-invalid @enderror"
+                                value="{{ old('mail_cc_all', $settings['mail_cc_all'] ?? '') }}"
+                                placeholder="e.g. records@yourhotel.com">
+                            @error('mail_cc_all')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                            <small class="text-muted">Every email the system sends (booking confirmations, lead replies, alerts, review requests…) is copied to this address. Separate several with commas. Leave empty to turn it off.</small>
                         </div>
 
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label class="form-label">Mail Username</label>
-                                    <input type="text" name="mail_username"
-                                        class="form-control @error('mail_username') is-invalid @enderror"
-                                        value="{{ old('mail_username', $settings['mail_username'] ?? '') }}">
-                                    @error('mail_username')
-                                        <div class="invalid-feedback">{{ $message }}</div>
-                                    @enderror
-                                </div>
+                        <div class="d-flex justify-content-between align-items-end mt-4 mb-2">
+                            <div>
+                                <h6 class="mb-0">Sending accounts (SMTP)</h6>
+                                <div class="text-muted small">Add one account per mailbox (e.g. reservations@, sales@). The default account sends system emails; each staff member can be given their own under Staffs.</div>
                             </div>
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label class="form-label">Mail Password</label>
-                                    <input type="password" name="mail_password"
-                                        class="form-control @error('mail_password') is-invalid @enderror"
-                                        value="{{ old('mail_password', $settings['mail_password'] ?? '') }}"
-                                        placeholder="Leave empty to keep current">
-                                    @error('mail_password')
-                                        <div class="invalid-feedback">{{ $message }}</div>
-                                    @enderror
-                                </div>
-                            </div>
+                            @canroute('admin.settings.mail-accounts.store')
+                            <button type="button" class="btn btn-sm text-white text-nowrap flex-shrink-0" style="background:#C9A227;border:none;" data-mail-account="new"><i class="bi bi-plus-lg"></i> Add account</button>
+                            @endcanroute
                         </div>
-
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label class="form-label">Mail From Name</label>
-                                    <input type="text" name="mail_from_name"
-                                        class="form-control @error('mail_from_name') is-invalid @enderror"
-                                        value="{{ old('mail_from_name', $settings['mail_from_name'] ?? '') }}"
-                                        placeholder="e.g., Bellevie Hotel">
-                                    @error('mail_from_name')
-                                        <div class="invalid-feedback">{{ $message }}</div>
-                                    @enderror
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label class="form-label">Mail From Address</label>
-                                    <input type="email" name="mail_from_address"
-                                        class="form-control @error('mail_from_address') is-invalid @enderror"
-                                        value="{{ old('mail_from_address', $settings['mail_from_address'] ?? '') }}"
-                                        placeholder="e.g., noreply@bellevie.com">
-                                    @error('mail_from_address')
-                                        <div class="invalid-feedback">{{ $message }}</div>
-                                    @enderror
-                                </div>
-                            </div>
+                        <div class="table-responsive border rounded mb-3">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light"><tr><th class="ps-3">Account</th><th>Sends as</th><th>Server</th><th class="text-center">Staff</th><th class="text-end pe-3"></th></tr></thead>
+                                <tbody>
+                                @forelse($mailAccounts as $acc)
+                                    <tr class="{{ $acc->is_active ? '' : 'text-muted' }}">
+                                        <td class="ps-3">
+                                            <span class="fw-semibold">{{ $acc->name }}</span>
+                                            @if($acc->is_default)<span class="badge ms-1" style="background:#C9A22720;color:#8A6D12;border:1px solid #C9A22740;">Default</span>@endif
+                                            @unless($acc->is_active)<span class="badge bg-light text-secondary border ms-1">Off</span>@endunless
+                                        </td>
+                                        <td>{{ $acc->from_name ?: '—' }}<div class="small text-muted">{{ $acc->from_address }}</div></td>
+                                        <td class="small">{{ $acc->host }}:{{ $acc->port }}<div class="text-muted">{{ $acc->encryption ? strtoupper($acc->encryption) : 'No encryption' }}{{ $acc->username ? ' · ' . $acc->username : '' }}</div></td>
+                                        <td class="text-center">{{ $acc->users_count ?: '—' }}</td>
+                                        <td class="text-end pe-3 text-nowrap">
+                                            @canroute('admin.settings.mail-accounts.test')
+                                            <button type="submit" form="mailTest{{ $acc->id }}" class="btn btn-sm btn-outline-secondary" title="Send a test email to {{ auth()->user()->email }}"><i class="bi bi-send"></i> Test</button>
+                                            @endcanroute
+                                            @canroute('admin.settings.mail-accounts.update')
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" data-mail-account="{{ json_encode($acc->formData()) }}"><i class="bi bi-pencil"></i></button>
+                                            @endcanroute
+                                            @canroute('admin.settings.mail-accounts.destroy')
+                                            <button type="submit" form="mailDel{{ $acc->id }}" class="btn btn-sm btn-outline-danger" data-confirm="Remove the {{ $acc->name }} account?{{ $acc->users_count ? ' Staff using it will send from the default account.' : '' }}"><i class="bi bi-trash"></i></button>
+                                            @endcanroute
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="text-center text-muted py-4">No accounts yet — emails use the server's default mail settings. Add an account to send from your own mailbox.</td></tr>
+                                @endforelse
+                                </tbody>
+                            </table>
                         </div>
 
                         @canroute('admin.settings.update')
                         <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save Email
                             Settings</button>
+                        <span class="text-muted small ms-2">Saves the booking enquiry email. Accounts save on their own.</span>
                         @endcanroute
                     </div>
 
@@ -515,7 +503,7 @@
                                 <label class="form-label">Default Service Charge (%)</label>
                                 <input type="number" step="0.01" min="0" name="service_charge_rate" class="form-control"
                                     value="{{ old('service_charge_rate', $settings['service_charge_rate'] ?? '0') }}">
-                                <small class="text-muted">VAT uses the Tax Rate from the Pricing tab and is skipped for tax-exempt clients.</small>
+                                <small class="text-muted">VAT uses the Tax Rate and Tax Label from the Pricing tab and is skipped for tax-exempt clients.</small>
                             </div>
                         </div>
                         <div class="mb-3">
@@ -549,6 +537,76 @@
             </form>
         </div>
     </div>
+
+    {{-- Mail account forms live outside the settings form (forms can't be nested). --}}
+    @foreach($mailAccounts as $acc)
+        <form id="mailTest{{ $acc->id }}" action="{{ route('admin.settings.mail-accounts.test', $acc) }}" method="POST" class="d-none">@csrf<input type="hidden" name="to" value="{{ auth()->user()->email }}"></form>
+        <form id="mailDel{{ $acc->id }}" action="{{ route('admin.settings.mail-accounts.destroy', $acc) }}" method="POST" class="d-none">@csrf @method('DELETE')</form>
+    @endforeach
+    <div class="modal fade" id="mailAccountModal" tabindex="-1" aria-labelledby="mailAccountTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <form class="modal-content" method="POST" id="mailAccountForm" data-store="{{ route('admin.settings.mail-accounts.store') }}" data-update="{{ route('admin.settings.mail-accounts.update', '__ID__') }}">
+                @csrf
+                <input type="hidden" name="_method" value="POST" id="maMethod">
+                <input type="hidden" name="_account_id" id="maId" value="{{ old('_account_id') }}">
+                <div class="modal-header"><h5 class="modal-title" id="mailAccountTitle">Mail account</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="form-label">Account name <span class="text-danger">*</span></label><input name="name" class="form-control" placeholder="e.g. Reservations" required maxlength="100"></div>
+                        <div class="col-md-6"></div>
+                        <div class="col-md-6"><label class="form-label">From name</label><input name="from_name" class="form-control" placeholder="e.g. Bellevie Reservations"></div>
+                        <div class="col-md-6"><label class="form-label">From email <span class="text-danger">*</span></label><input type="email" name="from_address" class="form-control" placeholder="reservations@yourhotel.com" required></div>
+                        <div class="col-md-6"><label class="form-label">Replies go to</label><input type="email" name="reply_to" class="form-control" placeholder="Same as from email"></div>
+                        <div class="col-12"><hr class="my-1"></div>
+                        <div class="col-md-6"><label class="form-label">SMTP host <span class="text-danger">*</span></label><input name="host" class="form-control" placeholder="smtp.gmail.com" required></div>
+                        <div class="col-md-3"><label class="form-label">Port <span class="text-danger">*</span></label><input type="number" name="port" class="form-control" value="587" required min="1" max="65535"></div>
+                        <div class="col-md-3"><label class="form-label">Encryption</label>
+                            <select name="encryption" class="form-select">@foreach(\App\Models\MailAccount::ENCRYPTIONS as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
+                        <div class="col-md-6"><label class="form-label">Username</label><input name="username" class="form-control" autocomplete="off"></div>
+                        <div class="col-md-6"><label class="form-label">Password</label><input type="password" name="password" class="form-control" autocomplete="new-password"><div class="form-text" id="maPwHint"></div></div>
+                        <div class="col-12 d-flex gap-4">
+                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" value="1" id="maActive" checked><label class="form-check-label" for="maActive">Active</label></div>
+                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_default" value="1" id="maDefault"><label class="form-check-label" for="maDefault">Default account (system emails, staff without their own)</label></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn text-white" style="background:#C9A227;border:none;">Save account</button></div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const modalEl = document.getElementById('mailAccountModal');
+            if (!modalEl) return;
+            const form = document.getElementById('mailAccountForm');
+            const modal = new bootstrap.Modal(modalEl);
+            const open = (acc) => {
+                form.reset();
+                const isNew = !acc;
+                form.action = isNew ? form.dataset.store : form.dataset.update.replace('__ID__', acc.id);
+                document.getElementById('maMethod').value = isNew ? 'POST' : 'PUT';
+                document.getElementById('maId').value = isNew ? '' : acc.id;
+                document.getElementById('mailAccountTitle').textContent = isNew ? 'Add mail account' : 'Edit ' + acc.name;
+                document.getElementById('maPwHint').textContent = !isNew && acc.has_password ? 'Leave blank to keep the saved password.' : '';
+                if (acc) {
+                    ['name', 'host', 'port', 'username', 'from_address', 'from_name', 'reply_to'].forEach(k => form.elements[k].value = acc[k] ?? '');
+                    form.elements.encryption.value = acc.encryption ?? '';
+                    document.getElementById('maActive').checked = !!acc.is_active;
+                    document.getElementById('maDefault').checked = !!acc.is_default;
+                }
+                modal.show();
+            };
+            document.querySelectorAll('[data-mail-account]').forEach(b => b.addEventListener('click', () => {
+                open(b.dataset.mailAccount === 'new' ? null : JSON.parse(b.dataset.mailAccount));
+            }));
+            form.elements.encryption.addEventListener('change', e => {
+                const port = form.elements.port;
+                if (e.target.value === 'ssl' && port.value === '587') port.value = 465;
+                if (e.target.value === 'tls' && port.value === '465') port.value = 587;
+            });
+        });
+    </script>
 
     <script>
         // Remember active tab based on URL hash

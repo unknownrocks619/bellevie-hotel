@@ -10,7 +10,7 @@ class User extends Authenticatable
     use Notifiable;
 
     protected $fillable = [
-        'name', 'email', 'phone', 'job_title', 'password', 'role', 'permissions', 'avatar', 'is_active', 'last_login_at',
+        'name', 'email', 'phone', 'job_title', 'password', 'role', 'permissions', 'avatar', 'is_active', 'last_login_at', 'mail_account_id', 'home_route',
     ];
 
     protected $hidden = [
@@ -68,7 +68,47 @@ class User extends Authenticatable
         return false;
     }
 
+    /**
+     * Module keys whose History this user may read; null means all (super admin).
+     *
+     * @return string[]|null
+     */
+    public function historyModules(): ?array
+    {
+        if ($this->isSuperAdmin()) {
+            return null;
+        }
+        return collect($this->permissions ?? [])
+            ->filter(fn ($p) => str_ends_with($p, '.' . Permissions::HISTORY))
+            ->map(fn ($p) => substr($p, 0, -strlen('.' . Permissions::HISTORY)))
+            ->values()->all();
+    }
+
+    public function canViewHistory(?string $module = null): bool
+    {
+        $modules = $this->historyModules();
+        if ($modules === null) {
+            return true;
+        }
+        return $module ? in_array($module, $modules, true) : $modules !== [];
+    }
+
     /** Can this user open the given admin route? Mirrors the CheckPermission middleware. */
+    /**
+     * Where this user lands after signing in: their chosen start page, else the dashboard,
+     * else the first section they can open, else their own profile. Never a page they can't open.
+     */
+    public function homeUrl(): string
+    {
+        $candidates = array_merge([$this->home_route, 'admin.dashboard'], array_keys(Permissions::landingPages()));
+        foreach (array_filter($candidates) as $name) {
+            if (\Illuminate\Support\Facades\Route::has($name) && $this->canRoute($name)) {
+                return route($name, str_ends_with($name, '.index') ? ['restore' => 1] : []);
+            }
+        }
+        return route('admin.profile.edit');
+    }
+
     public function canRoute(string $routeName): bool
     {
         if ($this->isSuperAdmin() || Permissions::isAlwaysAllowed($routeName)) {
@@ -94,5 +134,11 @@ class User extends Authenticatable
     public function blogPosts()
     {
         return $this->hasMany(BlogPost::class);
+    }
+
+    /** SMTP account this user sends emails from (null = default account). */
+    public function mailAccount(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(MailAccount::class);
     }
 }

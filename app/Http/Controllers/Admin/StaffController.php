@@ -123,6 +123,8 @@ class StaffController extends Controller
             'is_active'     => 'nullable|boolean',
             'permissions'   => 'nullable|array',
             'permissions.*' => ['string', Rule::in(Permissions::all())],
+            'mail_account_id' => 'nullable|exists:mail_accounts,id',
+            'home_route'    => ['nullable', Rule::in(array_keys(Permissions::landingPages()))],
         ];
         if (!$staff) {
             $rules['password'] = ['required', 'confirmed', Password::min(8)->letters()->numbers()];
@@ -130,12 +132,14 @@ class StaffController extends Controller
 
         $data = $request->validate($rules);
         $data['is_active'] = $request->boolean('is_active');
+        $data['mail_account_id'] = $data['mail_account_id'] ?? null;
+        $data['home_route'] = $data['home_route'] ?? null;
 
         // A permission set without "view" is meaningless (menus are hidden) — add view automatically
         $perms = collect($data['permissions'] ?? []);
         foreach ($perms as $p) {
-            [$module] = explode('.', $p);
-            if (in_array('view', Permissions::modules()[$module]['actions'] ?? [], true)) {
+            [$module, $action] = explode('.', $p);
+            if ($action !== Permissions::HISTORY && in_array('view', Permissions::modules()[$module]['actions'] ?? [], true)) {
                 $perms->push("$module.view");
             }
         }

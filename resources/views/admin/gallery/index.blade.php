@@ -113,7 +113,7 @@
                 </a>
                 @canroute('admin.gallery.destroy')
                 <form action="{{ route('admin.gallery.destroy', $gallery) }}" method="POST"
-                      onsubmit="return confirm('Remove this image from gallery?')"
+                      data-confirm="Remove this image from gallery?"
                       onclick="event.stopPropagation()">
                     @csrf @method('DELETE')
                     <button class="btn btn-xs btn-outline-danger py-1" style="font-size:0.7rem;">
@@ -409,7 +409,7 @@
         const folder    = @json($uploadFolder);
 
         if (!cloudName || !preset) {
-            alert('Cloudinary upload preset not configured.\nSet CLOUDINARY_UPLOAD_PRESET in your .env file.');
+            appAlert('Cloudinary upload preset not configured.\nSet CLOUDINARY_UPLOAD_PRESET in your .env file.');
             return;
         }
 
@@ -650,8 +650,8 @@
         }
     };
 
-    window.galleryBulkDelete = function () {
-        if (!confirm('Remove ' + selected.length + ' item(s) from gallery?')) return;
+    window.galleryBulkDelete = async function () {
+        if (!(await appConfirm('Remove ' + selected.length + ' item(s) from gallery?'))) return;
         const container = document.getElementById('bulkIds');
         container.innerHTML = '';
         selected.forEach(id => {

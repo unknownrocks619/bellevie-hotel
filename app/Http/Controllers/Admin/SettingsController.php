@@ -25,7 +25,8 @@ class SettingsController extends Controller
             // Try to find the Image record by URL for the picker to display
             $logoImage = Image::where('url', $settings['logo_url'])->first();
         }
-        return view('admin.settings.index', compact('settings', 'logoImage'));
+        $mailAccounts = \App\Models\MailAccount::withCount('users')->orderByDesc('is_default')->orderBy('name')->get();
+        return view('admin.settings.index', compact('settings', 'logoImage', 'mailAccounts'));
     }
 
     public function update(Request $request)
@@ -40,6 +41,7 @@ class SettingsController extends Controller
             'hotel_city'           => 'nullable|string',
             'hotel_country'        => 'nullable|string',
             'tax_rate'             => 'nullable|numeric|min:0',
+            'vat_label'            => 'nullable|string|max:40',
             'currency'             => 'nullable|string',
             'currency_symbol'      => 'nullable|string',
             'check_in_time'        => 'nullable|string',
@@ -54,6 +56,13 @@ class SettingsController extends Controller
             'mail_from_name'       => 'nullable|string',
             'mail_from_address'    => 'nullable|email',
             'booking_enquiry_email'=> 'nullable|email',
+            'mail_cc_all'          => ['nullable', 'string', 'max:500', function ($attr, $value, $fail) {
+                foreach (\App\Support\MailCc::parse($value) as $addr) {
+                    if (!filter_var($addr, FILTER_VALIDATE_EMAIL)) {
+                        $fail("“{$addr}” is not a valid email address.");
+                    }
+                }
+            }],
             'primary_color'        => 'nullable|string',
             'site_logo_type'       => 'nullable|in:text,image',
             'map_embed'            => 'nullable|string',
@@ -70,10 +79,10 @@ class SettingsController extends Controller
         $settingKeys = [
             'hotel_name', 'hotel_tagline', 'hotel_description',
             'hotel_email', 'hotel_phone', 'hotel_address', 'hotel_city', 'hotel_country',
-            'currency', 'currency_symbol', 'tax_rate', 'check_in_time', 'check_out_time',
+            'currency', 'currency_symbol', 'tax_rate', 'vat_label', 'check_in_time', 'check_out_time',
             'facebook_url', 'instagram_url', 'twitter_url', 'map_embed',
             'mail_host', 'mail_port', 'mail_username', 'mail_password',
-            'mail_from_name', 'mail_from_address', 'booking_enquiry_email',
+            'mail_from_name', 'mail_from_address', 'booking_enquiry_email', 'mail_cc_all',
             'primary_color', 'site_logo_type',
             'recaptcha_site_key', 'recaptcha_secret_key',
             'lead_alert_email', 'hotel_pan_number', 'service_charge_rate',

@@ -2,350 +2,434 @@
     use App\Models\Lead;
     use App\Models\LeadItem;
     $isEdit = $lead->exists;
-    $oldItems = old('items', $lead->exists ? $lead->items->map(fn($i) => $i->only(['category','room_id','room_type_id','description','quantity','duration','unit_price']))->all() : []);
+    $oldItems = old('items', $lead->exists ? $lead->items->map(fn($i) => $i->only(['category','room_id','room_type_id','description','quantity','duration','unit_price']) + ['check_in' => $i->check_in?->toDateString(), 'check_out' => $i->check_out?->toDateString()])->all() : []);
     $roomsByType = $rooms->groupBy(fn($r) => $r->roomType->name ?? 'Other');
     $dt = fn($v) => $v ? \Carbon\Carbon::parse($v)->format('Y-m-d\TH:i') : '';
     $d  = fn($v) => $v ? \Carbon\Carbon::parse($v)->format('Y-m-d') : '';
+    $vat = \App\Models\Setting::vatLabel();
+    $enquiryMeta = [
+        'rooms'            => ['bi-door-open', 'Group or individual stay'],
+        'conference'       => ['bi-easel', 'Hall or meeting'],
+        'rooms_conference' => ['bi-buildings', 'Stay with an event'],
+        'event'            => ['bi-balloon', 'Wedding, party, banquet'],
+        'restaurant'       => ['bi-cup-hot', 'Catering or dining'],
+        'other'            => ['bi-three-dots', 'Anything else'],
+    ];
+    $sourceIcons = [
+        'walk_in' => 'bi-person-walking', 'phone' => 'bi-telephone', 'email' => 'bi-envelope', 'whatsapp' => 'bi-whatsapp',
+        'website_contact' => 'bi-globe2', 'website_conference' => 'bi-globe2', 'website_booking' => 'bi-globe2',
+        'referral' => 'bi-people', 'travel_agent' => 'bi-briefcase', 'ota' => 'bi-shop', 'social' => 'bi-instagram', 'repeat' => 'bi-arrow-repeat',
+    ];
+    $curEnquiry = old('enquiry_type', $lead->enquiry_type ?? 'rooms');
+    $curSource  = old('source', $lead->source ?? 'phone');
+    $curSeating = old('seating_arrangement', $lead->seating_arrangement);
+    $showMoreContact = old('alt_phone', $lead->alt_phone) || old('address', $lead->address) || $errors->hasAny(['alt_phone', 'address']);
+    $cancelUrl = $isEdit ? route('admin.leads.show', $lead) : route('admin.leads.index');
 @endphp
 
+@include('admin.leads._ui')
 <style>
-    .lead-section-title { font-family:'Inter',sans-serif; font-size:.8rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#C9A227; margin-bottom:1rem; display:flex; align-items:center; gap:.5rem; }
-    .lead-section-title i { font-size:1rem; }
-    .items-table td, .items-table th { vertical-align: middle; }
-    .items-table input, .items-table select { min-width: 70px; }
-    .preset-btn { font-size:.75rem; padding:.15rem .55rem; border-radius:20px; }
-    .form-hint { font-size:.78rem; color:#888; }
+    .lf-grid { display:grid; grid-template-columns:170px minmax(0,1fr) 310px; gap:20px; align-items:start; }
+    .lf-nav { position:sticky; top:84px; display:flex; flex-direction:column; gap:2px; }
+    .lf-nav a { padding:7px 10px; border-radius:8px; color:var(--lx-ink2); display:flex; align-items:center; gap:8px; font-weight:500; text-decoration:none; }
+    .lf-nav a:hover { color:var(--lx-ink); }
+    .lf-nav a.on { background:#fff; color:var(--lx-ink); box-shadow:0 0 0 1px var(--lx-line2); }
+    .lf-nav a .bad { margin-left:auto; color:#DC2626; font-size:.75rem; }
+    .lf-sum { position:sticky; top:84px; }
+    .lf-sec { scroll-margin-top:90px; }
+    .lf-types { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
+    .lf-type { border:1px solid var(--lx-line2); border-radius:10px; padding:11px 12px; display:flex; gap:10px; align-items:center; background:#fff; cursor:pointer; margin:0; }
+    .lf-type:hover { border-color:#c8cdd3; }
+    .lf-type i { font-size:1.15rem; color:var(--lx-ink3); }
+    .lf-type b { font-weight:600; font-size:.84rem; display:block; line-height:1.25; }
+    .lf-type small { color:var(--lx-ink3); font-size:.72rem; }
+    .lx-chip-radio:checked + .lf-type { border-color:var(--lx-gold); background:var(--lx-gold50); }
+    .lx-chip-radio:checked + .lf-type i { color:var(--lx-gold700); }
+    .lx-chip-radio:focus-visible + .lf-type { box-shadow:0 0 0 3px rgba(201,162,39,.35); }
+    .lf-toggle.form-switch { padding-left:14px; }
+    .lf-toggle { display:flex; align-items:center; gap:12px; padding:12px 14px; border:1px solid var(--lx-line); border-radius:10px; background:#FCFCFD; margin:0; cursor:pointer; }
+    .lf-toggle .form-check-input { width:2.2em; height:1.2em; margin:0; flex:none; cursor:pointer; }
+    .lf-toggle b { font-weight:600; }
+    .lf-items { width:100%; border-collapse:collapse; }
+    .lf-items th { font-size:.72rem; font-weight:500; color:var(--lx-ink3); padding:0 6px 8px; border-bottom:1px solid var(--lx-line); white-space:nowrap; }
+    .lf-items td { padding:7px 6px; border-bottom:1px dashed var(--lx-line); vertical-align:middle; }
+    .lf-items .form-control, .lf-items .form-select { min-height:34px; height:34px; font-size:.82rem; padding-top:4px; padding-bottom:4px; }
+    .lf-stay-fields { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:.78rem; margin-top:4px; }
+    .lf-stay-fields[hidden] { display:none; }
+    .lf-items .lf-stay-fields .form-control { width:136px; height:30px; min-height:30px; font-size:.78rem; }
+    .lf-stay-btn { border:0; background:none; padding:0; margin-top:3px; font-size:.74rem; color:var(--lx-gold700); }
+    .lf-stay-btn:hover { text-decoration:underline; }
+    .lf-items input[readonly] { background:#F7F8FA; color:var(--lx-ink3); }
+    .lf-items .it-amount { font-weight:600; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .lf-items .it-remove { color:var(--lx-ink3); border:0; background:none; padding:0 4px; }
+    .lf-items .it-remove:hover { color:#DC2626; }
+    .lf-empty { color:var(--lx-ink3); font-size:.8rem; padding:10px 6px; }
+    .lf-quick button { font-size:.76rem; border:1px dashed #d4d8de; border-radius:999px; padding:3px 10px; color:var(--lx-ink2); background:#fff; }
+    .lf-quick button:hover { border-style:solid; color:var(--lx-ink); }
+    .lf-types > div { position:relative; }
+    .lf-prio { position:relative; display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--lx-line2); border-radius:8px; overflow:hidden; }
+    .lf-prio label { height:34px; display:flex; align-items:center; justify-content:center; gap:6px; font-size:.8rem; color:var(--lx-ink2); border-right:1px solid var(--lx-line2); cursor:pointer; margin:0; }
+    .lf-prio label:last-of-type { border-right:0; }
+    .lf-prio .dot { width:7px; height:7px; border-radius:50%; }
+    .lf-total { display:flex; justify-content:space-between; align-items:baseline; padding:12px 0 2px; }
+    .lf-total b { font-size:1.25rem; font-weight:600; font-variant-numeric:tabular-nums; }
+    @media (max-width: 1599px) { .lf-grid { grid-template-columns:minmax(0,1fr) 300px; } .lf-nav { display:none; } }
+    @media (max-width: 991px) { .lf-grid { grid-template-columns:minmax(0,1fr); } .lf-sum { position:static; } .lf-types { grid-template-columns:repeat(2, minmax(0,1fr)); } }
 </style>
 
-<div class="row">
-    <div class="col-lg-8">
+<div class="lx">
+    <div class="lx-crumb"><a href="{{ route('admin.leads.index') }}">Leads</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i>
+        @if($isEdit)<a href="{{ route('admin.leads.show', $lead) }}">{{ $lead->reference }}</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i> Edit @else New lead @endif
+    </div>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div class="lx-sub">{{ $isEdit ? 'Update the enquiry details. Changes are logged on the lead’s timeline.' : 'Record an enquiry from a call, email, walk-in or agent.' }}</div>
+        <div class="d-flex gap-2">
+            <a href="{{ $cancelUrl }}" class="lx-btn ghost">Cancel</a>
+            <button type="submit" class="lx-btn gold"><i class="bi bi-check-lg"></i>{{ $isEdit ? 'Save changes' : 'Create lead' }}</button>
+        </div>
+    </div>
 
-        {{-- CONTACT --}}
-        <div class="card">
-            <div class="card-body">
-                <div class="lead-section-title"><i class="bi bi-person-vcard"></i> Contact Person</div>
+    <div class="lf-grid">
+        <nav class="lf-nav" aria-label="Form sections">
+            <a href="#sec-contact" class="on"><i class="bi bi-person"></i>Contact @if($errors->hasAny(['contact_name','phone','email']))<i class="bi bi-exclamation-circle bad"></i>@endif</a>
+            <a href="#sec-enquiry"><i class="bi bi-chat-square-text"></i>Enquiry @if($errors->hasAny(['check_out','enquiry_type','source']))<i class="bi bi-exclamation-circle bad"></i>@endif</a>
+            <a href="#sec-conference"><i class="bi bi-easel"></i>Conference</a>
+            <a href="#sec-rates"><i class="bi bi-list-check"></i>Rooms and rates</a>
+            <a href="#sec-payment"><i class="bi bi-cash-coin"></i>Payment and tax</a>
+            @unless($isEdit)<a href="#sec-notes"><i class="bi bi-sticky"></i>Notes</a>@endunless
+        </nav>
+
+        <div class="lx-card" style="min-width:0;">
+            {{-- CONTACT --}}
+            <section class="lx-sec lf-sec" id="sec-contact">
+                <div class="lx-sec-h" style="margin-bottom:0;"><div class="t">Contact</div></div>
+                <p class="lx-hint">Who is asking. A phone number or email is enough to start.</p>
                 <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label">Full Name <span class="text-danger">*</span></label>
-                        <input type="text" name="contact_name" class="form-control @error('contact_name') is-invalid @enderror" value="{{ old('contact_name', $lead->contact_name) }}" required>
+                        <label class="form-label" for="lfName">Full name <span class="text-danger">*</span></label>
+                        <input type="text" id="lfName" name="contact_name" class="form-control @error('contact_name') is-invalid @enderror" value="{{ old('contact_name', $lead->contact_name) }}" required @unless($isEdit) autofocus @endunless>
                         @error('contact_name')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label">Position / Designation</label>
-                        <input type="text" name="position" class="form-control" value="{{ old('position', $lead->position) }}" placeholder="e.g. Under Secretary">
+                        <label class="form-label" for="lfPos">Position</label>
+                        <input type="text" id="lfPos" name="position" class="form-control" value="{{ old('position', $lead->position) }}" placeholder="Under Secretary">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label">Institution / Organization</label>
-                        <input type="text" name="organization" class="form-control" value="{{ old('organization', $lead->organization) }}" placeholder="e.g. Ministry of Planning">
+                        <label class="form-label" for="lfOrg">Organization</label>
+                        <input type="text" id="lfOrg" name="organization" class="form-control" value="{{ old('organization', $lead->organization) }}" placeholder="Ministry of Planning">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label">Organization Type</label>
-                        <select name="organization_type" class="form-select">
+                        <label class="form-label" for="lfOrgType">Organization type</label>
+                        <select name="organization_type" id="lfOrgType" class="form-select">
                             <option value="">—</option>
                             @foreach(Lead::ORGANIZATION_TYPES as $k => $v)
                                 <option value="{{ $k }}" @selected(old('organization_type', $lead->organization_type) === $k)>{{ $v }}</option>
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Phone</label>
-                        <input type="text" name="phone" class="form-control @error('phone') is-invalid @enderror" value="{{ old('phone', $lead->phone) }}">
+                    <div class="col-md-6">
+                        <label class="form-label" for="lfPhone">Phone</label>
+                        <input type="text" id="lfPhone" name="phone" class="form-control @error('phone') is-invalid @enderror" value="{{ old('phone', $lead->phone) }}" placeholder="+977 98…">
                         @error('phone')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Alternate Phone</label>
-                        <input type="text" name="alt_phone" class="form-control" value="{{ old('alt_phone', $lead->alt_phone) }}">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Email</label>
-                        <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $lead->email) }}">
+                    <div class="col-md-6">
+                        <label class="form-label" for="lfEmail">Email</label>
+                        <input type="email" id="lfEmail" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $lead->email) }}" placeholder="name@organization.org">
                         @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
-                    <div class="col-12">
-                        <label class="form-label">Address</label>
-                        <input type="text" name="address" class="form-control" value="{{ old('address', $lead->address) }}">
+                </div>
+                <div class="collapse {{ $showMoreContact ? 'show' : '' }}" id="lfMoreContact">
+                    <div class="row g-3 mt-0">
+                        <div class="col-md-6">
+                            <label class="form-label" for="lfAlt">Alternate phone</label>
+                            <input type="text" id="lfAlt" name="alt_phone" class="form-control" value="{{ old('alt_phone', $lead->alt_phone) }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="lfAddr">Address</label>
+                            <input type="text" id="lfAddr" name="address" class="form-control" value="{{ old('address', $lead->address) }}">
+                        </div>
                     </div>
                 </div>
-            </div>
-        </div>
+                @unless($showMoreContact)
+                    <button type="button" class="lx-btn ghost sm mt-2 px-1" data-bs-toggle="collapse" data-bs-target="#lfMoreContact" onclick="this.remove()"><i class="bi bi-plus"></i>Add alternate phone or address</button>
+                @endunless
+                @if($isEdit && $lead->guest)
+                    <div class="lx-alert info mt-3 mb-0"><i class="bi bi-person-check"></i><div>Linked to guest <a href="{{ route('admin.guests.show', $lead->guest) }}">{{ $lead->guest->full_name }}</a>.</div></div>
+                @endif
+            </section>
 
-        {{-- ENQUIRY & STAY --}}
-        <div class="card">
-            <div class="card-body">
-                <div class="lead-section-title"><i class="bi bi-calendar-range"></i> Enquiry &amp; Stay</div>
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="form-label">Enquiry For <span class="text-danger">*</span></label>
-                        <select name="enquiry_type" id="enquiryType" class="form-select" required>
-                            @foreach(Lead::ENQUIRY_TYPES as $k => $v)
-                                <option value="{{ $k }}" @selected(old('enquiry_type', $lead->enquiry_type) === $k)>{{ $v }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">How did they reach us? <span class="text-danger">*</span></label>
-                        <select name="source" class="form-select" required>
-                            @foreach(Lead::SOURCES as $k => $v)
-                                <option value="{{ $k }}" @selected(old('source', $lead->source) === $k)>{{ $v }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">Check-in</label>
-                        <input type="date" name="check_in" id="checkIn" class="form-control" value="{{ old('check_in', $d($lead->check_in)) }}">
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">Check-out</label>
-                        <input type="date" name="check_out" id="checkOut" class="form-control @error('check_out') is-invalid @enderror" value="{{ old('check_out', $d($lead->check_out)) }}">
-                        @error('check_out')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Nights</label>
-                        <input type="text" id="nightsDisplay" class="form-control bg-light" readonly>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Adults</label>
-                        <input type="number" min="0" name="adults" class="form-control" value="{{ old('adults', $lead->adults) }}">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Children</label>
-                        <input type="number" min="0" name="children" class="form-control" value="{{ old('children', $lead->children) }}">
-                    </div>
-                </div>
-
-                <div id="roomsBlock" class="mt-4" style="display:none;">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <label class="form-label mb-0 fw-semibold"><i class="bi bi-door-open me-1" style="color:#C9A227;"></i>Rooms Requested</label>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="addRoomBtn"><i class="bi bi-plus-lg"></i> Add room</button>
-                    </div>
-                    <div class="table-responsive">
-                        <table class="table table-sm items-table mb-1">
-                            <thead>
-                                <tr>
-                                    <th>Room</th>
-                                    <th style="width:95px;">No. of rooms</th>
-                                    <th style="width:90px;">Nights</th>
-                                    <th style="width:120px;">Rate / night</th>
-                                    <th style="width:110px;" class="text-end">Amount</th>
-                                    <th style="width:36px;"></th>
-                                </tr>
-                            </thead>
-                            <tbody id="roomsBody"></tbody>
-                        </table>
-                    </div>
-                    <div class="form-hint">Pick from your room list — the nightly rate fills in from the room price and can be changed (e.g. a negotiated rate). Changes are recorded in the lead timeline.</div>
-                </div>
-
-                <hr class="my-4">
-
-                <div class="form-check form-switch mb-3">
-                    <input class="form-check-input" type="checkbox" role="switch" name="needs_conference" value="1" id="needsConference" @checked(old('needs_conference', $lead->needs_conference))>
-                    <label class="form-check-label fw-semibold" for="needsConference">Client needs a conference / meeting hall</label>
-                </div>
-                <div id="conferenceFields" class="row g-3" style="display:none;">
-                    <div class="col-md-3">
-                        <label class="form-label">No. of People</label>
-                        <input type="number" min="1" name="conference_pax" class="form-control" value="{{ old('conference_pax', $lead->conference_pax) }}">
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">No. of Days</label>
-                        <input type="number" min="1" name="conference_days" class="form-control" value="{{ old('conference_days', $lead->conference_days) }}">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Seating Arrangement</label>
-                        <select name="seating_arrangement" class="form-select">
-                            <option value="">—</option>
-                            @foreach(Lead::SEATING as $k => $v)
-                                <option value="{{ $k }}" @selected(old('seating_arrangement', $lead->seating_arrangement) === $k)>{{ $v }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Start Date</label>
-                        <input type="date" name="conference_start_date" class="form-control" value="{{ old('conference_start_date', $d($lead->conference_start_date)) }}">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Start Time</label>
-                        <input type="time" name="conference_start_time" class="form-control" value="{{ old('conference_start_time', $lead->conference_start_time ? substr($lead->conference_start_time,0,5) : '') }}">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">End Time</label>
-                        <input type="time" name="conference_end_time" class="form-control" value="{{ old('conference_end_time', $lead->conference_end_time ? substr($lead->conference_end_time,0,5) : '') }}">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label">Equipment / Setup Needed</label>
-                        <textarea name="conference_equipment" rows="2" class="form-control" placeholder="Projector, sound system, podium, backdrop, flip charts…">{{ old('conference_equipment', $lead->conference_equipment) }}</textarea>
-                    </div>
+            {{-- ENQUIRY --}}
+            <section class="lx-sec lf-sec" id="sec-enquiry">
+                <div class="lx-sec-h" style="margin-bottom:0;"><div class="t">Enquiry</div></div>
+                <p class="lx-hint">What they want and how they reached us.</p>
+                <div class="lf-types" role="radiogroup" aria-label="Enquiry for">
+                    @foreach(Lead::ENQUIRY_TYPES as $k => $v)
+                        <div>
+                            <input type="radio" class="lx-chip-radio" name="enquiry_type" id="enq_{{ $k }}" value="{{ $k }}" @checked($curEnquiry === $k) required>
+                            <label class="lf-type" for="enq_{{ $k }}"><i class="bi {{ $enquiryMeta[$k][0] ?? 'bi-dot' }}"></i><span><b>{{ $v }}</b><small>{{ $enquiryMeta[$k][1] ?? '' }}</small></span></label>
+                        </div>
+                    @endforeach
                 </div>
 
                 <div class="mt-3">
-                    <label class="form-label">Special Services / Requirements</label>
-                    <textarea name="special_requirements" rows="3" class="form-control" placeholder="Airport pickup, vegetarian meals, early check-in, VIP amenities, decoration…">{{ old('special_requirements', $lead->special_requirements) }}</textarea>
-                </div>
-            </div>
-        </div>
-
-        {{-- ITEMS / QUOTE --}}
-        <div class="card">
-            <div class="card-body">
-                <div class="lead-section-title"><i class="bi bi-list-check"></i> Requirements &amp; Rates <span class="text-muted fw-normal text-lowercase" style="letter-spacing:0;">— hall, meals &amp; services (rooms are added above)</span></div>
-
-                <div class="d-flex flex-wrap gap-1 mb-3 align-items-center">
-                    <span class="form-hint me-1">Quick add:</span>
-                    @foreach(LeadItem::PRESETS as $cat => $names)
-                        @foreach($names as $n)
-                            <button type="button" class="btn btn-outline-secondary preset-btn" data-add="{{ $cat }}" data-desc="{{ $n }}">{{ $n }}</button>
+                    <div class="form-label">How did they reach us? <span class="text-danger">*</span></div>
+                    <div class="lx-chips" role="radiogroup" aria-label="How did they reach us">
+                        @foreach(Lead::SOURCES as $k => $v)
+                            <span>
+                                <input type="radio" class="lx-chip-radio" name="source" id="src_{{ $k }}" value="{{ $k }}" @checked($curSource === $k) required>
+                                <label class="lx-chip" for="src_{{ $k }}"><i class="bi {{ $sourceIcons[$k] ?? 'bi-dot' }}"></i>{{ $v }}</label>
+                            </span>
                         @endforeach
-                    @endforeach
-                    <button type="button" class="btn btn-outline-secondary preset-btn" data-add="other"><i class="bi bi-plus"></i> Custom</button>
+                    </div>
                 </div>
 
+                <div class="row g-3 mt-1">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="checkIn">Check-in <span class="text-danger lf-req">*</span></label>
+                        <input type="date" name="check_in" id="checkIn" class="form-control @error('check_in') is-invalid @enderror" value="{{ old('check_in', $d($lead->check_in)) }}">
+                        @error('check_in')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="checkOut">Check-out <span class="text-danger lf-req">*</span></label>
+                        <input type="date" name="check_out" id="checkOut" class="form-control @error('check_out') is-invalid @enderror" value="{{ old('check_out', $d($lead->check_out)) }}">
+                        @error('check_out')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="lfAdults">Adults</label>
+                        <input type="number" min="0" id="lfAdults" name="adults" class="form-control" value="{{ old('adults', $lead->adults) }}">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="lfChildren">Children</label>
+                        <input type="number" min="0" id="lfChildren" name="children" class="form-control" value="{{ old('children', $lead->children) }}">
+                    </div>
+                </div>
+                <div class="lx-muted lx-small mt-2" id="nightsDisplay"></div>
+            </section>
+
+            {{-- CONFERENCE --}}
+            <section class="lx-sec lf-sec" id="sec-conference">
+                <label class="lf-toggle form-switch" for="needsConference">
+                    <input class="form-check-input" type="checkbox" role="switch" name="needs_conference" value="1" id="needsConference" @checked(old('needs_conference', $lead->needs_conference))>
+                    <span><b>Needs a conference or meeting hall</b><span class="d-block lx-muted lx-small">Turns on by itself for conference and event enquiries.</span></span>
+                </label>
+                <div id="conferenceFields" style="display:none;">
+                    <div class="row g-3 mt-1">
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="lfPax">People</label>
+                            <input type="number" min="1" id="lfPax" name="conference_pax" class="form-control" value="{{ old('conference_pax', $lead->conference_pax) }}">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="lfDays">Days</label>
+                            <input type="number" min="1" id="lfDays" name="conference_days" class="form-control" value="{{ old('conference_days', $lead->conference_days) }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="lfConfStart">Start date</label>
+                            <input type="date" id="lfConfStart" name="conference_start_date" class="form-control" value="{{ old('conference_start_date', $d($lead->conference_start_date)) }}">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="lfFrom">Start time</label>
+                            <input type="time" id="lfFrom" name="conference_start_time" class="form-control" value="{{ old('conference_start_time', $lead->conference_start_time ? substr($lead->conference_start_time,0,5) : '') }}">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="lfTo">End time</label>
+                            <input type="time" id="lfTo" name="conference_end_time" class="form-control" value="{{ old('conference_end_time', $lead->conference_end_time ? substr($lead->conference_end_time,0,5) : '') }}">
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div class="form-label">Seating</div>
+                        <div class="lx-chips" role="radiogroup" aria-label="Seating">
+                            <span><input type="radio" class="lx-chip-radio" name="seating_arrangement" id="seat_none" value="" @checked(!$curSeating)><label class="lx-chip" for="seat_none">Not decided</label></span>
+                            @foreach(Lead::SEATING as $k => $v)
+                                <span><input type="radio" class="lx-chip-radio" name="seating_arrangement" id="seat_{{ $k }}" value="{{ $k }}" @checked($curSeating === $k)><label class="lx-chip" for="seat_{{ $k }}">{{ $v }}</label></span>
+                            @endforeach
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <label class="form-label" for="lfEquip">Equipment and setup</label>
+                        <textarea id="lfEquip" name="conference_equipment" rows="2" class="form-control" placeholder="Projector, sound system, podium, backdrop, flip charts…">{{ old('conference_equipment', $lead->conference_equipment) }}</textarea>
+                    </div>
+                </div>
+            </section>
+
+            {{-- ROOMS & RATES --}}
+            <section class="lx-sec lf-sec" id="sec-rates">
+                <div class="lx-sec-h" style="margin-bottom:0;"><div class="t">Rooms and rates</div></div>
+                <p class="lx-hint">These lines build the estimated value and the proforma.</p>
+                @php $ratesLocked = $lead->exists && $lead->requirementsLockedFor(auth()->user()); @endphp
+                @if($ratesLocked)
+                    <div class="lx-alert info mb-3"><i class="bi bi-lock"></i><div><b>Locked — version {{ $lead->requirement_version }} has a proforma.</b> These lines are kept exactly as quoted. To change them, open the lead and use <b>New requirement</b> on “Requirements and rates”; it copies these lines into a new version you can edit.</div></div>
+                @endif
+                <fieldset @disabled($ratesLocked) style="{{ $ratesLocked ? 'opacity:.65;' : '' }}">
+
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="form-label mb-0"><i class="bi bi-door-open me-1"></i>Rooms</div>
+                    <button type="button" class="lx-btn sm" id="addRoomBtn"><i class="bi bi-plus-lg"></i>Add room</button>
+                </div>
                 <div class="table-responsive">
-                    <table class="table table-sm items-table mb-2">
-                        <thead>
-                            <tr>
-                                <th style="width:130px;">Type</th>
-                                <th>Description</th>
-                                <th style="width:95px;"><span class="qty-head">Qty</span></th>
-                                <th style="width:95px;">Nights/Days</th>
-                                <th style="width:120px;">Rate ({{ $currency }})</th>
-                                <th style="width:120px;" class="text-end">Amount</th>
-                                <th style="width:36px;"></th>
-                            </tr>
-                        </thead>
-                        <tbody id="itemsBody"></tbody>
-                        <tfoot>
-                            <tr>
-                                <td colspan="5" class="text-end fw-semibold">Estimated Total incl. rooms (before tax)</td>
-                                <td class="text-end fw-bold" id="itemsTotal">0.00</td>
-                                <td></td>
-                            </tr>
-                        </tfoot>
+                    <table class="lf-items">
+                        <thead><tr><th>Room</th><th style="width:76px;">Rooms</th><th style="width:72px;">Nights</th><th style="width:106px;">Rate / night</th><th style="width:100px;" class="text-end">Amount</th><th style="width:28px;"></th></tr></thead>
+                        <tbody id="roomsBody"></tbody>
                     </table>
                 </div>
-                <div class="form-hint">Qty = rooms / pax / units. Nights/Days = number of nights for rooms or days for halls &amp; meals. Service charge and VAT are added when the proforma is generated.</div>
-            </div>
-        </div>
+                <div class="lf-empty" id="roomsEmpty">No rooms yet. Rates fill in from the room price and can be changed for a negotiated rate.</div>
 
-        {{-- COMMERCIAL --}}
-        <div class="card">
-            <div class="card-body">
-                <div class="lead-section-title"><i class="bi bi-cash-coin"></i> Payment &amp; Tax</div>
+                <div class="mt-4 mb-2">
+                    <div class="form-label mb-2"><i class="bi bi-list-check me-1"></i>Hall, meals and services</div>
+                    <div class="lf-quick d-flex flex-wrap gap-1">
+                        @foreach(LeadItem::PRESETS as $cat => $names)
+                            @foreach($names as $n)
+                                <button type="button" data-add="{{ $cat }}" data-desc="{{ $n }}"><i class="bi bi-plus"></i> {{ $n }}</button>
+                            @endforeach
+                        @endforeach
+                        <button type="button" data-add="other"><i class="bi bi-plus"></i> Custom</button>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="lf-items">
+                        <thead><tr><th style="width:100px;">Type</th><th style="min-width:160px;">Item</th><th style="width:76px;">Qty</th><th style="width:72px;">Days</th><th style="width:106px;">Rate ({{ $currency }})</th><th style="width:100px;" class="text-end">Amount</th><th style="width:28px;"></th></tr></thead>
+                        <tbody id="itemsBody"></tbody>
+                    </table>
+                </div>
+                <div class="lf-empty" id="itemsEmpty">Nothing added. Use the quick buttons above.</div>
+
+                <div class="d-flex justify-content-end align-items-baseline gap-4 pt-3 mt-2" style="border-top:1px solid var(--lx-line);">
+                    <span class="lx-sub">Estimated total <span class="lx-muted lx-small">(before service charge and {{ $vat }})</span></span>
+                    <span class="fw-bold" style="font-size:1rem;">{{ $currency }} <span id="itemsTotal">0.00</span></span>
+                </div>
+                </fieldset>
+                <div class="lx-muted lx-small mt-2"><i class="bi bi-info-circle me-1"></i>Qty is rooms, people or units. Rooms marked “incl. {{ $vat }}” already contain it; the proforma shows them without {{ $vat }} in the subtotal and adds it back.</div>
+
+                <div class="mt-3">
+                    <label class="form-label" for="lfSpecial">Special requirements</label>
+                    <textarea id="lfSpecial" name="special_requirements" rows="3" class="form-control" placeholder="Airport pickup, vegetarian meals, early check-in, VIP amenities, decoration…">{{ old('special_requirements', $lead->special_requirements) }}</textarea>
+                </div>
+            </section>
+
+            {{-- PAYMENT & TAX --}}
+            <section class="lx-sec lf-sec" id="sec-payment">
+                <div class="lx-sec-h"><div class="t">Payment and tax</div></div>
                 <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label">Payment Mode</label>
-                        <select name="payment_mode" class="form-select">
+                        <label class="form-label" for="lfPay">Payment mode</label>
+                        <select name="payment_mode" id="lfPay" class="form-select">
                             <option value="">—</option>
                             @foreach(Lead::PAYMENT_MODES as $k => $v)
                                 <option value="{{ $k }}" @selected(old('payment_mode', $lead->payment_mode) === $k)>{{ $v }}</option>
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-md-6 d-flex align-items-end">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" role="switch" name="tax_exempt" value="1" id="taxExempt" @checked(old('tax_exempt', $lead->tax_exempt))>
-                            <label class="form-check-label fw-semibold" for="taxExempt">Institution is tax (VAT) exempt</label>
-                        </div>
+                </div>
+                <label class="lf-toggle form-switch mt-3" for="taxExempt">
+                    <input class="form-check-input" type="checkbox" role="switch" name="tax_exempt" value="1" id="taxExempt" @checked(old('tax_exempt', $lead->tax_exempt))>
+                    <span><b>{{ $vat }} exempt</b><span class="d-block lx-muted lx-small">The proforma shows {{ $vat }} as exempt.</span></span>
+                </label>
+                <div class="row g-3 mt-0 tax-fields" style="display:none;">
+                    <div class="col-md-8">
+                        <label class="form-label" for="lfTaxDoc">Exemption document they will provide</label>
+                        <input type="text" id="lfTaxDoc" name="tax_exempt_document" class="form-control" value="{{ old('tax_exempt_document', $lead->tax_exempt_document) }}" placeholder="VAT exemption letter from IRD, diplomatic ID…">
                     </div>
-                    <div class="col-md-8 tax-fields" style="display:none;">
-                        <label class="form-label">Exemption Document They Will Provide</label>
-                        <input type="text" name="tax_exempt_document" class="form-control" value="{{ old('tax_exempt_document', $lead->tax_exempt_document) }}" placeholder="e.g. VAT exemption letter from IRD, diplomatic ID, recommendation letter">
-                    </div>
-                    <div class="col-md-4 tax-fields" style="display:none;padding-top:2.2rem;">
-                        <div class="form-check">
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-check mb-2">
                             <input class="form-check-input" type="checkbox" name="tax_document_received" value="1" id="taxDoc" @checked(old('tax_document_received', $lead->tax_document_received))>
                             <label class="form-check-label" for="taxDoc">Document received</label>
                         </div>
                     </div>
                 </div>
-            </div>
+            </section>
+
+            @unless($isEdit)
+            <section class="lx-sec lf-sec" id="sec-notes">
+                <div class="lx-sec-h" style="margin-bottom:0;"><label class="t" for="lfNote">Notes</label></div>
+                <p class="lx-hint">Saved as the first entry on the lead’s timeline.</p>
+                <textarea name="initial_note" id="lfNote" rows="4" class="form-control" placeholder="What did the client ask? Anything promised?">{{ old('initial_note') }}</textarea>
+            </section>
+            @endunless
         </div>
-    </div>
 
-    {{-- SIDEBAR: PIPELINE --}}
-    <div class="col-lg-4">
-        <div class="card" style="position:sticky;top:84px;">
-            <div class="card-body">
-                <div class="lead-section-title"><i class="bi bi-funnel"></i> Pipeline</div>
-
-                <div class="mb-3">
-                    <label class="form-label">Stage</label>
+        {{-- SUMMARY --}}
+        <aside class="lf-sum">
+            <div class="lx-card">
+                <div class="lx-sec">
+                    <label class="form-label" for="leadStatus">Stage</label>
                     <select name="status" id="leadStatus" class="form-select">
                         @foreach(Lead::STATUSES as $k => $s)
                             <option value="{{ $k }}" @selected(old('status', $lead->status ?? 'new') === $k)>{{ $s['label'] }}</option>
                         @endforeach
                     </select>
-                </div>
-                <div class="mb-3" id="lostReasonWrap" style="display:none;">
-                    <label class="form-label">Lost Reason</label>
-                    <select name="lost_reason" class="form-select @error('lost_reason') is-invalid @enderror">
-                        <option value="">—</option>
-                        @foreach(Lead::LOST_REASONS as $k => $v)
-                            <option value="{{ $k }}" @selected(old('lost_reason', $lead->lost_reason) === $k)>{{ $v }}</option>
-                        @endforeach
-                    </select>
-                    @error('lost_reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">Priority</label>
-                    <div class="d-flex gap-2">
-                        @foreach(Lead::PRIORITIES as $k => $p)
-                            <input type="radio" class="btn-check" name="priority" id="prio_{{ $k }}" value="{{ $k }}" @checked(old('priority', $lead->priority ?? 'warm') === $k)>
-                            <label class="btn btn-sm btn-outline-secondary flex-fill" for="prio_{{ $k }}" style="--bs-btn-active-bg:{{ $p['color'] }};--bs-btn-active-border-color:{{ $p['color'] }};">{{ $p['label'] }}</label>
-                        @endforeach
+                    <div class="mt-3" id="lostReasonWrap" style="display:none;">
+                        <label class="form-label" for="lfLost">Lost reason</label>
+                        <select name="lost_reason" id="lfLost" class="form-select @error('lost_reason') is-invalid @enderror">
+                            <option value="">—</option>
+                            @foreach(Lead::LOST_REASONS as $k => $v)
+                                <option value="{{ $k }}" @selected(old('lost_reason', $lead->lost_reason) === $k)>{{ $v }}</option>
+                            @endforeach
+                        </select>
+                        @error('lost_reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="mt-3">
+                        <div class="form-label">Priority</div>
+                        <div class="lf-prio" role="radiogroup" aria-label="Priority">
+                            @foreach(Lead::PRIORITIES as $k => $p)
+                                <input type="radio" class="lx-chip-radio" name="priority" id="prio_{{ $k }}" value="{{ $k }}" @checked(old('priority', $lead->priority ?? 'warm') === $k)>
+                                <label for="prio_{{ $k }}" data-color="{{ $p['color'] }}"><span class="dot" style="background:{{ $p['color'] }}"></span>{{ $p['label'] }}</label>
+                            @endforeach
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <label class="form-label" for="lfOwner">Owner</label>
+                        <select name="assigned_to" id="lfOwner" class="form-select" @disabled($lead->ownerLockedFor(auth()->user()))>
+                            <option value="">Unassigned</option>
+                            @foreach($lead->ownerChoicesFor(auth()->user(), $users) as $u)
+                                <option value="{{ $u->id }}" @selected((string) old('assigned_to', $lead->assigned_to) === (string) $u->id)>{{ $u->name }}</option>
+                            @endforeach
+                        </select>
                     </div>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label">Assigned To</label>
-                    <select name="assigned_to" class="form-select">
-                        <option value="">Unassigned</option>
-                        @foreach($users as $u)
-                            <option value="{{ $u->id }}" @selected((string) old('assigned_to', $lead->assigned_to) === (string) $u->id)>{{ $u->name }}</option>
+                <div class="lx-sec">
+                    <label class="form-label" for="lfFollow">Next follow-up</label>
+                    <input type="datetime-local" name="next_follow_up_at" id="lfFollow" class="form-control" value="{{ old('next_follow_up_at', $dt($lead->next_follow_up_at)) }}">
+                    <div class="d-flex gap-1 mt-2 flex-wrap">
+                        @foreach(['Tomorrow' => now()->addDay()->setTime(10, 0), 'In 3 days' => now()->addDays(3)->setTime(10, 0), 'Next week' => now()->addWeek()->setTime(10, 0)] as $label => $when)
+                            <button type="button" class="lx-btn sm" data-follow="{{ $when->format('Y-m-d\TH:i') }}">{{ $label }}</button>
                         @endforeach
-                    </select>
+                    </div>
+                    <div class="lx-muted lx-small mt-1">Shown in the daily reminder email when due.</div>
+                    <label class="form-label mt-3" for="lfDecision">Client will confirm by</label>
+                    <input type="date" name="expected_decision_date" id="lfDecision" class="form-control" value="{{ old('expected_decision_date', $d($lead->expected_decision_date)) }}">
+                    <div class="lx-muted lx-small mt-1">You’ll get an alert if there’s no decision by then.</div>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label">Client will confirm by</label>
-                    <input type="date" name="expected_decision_date" class="form-control" value="{{ old('expected_decision_date', $d($lead->expected_decision_date)) }}">
-                    <div class="form-hint">You'll get an alert if no decision is recorded by this date.</div>
+                <div class="lx-sec">
+                    <div class="lx-kv"><span class="k">Rooms</span><span class="v" id="sumRooms">—</span></div>
+                    <div class="lx-kv"><span class="k">Conference</span><span class="v" id="sumConf">—</span></div>
+                    <div class="lf-total"><span class="lx-sub">Estimated value</span><b>{{ $currency }} <span id="sumTotal">0</span></b></div>
+                    <div class="lx-muted lx-small">Before service charge and {{ $vat }}.</div>
+                    <button type="submit" class="lx-btn gold w-100 mt-3"><i class="bi bi-check-lg"></i>{{ $isEdit ? 'Save changes' : 'Create lead' }}</button>
+                    <a href="{{ $cancelUrl }}" class="lx-btn ghost w-100 mt-1">Cancel</a>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label">Next Follow-up</label>
-                    <input type="datetime-local" name="next_follow_up_at" class="form-control" value="{{ old('next_follow_up_at', $dt($lead->next_follow_up_at)) }}">
-                    <div class="form-hint">Included in the daily reminder email when due.</div>
-                </div>
-
-                @unless($isEdit)
-                <div class="mb-3">
-                    <label class="form-label">Conversation Notes</label>
-                    <textarea name="initial_note" rows="4" class="form-control" placeholder="What did the client ask? Anything promised?">{{ old('initial_note') }}</textarea>
-                </div>
-                @endunless
-
-                <button type="submit" class="btn text-white w-100" style="background:#C9A227;border:none;">
-                    <i class="bi bi-check-lg me-1"></i>{{ $isEdit ? 'Save Changes' : 'Create Lead' }}
-                </button>
-                <a href="{{ $isEdit ? route('admin.leads.show', $lead) : route('admin.leads.index') }}" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
             </div>
-        </div>
+        </aside>
     </div>
 </div>
+
+<style>
+    @foreach(Lead::PRIORITIES as $k => $p)
+    #prio_{{ $k }}:checked + label { background:{{ $p['color'] }}1a; color:{{ $p['color'] }}; font-weight:600; }
+    @endforeach
+</style>
 
 <template id="itemRowTpl">
     <tr>
         <td>
-            <select class="form-select form-select-sm it-cat" data-name="category">
+            <select class="form-select it-cat" data-name="category" aria-label="Type">
                 @foreach(LeadItem::CATEGORIES as $k => $c)@continue($k === 'room')<option value="{{ $k }}">{{ $c['label'] }}</option>@endforeach
             </select>
         </td>
-        <td>
-            <input type="text" class="form-control form-control-sm it-desc" data-name="description" placeholder="Description">
-        </td>
-        <td><input type="number" step="0.01" min="0" class="form-control form-control-sm it-qty" data-name="quantity" value="1"></td>
-        <td><input type="number" step="0.01" min="0" class="form-control form-control-sm it-dur" data-name="duration" value="1"></td>
-        <td><input type="number" step="0.01" min="0" class="form-control form-control-sm it-price" data-name="unit_price" value="0"></td>
-        <td class="text-end it-amount">0.00</td>
-        <td><button type="button" class="btn btn-sm btn-link text-danger p-0 it-remove"><i class="bi bi-x-circle"></i></button></td>
+        <td><input type="text" class="form-control it-desc" data-name="description" placeholder="Description" aria-label="Item"></td>
+        <td><input type="number" step="0.01" min="0" class="form-control it-qty" data-name="quantity" value="1" aria-label="Quantity"></td>
+        <td><input type="number" step="0.01" min="0" class="form-control it-dur" data-name="duration" value="1" aria-label="Days"></td>
+        <td><input type="number" step="0.01" min="0" class="form-control it-price" data-name="unit_price" value="0" aria-label="Rate"></td>
+        <td class="it-amount">0.00</td>
+        <td><button type="button" class="it-remove" aria-label="Remove line"><i class="bi bi-x-lg"></i></button></td>
     </tr>
 </template>
 
@@ -353,53 +437,78 @@
     <tr>
         <td>
             <input type="hidden" data-name="category" value="room">
-            <select class="form-select form-select-sm rm-room" data-name="room_id" required>
+            <select class="form-select rm-room" data-name="room_id" required aria-label="Room">
                 <option value="">Select a room…</option>
                 @foreach($roomsByType as $type => $list)
                     <optgroup label="{{ $type }}">
                         @foreach($list as $r)
-                            <option value="{{ $r->id }}" data-rate="{{ $r->price_per_night }}">{{ $r->name }}{{ $r->room_number ? ' #' . $r->room_number : '' }} — {{ $currency }}{{ number_format($r->price_per_night) }}{{ $r->is_active ? '' : ' (inactive)' }}</option>
+                            <option value="{{ $r->id }}" data-rate="{{ $r->price_per_night }}">{{ $r->name }}{{ $r->room_number ? ' #' . $r->room_number : '' }} — {{ $currency }}{{ number_format($r->price_per_night) }}{{ $r->price_includes_vat ? ' incl. ' . $vat : '' }}{{ $r->is_active ? '' : ' (inactive)' }}</option>
                         @endforeach
                     </optgroup>
                 @endforeach
             </select>
+            <button type="button" class="lf-stay-btn rm-stay-open"><i class="bi bi-calendar-plus"></i> Different dates for this room</button>
+            <div class="lf-stay-fields" hidden>
+                <input type="date" class="form-control rm-in" data-name="check_in" aria-label="Check-in for this room">
+                <span class="lx-muted">to</span>
+                <input type="date" class="form-control rm-out" data-name="check_out" aria-label="Check-out for this room">
+                <button type="button" class="lf-stay-btn rm-stay-clear mt-0"><i class="bi bi-arrow-counterclockwise"></i> Same as lead</button>
+            </div>
         </td>
-        <td><input type="number" step="1" min="1" class="form-control form-control-sm it-qty" data-name="quantity" value="1"></td>
-        <td><input type="number" step="1" min="0" class="form-control form-control-sm it-dur rm-nights" data-name="duration" value="1"></td>
-        <td><input type="number" step="0.01" min="0" class="form-control form-control-sm it-price" data-name="unit_price" value="0"></td>
-        <td class="text-end it-amount">0.00</td>
-        <td><button type="button" class="btn btn-sm btn-link text-danger p-0 it-remove"><i class="bi bi-x-circle"></i></button></td>
+        <td><input type="number" step="1" min="1" class="form-control it-qty" data-name="quantity" value="1" aria-label="Number of rooms"></td>
+        <td><input type="number" step="1" min="0" class="form-control it-dur rm-nights" data-name="duration" value="1" aria-label="Nights"></td>
+        <td><input type="number" step="0.01" min="0" class="form-control it-price" data-name="unit_price" value="0" aria-label="Rate per night"></td>
+        <td class="it-amount">0.00</td>
+        <td><button type="button" class="it-remove" aria-label="Remove room"><i class="bi bi-x-lg"></i></button></td>
     </tr>
 </template>
 
 @push('page_script')
+@include('admin.leads._won-flow')
 <script>
 (function () {
     const body = document.getElementById('itemsBody');
     const roomsBody = document.getElementById('roomsBody');
     const tpl = document.getElementById('itemRowTpl');
     const roomTpl = document.getElementById('roomRowTpl');
+    const money = v => v.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
     let idx = 0;
 
-    const nights = () => {
-        const a = document.getElementById('checkIn').value, b = document.getElementById('checkOut').value;
+    const showOwn = (tr, on) => { tr.querySelector('.lf-stay-fields').hidden = !on; tr.querySelector('.rm-stay-open').hidden = on; };
+    const nights = (a = document.getElementById('checkIn').value, b = document.getElementById('checkOut').value) => {
         if (!a || !b) return null;
         const n = Math.round((new Date(b) - new Date(a)) / 86400000);
         return n > 0 ? n : null;
     };
     const confDays = () => parseInt(document.querySelector('[name=conference_days]').value) || null;
     const confPax  = () => parseInt(document.querySelector('[name=conference_pax]').value) || null;
+    const plural = (n, w) => n + ' ' + w + (n == 1 ? '' : 's');
 
     function recalc() {
-        let total = 0;
-        document.querySelectorAll('#itemsBody tr, #roomsBody tr').forEach(tr => {
-            const amt = (parseFloat(tr.querySelector('.it-qty').value) || 0) * (parseFloat(tr.querySelector('.it-dur').value) || 0) * (parseFloat(tr.querySelector('.it-price').value) || 0);
-            tr.querySelector('.it-amount').textContent = amt.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            total += amt;
+        let total = 0, rooms = 0;
+        // A room with its own dates takes its nights from them.
+        roomsBody.querySelectorAll('tr').forEach(tr => {
+            const a = tr.querySelector('.rm-in').value, b = tr.querySelector('.rm-out').value;
+            const own = a && b ? nights(a, b) : null;
+            tr.querySelector('.rm-nights').readOnly = !!own;
+            if (own) tr.querySelector('.rm-nights').value = own;
         });
-        document.getElementById('itemsTotal').textContent = total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.querySelectorAll('#itemsBody tr, #roomsBody tr').forEach(tr => {
+            const qty = parseFloat(tr.querySelector('.it-qty').value) || 0;
+            const amt = qty * (parseFloat(tr.querySelector('.it-dur').value) || 0) * (parseFloat(tr.querySelector('.it-price').value) || 0);
+            tr.querySelector('.it-amount').textContent = money(amt);
+            total += amt;
+            if (tr.parentElement === roomsBody) rooms += qty;
+        });
+        document.getElementById('itemsTotal').textContent = money(total);
+        document.getElementById('sumTotal').textContent = money(total);
         const n = nights();
-        document.getElementById('nightsDisplay').value = n ?? '';
+        document.getElementById('nightsDisplay').textContent = n ? plural(n, 'night') : '';
+        document.getElementById('sumRooms').textContent = rooms ? plural(rooms, 'room') + (n ? ' · ' + plural(n, 'night') : '') : '—';
+        const conf = document.getElementById('needsConference').checked;
+        document.getElementById('sumConf').textContent = conf ? ((confPax() ? confPax() + ' pax' : 'Yes') + (confDays() ? ' · ' + plural(confDays(), 'day') : '')) : '—';
+        document.getElementById('roomsEmpty').style.display = roomsBody.children.length ? 'none' : '';
+        document.getElementById('itemsEmpty').style.display = body.children.length ? 'none' : '';
     }
 
     function addRow(data = {}) {
@@ -408,11 +517,13 @@
         const tr = frag.querySelector('tr');
         tr.querySelectorAll('[data-name]').forEach(el => {
             el.name = `items[${idx}][${el.dataset.name}]`;
-            if (data[el.dataset.name] !== undefined && data[el.dataset.name] !== null) el.value = data[el.dataset.name];
+            let v = data[el.dataset.name];
+            if (v !== undefined && v !== null && ['quantity', 'duration', 'unit_price'].includes(el.dataset.name) && v !== '' && !isNaN(v)) v = parseFloat(v);
+            if (v !== undefined && v !== null) el.value = v;
         });
         idx++;
         (isRoom ? roomsBody : body).appendChild(tr);
-        if (isRoom) toggleRooms();
+        if (isRoom) showOwn(tr, !!(data.check_in || data.check_out));
         recalc();
         return tr;
     }
@@ -427,15 +538,22 @@
             recalc();
         });
         tb.addEventListener('click', e => {
-            if (e.target.closest('.it-remove')) { e.target.closest('tr').remove(); recalc(); toggleRooms(); }
+            if (e.target.closest('.it-remove')) { e.target.closest('tr').remove(); recalc(); }
+            const open = e.target.closest('.rm-stay-open'), clear = e.target.closest('.rm-stay-clear');
+            if (open || clear) {
+                const tr = e.target.closest('tr');
+                showOwn(tr, !!open);
+                tr.querySelector('.rm-in').value = open ? document.getElementById('checkIn').value : '';
+                tr.querySelector('.rm-out').value = open ? document.getElementById('checkOut').value : '';
+                if (clear && nights()) tr.querySelector('.rm-nights').value = nights();
+                recalc();
+            }
         });
     });
 
-    const enq = document.getElementById('enquiryType');
-    const wantsRooms = () => ['rooms', 'rooms_conference'].includes(enq.value);
-    function toggleRooms() {
-        document.getElementById('roomsBlock').style.display = (wantsRooms() || roomsBody.children.length) ? '' : 'none';
-    }
+    const enqValue = () => (document.querySelector('[name=enquiry_type]:checked') || {}).value;
+    const wantsRooms = () => ['rooms', 'rooms_conference'].includes(enqValue());
+
     document.getElementById('addRoomBtn').addEventListener('click', () => {
         addRow({ category: 'room', duration: nights() || 1 }).querySelector('.rm-room').focus();
     });
@@ -444,46 +562,96 @@
         const cat = btn.dataset.add;
         const data = { category: cat, description: btn.dataset.desc || '' };
         if (cat === 'food') { data.quantity = confPax() || 1; data.duration = confDays() || nights() || 1; }
-        if (cat === 'hall') { data.duration = confDays() || 1; }
-        if (cat === 'service') { data.duration = confDays() || 1; }
+        if (cat === 'hall' || cat === 'service') { data.duration = confDays() || 1; }
         const tr = addRow(data);
-        (cat === 'room' ? tr.querySelector('.it-roomtype') : tr.querySelector('.it-price')).focus();
+        (btn.dataset.desc ? tr.querySelector('.it-price') : tr.querySelector('.it-desc')).focus();
     }));
 
     @json($oldItems).forEach(addRow);
 
-    // Toggles
+    // Show / hide dependent fields
     const toggle = (chk, sel) => {
-        const f = () => document.querySelectorAll(sel).forEach(el => el.style.display = chk.checked ? '' : 'none');
+        const f = () => { document.querySelectorAll(sel).forEach(el => el.style.display = chk.checked ? '' : 'none'); recalc(); };
         chk.addEventListener('change', f); f();
     };
     toggle(document.getElementById('needsConference'), '#conferenceFields');
     toggle(document.getElementById('taxExempt'), '.tax-fields');
 
-    enq.addEventListener('change', () => {
-        toggleRooms();
+    document.querySelectorAll('[name=enquiry_type]').forEach(r => r.addEventListener('change', () => {
         if (wantsRooms() && !roomsBody.children.length) addRow({ category: 'room', duration: nights() || 1 });
-        if (['conference','rooms_conference','event'].includes(enq.value)) {
+        if (['conference', 'rooms_conference', 'event'].includes(enqValue())) {
             const c = document.getElementById('needsConference');
             if (!c.checked) { c.checked = true; c.dispatchEvent(new Event('change')); }
         }
-    });
+    }));
+
+    // Stay dates are asked for whenever the enquiry is about rooms.
+    const stayDates = () => {
+        ['checkIn', 'checkOut'].forEach(id => document.getElementById(id).required = wantsRooms());
+        document.querySelectorAll('.lf-req').forEach(m => m.hidden = !wantsRooms());
+    };
+    document.querySelectorAll('[name=enquiry_type]').forEach(r => r.addEventListener('change', stayDates));
+    stayDates();
 
     const st = document.getElementById('leadStatus');
+
+    // Saving with the stage set to Won asks about the booking, like the Won button does.
+    const leadForm = st.form;
+    const wasWon = {{ $lead->exists && $lead->status === 'won' ? 'true' : 'false' }};
+    let asked = false;
+    leadForm.addEventListener('submit', async e => {
+        if (asked || wasWon || st.value !== 'won') return;
+        e.preventDefault();
+        const checkIn = document.getElementById('checkIn'), checkOut = document.getElementById('checkOut');
+        const day = v => new Date(v).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+        const choice = await leadWonAsk({
+            rooms: [...roomsBody.querySelectorAll('tr')].map(tr => {
+                const a = tr.querySelector('.rm-in').value, b = tr.querySelector('.rm-out').value;
+                return {
+                    name: tr.querySelector('.rm-room').selectedOptions[0]?.text.split(' — ')[0] || 'Room',
+                    qty: Math.max(1, Math.ceil(parseFloat(tr.querySelector('.it-qty').value) || 1)),
+                    dates: a && b ? day(a) + ' – ' + day(b) : null,
+                };
+            }),
+            name: leadForm.querySelector('[name=contact_name]').value,
+            room: wantsRooms() || !!roomsBody.children.length,
+            booked: @json($lead->exists ? $lead->activeBookings()->pluck('booking_reference')->join(', ') : ''),
+            checkIn: checkIn.value, checkOut: checkOut.value,
+        });
+        if (!choice) return;
+        if (choice.create_booking && choice.check_in) { checkIn.value = choice.check_in; checkOut.value = choice.check_out; }
+        let flag = leadForm.querySelector('[name=create_booking]');
+        if (!flag) { flag = Object.assign(document.createElement('input'), { type: 'hidden', name: 'create_booking' }); leadForm.appendChild(flag); }
+        flag.value = choice.create_booking;
+        asked = true;
+        leadForm.requestSubmit();
+    });
     const lr = () => document.getElementById('lostReasonWrap').style.display = st.value === 'lost' ? '' : 'none';
     st.addEventListener('change', lr); lr();
 
+    document.querySelectorAll('[data-follow]').forEach(b => b.addEventListener('click', () => { document.getElementById('lfFollow').value = b.dataset.follow; }));
+    document.querySelectorAll('[name=conference_pax],[name=conference_days]').forEach(i => i.addEventListener('input', recalc));
+
     // Keep room nights in step with the stay dates (unless someone typed a different number)
     let lastNights = nights();
-    ['checkIn','checkOut'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+    ['checkIn', 'checkOut'].forEach(id => document.getElementById(id).addEventListener('change', () => {
         const n = nights();
-        if (n) roomsBody.querySelectorAll('.rm-nights').forEach(i => {
+        if (n) roomsBody.querySelectorAll('.rm-nights:not([readonly])').forEach(i => {
             if (!parseFloat(i.value) || parseFloat(i.value) === lastNights || parseFloat(i.value) === 1) i.value = n;
         });
         lastNights = n;
         recalc();
     }));
-    toggleRooms();
+
+    // Highlight the section in view
+    const links = [...document.querySelectorAll('.lf-nav a')];
+    if ('IntersectionObserver' in window && links.length) {
+        const obs = new IntersectionObserver(entries => entries.forEach(en => {
+            if (en.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + en.target.id));
+        }), { rootMargin: '-90px 0px -60% 0px' });
+        document.querySelectorAll('.lf-sec').forEach(s => obs.observe(s));
+    }
+
     if (wantsRooms() && !roomsBody.children.length && !{{ $lead->exists ? 'true' : 'false' }}) addRow({ category: 'room', duration: nights() || 1 });
     recalc();
 })();

@@ -4,11 +4,8 @@
 @section('content')
 <div class="row mb-3">
     <div class="col">
-        <a href="{{ route('admin.bookings.calendar') }}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left me-1"></i>Back to Calendar
-        </a>
-        <a href="{{ route('admin.bookings.index') }}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-list-ul me-1"></i>All Bookings
+        <a href="{{ route('admin.bookings.open') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Back to Bookings
         </a>
     </div>
 </div>
@@ -30,7 +27,7 @@
                                 @foreach($rooms as $room)
                                 <option value="{{ $room->id }}"
                                         data-price="{{ $room->price_per_night }}"
-                                        {{ old('room_id') == $room->id ? 'selected' : '' }}>
+                                        {{ (string) old('room_id', request('room')) === (string) $room->id ? 'selected' : '' }}>
                                     {{ $room->name }} — {{ $room->roomType->name ?? '' }} — ${{ number_format($room->price_per_night) }}/night
                                 </option>
                                 @endforeach
@@ -134,7 +131,7 @@
                         <button type="submit" class="btn" style="background:#C9A227;color:white;border:none;">
                             <i class="bi bi-calendar-plus me-1"></i>Create Booking
                         </button>
-                        <a href="{{ route('admin.bookings.calendar') }}" class="btn btn-secondary">Cancel</a>
+                        <a href="{{ route('admin.bookings.open') }}" class="btn btn-secondary">Cancel</a>
                     </div>
                 </form>
             </div>

@@ -1,0 +1,48 @@
+{{--
+    Email composer modal on the booking page: edit on the left, live preview of the exact email on the right.
+    $modalId, $kind (confirmation|thank_you), $action, $title, $icon, $subject, $body, $note (HTML), $footerNote (optional)
+--}}
+@php $__cc = \App\Support\MailCc::current($booking->guest_email); @endphp
+<div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-labelledby="{{ $modalId }}Label" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <form action="{{ $action }}" method="POST" class="d-flex flex-column h-100 bm-form" data-preview="{{ route('admin.bookings.email-preview', $booking) }}" data-kind="{{ $kind }}" style="min-height:0;">
+                @csrf
+                @if(!empty($backAfterSend))<input type="hidden" name="_back" value="1">@endif
+                <div class="modal-header">
+                    <h5 class="modal-title" id="{{ $modalId }}Label"><i class="bi {{ $icon }} me-2"></i>{{ $title }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-lg-5">
+                            <p class="text-muted small mb-3">{!! $note !!}</p>
+                            <div class="bm-field"><label>To</label><input type="text" class="form-control form-control-sm" value="{{ $booking->guest_email }}" readonly disabled></div>
+                            <div class="bm-field"><label>Cc</label><input type="text" class="form-control form-control-sm" value="{{ implode(', ', $__cc) }}" placeholder="None — set “CC every outgoing email” in Settings → Email / SMTP" readonly disabled title="Set in Settings → Email / SMTP"></div>
+                            <div class="mb-3 mt-3">
+                                <label class="form-label" for="{{ $modalId }}Subject">Subject</label>
+                                <input type="text" name="subject" id="{{ $modalId }}Subject" class="form-control" value="{{ old('subject', $subject) }}" required data-bm-preview>
+                            </div>
+                            <div class="mb-0">
+                                <label class="form-label" for="{{ $modalId }}Body">Message</label>
+                                <textarea name="body" id="{{ $modalId }}Body" rows="16" class="form-control" required data-bm-preview>{{ old('body', $body) }}</textarea>
+                            </div>
+                        </div>
+                        <div class="col-lg-7">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="small fw-semibold text-muted">Preview</span>
+                                <span class="small text-muted bm-status" aria-live="polite"></span>
+                            </div>
+                            <iframe class="bm-preview" title="Email preview" sandbox="allow-same-origin"></iframe>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    @if(!empty($footerNote))<span class="small text-muted me-auto">{{ $footerNote }}</span>@endif
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn text-white" style="background:#C9A227;"><i class="bi bi-send me-1"></i>Send Email</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

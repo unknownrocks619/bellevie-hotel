@@ -17,19 +17,7 @@
     </form>
 </div>
 
-@if(session('success'))
-<div class="alert alert-success alert-dismissible fade show mb-4" role="alert">
-    <i class="bi bi-check-circle me-2"></i>{{ session('success') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
 
-@if(session('error'))
-<div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
-    <i class="bi bi-exclamation-triangle me-2"></i>{{ session('error') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
 
 {{-- Summary Stats --}}
 <div class="row g-3 mb-4">
@@ -175,7 +163,7 @@
                         <button type="submit"
                                 class="btn w-100 fw-semibold"
                                 style="background:#fff3cd; color:#856404; border:1px solid #ffc107; border-radius:10px; font-size:0.82rem;"
-                                onclick="return confirm('Reset {{ addslashes($room->name) }} price back to original ${{ number_format($cd['old_price'], 0) }}?\n\nThe monitoring period will also be cleared.')">
+                                data-confirm="Reset {{ $room->name }} price back to original ${{ number_format($cd['old_price'], 0) }}?&#10;&#10;The monitoring period will also be cleared.">
                             <i class="bi bi-arrow-counterclockwise me-1"></i>
                             Reset to ${{ number_format($cd['old_price'], 0) }}
                         </button>
@@ -189,7 +177,7 @@
                         <button type="submit"
                                 class="btn w-100 fw-semibold"
                                 style="background:#e9ecef; color:#495057; border:1px solid #dee2e6; border-radius:10px; font-size:0.82rem;"
-                                onclick="return confirm('Clear the monitoring period for {{ addslashes($room->name) }}?\n\nThe current price (${{ number_format($cd['new_price'], 0) }}) will be kept and fresh recommendations will be generated immediately.')">
+                                data-confirm="Clear the monitoring period for {{ $room->name }}?&#10;&#10;The current price (${{ number_format($cd['new_price'], 0) }}) will be kept and fresh recommendations will be generated immediately.">
                             <i class="bi bi-skip-forward me-1"></i>
                             Analyse Now
                         </button>
@@ -287,7 +275,7 @@
                     <button type="submit"
                             class="btn w-100 py-2 fw-semibold"
                             style="background:#1a1a6c; color:white; border-radius:10px; border:none;"
-                            onclick="return confirm('Update {{ addslashes($room->name) }} price from ${{ number_format($rec['current_price'],0) }} to ${{ number_format($rec['recommended_price'],0) }}?\n\nThe system will then monitor performance for 14 days before making new recommendations.')">
+                            data-confirm="Update {{ $room->name }} price from ${{ number_format($rec['current_price'],0) }} to ${{ number_format($rec['recommended_price'],0) }}?&#10;&#10;The system will then monitor performance for 14 days before making new recommendations.">
                         Apply Recommendation
                     </button>
                 </form>

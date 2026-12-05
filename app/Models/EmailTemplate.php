@@ -19,7 +19,49 @@ class EmailTemplate extends Model
         'total_guest'       => 'Total number of guests',
         'room_name'         => 'Room name',
         'user'              => 'Currently logged in admin user\'s full name',
+        'check_out_date'    => 'Check-out date',
+        'review_link'       => 'Link to the "rate your stay" page (plain URL)',
+        'review_button'     => 'A gold "Rate your stay" button linking to the review page',
+        'review_qr'         => 'A QR code the guest can scan to open the review page',
+        // Lead emails (templates whose key starts with "lead_")
+        'contact_name'      => 'Lead: contact person\'s full name',
+        'organization'      => 'Lead: company / organization',
+        'lead_reference'    => 'Lead: enquiry reference (e.g. LD-2026-0001)',
+        'stay_dates'        => 'Lead: stay or event dates',
+        'hotel_name'        => 'Hotel name',
     ];
+
+    /** Templates offered when emailing a lead. */
+    public function scopeForLeads($q)
+    {
+        return $q->where('key', 'like', 'lead\_%')->orderBy('name');
+    }
+
+    /** Shortcode values for a lead. */
+    public static function dataForLead(Lead $lead, ?User $user = null): array
+    {
+        $first = trim(strtok((string) $lead->contact_name, ' ') ?: '');
+        $a = $lead->check_in ?? $lead->conference_start_date;
+        $b = $lead->check_in ? $lead->check_out : null;
+        $dates = $a ? ($b ? $a->format('d M') . ' – ' . $b->format('d M Y') : $a->format('d M Y')) : 'your dates';
+
+        return [
+            'first_name'     => $first ?: $lead->contact_name,
+            'last_name'      => trim(substr((string) $lead->contact_name, strlen($first))),
+            'contact_name'   => $lead->contact_name,
+            'organization'   => $lead->organization,
+            'lead_reference' => $lead->reference,
+            'stay_dates'     => $dates,
+            'booking_date'   => $a?->format('F d, Y'),
+            'check_out_date' => $b?->format('F d, Y'),
+            'total_guest'    => ($lead->adults + $lead->children) ?: $lead->conference_pax,
+            'hotel_name'     => Setting::get('hotel_name', 'Bellevie Hotel'),
+            'user'           => ($user ?? auth()->user())->name ?? 'Bellevie Hotel Team',
+        ];
+    }
+
+    /** Shortcodes that become HTML (button / image) when the email is sent, so they stay as-is in the editable text. */
+    public const SEND_TIME_SHORTCODES = ['review_button', 'review_qr'];
 
     /**
      * Build the shortcode replacement values for a given booking.
@@ -34,6 +76,8 @@ class EmailTemplate extends Model
             'total_guest'       => $booking->adults + $booking->children,
             'room_name'         => $booking->room->name ?? '',
             'user'              => auth()->user()->name ?? 'Bellevie Hotel Team',
+            'check_out_date'    => optional($booking->check_out)->format('F d, Y'),
+            'review_link'       => $booking->reviewUrl('link'),
         ];
     }
 

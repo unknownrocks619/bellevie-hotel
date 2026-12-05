@@ -63,6 +63,9 @@ class RoomController extends Controller
             $seoImage = $room->featuredImageUrl($room->featured_image ?? '');
         }
 
-        return view('frontend.rooms.show', compact('room', 'similarRooms', 'seoTitle', 'seoDescription', 'seoImage'));
+        $reviews      = $room->reviews()->approved()->latest()->limit(12)->get();
+        $reviewStats  = $room->reviews()->approved()->selectRaw('COUNT(*) as total, AVG(rating) as average')->first();
+
+        return view('frontend.rooms.show', compact('room', 'similarRooms', 'seoTitle', 'seoDescription', 'seoImage', 'reviews', 'reviewStats'));
     }
 }

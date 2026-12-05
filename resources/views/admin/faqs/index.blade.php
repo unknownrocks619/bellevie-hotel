@@ -2,12 +2,6 @@
 @section('page-title', 'FAQ Management')
 @section('content')
 
-@if(session('success'))
-<div class="alert alert-success alert-dismissible fade show">
-    {{ session('success') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
 
 {{-- Toolbar --}}
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
@@ -84,7 +78,7 @@
                         @endcanroute
                         @canroute('admin.faqs.destroy')
                         <form action="{{ route('admin.faqs.destroy', $faq) }}" method="POST" class="d-inline"
-                              onsubmit="return confirm('Delete this FAQ?')">
+                              data-confirm="Delete this FAQ?">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Del</button>
                         </form>

@@ -336,3 +336,130 @@ Setting::set('key', 'value');
 - `User::hasPermission($module, $action)`, `canAccessModule($module)`, `canRoute($routeName)`, `isSuperAdmin()`.
 - Staffs menu (super admin only): `admin.staff.*` — add/edit staff, permission matrix, activate/deactivate, reset password. Guards prevent removing the last active super admin or demoting yourself.
 - My Account: `admin.profile.*` — every user can edit their profile and change their own password.
+
+
+---
+
+## Guest Reviews & Booking Complete (added 2026-11-28)
+
+- Marking a booking **Checked out / Complete** (`checked_out`) sets `bookings.completed_at`, logs a "Stay" entry on related leads, and opens a "Stay complete" prompt: **Show QR on screen** (full-screen modal for the guest to scan), **Send thank-you & review email**, or **Copy review link**. The same actions live in the "Guest Review" card on the booking page.
+- Each booking has a `review_token`; public page `GET/POST /review/{token}` (`review.show` / `review.store`, `Frontend\ReviewController`). `?via=email|qr|desk|link` records where the guest came from.
+- `reviews` table (`Review` model): one per booking, linked to room/guest, `status` pending → approved (shown on the room page) / hidden. Admin: **Rooms → Guest Reviews** (`admin.reviews.index|status|destroy`, permission module `reviews`).
+- Email template `booking_complete` (seeded by migration). New shortcodes: `[review_link]`, `[review_button]`, `[review_qr]`, `[check_out_date]`. `[review_button]`/`[review_qr]` stay as text in the editor and become a button / embedded PNG QR when sent (`emails/partials/booking-body.blade.php`, works in any booking template).
+- QR codes: `App\Services\QrCode::svg()` / `::png()` (package `chillerlan/php-qrcode`).
+- Leads: `Booking::relatedLeads()` / `Lead::relatedBookings()` match on `leads.booking_id`, guest, or email. Stay completed, thank-you email sent and review received are logged on the lead timeline; the lead page has a "Stays & Reviews" card.
+
+---
+
+## History / Audit Trail (added 2026-12-04)
+
+- Every admin write request (POST/PUT/PATCH/DELETE, plus `admin.bookings.export`) is recorded by the `RecordHistory` middleware (`admin.history`, on the admin route group) into `activity_logs` (`ActivityLog` model): user, section (permission module), action, description, main record, and every model field change (before → after) collected from Eloquent events by `App\Services\HistoryRecorder`. Failed / validation-rejected requests are not logged. Login and logout are logged in `AuthController`.
+- Secrets (password, token, secret, api_key fields and matching Setting keys) are masked. Tracking models (`VisitorSession`, `PageView`) are ignored.
+- Read-only: **System → History** (`admin.history.index`, filters by section/user/action/date/record). A "Section | History | This record's history" tab bar is added automatically above every admin section the user may read history for (`admin/history/_section-tabs.blade.php`, included in the layout).
+- Permission: every module has a `history` action (`Permissions::HISTORY`, a "History" column in the staff matrix, independent of View). `User::historyModules()` / `canViewHistory($module)`. Staffs / My Account / Login history is super-admin only.
+- Analytics permission is split into `analytics_traffic`, `analytics_sessions`, `analytics_leads` (migration converts old `analytics.view`).
+
+---
+
+## Saved List Preferences (added 2026-12-04)
+
+- Generic per-user store: `user_preferences` table (`UserPreference` model) — `user_id`, `area`, `key` (default `filters`), `value` JSON; unique per user + area + key.
+  Helpers: `UserPreference::read($user, $area, $key = 'filters')`, `write($user, $area, $value, $key)`, `forget($user, $area, $key)`.
+- `RememberListPreferences` middleware (`admin.prefs`, on the admin route group) remembers the query string (filters, tabs, `view=list|board`, sort…) of every admin GET route named `admin.*.index` plus `EXTRA_ROUTES`; `area` = route name.
+  - Page opened with filters → saved. Sidebar links and the "Section" tab carry `?restore=1` → always reopen the saved filters (even when clicked from the same page); the flag is stripped by a redirect. Bare page opened from another page (breadcrumb, back) → also restored.
+  - Bare page opened from the page itself ("Clear" links), a filter form submitted with all fields empty, or `?reset=1` → forgotten.
+  - Never remembered: `page`, `search`, `q`. `admin.history.index` is excluded. Not recorded in History.
+- **New list pages** get this automatically if their filters are GET query params; the "Clear" link should point to the bare route. New sidebar links to list pages: `route('admin.x.index', ['restore' => 1])`.
+
+## Lead list redesign (2026-12-04)
+
+- `admin/leads/index.blade.php` list view restyled (scoped `.lx-*` CSS): KPI strip, view tabs with counts (All, Open, My leads, Follow-up due, Conferences, Won, Lost), filter chips (stage multi-select `stage[]`, source, priority, owner, stay/event dates `from`/`to`), "Next step" column, row menu.
+- Lead **detail** (`show.blade.php`) and **new/edit form** (`_form.blade.php`) rebuilt to the same design:
+  - Shared styles: `admin/leads/_ui.blade.php` (scoped under `.lx`, included once). Stage colours: `Lead::STAGE_STYLES`. Initials avatar: `<x-admin-avatar :name :seed size="sm|lg" />`.
+  - Form: section menu (only ≥1600px wide), enquiry type cards and source/seating chips (radio inputs, same field names), rooms + hall/meals/services tables (same `items[n][…]` JS as before), sticky summary with stage, priority, owner, follow-up shortcuts and live estimated value.
+  - Detail: header with call/email/WhatsApp, flat stage bar + Mark lost, tabs Overview / Quote and proformas / Stays and reviews / Website journey (`#quote` etc. in the URL opens a tab), owner card, activity composer + timeline (first 8, "Show all").
+- Overview tab = `admin/leads/_overview.blade.php`: one-line story of the enquiry + chips + first note / latest activity, then every recorded field grouped (Contact, Stay, Conference, Payment and tax, Pipeline; empty fields hidden), special requirements and the rates table. Links with `data-open-tab="quote"` switch tabs.
+- Board view (same filters/tabs as the list): pipeline value bar, stage columns (pill, count, sum; Won tinted), cards with value, date/rooms/pax tags, next step and owner; priority colour edge, red edge when follow-up/decision is overdue. Drag hooks unchanged: `.board-col-body[data-status]`, `.lead-card[data-url]` (PATCH `leads.status`), `#lostModal` for Lost.
+
+
+## Lead page editing, emailing leads, mail accounts (added 2026-12-04)
+
+- **Edit in place:** every Overview card on the lead page (Contact, Enquiry, Conference / event, Follow-up, Special requirements, Requirements and rates) has an Edit pencil (or click a value). The card turns into a form where it is; Save posts to `PATCH admin.leads.quick-update` (`LeadController@quickUpdate`) with `_section`. The posted fields are laid over the lead's current values (`currentInput()`) and saved through the same `save()` as the full Edit form (validation, item sync, timeline "Updated" entry). JSON 422 errors show under the fields; on success the page reloads at the same scroll position. Rates use `admin/leads/_overview-item.blade.php` rows (room picker fills description and rate). The full Edit page still exists.
+- **Mail accounts:** `mail_accounts` table / `MailAccount` (host, port, encryption, username, encrypted password, from, reply-to, `is_default`, `is_active`). Managed in Settings → Email / SMTP (`admin.settings.mail-accounts.store|update|destroy|test`, `MailAccountController`). `$account->mailer()` builds a per-account SMTP mailer at runtime. The default account also becomes the app's default mailer (`AppServiceProvider::configureMail`, skipped in local env). The old single `mail_*` settings were copied into a "Main" default account by the migration.
+- **Staff sending account:** `users.mail_account_id` (Staffs form → "Send emails from"). `MailAccount::forUser()` = own active account, else default. Super admins may pick any active account in the composer; staff always send from theirs.
+- **Emailing a lead:** header "Email" button, the email address in Contact, "Reply by email" under the customer's message and "Reply / Follow up" on timeline entries open the composer (`#emailModal`): From, To, Cc, template, subject, message, quote original, follow-up, live preview (`admin.leads.emails.preview`, not recorded in History). `LeadMailer` renders `emails/lead-reply.blade.php` (message + signature from the user's name/job title/phone + optional quoted message) and sends; `LeadEmailController@store` saves a `LeadEmail` (exact HTML kept), logs an `email` activity (`meta.email_id`, subject, to, cc, from), sets last contacted, moves New → Contacted. "View email" shows it (`admin.leads.emails.show`). Website messages stored as "Subject: …\n\nmessage" reply as "Re: …".
+- **Templates for leads:** email templates whose key starts with `lead_` (seeded `lead_reply`, `lead_follow_up`); lead shortcodes `[contact_name] [first_name] [organization] [lead_reference] [stay_dates] [hotel_name] [user]` (`EmailTemplate::dataForLead`).
+- **History:** models can declare `public array $historyHidden` (fields left out of the diff) and `historyLink()` (a "View" link next to the record in History); `HistoryRecorder::ROUTE_VERBS` / `NOT_RECORDED_ROUTES`; requests that flash `error` / `email_error` with no changes aren't logged.
+
+## Lead access, dashboard permission, start page (added 2026-12-04)
+
+- **Lead visibility:** `Lead::scopeVisibleTo($user)` / `isVisibleTo()`. Staff without `leads.view_all` ("See all leads") only see leads assigned to them plus unassigned ones — list, board, KPIs, pipeline value, sidebar badge and the Lead Report (`AnalyticsController`) all use it. Opening another person's lead is denied by `CheckPermission` (checks any `{lead}` route parameter).
+- **Assigning:** `leads.assign` ("Assign to staff") is needed for `admin.leads.assign` and for changing the owner in the forms (`LeadController::validated()` keeps the current owner otherwise; `Lead::ownerChoicesFor()` / `ownerLockedFor()` drive the selects). Anyone who can view leads can take an unassigned lead: `POST admin.leads.claim` ("Take this lead" in the Owner card).
+- **Module extras:** `Permissions::EXTRAS` (module → extra actions with label + hint), shown under the module in the staff form; `Permissions::actionLabel()`.
+- **Dashboard** is a permission module (`dashboard.view`, group "General", no History). Migration `…000006` granted it to existing staff.
+- **Start page:** `users.home_route` (Staff form → "Start page after login", options = `Permissions::landingPages()`, only sections they can view). `User::homeUrl()` = start page → dashboard → first section they can open → profile. Login redirects there; `/admin/dashboard` without permission redirects there too.
+- Staff form permission editor: one row per section with toggle chips (View/Create/Edit/Delete | History), "Full", "Select all in this group", extras panel.
+- Lead page: "Requirements and rates" is one partial `admin/leads/_rates-card.blade.php` (`$ctx` = `ov` | `qt`) used on Overview and Quote tabs; edit and "Generate proforma" happen inside the card; after saving the page returns to the same tab and card.
+- History tabs on a record page (`_section-tabs`) are scoped to that record: "<record>" | "History" (record only). The record-history page hides the Section filter. List pages have no History tab (only record pages do); section-wide history is under System → History.
+- **CC every outgoing email:** setting `mail_cc_all` (Settings → Email / SMTP, comma-separated). `App\Support\MailCc::apply` listens to `MessageSending` and adds those addresses as Cc on every email the app sends, skipping any already on To/Cc/Bcc.
+- **Lead progress:** `Lead::PIPELINE` (new → won, 5 steps) and `$lead->progress` (`step`, `of`, `pct`, `lost`, `won`, `label`; lost leads show "Lost at <stage>" when the timeline is loaded). Shown as a bar under the stage bar on the lead page and under the stage pill in the list.
+- **Created by:** `leads.created_by` / `Lead::creator()` — set in `LeadController@store` only (website leads stay null). Shown in the lead header ("Created … by …") and as a third line under the name in the list. Migration `…000007` backfilled it from the first timeline entry.
+- **Booking emails:** confirmation and thank-you composers (`admin/bookings/_email-composer.blade.php`) show To and the system Cc read-only, plus a live preview (`POST admin.bookings.email-preview`, not recorded in History). Every send is stored in `booking_emails` (`BookingEmail`: kind, from, to, cc, subject, body, exact HTML) and listed in the "Emails sent" card on the booking page with a viewer (`admin.bookings.emails.show`).
+- **Cc is not editable** in the lead or booking composers: it always shows / uses `MailCc::current($to)` (the "CC every outgoing email" setting). `LeadMailer` ignores any posted `cc`.
+- **Bookings list** (`admin/bookings/index.blade.php`, scoped `.bx-*` CSS): KPI strip (arriving today, in house, pending, revenue this month vs last, not yet paid) shown only with `bookings.stats`; view tabs (`view_tab`: upcoming, arrivals, in_house, pending, completed, cancelled) with counts; auto-submitting filters (search, status, room, source, payment, stay dates `date_from`/`date_to` = overlapping stays); row menu. `BookingAdminController::filtered()` is shared by the list and the CSV export, so Export CSV downloads exactly the filtered list. Export needs `bookings.export` (`admin.bookings.export` → `export`). Migration `…000009` gave both extras to staff who had `bookings.view`.
+- Website bookings: nights are measured check-in → check-out (Carbon 3 `diffInDays` is signed; the old reversed call stored negative nights and totals).
+- Migration `…000010` repaired bookings saved with negative nights / amounts (recalculated from the stay dates, same tax rate).
+
+## Booking email from the list, booking calendar, remembered view (added 2026-12-04)
+
+- **Email from the bookings list:** row menu "Email confirmation" / "Thank-you & review" open the same composer as the booking page. `GET admin.bookings.email-composer` (`?kind=thank_you`) returns `_email-composer.blade.php` built by `BookingAdminController::composerData()` (also used by `show()`); `_email-composer-js.blade.php` (`@once`) provides `bmInitComposer(form)` and `bmOpenComposer(url, trigger)`. Sent from the list, the form carries `_back=1` so the send returns to the same filtered list.
+- **Calendar** (`admin/bookings/calendar.blade.php`, scoped `.bc-*` CSS, no FullCalendar): "Rooms" mode = rooms × nights timeline grouped by room type (bars check-in → check-out at half-day offsets, pending striped, double bookings flagged, sticky header/room column, occupancy row, click an empty future night → `bookings.create?room=&date=`); "Month" mode = Mon–Sun grid with occupancy, arrivals and departures per day. Click a bar / day → side panel (offcanvas) with booking details, Email (composer) and Call. Month KPIs: occupancy, room nights, arrivals, departures (+ room revenue and average rate with `bookings.stats`). Query: `mode=timeline|month`, `m=YYYY-MM` (not remembered), `room_type`, `status[]` (default `CALENDAR_STATUSES`). ← / → change month, T = this month.
+- **List or calendar, remembered:** the sidebar has no Calendar link any more; "All Bookings" points to `admin.bookings.open`, which opens whichever view the user picked last (`UserPreference` area `admin.bookings`, key `view`). The List | Calendar switch (`_view-switch.blade.php`) links to `bookings.open?view=list|calendar`, which saves the choice. The calendar remembers its filters like list pages (`RememberListPreferences::EXTRA_ROUTES`, `IGNORED_ON` drops `m`).
+
+## Lead outcome, requirement versions, proforma permissions (added 2026-12-04)
+
+- **Stage bar** (`leads/show.blade.php`): "Stage" = the 4 working steps (New → Contacted → Proforma Sent → Negotiation); "Outcome" = separate Won / Lost buttons (Won confirms, Lost opens `#lostModal`). A closed lead shows "Won · date" / "Lost · reason"; clicking a step reopens it there. `Lead::progress` label: "Step n of 4 · outcome open" / "Won" / "Lost at …" (lost with unknown stage = step 0).
+- **Negotiation** is set by hand, and automatically when a new requirement version is started on a lead at Proforma Sent (the client asked for changes after seeing the quote).
+- **Requirement versions:** `leads.requirement_version` (current version = the lead's `items`), `proformas.requirement_version`. A version is locked once it has a proforma (`Lead::requirementsLocked()`, `currentProformas()`); deleting that proforma unlocks it. Locked lines can't change: `LeadController::save()` rejects changed `items` (422 / validation error, `itemsChanged()`), the in-place Edit is hidden, the full Edit form shows the lines disabled (not posted). `POST admin.leads.requirements.amend` (`amendRequirements`, needs `leads.edit`) bumps the version, keeping the lines as the editable copy, and logs it. Earlier versions (`Lead::requirementHistory()`) are rebuilt from their proformas' item snapshots and shown under "Earlier versions" in `_rates-card.blade.php`.
+- **Proforma permissions** (lead extras): `leads.proforma_create` (Generate), `leads.proforma_print` (open / print), `leads.proforma_delete` — mapped in `Permissions::ACTION_OVERRIDES`, so `CheckPermission` enforces them on the routes; buttons are hidden to match. Migration `…000011` granted them from leads.edit / view / delete.
+- Route audit: every `admin/*` route except login/logout goes through `admin.permission` and maps to a module action (or `ALWAYS_ALLOWED` / super-admin only).
+- **Super admin is not locked** (`Lead::requirementsLockedFor($user)`): staff lose Edit and Generate proforma on a locked version (also rejected in `save()` / `storeProforma()`); super admin keeps both ("Locked for staff"). At status `quoted` the lead page opens on the Quote tab (a URL `#tab` wins).
+
+## Booking detail page (redesigned 2026-12-04)
+
+- `admin/bookings/show.blade.php` (scoped `.bk-*`): header with call / WhatsApp / Email confirmation, the next action (Confirm → Check in → Check out) and a delete menu; "Stay status" step bar with "Fell through" (Cancel / No show) kept apart — all post to `bookings.status`, with a confirm for check-out, cancel, no-show and backward moves; one arrival/departure notice; Stay, Payment, Emails sent on the left, Guest review, Guest (+ other bookings), Timeline on the right. `show()` passes `$otherStays` and `$currency`. Modals and `#booking-emails` anchor unchanged.
+
+## Booking payment, invoices, amount alerts (added 2026-12-04)
+
+- **Payment** is edited on the booking page (`PATCH admin.bookings.payment`, `bookings.edit`; `Booking::PAYMENT_STYLES` incl. refunded, `PAYMENT_METHODS`).
+- **Invoice** (`invoices` table, `Invoice`, `BookingInvoiceController`, `admin/bookings/invoice.blade.php`, `_invoice-modal.blade.php`): generated only after `checked_out`, one active per booking, calculated with `Proforma::calculate` from the booking's room line (`Invoice::draftFor`). Soft deleted so numbers (`INV-YYYY-0001`) are never reused. Permissions `bookings.invoice_create|invoice_print|invoice_delete`.
+- **Invoiced = locked** for everyone, super admin included: `Booking` updating/deleting events throw unless only `thank_you_sent_at` / `review_token` change; delete the invoice to change anything. Emails and reviews still work.
+- **Amount changes** (`booking_alerts`, `BookingAlert`, super admin only: `admin.amount-alerts.*`, sidebar "Amount Changes" with red count + banner on the booking page): raised from model events when `Booking::AMOUNT_FIELDS` change, a booking is deleted, an invoice's total differs from the booking total, or an invoice is deleted. Raised for every user, including super admins.
+- **Guest stays/spend** are recounted (`Guest::recalculateStats()`, invoice total when invoiced), never incremented.
+- Pagination: `Paginator::useBootstrapFive()` in `AppServiceProvider`.
+- Hotel details for printed documents: `Setting::hotelProfile()`. Optional setting `invoice_terms`.
+
+## Room price change, invoice extras (2026-12-05)
+
+- **Room price** of a booking: "Change price" on the Payment card → `PATCH admin.bookings.price` (`BookingAdminController@updatePrice`, `Booking::repriced()` keeps the tax share). Extra permission `bookings.price` ("Change room price", not granted to existing staff). Blocked while invoiced.
+- **Payment status / method changes are not reported** to the super admin any more (removed from `Booking::AMOUNT_FIELDS`; migration `2026_12_05_000013` closed the open ones). Amount alerts: price / amount fields, discount added on the invoice (above the booking's), invoice deleted, booking deleted.
+- **Invoice extras:** the Generate invoice modal takes extra lines (`items[n][category|description|quantity|duration|unit_price]`, categories and presets from `LeadItem`, row partial `_invoice-row.blade.php`). `Invoice::extraLine()`; rates are before VAT; extras are marked `extra => true`. A new invoice after a delete is prefilled from the deleted one (`Invoice::draftFor`). No restaurant / conference module exists, so these are typed by hand.
+- Tax on the booking page is labelled with `Setting::vatLabel()`. "Prepared by" on invoices / proformas adds the creator's job title when set (Staffs or My Account).
+
+## Winning room leads, invoice pre-fill, proforma disparity, SweetAlert (2026-12-05)
+
+- **Stay dates** are required for `Lead::ROOM_ENQUIRIES` (rooms, rooms_conference) on the new / edit form and the Enquiry card only (other cards still save without them).
+- **Won:** `admin/leads/_won-flow.blade.php` (lead page, board drag, form with Stage = Won) asks whether to create the booking(s). `App\Services\LeadBooking` creates confirmed bookings from the room lines (specific room, or free rooms of the room type; quoted rate), all or nothing inside the transaction: unavailable room / missing email, dates or room → 422 on `booking`, lead unchanged. `Booking::scopeOverlapping` (pending, confirmed, checked_in; check-out day is free). Needs `bookings.create`. A won lead without a booking has a "Create booking" button. `bookings.lead_id`, `Lead::activeBookings()`, `Booking::sourceLead()`.
+- **Invoice pre-fill:** `Invoice::draftFor` takes the lead's non-room requirements and the latest proforma's discount, service charge and VAT (extras and discount only on the lead's first invoiced booking); a deleted invoice still wins as the starting point.
+- **Disparity:** `invoice_disparities` (`InvoiceDisparity::refreshFor`, run when an invoice is issued / deleted) compares the lead's latest proforma with its invoices once all its bookings are invoiced, by category, discount, service charge, tax and total. Shown to super admins in **Analytics → Lead Report** (`admin/analytics/_disparities.blade.php`, sidebar count). Resolve (note) or Reject (note; deletes the invoice) via `admin.disparities.*` (`DisparityController`, super admin only). Conference-only leads have no booking, so no invoice and no comparison.
+- **SweetAlert:** `partials/swal.blade.php` (admin layout and page builder). Use `data-confirm="…"` on forms / submit buttons, `await appConfirm()`, `appAlert()`, `appToast()` — never native `confirm` / `alert`. The layout shows `session('success')` as a toast and errors / `session('error')` as a pop-up, so views must not print their own flash boxes.
+
+## Room numbers on quotes and invoices (2026-12-05)
+
+- Room numbers are internal: room line descriptions are the room name only, and proforma / invoice printouts go through `LeadItem::printedDescription()`, which drops a trailing "#number" from room lines (older documents stored it). Room picker dropdowns still show the number. Migration `2026_12_05_000016` cleaned existing lead lines.
+- **Stay dates in the rates editor** (`_rates-card.blade.php`): optional Check-in / Check-out (the lead's own `check_in` / `check_out`, one pair for all room lines) shown only when there is a room line; picking both sets the nights of room lines.
+
+## Per-room stay dates and booking date changes (2026-12-05)
+
+- `lead_items.check_in|check_out` (migration `2026_12_05_000017`): a room line's own stay; blank = the lead's dates (`LeadItem::stay($lead)`, `hasOwnStay()`, `stayText()`). Own dates set the line's nights (server and editors). "Different dates for this room" in the rates editor and the lead form; `LeadBooking` checks and books each room for its own dates; `Lead::wonDates()` feeds the Won pop-up, which lists the rooms and confirms "N separate bookings" for the guest before creating them; proforma / invoice room lines print their dates (stored in the item snapshot).
+- Booking page "Edit dates": `PATCH admin.bookings.dates` (`updateDates`, `Booking::restayed()`), extra permission `bookings.dates` ("Change stay dates", not granted to existing staff). Refused while invoiced or if the room is taken; amount alerts are raised for the super admin.

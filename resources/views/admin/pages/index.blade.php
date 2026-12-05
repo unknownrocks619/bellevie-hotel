@@ -39,7 +39,7 @@
                         <a href="{{ route('page.show', $page->slug) }}" target="_blank" class="btn btn-sm btn-outline-secondary" title="Preview"><i class="bi bi-eye"></i></a>
                         @endif
                         @canroute('admin.pages.destroy')
-                        <form action="{{ route('admin.pages.destroy',$page) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this page?')">
+                        <form action="{{ route('admin.pages.destroy',$page) }}" method="POST" class="d-inline" data-confirm="Delete this page?">
                             @csrf @method('DELETE')
                             <button class="btn btn-sm btn-outline-danger">Delete</button>
                         </form>

@@ -149,7 +149,7 @@
         const c = cfg(componentId);
 
         if (!c.cloud || !c.preset) {
-            alert('Cloudinary is not configured.\nSet CLOUDINARY_CLOUD_NAME and CLOUDINARY_UPLOAD_PRESET in your .env file.');
+            appAlert('Cloudinary is not configured.\nSet CLOUDINARY_CLOUD_NAME and CLOUDINARY_UPLOAD_PRESET in your .env file.');
             return;
         }
 
@@ -192,7 +192,7 @@
         })
         .catch(function (e) {
             console.error('Image save error:', e);
-            alert('Could not save image: ' + e.message);
+            appAlert('Could not save image: ' + e.message);
         });
     };
 

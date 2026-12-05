@@ -43,6 +43,16 @@ class Lead extends Model
 
     public const OPEN_STATUSES = ['new', 'contacted', 'quoted', 'negotiation'];
 
+    /** Soft stage pill colours used by the admin lead screens (tint background + strong text). */
+    public const STAGE_STYLES = [
+        'new'         => ['bg' => '#EFF4FF', 'fg' => '#2563EB'],
+        'contacted'   => ['bg' => '#F4EFFE', 'fg' => '#7C3AED'],
+        'quoted'      => ['bg' => '#FBF6E6', 'fg' => '#8A6D12'],
+        'negotiation' => ['bg' => '#FEF5E7', 'fg' => '#B45309'],
+        'won'         => ['bg' => '#ECFDF3', 'fg' => '#15803D'],
+        'lost'        => ['bg' => '#F3F4F6', 'fg' => '#4B5563'],
+    ];
+
     public const SOURCES = [
         'walk_in'         => 'Walk-in',
         'phone'           => 'Phone Call',
@@ -148,9 +158,62 @@ class Lead extends Model
         return $this->hasMany(Proforma::class)->latest('id');
     }
 
+    // ── Requirement versions ────────────────────────────────────
+    // The items on a lead are its current requirement version. Issuing a proforma locks that version;
+    // to change anything afterwards the user starts a new version (a copy of the last one), so every
+    // proforma keeps the exact requirements it was made from.
+
+    /** The lock applies to staff; a super admin can still edit the lines and issue another proforma. */
+    public function requirementsLockedFor(?User $user): bool
+    {
+        return !$user?->isSuperAdmin() && $this->requirementsLocked();
+    }
+
+    /** Proformas issued from the current requirement version. */
+    public function currentProformas(): \Illuminate\Support\Collection
+    {
+        return $this->proformas->where('requirement_version', $this->requirement_version)->values();
+    }
+
+    /** Locked once a proforma exists for the current version (deleting it unlocks again). */
+    public function requirementsLocked(): bool
+    {
+        return $this->relationLoaded('proformas')
+            ? $this->currentProformas()->isNotEmpty()
+            : $this->proformas()->where('requirement_version', $this->requirement_version)->exists();
+    }
+
+    /**
+     * Earlier versions, newest first: version number, the lines (from its first proforma's snapshot),
+     * its proformas and when it was quoted.
+     */
+    public function requirementHistory(): \Illuminate\Support\Collection
+    {
+        return $this->proformas
+            ->where('requirement_version', '<', $this->requirement_version)
+            ->groupBy('requirement_version')
+            ->map(function ($pfs, $v) {
+                $first = $pfs->sortBy('id')->first();
+                return (object) [
+                    'version'   => (int) $v,
+                    'items'     => collect($first->items ?? []),
+                    'proformas' => $pfs->sortByDesc('id')->values(),
+                    'quoted_at' => $first->created_at,
+                ];
+            })
+            ->sortByDesc('version')
+            ->values();
+    }
+
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    /** Staff member who entered the lead in the admin (null for website / system leads). */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     public function guest(): BelongsTo
@@ -161,6 +224,28 @@ class Lead extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    /** Enquiry types that are about staying: dates are asked for, and winning can create bookings. */
+    public const ROOM_ENQUIRIES = ['rooms', 'rooms_conference'];
+
+    public function needsRoomBooking(): bool
+    {
+        return in_array($this->enquiry_type, self::ROOM_ENQUIRIES, true)
+            || ($this->relationLoaded('items') ? $this->items->contains('category', 'room') : $this->items()->where('category', 'room')->exists());
+    }
+
+    /** This lead's bookings that still stand (created on winning it, or the website booking it came from). */
+    public function activeBookings(): Builder
+    {
+        return Booking::query()
+            ->where(fn ($q) => $q->where('lead_id', $this->id)->when($this->booking_id, fn ($q, $id) => $q->orWhere('id', $id)))
+            ->whereNotIn('status', ['cancelled', 'no_show']);
+    }
+
+    public function createdBookings(): HasMany
+    {
+        return $this->hasMany(Booking::class)->whereNotIn('status', ['cancelled', 'no_show']);
     }
 
     public function visitorSession(): BelongsTo
@@ -183,7 +268,45 @@ class Lead extends Model
         });
     }
 
+    /**
+     * Leads a user may see: everything with the "See all leads" permission (and super admins),
+     * otherwise only the leads assigned to them plus unassigned ones they can pick up.
+     */
+    public function scopeVisibleTo(Builder $q, ?User $user): Builder
+    {
+        if (!$user || $user->hasPermission('leads', 'view_all')) {
+            return $q;
+        }
+        return $q->where(fn ($q) => $q->where('leads.assigned_to', $user->id)->orWhereNull('leads.assigned_to'));
+    }
+
     // ── Helpers ─────────────────────────────────────────────────
+    public function isVisibleTo(?User $user): bool
+    {
+        return !$user || $user->hasPermission('leads', 'view_all') || !$this->assigned_to || (int) $this->assigned_to === (int) $user->id;
+    }
+
+    /** Unassigned leads can be picked up by anyone who can see them, whatever their permissions. */
+    public function canBeClaimedBy(?User $user): bool
+    {
+        return $user && !$this->assigned_to;
+    }
+
+    /** Owners a user may pick in the lead forms: anyone with "Assign to staff", otherwise just themselves (unassigned / new leads) or the current owner (locked). */
+    public function ownerChoicesFor(?User $user, \Illuminate\Support\Collection $users): \Illuminate\Support\Collection
+    {
+        if (!$user || $user->hasPermission('leads', 'assign')) {
+            return $users;
+        }
+        return $users->where('id', $this->assigned_to ?: $user->id)->values();
+    }
+
+    /** True when the owner field is locked for this user (assigned to someone and no "Assign to staff"). */
+    public function ownerLockedFor(?User $user): bool
+    {
+        return $user && !$user->hasPermission('leads', 'assign') && $this->assigned_to;
+    }
+
     public function isOpen(): bool
     {
         return in_array($this->status, self::OPEN_STATUSES, true);
@@ -199,9 +322,63 @@ class Lead extends Model
         return self::STATUSES[$this->status]['color'] ?? '#6c757d';
     }
 
+    /** What the "Won" pop-up needs: the rooms that become bookings and whether the lead's dates are still needed. */
+    public function wonDates(): array
+    {
+        $rooms = $this->items->where('category', 'room');
+
+        return [
+            'checkIn'    => $this->check_in?->toDateString(),
+            'checkOut'   => $this->check_out?->toDateString(),
+            // dates = null: the room uses the lead's dates.
+            'rooms'      => $rooms->map(fn (LeadItem $i) => [
+                'name'  => $i->description,
+                'qty'   => max(1, (int) ceil((float) $i->quantity)),
+                'dates' => $i->hasOwnStay() ? LeadItem::stayText($i->check_in, $i->check_out) : null,
+            ])->values()->all(),
+        ];
+    }
+
     public function getNightsAttribute(): ?int
     {
         return $this->check_in && $this->check_out ? (int) $this->check_in->diffInDays($this->check_out) : null;
+    }
+
+    /** Pipeline stages a lead moves through, in order (Lost is an exit, not a step). */
+    public const PIPELINE = ['new', 'contacted', 'quoted', 'negotiation', 'won'];
+
+    /**
+     * How far the lead is through the pipeline (4 working steps, then the won outcome = 100%).
+     * Lost leads keep the step they reached (from the timeline when loaded), flagged as lost.
+     */
+    public function getProgressAttribute(): array
+    {
+        $of = count(self::PIPELINE);
+        $lost = $this->status === 'lost';
+        $stage = $lost ? $this->lostAtStage() : $this->status;
+        $step = $stage ? (array_search($stage, self::PIPELINE, true) ?: 0) + 1 : ($lost ? 0 : $of);
+        return [
+            'step'  => $step,
+            'of'    => $of,
+            'pct'   => (int) round($step / $of * 100),
+            'lost'  => $lost,
+            'won'   => $this->status === 'won',
+            // Won is the outcome, not a step: open leads count the 4 working steps.
+            'label' => $lost ? ($stage ? 'Lost at ' . self::STATUSES[$stage]['label'] : 'Lost')
+                : ($this->status === 'won' ? 'Won' : 'Step ' . $step . ' of ' . ($of - 1) . ' · outcome open'),
+        ];
+    }
+
+    /** Stage the lead was at when it was marked lost (only if the timeline is already loaded, to avoid a query per row). */
+    private function lostAtStage(): ?string
+    {
+        if (!$this->relationLoaded('activities')) {
+            return null;
+        }
+        $labels = array_flip(array_map(fn ($s) => $s['label'], self::STATUSES));
+        $entry = $this->activities->where('type', 'status')->filter(fn ($a) => ($a->meta['to'] ?? null) === 'lost')->sortByDesc('id')->first();
+        $from = $entry ? trim(\Illuminate\Support\Str::before((string) $entry->body, '→')) : null;
+        return $from && isset($labels[$from]) && $labels[$from] !== 'lost' ? $labels[$from] : null;
     }
 
     public function getWeightedValueAttribute(): float
@@ -222,6 +399,23 @@ class Lead extends Model
     public function recalculateValue(): void
     {
         $this->forceFill(['estimated_value' => $this->items()->sum('amount')])->saveQuietly();
+    }
+
+    /** Bookings for this lead: linked directly, or the same guest / email. */
+    public function relatedBookings()
+    {
+        return Booking::query()->where(function ($q) {
+            $q->where('lead_id', $this->id);
+            if ($this->booking_id) {
+                $q->orWhere('id', $this->booking_id);
+            }
+            if ($this->guest_id) {
+                $q->orWhere('guest_id', $this->guest_id);
+            }
+            if ($this->email) {
+                $q->orWhere('guest_email', $this->email);
+            }
+        });
     }
 
     public function log(string $type, ?string $body = null, array $meta = []): LeadActivity

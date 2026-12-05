@@ -18,6 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin.auth' => \App\Http\Middleware\AdminAuth::class,
             'admin.permission' => \App\Http\Middleware\CheckPermission::class,
+            'admin.history' => \App\Http\Middleware\RecordHistory::class,
+            'admin.prefs' => \App\Http\Middleware\RememberListPreferences::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

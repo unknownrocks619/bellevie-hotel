@@ -5,15 +5,36 @@
     $role = old('role', $staff->role === 'super_admin' ? 'super_admin' : 'staff');
 @endphp
 <style>
-    .perm-table th, .perm-table td { vertical-align:middle; text-align:center; }
-    .perm-table th:first-child, .perm-table td:first-child { text-align:left; }
-    .perm-table .group-row td { background:#f8f9fa; font-size:.72rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#8a6d12; }
-    .perm-table .form-check-input { width:1.15rem; height:1.15rem; cursor:pointer; }
-    .perm-table .form-check-input:checked { background-color:#C9A227; border-color:#C9A227; }
-    .perm-table .na { color:#d1d5db; }
-    .perm-table tbody tr:not(.group-row):hover td { background:#fffdf5; }
     .role-card { border:2px solid #eee; border-radius:10px; padding:.9rem 1rem; cursor:pointer; display:block; height:100%; }
     .role-card:has(input:checked) { border-color:#C9A227; background:#fffbeb; }
+    /* Permission editor */
+    .pm-group { border-top:1px solid #eef0f3; }
+    .pm-group:first-child { border-top:0; }
+    .pm-group-h { display:flex; align-items:center; justify-content:space-between; padding:.7rem 1.1rem; background:#fafbfc; }
+    .pm-group-h h6 { margin:0; font-size:.72rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#8a6d12; }
+    .pm-group-h button { font-size:.75rem; color:#6b7280; background:none; border:0; padding:0; }
+    .pm-group-h button:hover { color:#0D1B2A; text-decoration:underline; }
+    .pm-row { display:grid; grid-template-columns:minmax(180px, 1fr) auto; gap:.5rem 1rem; align-items:center; padding:.75rem 1.1rem; border-top:1px solid #f3f4f6; }
+    .pm-row.off .pm-name { color:#9ca3af; }
+    .pm-name { font-weight:600; font-size:.9rem; color:#0D1B2A; }
+    .pm-hint { font-size:.75rem; color:#6b7280; font-weight:400; }
+    .pm-acts { display:flex; flex-wrap:wrap; gap:.35rem; justify-content:flex-end; align-items:center; }
+    .pm-sep { width:1px; height:22px; background:#e5e7eb; margin:0 .25rem; }
+    .pchip { position:relative; margin:0; }
+    .pchip input { position:absolute; opacity:0; pointer-events:none; }
+    .pchip span { display:inline-flex; align-items:center; gap:.35rem; height:30px; padding:0 .7rem; border:1px solid #e5e7eb; border-radius:999px; font-size:.8rem; color:#4b5563; background:#fff; cursor:pointer; user-select:none; transition:background .12s, border-color .12s; }
+    .pchip span:hover { border-color:#C9A227; }
+    .pchip input:checked + span { background:#C9A227; border-color:#C9A227; color:#fff; }
+    .pchip input:focus-visible + span { outline:2px solid #0D1B2A; outline-offset:2px; }
+    .pchip.hist input:checked + span { background:#0D1B2A; border-color:#0D1B2A; }
+    .pm-extras { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:.5rem 1rem; padding:.55rem .75rem; background:#fffbeb; border:1px dashed #ecd9a0; border-radius:8px; }
+    .pm-extra { display:flex; align-items:flex-start; gap:.5rem; font-size:.82rem; margin:0; cursor:pointer; flex:1 1 260px; }
+    .pm-extra .form-check-input { margin-top:.15rem; flex:none; }
+    .pm-extra .form-check-input:checked { background-color:#C9A227; border-color:#C9A227; }
+    .pm-full { font-size:.75rem; color:#6b7280; display:flex; align-items:center; gap:.35rem; margin:0 0 0 .25rem; white-space:nowrap; cursor:pointer; }
+    .pm-full .form-check-input:checked { background-color:#C9A227; border-color:#C9A227; }
+    .pm-legend { display:flex; flex-wrap:wrap; gap:.4rem 1rem; font-size:.78rem; color:#6b7280; }
+    @media (max-width: 767px) { .pm-row { grid-template-columns:1fr; } .pm-acts { justify-content:flex-start; } }
 </style>
 
 <div class="row">
@@ -31,6 +52,27 @@
                     <input type="text" name="phone" class="form-control" value="{{ old('phone', $staff->phone) }}"></div>
                 <div class="mb-3"><label class="form-label">Job title</label>
                     <input type="text" name="job_title" class="form-control" value="{{ old('job_title', $staff->job_title) }}" placeholder="e.g. Front Office Manager"></div>
+                @php $__accounts = \App\Models\MailAccount::orderByDesc('is_default')->orderBy('name')->get(); $__default = $__accounts->firstWhere('is_default', true); @endphp
+                <div class="mb-3"><label class="form-label" for="mailAccount">Send emails from</label>
+                    <select name="mail_account_id" id="mailAccount" class="form-select @error('mail_account_id') is-invalid @enderror">
+                        <option value="">Default account{{ $__default ? ' (' . $__default->from_address . ')' : '' }}</option>
+                        @foreach($__accounts as $acc)
+                            <option value="{{ $acc->id }}" @selected((string) old('mail_account_id', $staff->mail_account_id) === (string) $acc->id) @disabled(!$acc->is_active)>{{ $acc->name }} — {{ $acc->from_address }}{{ $acc->is_active ? '' : ' (off)' }}</option>
+                        @endforeach
+                    </select>
+                    @error('mail_account_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    <div class="form-text">Used when they email a lead or guest from the admin. @if($__accounts->isEmpty())<a href="{{ route('admin.settings.index') }}#email">Add mail accounts</a> in Settings.@endif</div></div>
+
+                @php $__landing = Permissions::landingPages(); @endphp
+                <div class="mb-3"><label class="form-label" for="homeRoute">Start page after login</label>
+                    <select name="home_route" id="homeRoute" class="form-select @error('home_route') is-invalid @enderror">
+                        <option value="">Automatic (Dashboard, or the first section they can open)</option>
+                        @foreach($__landing as $r => $label)
+                            <option value="{{ $r }}" data-module="{{ Permissions::forRoute($r)[0] ?? '' }}" @selected(old('home_route', $staff->home_route) === $r)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    @error('home_route')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    <div class="form-text" id="homeHint">Only sections they can view are offered.</div></div>
 
                 @unless($isEdit)
                 <hr>
@@ -78,53 +120,63 @@
             </div>
         </div>
 
+        @php $__icons = ['view' => 'bi-eye', 'create' => 'bi-plus-lg', 'edit' => 'bi-pencil', 'delete' => 'bi-trash', 'history' => 'bi-clock-history']; $__all = Permissions::modules(); @endphp
         <div class="card" id="permCard">
             <div class="card-header py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <span>Permissions</span>
                 <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-preset="view">View everything</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-preset="all">Select all</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-preset="view">View only, everywhere</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-preset="all">Everything</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-preset="none">Clear</button>
                 </div>
             </div>
-            <div class="card-body p-0">
-                <div class="px-3 py-2 small text-muted border-bottom">A menu is hidden when none of its boxes are ticked. Ticking Create, Edit or Delete also grants View.</div>
-                <div class="table-responsive">
-                <table class="table perm-table mb-0">
-                    <thead>
-                        <tr>
-                            <th>Section</th>
-                            @foreach(Permissions::ACTIONS as $a => $label)
-                                <th style="width:90px;">
-                                    <div>{{ $label }}</div>
-                                    <input type="checkbox" class="form-check-input col-toggle mt-1" data-action="{{ $a }}" title="Toggle {{ $label }} for all">
-                                </th>
-                            @endforeach
-                            <th style="width:70px;">All</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    @foreach(Permissions::MODULES as $group => $mods)
-                        <tr class="group-row"><td colspan="{{ count(Permissions::ACTIONS) + 2 }}">{{ $group }}</td></tr>
-                        @foreach($mods as $key => $def)
-                            <tr data-module="{{ $key }}">
-                                <td>{{ $def['label'] }}</td>
-                                @foreach(Permissions::ACTIONS as $a => $label)
-                                    <td>
-                                        @if(in_array($a, $def['actions'], true))
-                                            <input type="checkbox" class="form-check-input perm" name="permissions[]" value="{{ $key }}.{{ $a }}" data-action="{{ $a }}" @checked($granted->contains("$key.$a")) aria-label="{{ $label }} {{ $def['label'] }}">
-                                        @else
-                                            <span class="na" title="Not applicable">—</span>
-                                        @endif
-                                    </td>
-                                @endforeach
-                                <td><input type="checkbox" class="form-check-input row-toggle" aria-label="All {{ $def['label'] }}"></td>
-                            </tr>
-                        @endforeach
-                    @endforeach
-                    </tbody>
-                </table>
+            <div class="px-3 py-2 border-bottom">
+                <div class="small text-muted mb-1">Tick what this person can do in each section. A section with nothing ticked is hidden from their menu. Create, Edit and Delete include View.</div>
+                <div class="pm-legend">
+                    <span><i class="bi bi-eye me-1"></i>View: open the list and records</span>
+                    <span><i class="bi bi-plus-lg me-1"></i>Create: add new</span>
+                    <span><i class="bi bi-pencil me-1"></i>Edit: change</span>
+                    <span><i class="bi bi-trash me-1"></i>Delete: remove</span>
+                    <span><i class="bi bi-clock-history me-1"></i>History: see who changed what (read-only)</span>
                 </div>
+            </div>
+            <div class="card-body p-0">
+                @foreach(Permissions::MODULES as $group => $mods)
+                    <div class="pm-group" data-group>
+                        <div class="pm-group-h"><h6>{{ $group }}</h6><button type="button" data-group-all>Select all in this group</button></div>
+                        @foreach($mods as $key => $def)
+                            @php $full = $__all[$key]; $std = array_values(array_intersect(array_keys(Permissions::ACTIONS), $full['actions'])); @endphp
+                            <div class="pm-row" data-module="{{ $key }}">
+                                <div>
+                                    <div class="pm-name">{{ $def['label'] }}</div>
+                                    @if(!empty($def['hint']))<div class="pm-hint">{{ $def['hint'] }}</div>@endif
+                                </div>
+                                <div class="pm-acts">
+                                    @foreach($std as $a)
+                                        @if($a === Permissions::HISTORY)<span class="pm-sep" aria-hidden="true"></span>@endif
+                                        <label class="pchip {{ $a === Permissions::HISTORY ? 'hist' : '' }}">
+                                            <input type="checkbox" class="perm" name="permissions[]" value="{{ $key }}.{{ $a }}" data-action="{{ $a }}" @checked($granted->contains("$key.$a")) aria-label="{{ Permissions::ACTIONS[$a] }} {{ $def['label'] }}">
+                                            <span><i class="bi {{ $__icons[$a] }}"></i>{{ Permissions::ACTIONS[$a] }}</span>
+                                        </label>
+                                    @endforeach
+                                    @if(count($full['actions']) > 1)
+                                    <label class="pm-full"><input type="checkbox" class="form-check-input row-toggle m-0" aria-label="Full access to {{ $def['label'] }}">Full</label>
+                                    @endif
+                                </div>
+                                @if($full['extras'])
+                                    <div class="pm-extras">
+                                        @foreach($full['extras'] as $a => $x)
+                                            <label class="pm-extra">
+                                                <input type="checkbox" class="form-check-input perm" name="permissions[]" value="{{ $key }}.{{ $a }}" data-action="{{ $a }}" data-extra @checked($granted->contains("$key.$a"))>
+                                                <span><strong>{{ $x['label'] }}</strong><br><span class="pm-hint">{{ $x['hint'] }}</span></span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endforeach
             </div>
         </div>
         <div class="card d-none" id="superNote"><div class="card-body text-muted"><i class="bi bi-shield-check me-1" style="color:#C9A227;"></i>Super admins have every permission — no need to tick anything.</div></div>
@@ -139,39 +191,45 @@
 @push('page_script')
 <script>
 (function () {
-    const rows = [...document.querySelectorAll('tr[data-module]')];
+    const rows = [...document.querySelectorAll('.pm-row[data-module]')];
     const perms = () => [...document.querySelectorAll('.perm')];
+    const home = document.getElementById('homeRoute');
 
     function sync() {
         rows.forEach(r => {
             const boxes = [...r.querySelectorAll('.perm')];
-            r.querySelector('.row-toggle').checked = boxes.length && boxes.every(b => b.checked);
+            const t = r.querySelector('.row-toggle'); if (t) t.checked = boxes.length && boxes.every(b => b.checked);
+            r.classList.toggle('off', !boxes.some(b => b.checked));
         });
-        document.querySelectorAll('.col-toggle').forEach(c => {
-            const boxes = perms().filter(b => b.dataset.action === c.dataset.action);
-            c.checked = boxes.length && boxes.every(b => b.checked);
-        });
+        // Start page: only sections they can view.
+        if (home) {
+            [...home.options].forEach(o => {
+                if (!o.dataset.module) return;
+                const v = document.querySelector(`.perm[value="${o.dataset.module}.view"]`);
+                o.disabled = !!v && !v.checked;
+            });
+            if (home.selectedOptions[0]?.disabled) home.value = '';
+        }
     }
+    const setRow = (r, on) => r.querySelectorAll('.perm').forEach(b => b.checked = on);
 
     document.addEventListener('change', e => {
         const t = e.target;
         if (t.classList.contains('perm')) {
-            const view = t.closest('tr').querySelector('.perm[data-action=view]');
-            if (t.checked && t.dataset.action !== 'view' && view) view.checked = true;     // any action implies view
-            if (!t.checked && t.dataset.action === 'view') t.closest('tr').querySelectorAll('.perm').forEach(b => b.checked = false); // no view = no access
+            const row = t.closest('.pm-row');
+            const view = row.querySelector('.perm[data-action=view]');
+            if (t.checked && !['view', 'history'].includes(t.dataset.action) && view) view.checked = true;        // anything else includes View
+            if (!t.checked && t.dataset.action === 'view') row.querySelectorAll('.perm:not([data-action=history])').forEach(b => b.checked = false); // no View = no access (History stays independent)
         }
-        if (t.classList.contains('row-toggle')) t.closest('tr').querySelectorAll('.perm').forEach(b => b.checked = t.checked);
-        if (t.classList.contains('col-toggle')) {
-            perms().filter(b => b.dataset.action === t.dataset.action).forEach(b => {
-                b.checked = t.checked;
-                const view = b.closest('tr').querySelector('.perm[data-action=view]');
-                if (t.checked && view) view.checked = true;
-                if (!t.checked && t.dataset.action === 'view') b.closest('tr').querySelectorAll('.perm').forEach(x => x.checked = false);
-            });
-        }
+        if (t.classList.contains('row-toggle')) setRow(t.closest('.pm-row'), t.checked);
         if (t.name === 'role') roleChanged();
         sync();
     });
+    document.querySelectorAll('[data-group-all]').forEach(b => b.addEventListener('click', () => {
+        const rs = [...b.closest('[data-group]').querySelectorAll('.pm-row')];
+        const on = !rs.every(r => [...r.querySelectorAll('.perm')].every(x => x.checked));
+        rs.forEach(r => setRow(r, on)); sync();
+    }));
 
     document.querySelectorAll('[data-preset]').forEach(btn => btn.addEventListener('click', () => {
         const p = btn.dataset.preset;

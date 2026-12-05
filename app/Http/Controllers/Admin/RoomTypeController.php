@@ -42,6 +42,12 @@ class RoomTypeController extends Controller
         return redirect()->route('admin.room-types.index')->with('success', 'Room type created successfully.');
     }
 
+    public function show(RoomType $roomType)
+    {
+        $roomType->load('rooms');
+        return view('admin.room-types.show', compact('roomType'));
+    }
+
     public function edit(RoomType $roomType)
     {
         return view('admin.room-types.edit', compact('roomType'));

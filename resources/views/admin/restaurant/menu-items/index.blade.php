@@ -2,12 +2,6 @@
 @section('page-title', 'Menu Items')
 @section('content')
 
-@if(session('success'))
-<div class="alert alert-success alert-dismissible fade show">
-    {{ session('success') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
 
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
     <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -88,7 +82,7 @@
                 @endcanroute
                 @canroute('admin.restaurant.menu-items.destroy')
                 <form action="{{ route('admin.restaurant.menu-items.destroy', $item) }}" method="POST" class="d-inline"
-                      onsubmit="return confirm('Delete this menu item?')">
+                      data-confirm="Delete this menu item?">
                     @csrf @method('DELETE')
                     <button class="btn btn-sm btn-outline-danger">Del</button>
                 </form>
@@ -133,7 +127,7 @@ document.querySelectorAll('.sortable-list').forEach(function (el) {
                     'Accept': 'application/json',
                 },
                 body: JSON.stringify({ items: items }),
-            }).catch(function () { alert('Failed to save order — please try again.'); });
+            }).catch(function () { appAlert('Failed to save order — please try again.'); });
         },
     });
 });

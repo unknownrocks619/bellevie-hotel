@@ -28,6 +28,21 @@ class Guest extends Model
         return $this->hasMany(Booking::class);
     }
 
+    /**
+     * Stays / spend / last stay, counted from the guest's checked-out bookings (invoice total when invoiced).
+     * Counting instead of incrementing means moving a booking back and checking out again never counts twice.
+     */
+    public function recalculateStats(): void
+    {
+        $done = $this->bookings()->where('status', 'checked_out')->with('invoice')->get();
+
+        $this->update([
+            'total_stays'  => $done->count(),
+            'total_spent'  => round($done->sum(fn (Booking $b) => (float) ($b->invoice->total ?? $b->total_amount)), 2),
+            'last_stay_at' => $done->map(fn (Booking $b) => $b->completed_at ?? $b->check_out)->max(),
+        ]);
+    }
+
     public function notes(): HasMany
     {
         return $this->hasMany(GuestNote::class);
