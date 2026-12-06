@@ -326,7 +326,7 @@
                 <div class="row g-3 mt-0 tax-fields" style="display:none;">
                     <div class="col-md-8">
                         <label class="form-label" for="lfTaxDoc">Exemption document they will provide</label>
-                        <input type="text" id="lfTaxDoc" name="tax_exempt_document" class="form-control" value="{{ old('tax_exempt_document', $lead->tax_exempt_document) }}" placeholder="VAT exemption letter from IRD, diplomatic ID…">
+                        <input type="text" id="lfTaxDoc" name="tax_exempt_document" class="form-control" value="{{ old('tax_exempt_document', $lead->tax_exempt_document) }}" placeholder="{{ $vat }} exemption letter from IRD, diplomatic ID…">
                     </div>
                     <div class="col-md-4 d-flex align-items-end">
                         <div class="form-check mb-2">

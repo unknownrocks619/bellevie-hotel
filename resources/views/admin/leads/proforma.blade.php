@@ -71,7 +71,7 @@
                 @if($hotel['logo'])<strong>{{ $hotel['name'] }}</strong><br>@endif
                 {{ $hotel['address'] }}<br>
                 {{ collect([$hotel['phone'], $hotel['email']])->filter()->join(' · ') }}
-                @if($hotel['pan'])<br>PAN / VAT No: <strong>{{ $hotel['pan'] }}</strong>@endif
+                @if($hotel['pan'])<br>PAN / {{ $taxLabel }} No: <strong>{{ $hotel['pan'] }}</strong>@endif
             </div>
         </div>
         <div class="doc-title">

@@ -213,5 +213,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/settings/email-design', [EmailDesignController::class, 'index'])->name('email-design.index');
         Route::put('/settings/email-design', [EmailDesignController::class, 'update'])->name('email-design.update');
         Route::get('/settings/email-design/preview/{design}', [EmailDesignController::class, 'preview'])->name('email-design.preview');
+
+        require __DIR__.'/inventory.php';
     });
 });

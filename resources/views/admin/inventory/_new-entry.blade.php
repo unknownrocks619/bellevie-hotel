@@ -1,0 +1,26 @@
+{{-- "New entry" dropdown: only the kinds this user may create. --}}
+@php
+    $__u = auth()->user();
+    $__kinds = collect([
+        ['admin.inventory.issues.create', ['type' => 'issue'], 'bi-box-arrow-right', 'Issue to a department'],
+        ['admin.inventory.issues.create', ['type' => 'transfer'], 'bi-arrow-left-right', 'Transfer between locations'],
+        ['admin.inventory.wastage.create', ['type' => 'wastage'], 'bi-trash3', 'Wastage'],
+        ['admin.inventory.wastage.create', ['type' => 'complimentary'], 'bi-gift', 'Complimentary / staff meal'],
+        ['admin.inventory.purchase-orders.create', [], 'bi-cart3', 'Purchase order'],
+        ['admin.inventory.purchases.create', ['type' => 'purchase'], 'bi-bag-check', 'Direct purchase (no PO)'],
+        ['admin.inventory.purchases.create', ['type' => 'purchase_return'], 'bi-arrow-return-left', 'Return to supplier'],
+        ['admin.inventory.counts.create', [], 'bi-clipboard-check', 'Stock count'],
+        ['admin.inventory.bar-sheet.show', ['location' => \App\Models\InvLocation::where('type', 'bar')->value('id') ?? 0, 'date' => now()->toDateString()], 'bi-cup-straw', 'Bar closing sheet'],
+        ['admin.inventory.opening.create', [], 'bi-box2', 'Opening stock'],
+    ])->filter(fn ($k) => $__u->canRoute($k[0]));
+@endphp
+@if($__kinds->isNotEmpty())
+<div class="dropdown">
+    <button class="iv-btn iv-btn-gold dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-plus-lg"></i> New entry</button>
+    <ul class="dropdown-menu dropdown-menu-end">
+        @foreach($__kinds as [$__r, $__p, $__i, $__l])
+            <li><a class="dropdown-item" href="{{ route($__r, $__p) }}"><i class="bi {{ $__i }} me-2"></i>{{ $__l }}</a></li>
+        @endforeach
+    </ul>
+</div>
+@endif
