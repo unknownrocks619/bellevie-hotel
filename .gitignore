@@ -1,5 +1,7 @@
-/public/js
-/public/css
+/public/js/*
+!/public/js/inventory.js
+/public/css/*
+!/public/css/inventory.css
 /node_modules
 /vendor
 .env
