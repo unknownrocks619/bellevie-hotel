@@ -1,0 +1,382 @@
+<?php
+
+namespace App\Http\Controllers\Admin\Inventory;
+
+use App\Models\InvBalance;
+use App\Models\InvCategory;
+use App\Models\InvDocument;
+use App\Models\InvDocumentLine;
+use App\Models\InvLocation;
+use App\Models\InvMovement;
+use App\Models\InvOutletSale;
+use App\Services\Inventory\DepartmentReport;
+use App\Services\Inventory\LossWatch;
+use App\Services\Inventory\UsageForecast;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Monthly inventory reports (?report=consumption|wastage|bar_yield|valuation|forecast|loss|departments&month=YYYY-MM&location=id).
+ * Every report can be narrowed to one location (department); without it the whole hotel is shown.
+ * Each report returns a `charts` list of chart specs drawn by ivChart (public/js/inventory.js);
+ * usage forecast and loss watch come from UsageForecast and LossWatch.
+ * Consumption per category group = opening value + purchases − closing value; cost % against
+ * the month's outlet sales (Setup → Outlet sales). Reports show values: granting the reports
+ * permission grants these totals.
+ */
+class ReportController extends InventoryController
+{
+    public const REPORTS = [
+        'consumption' => 'Consumption & cost %', 'wastage' => 'Wastage & variance', 'bar_yield' => 'Bar yield', 'valuation' => 'Stock valuation',
+        'forecast' => 'Usage forecast', 'loss' => 'Loss watch', 'departments' => 'Departments',
+    ];
+
+    /** Reports that look at today rather than a chosen month. */
+    public const CURRENT_ONLY = ['valuation', 'forecast'];
+
+    /** Fixed colour per category group (validated categorical palette, never cycled). */
+    public const GROUP_COLORS = [
+        'food' => '#257de0', 'liquor' => '#f47230', 'beverage' => '#00b894',
+        'minibar' => '#f2a600', 'housekeeping' => '#ee7fac', 'other' => '#008a17',
+    ];
+    public const SERIES = '#257de0';
+    public const PROJECTED = '#257de066';
+    public const NEGATIVE = '#ec4647';
+    public const NEUTRAL = '#c2c2c2';
+
+    public function index(Request $request)
+    {
+        [$report, $start, $end, $location] = $this->params($request);
+        $data = $this->{$report}($start, $end, $location);
+        foreach ($data['charts'] ?? [] as $k => $chart) {
+            $data['charts'][$k]['symbol'] = \App\Services\Inventory\ExchangeRates::symbol();
+        }
+        return view('admin.inventory.reports.index', [
+            'report' => $report, 'start' => $start, 'end' => $end, 'data' => $data,
+            'location' => $location, 'locations' => InvLocation::ordered()->get(),
+            'canExport' => $this->can('inventory_reports', 'export'),
+        ]);
+    }
+
+    public function export(Request $request)
+    {
+        [$report, $start, $end, $location] = $this->params($request);
+        $data = $this->{$report}($start, $end, $location);
+        $slug = $location ? '-' . \Illuminate\Support\Str::slug($location->name) : '';
+        return response()->streamDownload(function () use ($data) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, $data['columns']);
+            foreach ($data['csv'] as $row) {
+                fputcsv($out, $row);
+            }
+            fclose($out);
+        }, "inventory-{$report}{$slug}-{$start->format('Y-m')}.csv", ['Content-Type' => 'text/csv']);
+    }
+
+    private function params(Request $request): array
+    {
+        $report = array_key_exists($request->query('report'), self::REPORTS) ? $request->query('report') : 'consumption';
+        $month = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month')) ? $request->query('month') : now()->format('Y-m');
+        $start = Carbon::createFromFormat('Y-m-d', $month . '-01')->startOfDay();
+        $location = $request->filled('location') ? InvLocation::find((int) $request->query('location')) : null;
+        return [$report, $start, $start->copy()->endOfMonth(), $location];
+    }
+
+    /** Signed movement value per category group, optionally filtered. */
+    private function valueByGroup(callable $filter, ?InvLocation $location = null)
+    {
+        $q = InvMovement::query()->when($location, fn ($w) => $w->where('inv_movements.location_id', $location->id))->join('inv_items as i', 'i.id', '=', 'inv_movements.item_id')
+            ->join('inv_categories as c', 'c.id', '=', 'i.category_id')
+            ->selectRaw('c.`group` as grp, sum(inv_movements.value) as v')->groupBy('c.group');
+        $filter($q);
+        return $q->pluck('v', 'grp')->map(fn ($v) => (float) $v);
+    }
+
+    private function consumption(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $from = $start->toDateString();
+        $to = $end->toDateString();
+        // At one location, stock moved in from other locations counts as arriving too.
+        $inKinds = $location ? ['purchase', 'opening', 'purchase_return', 'issue_in', 'issue_out', 'transfer_in', 'transfer_out']
+            : ['purchase', 'opening', 'purchase_return'];
+        $opening = $this->valueByGroup(fn ($q) => $q->where('moved_on', '<', $from), $location);
+        $closing = $this->valueByGroup(fn ($q) => $q->where('moved_on', '<=', $to), $location);
+        $in = $this->valueByGroup(fn ($q) => $q->whereBetween('moved_on', [$from, $to])->where(fn ($k) => $k->whereIn('kind', $inKinds)
+            ->orWhere(fn ($w) => $w->where('kind', 'reversal')->whereIn('inv_movements.reason', $inKinds))), $location);
+        $waste = $this->valueByGroup(fn ($q) => $q->whereBetween('moved_on', [$from, $to])->whereIn('kind', ['wastage', 'complimentary', 'count_variance']), $location);
+        // Usage at one location follows the forecast rule (a kitchen uses what it receives).
+        $usedAt = $location ? UsageForecast::movements($start, $end, $location->id)->groupBy('c.group')
+            ->selectRaw('c.`group` as grp, SUM(' . UsageForecast::usedSql('m.value') . ') as v')->pluck('v', 'grp')->map(fn ($v) => (float) $v) : null;
+        $sales = $location ? null : InvOutletSale::whereDate('month', $start->toDateString())->first();
+
+        $rows = [];
+        foreach (InvCategory::GROUPS as $key => $label) {
+            $o = $opening[$key] ?? 0;
+            $c = $closing[$key] ?? 0;
+            $i = $in[$key] ?? 0;
+            $used = round($usedAt ? ($usedAt[$key] ?? 0) : $o + $i - $c, 2);
+            if (!$o && !$c && !$i && !$used) {
+                continue;
+            }
+            $rows[$key] = ['label' => $label, 'opening' => $o, 'in' => $i, 'closing' => $c, 'used' => $used, 'loss' => -($waste[$key] ?? 0)];
+        }
+        $food = collect($rows)->only(['food'])->sum('used');
+        $bev = collect($rows)->only(InvCategory::BAR_GROUPS)->sum('used');
+        $pct = [
+            'food' => $sales && $sales->food_sales > 0 ? round($food / $sales->food_sales * 100, 1) : null,
+            'beverage' => $sales && $sales->beverage_sales > 0 ? round($bev / $sales->beverage_sales * 100, 1) : null,
+        ];
+
+        return [
+            'rows' => $rows, 'sales' => $sales, 'pct' => $pct, 'food' => $food, 'bev' => $bev,
+            'charts' => ['monthly' => $this->monthlyByGroupChart($location)],
+            'columns' => ['Group', 'Opening value', $location ? 'Arrivals' : 'Purchases', 'Closing value', 'Consumption', 'Of which wastage / variance'],
+            'csv' => collect($rows)->map(fn ($r) => [$r['label'], $r['opening'], $r['in'], $r['closing'], $r['used'], $r['loss']])->values()->all(),
+        ];
+    }
+
+    private function wastage(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $moves = InvMovement::whereBetween('moved_on', [$start->toDateString(), $end->toDateString()])
+            ->when($location, fn ($q) => $q->where('location_id', $location->id))
+            ->whereIn('kind', ['wastage', 'complimentary', 'count_variance'])->with(['item', 'location'])->get();
+
+        $byReason = $moves->groupBy(fn ($m) => $m->kind === 'count_variance' ? 'count_variance' : ($m->reason ?: 'other'))
+            ->map(fn ($g, $r) => [
+                'label' => $r === 'count_variance' ? 'Count variance' : (InvDocument::REASONS[$r] ?? ucfirst(str_replace('_', ' ', $r))),
+                'value' => -round($g->sum('value'), 2), 'entries' => $g->pluck('document_id')->unique()->count(),
+            ])->sortByDesc('value');
+        $byItem = $moves->groupBy('item_id')->map(fn ($g) => [
+            'item' => $g->first()->item, 'qty' => -$g->sum('qty'), 'value' => -round($g->sum('value'), 2),
+            'locations' => $g->pluck('location.name')->unique()->implode(', '),
+        ])->sortByDesc('value')->take(25);
+
+        $last = $end->isFuture() ? Carbon::today() : $end;
+        $perDay = $moves->groupBy(fn ($m) => $m->moved_on->toDateString())->map(fn ($g) => -round($g->sum('value'), 2));
+        $labels = [];
+        $daily = [];
+        for ($d = $start->copy(); $d <= $last; $d->addDay()) {
+            $labels[] = $d->format('j M');
+            $daily[] = $perDay[$d->toDateString()] ?? 0;
+        }
+
+        return [
+            'byReason' => $byReason, 'byItem' => $byItem, 'total' => -round($moves->sum('value'), 2),
+            'charts' => [
+                'daily' => ['type' => 'bar', 'unit' => 'money', 'labels' => $labels,
+                    'series' => [['label' => 'Lost', 'data' => $daily, 'color' => self::SERIES]]],
+                'reasons' => ['type' => 'bar', 'horizontal' => true, 'unit' => 'money', 'labels' => $byReason->pluck('label')->values()->all(),
+                    'series' => [['label' => 'Lost', 'data' => $byReason->pluck('value')->values()->all(), 'color' => self::SERIES]]],
+            ],
+            'columns' => ['Item', 'Quantity lost (base)', 'Value', 'Locations'],
+            'csv' => $byItem->map(fn ($r) => [$r['item']->name, $r['qty'], $r['value'], $r['locations']])->values()->all(),
+        ];
+    }
+
+    private function bar_yield(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $lines = InvDocumentLine::whereHas('document', fn ($q) => $q->where('type', 'bar_sheet')->where('status', 'posted')
+            ->when($location, fn ($w) => $w->where('from_location_id', $location->id))
+            ->whereBetween('doc_date', [$start->toDateString(), $end->toDateString()]))->with('item')->get();
+
+        $rows = $lines->groupBy('item_id')->map(function ($g) {
+            $item = $g->first()->item;
+            $sold = $g->sum('qty');
+            $revenue = $g->sum(fn ($l) => (float) $l->sold_small * (float) $item->sale_price_small + (float) $l->sold_large * (float) $item->sale_price_large);
+            $cost = $g->sum(fn ($l) => $l->qty * $l->unit_cost);
+            $variance = $g->sum('variance_qty');
+            return [
+                'item' => $item, 'sold' => $sold, 'small' => $g->sum('sold_small'), 'large' => $g->sum('sold_large'),
+                'revenue' => round($revenue, 2), 'cost' => round($cost, 2), 'pour' => $revenue > 0 ? round($cost / $revenue * 100, 1) : null,
+                'variance' => $variance, 'variance_value' => round($g->sum(fn ($l) => $l->variance_qty * $l->unit_cost), 2),
+            ];
+        })->sortBy(fn ($r) => $r['item']->name)->values();
+
+        $revenue = $rows->sum('revenue');
+        $byVariance = $rows->sortBy('variance_value')->values();
+        return [
+            'rows' => $rows, 'revenue' => $revenue, 'cost' => $rows->sum('cost'),
+            'charts' => ['variance' => ['type' => 'bar', 'horizontal' => true, 'unit' => 'money',
+                'labels' => $byVariance->map(fn ($r) => $r['item']->name)->all(),
+                'series' => [['label' => 'Variance value', 'data' => $byVariance->pluck('variance_value')->all(), 'color' => self::SERIES,
+                    'colors' => $byVariance->map(fn ($r) => $r['variance_value'] < 0 ? self::NEGATIVE : self::SERIES)->all()]]]],
+            'pour' => $revenue > 0 ? round($rows->sum('cost') / $revenue * 100, 1) : null,
+            'columns' => ['Item', 'Small pegs', 'Large pegs', 'Sold (base)', 'Expected revenue', 'Cost', 'Pour cost %', 'Variance (base)', 'Variance value'],
+            'csv' => $rows->map(fn ($r) => [$r['item']->name, $r['small'], $r['large'], $r['sold'], $r['revenue'], $r['cost'], $r['pour'], $r['variance'], $r['variance_value']])->all(),
+        ];
+    }
+
+    private function valuation(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $locations = $location ? collect([$location]) : InvLocation::ordered()->get();
+        $rows = InvBalance::when($location, fn ($q) => $q->where('inv_balances.location_id', $location->id))->join('inv_items as i', 'i.id', '=', 'inv_balances.item_id')
+            ->join('inv_categories as c', 'c.id', '=', 'i.category_id')
+            ->selectRaw('c.`group` as grp, inv_balances.location_id, sum(inv_balances.value) as v')
+            ->groupBy('c.group', 'inv_balances.location_id')->get();
+        $grid = [];
+        foreach ($rows as $r) {
+            $grid[$r->grp][$r->location_id] = (float) $r->v;
+        }
+        return [
+            'locations' => $locations, 'grid' => $grid,
+            'total' => (float) InvBalance::when($location, fn ($q) => $q->where('location_id', $location->id))->sum('value'),
+            'charts' => ['trend' => $this->valueTrendChart(90, $location)],
+            'columns' => array_merge(['Group'], $locations->pluck('name')->all(), ['Total']),
+            'csv' => collect($grid)->map(fn ($byLoc, $g) => array_merge([InvCategory::GROUPS[$g] ?? $g],
+                $locations->map(fn ($l) => $byLoc[$l->id] ?? 0)->all(), [array_sum($byLoc)]))->values()->all(),
+        ];
+    }
+
+    private function forecast(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $forecast = app(UsageForecast::class);
+        $rows = collect($forecast->itemForecasts($location?->id));
+        $monthly = $forecast->monthlyUsage(6, $location?->id);
+
+        // Monthly totals: what was used, and the projection for the rest of this month and next month.
+        $n = count($monthly['labels']);
+        $used = array_fill(0, $n, 0.0);
+        $projected = array_fill(0, $n, 0.0);
+        foreach ($monthly['groups'] as $g => $label) {
+            foreach ($monthly['actual'][$g] as $i => $v) {
+                $used[$i] += $v;
+            }
+            $projected[$n - 1] += $monthly['projected'][$g][$n - 1] - $monthly['actual'][$g][$n - 1];
+        }
+        $used[] = 0;
+        $projected[] = array_sum($monthly['next']);
+        $labels = $monthly['labels'];
+        $labels[] = $monthly['next_label'];
+
+        $soonest = $rows->filter(fn ($r) => $r['days_cover'] !== null)->sortBy('days_cover')->take(12)->values();
+
+        return [
+            'rows' => $rows,
+            'counts' => $rows->countBy('status')->all(),
+            'next30' => round($rows->sum('next_30_value'), 2),
+            'charts' => [
+                'monthly' => ['type' => 'bar', 'stacked' => true, 'unit' => 'money', 'labels' => array_map(fn ($l) => $l, $labels),
+                    'series' => [
+                        ['label' => 'Used', 'data' => array_map(fn ($v) => round($v, 2), $used), 'color' => self::SERIES],
+                        ['label' => 'Projected', 'data' => array_map(fn ($v) => round(max(0, $v), 2), $projected), 'color' => self::PROJECTED],
+                    ]],
+                'cover' => ['type' => 'bar', 'horizontal' => true, 'unit' => 'days', 'decimals' => 1,
+                    'labels' => $soonest->map(fn ($r) => $r['item']->name)->all(),
+                    'series' => [['label' => 'Days of stock left', 'data' => $soonest->pluck('days_cover')->all(), 'color' => self::SERIES]]],
+            ],
+            'columns' => ['Item', 'Category', 'Used last 28 days (base)', 'Per day (base)', 'Trend %', 'In stock (base)', 'On order (base)',
+                'Days left', 'Runs out', 'Next 30 days (base)', 'Next 30 days value', 'Status'],
+            'csv' => $rows->map(fn ($r) => [$r['item']->name, $r['item']->category?->name, $r['used'], $r['per_day'], $r['trend_pct'],
+                $r['on_hand'], $r['on_order'], $r['days_cover'], $r['runs_out']?->toDateString(), $r['next_30'], $r['next_30_value'],
+                $r['status']])->all(),
+        ];
+    }
+
+    private function loss(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $to = $end->isFuture() ? Carbon::today() : $end->copy()->startOfDay();
+        $watch = app(LossWatch::class);
+        $flagged = collect($watch->flagged($start, $to, $location?->id));
+        $staff = $watch->byStaff($start, $to, $location?->id);
+        $weekly = $watch->weeklyShortage(12, $to, $location?->id);
+
+        return [
+            'flagged' => $flagged, 'staff' => $staff, 'to' => $to,
+            'high' => $flagged->filter(fn ($r) => collect($r['signals'])->contains('level', 'high'))->count(),
+            'missing' => $watch->shortageValue($start, $to, $location?->id),
+            'writeoffs' => round(collect($staff)->sum('value'), 2),
+            'charts' => ['weekly' => ['type' => 'bar', 'unit' => 'money', 'labels' => $weekly['labels'],
+                'series' => [['label' => 'Found missing', 'data' => $weekly['values'], 'color' => self::SERIES]]]],
+            'columns' => ['Item', 'Category', 'Score', 'Signals', 'Value at risk'],
+            'csv' => $flagged->map(fn ($r) => [$r['item']->name, $r['item']->category?->name, $r['score'],
+                implode('; ', array_map(fn ($s) => strtoupper($s['level']) . ': ' . $s['text'], $r['signals'])), $r['at_risk']])->all(),
+        ];
+    }
+
+    /**
+     * Per department (DepartmentReport): ordered for it, received from those orders, issued to it by hand,
+     * used, still pending and in stock. With a location: that department's items and its orders.
+     */
+    private function departments(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $report = app(DepartmentReport::class);
+        $rows = collect($report->summary($start, $end));
+        $chartRows = $rows->filter(fn ($r) => $r['used'] > 0)->sortByDesc('used')->values();
+        $charts = $chartRows->isEmpty() ? [] : ['used' => ['type' => 'bar', 'horizontal' => true, 'unit' => 'money',
+            'labels' => $chartRows->pluck('name')->all(),
+            'series' => [['label' => 'Used', 'data' => $chartRows->pluck('used')->all(), 'color' => self::SERIES]]]];
+
+        if (!$location) {
+            return [
+                'rows' => $rows, 'charts' => $charts,
+                'totals' => collect(['ordered', 'from_orders', 'issued', 'used', 'pending', 'on_hand'])->mapWithKeys(fn ($k) => [$k => round($rows->sum($k), 2)])->all(),
+                'columns' => ['Department', 'Type', 'Ordered', 'Received from orders', 'Issued from stores', 'Used', 'Pending on orders', 'In stock now'],
+                'csv' => $rows->map(fn ($r) => [$r['name'], $r['type'], $r['ordered'], $r['from_orders'], $r['issued'], $r['used'], $r['pending'], $r['on_hand']])->all(),
+            ];
+        }
+
+        $items = collect($report->items($location, $start, $end));
+        return [
+            'row' => $rows->firstWhere('location.id', $location->id),
+            'items' => $items, 'orders' => $report->orders($location, $start, $end), 'charts' => [],
+            'columns' => ['Item', 'Category', 'Base unit', 'Ordered', 'Received from orders', 'Issued from stores', 'Used', 'Used value',
+                'Pending on orders', 'In stock now', 'Stock value'],
+            'csv' => $items->map(fn ($r) => [$r['item']->name, $r['item']->category?->name, $r['item']->base_unit, $r['ordered'], $r['from_orders'],
+                $r['issued'], $r['used'], $r['used_value'], $r['pending'], $r['on_hand'], $r['on_hand_value']])->all(),
+        ];
+    }
+
+    /** Value used per category group: last 6 months, the rest of this month and next month projected. */
+    private function monthlyByGroupChart(?InvLocation $location = null): array
+    {
+        $m = app(UsageForecast::class)->monthlyUsage(6, $location?->id);
+        $n = count($m['labels']);
+        $labels = $m['labels'];
+        $labels[$n - 1] .= ' (so far)';
+        $labels[] = $m['next_label'] . ' (projected)';
+
+        $series = [];
+        $rest = array_fill(0, $n + 1, 0.0);
+        foreach ($m['groups'] as $g => $label) {
+            $data = $m['actual'][$g];
+            $data[] = $m['next'][$g];
+            $rest[$n - 1] += $m['projected'][$g][$n - 1] - $m['actual'][$g][$n - 1];
+            if (!array_filter($data)) {
+                continue;
+            }
+            $color = self::GROUP_COLORS[$g] ?? self::SERIES;
+            $colors = array_fill(0, $n, $color);
+            $colors[] = $color . '66';
+            $series[] = ['label' => $label, 'data' => $data, 'color' => $color, 'colors' => $colors];
+        }
+        $rest = array_map(fn ($v) => round(max(0, $v), 2), $rest);
+        if (array_filter($rest)) {
+            $series[] = ['label' => 'Rest of this month (projected)', 'data' => $rest, 'color' => self::NEUTRAL];
+        }
+
+        return ['type' => 'bar', 'stacked' => true, 'unit' => 'money', 'labels' => $labels, 'series' => $series];
+    }
+
+    /** Total stock value at the end of each of the last $days days, worked back from today's balances. */
+    private function valueTrendChart(int $days, ?InvLocation $location = null): array
+    {
+        $today = Carbon::today();
+        $since = $today->copy()->subDays($days - 1);
+        $net = InvMovement::where('moved_on', '>', $since->toDateString())
+            ->when($location, fn ($q) => $q->where('location_id', $location->id))
+            ->groupBy('moved_on')->selectRaw('moved_on, sum(value) as v')->pluck('v', 'moved_on')
+            ->mapWithKeys(fn ($v, $d) => [Carbon::parse($d)->toDateString() => (float) $v]);
+
+        $value = (float) InvBalance::when($location, fn ($q) => $q->where('location_id', $location->id))->sum('value') - $net->filter(fn ($v, $d) => $d > $today->toDateString())->sum();
+        $points = [];
+        for ($d = $today->copy(); $d >= $since; $d->subDay()) {
+            $points[$d->format('j M')] = round($value, 2);
+            $value -= $net[$d->toDateString()] ?? 0;
+        }
+        $points = array_reverse($points, true);
+
+        return ['type' => 'line', 'unit' => 'money', 'labels' => array_keys($points),
+            'series' => [['label' => 'Stock value', 'data' => array_values($points), 'color' => self::SERIES]]];
+    }
+}

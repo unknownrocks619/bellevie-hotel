@@ -218,7 +218,7 @@
                             </div>
                             <div class="col-12" id="ovTaxFields" @unless($lead->tax_exempt) hidden @endunless>
                                 <div class="row g-2 align-items-end">
-                                    <div class="col-md-8"><label class="form-label">Document needed</label><input name="tax_exempt_document" class="form-control" value="{{ $lead->tax_exempt_document }}" placeholder="e.g. VAT exemption letter"></div>
+                                    <div class="col-md-8"><label class="form-label">Document needed</label><input name="tax_exempt_document" class="form-control" value="{{ $lead->tax_exempt_document }}" placeholder="e.g. {{ \App\Models\Setting::vatLabel() }} exemption letter"></div>
                                     <div class="col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="tax_document_received" value="1" id="ovTaxRec" @checked($lead->tax_document_received)><label class="form-check-label" for="ovTaxRec">Document received</label></div></div>
                                 </div>
                             </div>

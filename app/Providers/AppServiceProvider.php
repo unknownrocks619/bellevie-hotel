@@ -18,6 +18,12 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureMail();
 
+        // Inventory pages print amounts in the hotel currency ($cur = "$" or "USD ").
+        \Illuminate\Support\Facades\View::composer('admin.inventory.*', fn ($view) => $view->with([
+            'cur' => \App\Services\Inventory\ExchangeRates::symbol(), 'home' => app(\App\Services\Inventory\ExchangeRates::class)->home(),
+            'tax' => \App\Models\Setting::vatLabel(), // the tax's name from Settings (VAT, GST…)
+        ]));
+
         // The site is Bootstrap, not Tailwind: without this a bare ->links() renders giant arrows.
         \Illuminate\Pagination\Paginator::useBootstrapFive();
 

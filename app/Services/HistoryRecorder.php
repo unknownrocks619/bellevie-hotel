@@ -26,6 +26,8 @@ class HistoryRecorder
         \App\Models\PageView::class,
         \App\Models\UserPreference::class,
         \App\Models\BookingAlert::class,
+        \App\Models\InvMovement::class, // the stock entry is recorded instead
+        \App\Models\InvBalance::class,
     ];
 
     /** Fields never shown in history. */

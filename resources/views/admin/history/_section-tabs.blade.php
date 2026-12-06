@@ -13,8 +13,13 @@
         $__tabModule = request('module');
     } elseif (request()->isMethod('GET') && ($__resolved = \App\Support\Permissions::forRoute($__tabRoute))) {
         $__tabModule = $__resolved[0];
-        foreach ((array) optional(request()->route())->parameters() as $__p) {
-            if ($__p instanceof \Illuminate\Database\Eloquent\Model) { $__tabRecord = $__p; break; }
+        if (isset($historyRecord)) {
+            // The page names its record itself (false = it has none, e.g. a bar sheet day not started yet).
+            $__tabRecord = $historyRecord ?: null;
+        } else {
+            foreach ((array) optional(request()->route())->parameters() as $__p) {
+                if ($__p instanceof \Illuminate\Database\Eloquent\Model) { $__tabRecord = $__p; break; }
+            }
         }
     }
 
@@ -29,10 +34,23 @@
         if ($__onRecord && !$__tabRecord && is_subclass_of((string) request('subject_type'), \Illuminate\Database\Eloquent\Model::class)) {
             $__tabRecord = request('subject_type')::query()->find(request('subject_id'));
         }
-        $__recordRoute = $__tabRecord && $__sectionRoute ? preg_replace('/\.index$/', '.show', $__sectionRoute) : null;
-        if ($__recordRoute && (!\Illuminate\Support\Facades\Route::has($__recordRoute) || !$__tabUser->canRoute($__recordRoute))) $__recordRoute = null;
+        // Link to the record: the current page when on it; otherwise the record's own link (historyLink()), else the
+        // section's ".show" route (only for a record of the kind that route takes, so it can't open the wrong page).
+        $__recordUrl = null;
+        if ($__tabRecord && !$__onHistory) {
+            $__recordUrl = url()->current();
+        } elseif ($__tabRecord && method_exists($__tabRecord, 'historyLink')) {
+            $__recordUrl = $__tabRecord->historyLink();
+        } elseif ($__tabRecord && $__sectionRoute) {
+            $__recordRoute = preg_replace('/\.index$/', '.show', $__sectionRoute);
+            $__param = \Illuminate\Support\Facades\Route::has($__recordRoute)
+                ? (\Illuminate\Support\Facades\Route::getRoutes()->getByName($__recordRoute)->signatureParameters(['subClass' => \Illuminate\Database\Eloquent\Model::class])[0] ?? null) : null;
+            if ($__param && $__param->getType()?->getName() === $__tabRecord::class && $__tabUser->canRoute($__recordRoute)) {
+                $__recordUrl = route($__recordRoute, $__tabRecord);
+            }
+        }
         $__recordLabel = $__tabRecord
-            ? ($__tabRecord->reference ?? $__tabRecord->name ?? $__tabRecord->title ?? null) ?? ($logs ?? null)?->first()?->subject_label ?? 'Record'
+            ? ($__tabRecord->reference ?? $__tabRecord->number ?? $__tabRecord->name ?? $__tabRecord->title ?? null) ?? ($logs ?? null)?->first()?->subject_label ?? 'Record'
             : null;
         $__recordFilter = $__tabRecord
             ? ['module' => $__tabModule, 'subject_type' => $__tabRecord::class, 'subject_id' => $__tabRecord->getKey()]
@@ -51,8 +69,8 @@
 <nav class="hx-tabs" aria-label="Section and history">
     @if($__recordFilter)
         {{-- A single record (e.g. one lead): its page and its own history only. --}}
-        @if($__recordRoute)
-            <a href="{{ route($__recordRoute, $__tabRecord) }}" class="{{ $__onHistory ? '' : 'on' }}"><i class="bi bi-file-earmark-text"></i>{{ $__recordLabel }}</a>
+        @if($__recordUrl)
+            <a href="{{ $__recordUrl }}" class="{{ $__onHistory ? '' : 'on' }}"><i class="bi bi-file-earmark-text"></i>{{ $__recordLabel }}</a>
         @else
             <span class="hx-tab-static {{ $__onHistory ? '' : 'on' }}"><i class="bi bi-file-earmark-text"></i>{{ $__recordLabel }}</span>
         @endif

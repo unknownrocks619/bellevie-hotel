@@ -41,6 +41,33 @@ class Permissions
             'proforma_print'  => ['label' => 'Open / print proformas', 'hint' => 'Open a proforma that was issued, to print or save it as PDF.'],
             'proforma_delete' => ['label' => 'Delete proformas', 'hint' => 'Delete an issued proforma. Deleting the last one of a requirement version unlocks it again.'],
         ],
+        'inventory_stock' => [
+            'see_costs' => ['label' => 'See costs', 'hint' => 'Average cost, stock value and cost % everywhere in Inventory, including exports.'],
+            'negative'  => ['label' => 'Post below zero', 'hint' => 'Post entries even when a location doesn\'t have enough stock. Ticked explicitly, even for a super admin.'],
+        ],
+        'inventory_purchases' => [
+            'po_approve'      => ['label' => 'Approve purchase orders', 'hint' => 'Approve or reject purchase orders above the approval limit (Inventory › Setup).'],
+            'receive'         => ['label' => 'Receive goods', 'hint' => 'Post goods received against a purchase order, and post purchase returns.'],
+            'direct_purchase' => ['label' => 'Direct purchase', 'hint' => 'Receive goods without a purchase order (market or cash buys).'],
+            'supplier_spend'    => ['label' => 'Supplier insight: spend', 'hint' => 'On the supplier page: spend this month and over 12 months, open orders and the monthly chart.'],
+            'supplier_delivery' => ['label' => 'Supplier insight: delivery', 'hint' => 'On the supplier page: average lead time, on-time deliveries, fill rate and rejected goods.'],
+            'supplier_prices'   => ['label' => 'Supplier insight: price changes', 'hint' => 'On the supplier page: the items bought most, with the last and previous price.'],
+            'supplier_orders'   => ['label' => 'Supplier insight: recent orders', 'hint' => 'On the supplier page: the last 5 purchase orders with their status and total.'],
+        ],
+        'inventory_issues' => [
+            'post' => ['label' => 'Post issues', 'hint' => 'Without it, issues and transfers stay as drafts for the store to post.'],
+        ],
+        'inventory_wastage' => [
+            'post'    => ['label' => 'Post wastage', 'hint' => 'Post wastage and complimentary entries up to the approval limit.'],
+            'approve' => ['label' => 'Approve wastage', 'hint' => 'Approve entries above the wastage approval limit (Inventory › Setup).'],
+        ],
+        'inventory_counts' => [
+            'post'         => ['label' => 'Post counts', 'hint' => 'Post stock counts and bar closing sheets, which adjust stock.'],
+            'see_expected' => ['label' => 'See expected quantities', 'hint' => 'Without it, count sheets are blind (they don\'t show what the system expects).'],
+        ],
+        'inventory_reports' => [
+            'export' => ['label' => 'Export reports', 'hint' => 'Download inventory reports as CSV.'],
+        ],
     ];
 
     /** Read-only "History" permission every module gets in addition to its own actions. */
@@ -84,6 +111,16 @@ class Permissions
             'conference'      => ['label' => 'Conference Hall & Inquiries', 'actions' => ['view', 'edit', 'delete'], 'routes' => ['admin.conference.', 'admin.conference-inquiries.']],
             'menus'           => ['label' => 'Menus',           'actions' => self::CRUD, 'routes' => ['admin.menus.']],
         ],
+        'Inventory' => [
+            'inventory_stock'     => ['label' => 'Stock on hand & entries', 'hint' => 'Balances, item cards, the list of stock entries', 'actions' => ['view'], 'routes' => ['admin.inventory.stock.', 'admin.inventory.entries.']],
+            'inventory_items'     => ['label' => 'Items',                    'actions' => self::CRUD, 'routes' => ['admin.inventory.items.']],
+            'inventory_purchases' => ['label' => 'Purchase orders & suppliers', 'hint' => 'Purchase orders, goods received, returns, suppliers, reorder list', 'actions' => self::CRUD, 'routes' => ['admin.inventory.purchase-orders.', 'admin.inventory.suppliers.', 'admin.inventory.purchases.', 'admin.inventory.reorder.']],
+            'inventory_issues'    => ['label' => 'Issues & transfers',       'actions' => self::CRUD, 'routes' => ['admin.inventory.issues.']],
+            'inventory_wastage'   => ['label' => 'Wastage & complimentary',  'actions' => self::CRUD, 'routes' => ['admin.inventory.wastage.']],
+            'inventory_counts'    => ['label' => 'Counts & bar sheets',      'actions' => self::CRUD, 'routes' => ['admin.inventory.counts.', 'admin.inventory.bar-sheet.']],
+            'inventory_reports'   => ['label' => 'Inventory reports',        'actions' => ['view'], 'routes' => ['admin.inventory.reports.']],
+            'inventory_setup'     => ['label' => 'Inventory setup',          'hint' => 'Locations, categories, outlet sales, rules, currencies and exchange rates, opening stock', 'actions' => ['view', 'edit'], 'routes' => ['admin.inventory.setup.', 'admin.inventory.opening.']],
+        ],
         'System' => [
             'page_builder'    => ['label' => 'Page Builder (Home & Contact)', 'actions' => ['view', 'edit'], 'routes' => ['admin.builder.editHome', 'admin.builder.saveHome', 'admin.builder.editContact', 'admin.builder.saveContact']],
             'email_templates' => ['label' => 'Email Templates', 'actions' => ['view', 'edit'], 'routes' => ['admin.email-templates.']],
@@ -96,11 +133,12 @@ class Permissions
     public const ALWAYS_ALLOWED = [
         'admin.profile.', 'admin.images.index', 'admin.images.save',
         'admin.seo.remove-image', 'admin.faqs.by-category',
+        'admin.inventory.item-search', // ItemSearchController checks the user can open a form with a line editor
         'admin.history.', // the controller limits it to the modules the user has History permission for
     ];
 
     /** Routes only a super admin may use. */
-    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.amount-alerts.', 'admin.disparities.'];
+    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse'];
 
     /** Exact route-name → action overrides (where the last segment is misleading). */
     private const ACTION_OVERRIDES = [
@@ -132,6 +170,33 @@ class Permissions
         'admin.email-design.preview'   => 'view',   // preview frames on the Email Design page
         'admin.gallery.import'         => 'create',
         'admin.gallery.cloudinaryLibrary' => 'view',
+        // Inventory
+        'admin.inventory.purchase-orders.approve'       => 'po_approve',
+        'admin.inventory.purchase-orders.reject'        => 'po_approve',
+        'admin.inventory.purchase-orders.receive'       => 'receive',
+        'admin.inventory.purchase-orders.receive-store' => 'receive',
+        'admin.inventory.purchase-orders.print'         => 'view',
+        'admin.inventory.purchases.create'              => 'direct_purchase',
+        'admin.inventory.purchases.store'               => 'direct_purchase',
+        'admin.inventory.purchases.post'                => 'receive',
+        'admin.inventory.purchases.attachments.store'   => 'receive',
+        'admin.inventory.purchases.attachments.show'    => 'view',
+        'admin.inventory.issues.post'                   => 'post',
+        'admin.inventory.wastage.post'                  => 'post',
+        'admin.inventory.wastage.approve'               => 'approve',
+        'admin.inventory.counts.post'                   => 'post',
+        'admin.inventory.bar-sheet.post'                => 'post',
+        'admin.inventory.bar-sheet.open'                => 'view',
+        'admin.inventory.opening.post'                  => 'edit',
+        'admin.inventory.reports.export'                => 'export',
+        'admin.inventory.stock.export'                  => 'view',
+        'admin.inventory.items.search'                  => 'view',
+        'admin.inventory.items.import'                  => 'create',
+        'admin.inventory.items.import-template'         => 'create',
+        'admin.inventory.items.import-store'            => 'create',
+        'admin.inventory.suppliers.import'              => 'create',
+        'admin.inventory.suppliers.import-template'     => 'create',
+        'admin.inventory.suppliers.import-store'        => 'create',
     ];
 
     private const SUFFIX_ACTIONS = [

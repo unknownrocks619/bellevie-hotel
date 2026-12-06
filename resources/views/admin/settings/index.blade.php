@@ -510,7 +510,7 @@
                         <h6 class="mt-4 mb-3">Proforma Invoice</h6>
                         <div class="row">
                             <div class="col-md-6 mb-3">
-                                <label class="form-label">Hotel PAN / VAT Number</label>
+                                <label class="form-label">Hotel PAN / {{ \App\Models\Setting::vatLabel() }} Number</label>
                                 <input type="text" name="hotel_pan_number" class="form-control"
                                     value="{{ old('hotel_pan_number', $settings['hotel_pan_number'] ?? '') }}">
                             </div>
@@ -518,7 +518,7 @@
                                 <label class="form-label">Default Service Charge (%)</label>
                                 <input type="number" step="0.01" min="0" name="service_charge_rate" class="form-control"
                                     value="{{ old('service_charge_rate', $settings['service_charge_rate'] ?? '0') }}">
-                                <small class="text-muted">VAT uses the Tax Rate and Tax Label from the Pricing tab and is skipped for tax-exempt clients.</small>
+                                <small class="text-muted">{{ \App\Models\Setting::vatLabel() }} uses the Tax Rate and Tax Label from the Pricing tab and is skipped for tax-exempt clients.</small>
                             </div>
                         </div>
                         <div class="mb-3">
