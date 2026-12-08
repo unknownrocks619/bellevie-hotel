@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Middleware;
 
+use App\Services\TwoFactor;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,6 +19,24 @@ class AdminAuth
                 return redirect()->route('admin.login')->withErrors(['email' => 'Your account has been deactivated.']);
             }
             return redirect()->route('admin.login');
+        }
+
+        // Two-factor sign-in: every admin page stays closed until this session has passed the check.
+        // This also catches "Remember me" logins and sessions signed in before 2FA was switched on.
+        $user = Auth::user();
+        $twoFactor = app(TwoFactor::class);
+        if ($twoFactor->required($user) && !$twoFactor->passed($request, $user)) {
+            if ($user->hasTwoFactor() && $twoFactor->deviceRemembered($request, $user)) {
+                $twoFactor->markPassed($request, $user, 'device');
+            } else {
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => 'Two-factor check needed.', 'redirect' => route($twoFactor->nextRoute($user))], 401);
+                }
+                if ($request->isMethod('GET')) {
+                    $request->session()->put('url.intended', $request->fullUrl());
+                }
+                return redirect()->route($twoFactor->nextRoute($user));
+            }
         }
 
         return $next($request);

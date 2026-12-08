@@ -69,6 +69,42 @@
                 </form>
             </div>
         </div>
+        <div class="card">
+            <div class="card-header py-3"><i class="bi bi-shield-lock me-1" style="color:#C9A227;"></i>Two-factor sign-in</div>
+            <div class="card-body">
+                @if($user->hasTwoFactor())
+                    <p class="mb-1"><span class="badge" style="background:#16a34a20;color:#15803d;border:1px solid #16a34a40;"><i class="bi bi-check2-circle me-1"></i>On</span>
+                        <span class="small text-muted ms-1">Authenticator app set up {{ $user->two_factor_confirmed_at->format('d M Y') }}</span></p>
+                    <p class="small text-muted mb-3">Recovery codes left: <strong>{{ $twoFactor->recoveryCodesLeft($user) }}</strong> of {{ \App\Services\TwoFactor::RECOVERY_CODES }}.
+                        @unless($twoFactor->enabled()) Two-factor sign-in is switched off for the hotel at the moment, so the code isn't asked. @endunless</p>
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        @if($twoFactor->rememberDays() > 0)
+                        <form action="{{ route('admin.profile.two-factor.forget') }}" method="POST" class="m-0">@csrf
+                            <button class="btn btn-sm btn-outline-dark" data-confirm="Forget every remembered device? Each browser will ask for a code at the next sign-in."><i class="bi bi-laptop me-1"></i>Forget remembered devices</button>
+                        </form>
+                        @endif
+                        <form action="{{ route('admin.profile.two-factor.codes') }}" method="POST" class="m-0">@csrf
+                            <button class="btn btn-sm btn-outline-dark" data-confirm="Make new recovery codes? Your old codes stop working."><i class="bi bi-life-preserver me-1"></i>New recovery codes</button>
+                        </form>
+                    </div>
+                    <details @if($errors->twoFactor->any()) open @endif>
+                        <summary class="small fw-semibold" style="cursor:pointer;color:#8A6D12;">Got a new phone? Set up the app again</summary>
+                        <form action="{{ route('admin.profile.two-factor.reset') }}" method="POST" class="mt-2" autocomplete="off">@csrf
+                            <p class="small text-muted mb-2">Your current app stops working{{ $twoFactor->enabled() ? ' and you scan a new QR code straight away' : '' }}.</p>
+                            <div class="input-group input-group-sm">
+                                <input type="password" name="current_password" class="form-control @error('current_password', 'twoFactor') is-invalid @enderror" placeholder="Your password" autocomplete="current-password" required>
+                                <button class="btn btn-dark">Set up again</button>
+                                @error('current_password', 'twoFactor')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                        </form>
+                    </details>
+                @elseif($twoFactor->enabled())
+                    <p class="small text-muted mb-0">You'll be asked to set up an authenticator app at your next admin page.</p>
+                @else
+                    <p class="small text-muted mb-0">Two-factor sign-in is off. A super admin can switch it on in Settings → Security.</p>
+                @endif
+            </div>
+        </div>
         <div class="text-muted small">Last login: {{ $user->last_login_at?->format('d M Y, H:i') ?? '—' }}</div>
     </div>
 </div>

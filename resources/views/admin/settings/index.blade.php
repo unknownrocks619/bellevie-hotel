@@ -34,6 +34,10 @@
                         type="button" role="tab">Security</button>
                 </li>
                 <li class="nav-item px-1" role="presentation">
+                    <button class="nav-link px-3 text-dark" id="documents-tab" data-bs-toggle="tab" data-bs-target="#documents"
+                        type="button" role="tab">Documents</button>
+                </li>
+                <li class="nav-item px-1" role="presentation">
                     <button class="nav-link px-3 text-dark" id="leads-tab" data-bs-toggle="tab" data-bs-target="#leads"
                         type="button" role="tab">Leads &amp; Analytics</button>
                 </li>
@@ -492,6 +496,39 @@
                         </div>
 
                         <hr class="my-4">
+                        @php
+                            $__tf = app(\App\Services\TwoFactor::class);
+                            $__tfAdmins = \App\Models\User::query()->where('is_active', true)->whereIn('role', ['super_admin', 'manager', 'staff']);
+                            $__tfTotal = (clone $__tfAdmins)->count();
+                            $__tfReady = (clone $__tfAdmins)->whereNotNull('two_factor_confirmed_at')->count();
+                        @endphp
+                        <h6 class="fw-semibold mb-1"><i class="bi bi-shield-lock me-1"></i>Two-factor sign-in</h6>
+                        <p class="text-muted small mb-3">Signing in to the admin panel needs the password <em>and</em> a 6-digit code from an authenticator app on the person's phone (Google Authenticator, Microsoft Authenticator…). Applies to everyone, super admins included.</p>
+                        <input type="hidden" name="two_factor_present" value="1">
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" name="two_factor_enabled" value="1" id="two_factor_enabled" style="width:2.4em;height:1.3em;cursor:pointer;"
+                                   @checked($__tf->enabled())>
+                            <label class="form-check-label fw-semibold ms-1" for="two_factor_enabled">Ask for a code from an authenticator app</label>
+                            <div class="small text-muted ms-1">
+                                @if($__tf->enabled())
+                                    On. {{ $__tfReady }} of {{ $__tfTotal }} active {{ \Illuminate\Support\Str::plural('user', $__tfTotal) }} have set up the app; the rest are asked to at their next admin page.
+                                @else
+                                    When you save with this on, everyone signed in (you too) is asked to scan a QR code with their phone on their next admin page. Lost phone: a super admin resets it under Staffs.
+                                @endif
+                            </div>
+                        </div>
+                        <div class="mb-4 ms-1" style="max-width:360px;">
+                            <label class="form-label fw-semibold mb-1" for="two_factor_remember_days">Remember a device for</label>
+                            <div class="input-group">
+                                <input type="number" name="two_factor_remember_days" id="two_factor_remember_days" min="0" max="{{ \App\Services\TwoFactor::MAX_REMEMBER_DAYS }}"
+                                       class="form-control @error('two_factor_remember_days') is-invalid @enderror" value="{{ old('two_factor_remember_days', $__tf->rememberDays()) }}">
+                                <span class="input-group-text">days</span>
+                                @error('two_factor_remember_days')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="form-text">People can tick “Remember this device” when they enter a code; that browser then skips the code for this many days. 0 = always ask. Changing a password, or “Forget remembered devices” under My Account, ends it.</div>
+                        </div>
+
+                        <hr class="my-4">
                         <h6 class="fw-semibold mb-1"><i class="bi bi-eye-slash me-1"></i>Protect guest data in the admin panel</h6>
                         <p class="text-muted small mb-3">Applies to staff only, never to super admins.</p>
                         <input type="hidden" name="protect_present" value="1">
@@ -541,6 +578,45 @@
                         <div>
                         @canroute('admin.settings.update')
                         <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save Booking Settings</button>
+                        @endcanroute
+                        </div>
+                    </div>
+
+                    <!-- Documents Tab -->
+                    <div class="tab-pane fade" id="documents" role="tabpanel">
+                        @php $__dcats = old('document_categories', \App\Models\Document::categories()); @endphp
+                        <input type="hidden" name="document_settings_present" value="1">
+                        <h6 class="mb-1">Signing links</h6>
+                        <p class="text-muted small mb-2">A link emailed for signature stops working after this many days. Staff then resend it, which sends a new link and a new 6-digit code.</p>
+                        <div class="input-group input-group-sm mb-1" style="max-width:220px;">
+                            <input type="number" name="document_link_days" min="1" max="90" class="form-control @error('document_link_days') is-invalid @enderror"
+                                value="{{ old('document_link_days', \App\Models\Document::linkDays()) }}">
+                            <span class="input-group-text">days</span>
+                        </div>
+                        @error('document_link_days')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
+                        <h6 class="mb-1 mt-4">Categories</h6>
+                        <p class="text-muted small mb-3">Staff pick one of these when they add a document.</p>
+                        <div id="docCatList" class="d-flex flex-column gap-2 mb-2" style="max-width:640px;">
+                            @foreach($__dcats as $c)
+                                <div class="input-group input-group-sm ns-row">
+                                    <span class="input-group-text bg-white"><i class="bi bi-tag text-muted"></i></span>
+                                    <input type="text" name="document_categories[]" class="form-control" value="{{ $c }}" maxlength="120">
+                                    <button type="button" class="btn btn-outline-secondary ns-del" title="Remove"><i class="bi bi-x-lg"></i></button>
+                                </div>
+                            @endforeach
+                        </div>
+                        @error('document_categories.*')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
+                        <button type="button" class="btn btn-sm btn-outline-secondary mb-4" id="docCatAdd"><i class="bi bi-plus-lg me-1"></i>Add category</button>
+                        <template id="docCatTpl">
+                            <div class="input-group input-group-sm ns-row">
+                                <span class="input-group-text bg-white"><i class="bi bi-tag text-muted"></i></span>
+                                <input type="text" name="document_categories[]" class="form-control" maxlength="120" placeholder="e.g. Conference contract">
+                                <button type="button" class="btn btn-outline-secondary ns-del" title="Remove"><i class="bi bi-x-lg"></i></button>
+                            </div>
+                        </template>
+                        <div>
+                        @canroute('admin.settings.update')
+                        <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save Document Settings</button>
                         @endcanroute
                         </div>
                     </div>
@@ -743,6 +819,17 @@
             if (!list) return;
             document.getElementById('nsReasonAdd').addEventListener('click', () => {
                 list.appendChild(document.getElementById('nsReasonTpl').content.cloneNode(true));
+                list.lastElementChild.querySelector('input').focus();
+            });
+            list.addEventListener('click', e => { const b = e.target.closest('.ns-del'); if (b) b.closest('.ns-row').remove(); });
+        });
+
+        // Document categories: add / remove rows.
+        document.addEventListener('DOMContentLoaded', function () {
+            const list = document.getElementById('docCatList');
+            if (!list) return;
+            document.getElementById('docCatAdd').addEventListener('click', () => {
+                list.appendChild(document.getElementById('docCatTpl').content.cloneNode(true));
                 list.lastElementChild.querySelector('input').focus();
             });
             list.addEventListener('click', e => { const b = e.target.closest('.ns-del'); if (b) b.closest('.ns-row').remove(); });

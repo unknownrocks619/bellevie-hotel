@@ -31,6 +31,9 @@
     $canProforma = auth()->user()->canRoute('admin.leads.proformas.store') && !$lead->requirementsLockedFor(auth()->user());
     // At "Proforma Sent" the quote is what's being worked on, so that tab opens first (a #tab in the URL still wins).
     $openTab = $lead->status === 'quoted' ? 'quote' : 'overview';
+    // Documents tab: only for users who can open documents.
+    $canDocs = auth()->user()->canRoute('admin.documents.index');
+    $leadDocs = $canDocs ? $lead->documents()->with('creator:id,name')->get() : collect();
     $roomItems = $lead->items->where('category', 'room');
     $roomCount = (float) $roomItems->sum('quantity');
     $waNumber = preg_replace('/\D+/', '', (string) $lead->phone);
@@ -275,6 +278,7 @@
             <div class="ld-tabs" role="tablist">
                 <button type="button" class="{{ $openTab === 'overview' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-overview" role="tab" aria-controls="tab-overview" aria-selected="{{ $openTab === 'overview' ? 'true' : 'false' }}">Overview</button>
                 <button type="button" class="{{ $openTab === 'quote' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-quote" role="tab" aria-controls="tab-quote" aria-selected="{{ $openTab === 'quote' ? 'true' : 'false' }}">Quote and proformas<span class="n">{{ $lead->proformas->count() ?: '' }}</span></button>
+                @if($canDocs)<button type="button" data-bs-toggle="tab" data-bs-target="#tab-documents" role="tab" aria-controls="tab-documents" aria-selected="false">Documents<span class="n">{{ $leadDocs->count() ?: '' }}</span></button>@endif
                 @if($stays->isNotEmpty())<button type="button" data-bs-toggle="tab" data-bs-target="#tab-stays" role="tab" aria-controls="tab-stays" aria-selected="false">Stays and reviews<span class="n">{{ $stays->count() }}</span></button>@endif
                 @if($lead->visitorSession)<button type="button" data-bs-toggle="tab" data-bs-target="#tab-journey" role="tab" aria-controls="tab-journey" aria-selected="false">Website journey</button>@endif
             </div>
@@ -353,6 +357,13 @@
                         @endforeach
                     </div>
                 </div>
+
+                {{-- DOCUMENTS --}}
+                @if($canDocs)
+                <div class="tab-pane fade" id="tab-documents" role="tabpanel">
+                    @include('admin.leads._documents-tab', ['part' => 'pane'])
+                </div>
+                @endif
 
                 {{-- STAYS --}}
                 @if($stays->isNotEmpty())
@@ -533,6 +544,7 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
 </div></div></div>
 @endif
 
+@if($canDocs)@include('admin.leads._documents-tab', ['part' => 'modals'])@endif
 <div class="modal fade" id="lostModal" tabindex="-1" aria-labelledby="lostModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:12px;">
     @canroute('admin.leads.status')
     <form action="{{ route('admin.leads.status', $lead) }}" method="POST">
@@ -647,7 +659,7 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
 @push('page_script')
 <script>
 (function () {
-    // Open a tab from the URL hash (#quote, #stays, #journey) and keep the hash in step.
+    // Open a tab from the URL hash (#quote, #documents, #stays, #journey) and keep the hash in step.
     const tabFor = h => document.querySelector(`.ld-tabs [data-bs-target="#tab-${h}"]`);
     const fromHash = () => { const t = tabFor((location.hash || '').slice(1)); if (t) bootstrap.Tab.getOrCreateInstance(t).show(); };
     fromHash();

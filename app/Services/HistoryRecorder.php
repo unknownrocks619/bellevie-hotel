@@ -61,10 +61,18 @@ class HistoryRecorder
         'admin.disparities.resolve'         => 'Resolved the invoice difference of',
         'admin.disparities.reject'          => 'Rejected the invoice of',
         'admin.settings.mail-accounts.test' => 'Sent a test email from',
+        'admin.documents.send'              => 'Sent for signature',
+        'admin.documents.restore'           => 'Restored',
+        'admin.documents.versions.store'    => 'Uploaded a new PDF version of',
+        'admin.documents.fields'            => 'Changed the signature boxes of',
+        'admin.documents.record'            => 'Recorded the signed copy of',
+        'admin.documents.requests.cancel'   => 'Cancelled a signing request of',
     ];
 
     /** Write routes that change nothing (previews) and are never recorded. */
-    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview'];
+    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview', 'admin.documents.preview',
+        // two-factor actions write their own entry (App\Services\TwoFactor::log)
+        'admin.profile.two-factor.forget', 'admin.profile.two-factor.codes', 'admin.profile.two-factor.reset', 'admin.staff.two-factor-reset'];
 
     /** GET routes that still count as an action worth recording. */
     public const RECORDED_GET_ROUTES = ['admin.bookings.export'];
@@ -171,7 +179,8 @@ class HistoryRecorder
     }
 
     /** Record something that does not go through the middleware (login, logout). */
-    public function log(string $module, string $action, string $event, string $description, ?Request $request = null, ?Model $subject = null): void
+    /** $actorName: who did it when it isn't a signed-in user (e.g. "Signer · name@company.com" on the public signing page). */
+    public function log(string $module, string $action, string $event, string $description, ?Request $request = null, ?Model $subject = null, ?string $actorName = null): void
     {
         $this->write([
             'module'        => $module,
@@ -181,16 +190,16 @@ class HistoryRecorder
             'subject_type'  => $subject ? $subject::class : null,
             'subject_id'    => $subject?->getKey(),
             'subject_label' => $subject ? $this->label($subject) : null,
-        ], $request ?? request());
+        ], $request ?? request(), $actorName);
     }
 
-    private function write(array $row, Request $request): void
+    private function write(array $row, Request $request, ?string $actorName = null): void
     {
         try {
-            $user = $request->user();
+            $user = $actorName === null ? $request->user() : null;
             ActivityLog::create($row + [
                 'user_id'    => $user?->id,
-                'user_name'  => $user?->name,
+                'user_name'  => $actorName ?? $user?->name,
                 'ip'         => $request->ip(),
                 'user_agent' => Str::limit((string) $request->userAgent(), 250),
             ]);

@@ -15,7 +15,11 @@ class User extends Authenticatable
 
     protected $hidden = [
         'password', 'remember_token',
+        'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step', 'two_factor_device_key',
     ];
+
+    /** Two-factor fields never appear in History (App\Services\HistoryRecorder). */
+    public array $historyHidden = ['two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step', 'two_factor_device_key'];
 
     protected function casts(): array
     {
@@ -25,6 +29,9 @@ class User extends Authenticatable
             'password'          => 'hashed',
             'is_active'         => 'boolean',
             'permissions'       => 'array',
+            'two_factor_secret'         => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at'   => 'datetime',
         ];
     }
 
@@ -37,6 +44,12 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->is_active && in_array($this->role, ['super_admin', 'manager', 'staff'], true);
+    }
+
+    /** Has set up an authenticator app (App\Services\TwoFactor). */
+    public function hasTwoFactor(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && !empty($this->two_factor_secret);
     }
 
     public function isSuperAdmin(): bool

@@ -22,14 +22,36 @@ class SentFolderCopy
     /** Run the upload inline instead of after the response (the account Test button). */
     public static bool $inline = false;
 
+    /** Test seam: called instead of save() when set. */
+    public static ?\Closure $saver = null;
+
+    /** Values to hide in the Sent-folder copy of the next message only (e.g. a signing code): search => replacement. */
+    private static ?array $mask = null;
+
+    /**
+     * Hide these values in the Sent-folder copy of the next message sent. The recipient still gets them;
+     * the mailbox copy (which staff may read) shows the replacement. Applies to one message, then clears.
+     */
+    public static function maskNext(array $replacements): void
+    {
+        self::$mask = $replacements ?: null;
+    }
+
+    public static function clearMask(): void
+    {
+        self::$mask = null;
+    }
+
     public static function handle(MessageSent $event): void
     {
+        $mask = self::$mask;
+        self::$mask = null; // one message only
         try {
             $account = self::accountFor($event);
             if (!$account || !$account->save_to_sent) {
                 return;
             }
-            $raw = $event->sent->toString(); // exactly what was sent (Bcc header excluded)
+            $raw = $mask ? self::maskedRaw($event, $mask) : $event->sent->toString(); // exactly what was sent (Bcc header excluded)
         } catch (\Throwable $e) {
             Log::warning('Sent folder copy skipped: ' . $e->getMessage());
             return;
@@ -37,13 +59,37 @@ class SentFolderCopy
 
         $run = function () use ($account, $raw) {
             try {
-                self::save($account, $raw);
+                self::$saver ? (self::$saver)($account, $raw) : self::save($account, $raw);
             } catch (\Throwable $e) {
                 Log::warning("Sent folder copy failed for mail account #{$account->id}: " . $e->getMessage());
             }
         };
 
         self::$inline ? $run() : app()->terminating($run);
+    }
+
+    /** The sent message rebuilt with $mask applied to its subject and bodies, keeping its Message-ID; Bcc left out. */
+    private static function maskedRaw(MessageSent $event, array $mask): string
+    {
+        $email = clone $event->message;
+        if (!$email instanceof \Symfony\Component\Mime\Email) {
+            throw new \RuntimeException('Only emails can be masked.');
+        }
+        $swap = fn ($v) => is_string($v) ? strtr($v, $mask) : (is_resource($v) ? strtr((string) stream_get_contents($v), $mask) : $v);
+        $email->subject($swap((string) $email->getSubject()));
+        if ($email->getHtmlBody() !== null) {
+            $email->html($swap($email->getHtmlBody()), $email->getHtmlCharset() ?? 'utf-8');
+        }
+        if ($email->getTextBody() !== null) {
+            $email->text($swap($email->getTextBody()), $email->getTextCharset() ?? 'utf-8');
+        }
+        $headers = $email->getHeaders();
+        $headers->remove('Bcc');
+        $headers->remove('Message-ID');
+        if ($id = $event->sent->getMessageId()) {
+            $headers->addIdHeader('Message-ID', $id);
+        }
+        return $email->toString();
     }
 
     /** Upload $raw to the account's Sent folder; records the outcome on the account. Returns the folder used. */
@@ -116,6 +162,10 @@ class SentFolderCopy
         $mailer = (string) ($event->data['mailer'] ?? '');
         if (preg_match('/^account_(\d+)$/', $mailer, $m)) {
             return MailAccount::find($m[1]);
+        }
+        // Local development: everything else went to MailHog, so nothing reached a real mailbox.
+        if (config('mail.catch_all')) {
+            return null;
         }
 
         $from = strtolower((string) ($event->message->getFrom()[0] ?? null)?->getAddress());

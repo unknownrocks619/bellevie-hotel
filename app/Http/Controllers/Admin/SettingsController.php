@@ -68,6 +68,7 @@ class SettingsController extends Controller
             'map_embed'            => 'nullable|string',
             'logo_image_id'        => 'nullable|exists:images,id',
             'recaptcha_site_key'   => 'nullable|string',
+            'two_factor_remember_days' => 'nullable|integer|min:0|max:' . \App\Services\TwoFactor::MAX_REMEMBER_DAYS,
             'recaptcha_secret_key' => 'nullable|string',
             'lead_alert_email'     => 'nullable|email',
             'hotel_pan_number'     => 'nullable|string|max:50',
@@ -76,7 +77,15 @@ class SettingsController extends Controller
             'proforma_terms'       => 'nullable|string|max:5000',
             'no_show_reasons'      => 'nullable|array|max:30',
             'no_show_reasons.*'    => 'nullable|string|max:255',
-        ], ['no_show_reasons.*.max' => 'A no-show reason can be at most 255 characters.']);
+            'document_link_days'   => 'nullable|integer|min:1|max:90',
+            'document_categories'  => 'nullable|array|max:30',
+            'document_categories.*'=> 'nullable|string|max:120',
+        ], [
+            'no_show_reasons.*.max' => 'A no-show reason can be at most 255 characters.',
+            'document_link_days.max' => 'Signing links can last at most 90 days.',
+            'document_link_days.min' => 'Signing links must last at least 1 day.',
+            'document_categories.*.max' => 'A category can be at most 120 characters.',
+        ]);
 
         $settingKeys = [
             'hotel_name', 'hotel_tagline', 'hotel_description',
@@ -104,9 +113,24 @@ class SettingsController extends Controller
             Setting::set('no_show_reasons', json_encode($reasons, JSON_UNESCAPED_UNICODE), 'bookings');
         }
 
+        // Documents tab: link expiry and categories (trimmed, blanks and duplicates dropped, order kept).
+        if ($request->has('document_settings_present')) {
+            if ($request->filled('document_link_days')) {
+                Setting::set('document_link_days', (string) (int) $request->input('document_link_days'), 'documents');
+            }
+            $cats = collect($request->input('document_categories', []))->map(fn ($c) => trim((string) $c))->filter()
+                ->unique(fn ($c) => mb_strtolower($c))->values()->all();
+            Setting::set('document_categories', json_encode($cats, JSON_UNESCAPED_UNICODE), 'documents');
+        }
+
         // Boolean toggles — checkboxes are absent when unchecked, so handle explicitly
         Setting::set('show_featured_room_price', $request->has('show_featured_room_price') ? '1' : '0');
         Setting::set('recaptcha_enabled', $request->has('recaptcha_enabled') ? '1' : '0');
+        // Two-factor sign-in (App\Services\TwoFactor). Turning it on sends signed-in users to the code / setup page on their next admin page.
+        if ($request->has('two_factor_present')) {
+            Setting::set('two_factor_enabled', $request->has('two_factor_enabled') ? '1' : '0', 'security');
+            Setting::set('two_factor_remember_days', (string) (int) $request->input('two_factor_remember_days', 15), 'security');
+        }
         if ($request->has('protect_present')) {
             Setting::set('admin_block_copy', $request->has('admin_block_copy') ? '1' : '0', 'security');
             Setting::set('admin_blur_screenshots', $request->has('admin_blur_screenshots') ? '1' : '0', 'security');

@@ -2,6 +2,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\TwoFactor;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,7 +18,45 @@ class ProfileController extends Controller
         return view('admin.profile.edit', [
             'user'    => Auth::user(),
             'modules' => Permissions::MODULES,
+            'twoFactor' => app(TwoFactor::class),
         ]);
+    }
+
+    /** Remembered devices must enter a code again (rotates the device key). */
+    public function forgetDevices(Request $request, TwoFactor $twoFactor)
+    {
+        $twoFactor->forgetDevices($request->user());
+        $twoFactor->log($request, 'forget', 'Forgot all remembered devices');
+        return back()->with('success', 'Remembered devices forgotten. Every browser will ask for a code at the next sign-in.')
+            ->withCookie(cookie()->forget(TwoFactor::COOKIE));
+    }
+
+    /** A fresh set of recovery codes, shown once. */
+    public function newRecoveryCodes(Request $request, TwoFactor $twoFactor)
+    {
+        $user = $request->user();
+        abort_unless($user->hasTwoFactor(), 404);
+        $request->session()->put(TwoFactor::NEW_CODES, $twoFactor->newRecoveryCodes($user));
+        $request->session()->put('url.intended', route('admin.profile.edit'));
+        $twoFactor->log($request, 'codes', 'Made new recovery codes (the old ones stopped working)');
+        return redirect()->route('admin.two-factor.codes');
+    }
+
+    /** New phone: forget the current app and scan a new QR code straight away. */
+    public function resetTwoFactor(Request $request, TwoFactor $twoFactor)
+    {
+        $request->validateWithBag('twoFactor', ['current_password' => 'required|current_password'], [
+            'current_password.current_password' => 'Your password is incorrect.',
+        ]);
+        $twoFactor->reset($request->user());
+        $twoFactor->log($request, 'reset', 'Removed their authenticator app to set up a new one');
+        $request->session()->forget(TwoFactor::SESSION);
+
+        if (!$twoFactor->enabled()) {
+            return back()->with('success', 'Your authenticator app was removed.');
+        }
+        $request->session()->put('url.intended', route('admin.profile.edit'));
+        return redirect()->route('admin.two-factor.setup');
     }
 
     public function update(Request $request)

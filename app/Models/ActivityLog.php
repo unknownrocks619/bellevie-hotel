@@ -17,7 +17,7 @@ class ActivityLog extends Model
     public const EXTRA_MODULES = [
         'staff'   => 'Staffs',
         'profile' => 'My Account',
-        'auth'    => 'Login / Logout',
+        'auth'    => 'Login / Logout / Two-factor',
         'media'   => 'Image Library',
         'other'   => 'Other',
     ];
@@ -29,6 +29,7 @@ class ActivityLog extends Model
         'view'   => ['label' => 'Exported', 'color' => '#6b7280', 'icon' => 'bi-download'],
         'login'  => ['label' => 'Login',    'color' => '#C9A227', 'icon' => 'bi-box-arrow-in-right'],
         'logout' => ['label' => 'Logout',   'color' => '#6b7280', 'icon' => 'bi-box-arrow-right'],
+        'two_factor' => ['label' => 'Two-factor', 'color' => '#0D1B2A', 'icon' => 'bi-shield-lock'],
     ];
 
     protected function casts(): array
