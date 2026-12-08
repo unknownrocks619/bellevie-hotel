@@ -159,6 +159,12 @@ class Lead extends Model
     }
 
     /** Invoices issued straight from the lead (won, no booking), newest first; deleted ones are soft deleted. */
+    /** Documents (contracts, agreements) linked to this lead. */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(Document::class)->latest();
+    }
+
     public function invoices(): HasMany
     {
         return $this->hasMany(Invoice::class)->latest('id');
