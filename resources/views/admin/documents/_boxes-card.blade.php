@@ -20,7 +20,7 @@
         @if($boxEditable)
         <div class="dx-muted dx-small mb-2">Click <strong>Add box</strong>, then click on the page where the signature goes. Drag a box to move it, drag its corner to resize it. The signer's name, title, company and date print inside the box under the signature, so leave room for them.</div>
         @endif
-        <div class="dx-pages"></div>
+        <div class="dx-pages dx-pages-fixed"></div>
     </div>
 </div>
 @endif

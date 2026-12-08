@@ -1,5 +1,7 @@
 /* Documents: PDF pages with signature boxes — used by the admin document page and the public signing page. */
 .dx-pages { background:#eef0f3; border-radius:10px; padding:16px 8px; overflow-x:auto; }
+/* Admin box editor: a fixed-height panel that scrolls on its own, so long PDFs don't stretch the page. */
+.dx-pages.dx-pages-fixed { height:clamp(420px, 72vh, 900px); overflow-y:auto; scrollbar-gutter:stable; overscroll-behavior:contain; }
 .dx-page-no { text-align:center; font-size:.75rem; color:#6b7280; margin:0 0 6px; }
 .dx-page { position:relative; margin:0 auto 18px; background:#fff; box-shadow:0 2px 10px rgba(15,23,42,.12); }
 .dx-page canvas { display:block; }
