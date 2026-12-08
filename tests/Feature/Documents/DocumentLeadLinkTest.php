@@ -177,9 +177,24 @@ class DocumentLeadLinkTest extends DocumentTestCase
         $this->assertContains($open->id, $ids);
     }
 
-    public function test_lead_search_needs_create_or_edit(): void
+    public function test_lead_search_works_for_list_viewers_with_their_leads_only(): void
     {
-        $this->actingAs($this->user('staff', ['documents.view']))
+        $me = $this->user('staff', ['documents.view']);
+        $other = $this->user('staff', ['leads.view']);
+        $mine = $this->lead(['contact_name' => 'Filter Mine', 'assigned_to' => $me->id]);
+        $free = $this->lead(['contact_name' => 'Filter Free']);
+        $theirs = $this->lead(['contact_name' => 'Filter Theirs', 'assigned_to' => $other->id]);
+
+        $ids = collect($this->actingAs($me)->getJson(route('admin.documents.lead-search', ['q' => 'Filter']))
+            ->assertOk()->json('results'))->pluck('id');
+        $this->assertContains($mine->id, $ids);
+        $this->assertContains($free->id, $ids);
+        $this->assertNotContains($theirs->id, $ids);
+    }
+
+    public function test_lead_search_needs_documents_view(): void
+    {
+        $this->actingAs($this->user('staff', ['leads.view']))
             ->getJson(route('admin.documents.lead-search', ['q' => 'a']))->assertForbidden();
         $this->actingAs($this->user('staff', ['documents.view', 'documents.edit']))
             ->getJson(route('admin.documents.lead-search', ['q' => 'a']))->assertOk();
@@ -289,6 +304,24 @@ class DocumentLeadLinkTest extends DocumentTestCase
         $this->actingAs($admin)->get(route('admin.documents.index', ['category' => 'Other', 'created_by' => $ann->id]))->assertOk();
         $this->actingAs($admin)->get(route('admin.documents.index', ['restore' => 1]))
             ->assertRedirect(route('admin.documents.index', ['category' => 'Other', 'created_by' => $ann->id]));
+    }
+
+    public function test_list_ignores_a_lead_filter_for_someone_elses_lead(): void
+    {
+        $other = $this->user('staff', ['leads.view']);
+        $theirs = $this->lead(['assigned_to' => $other->id]);
+        $this->document(['title' => 'On their lead', 'lead_id' => $theirs->id]);
+        $this->document(['title' => 'Not on a lead']);
+
+        $this->actingAs($this->user('staff', ['documents.view']))
+            ->get(route('admin.documents.index', ['lead' => $theirs->id]))->assertOk()
+            ->assertSee('Not on a lead');
+    }
+
+    public function test_creator_filter_label_says_created_by(): void
+    {
+        $this->actingAs($this->user())->get(route('admin.documents.index'))->assertOk()
+            ->assertSee('Created by: anyone');
     }
 
     public function test_list_lead_filter_uses_ajax_picker(): void

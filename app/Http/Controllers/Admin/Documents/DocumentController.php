@@ -26,9 +26,6 @@ class DocumentController extends Controller
         if ($c = $request->input('category')) {
             $q->where('category', $c);
         }
-        if ($lead = $request->integer('lead')) {
-            $q->where('lead_id', $lead);
-        }
         if ($st = $request->input('status')) {
             if ($st === 'expired') {
                 $q->where('status', 'sent')->whereHas('requests', fn ($r) => $r->where('method', 'link')->where('status', 'active')->where('expires_at', '<', now()));
@@ -45,7 +42,11 @@ class DocumentController extends Controller
         $creators = $isAdmin
             ? User::whereIn('id', Document::withTrashed()->whereNotNull('created_by')->distinct()->select('created_by'))->orderBy('name')->get(['id', 'name'])
             : collect();
+        // Lead filter: only a lead this user may see (someone else's lead number in the address is ignored).
         $filterLead = $request->integer('lead') ? Lead::visibleTo($request->user())->find($request->integer('lead')) : null;
+        if ($filterLead) {
+            $q->where('lead_id', $filterLead->id);
+        }
         $showDeleted = $isAdmin && $request->boolean('deleted');
         if ($showDeleted) {
             $q->onlyTrashed()->with('deleter:id,name');

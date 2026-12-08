@@ -40,14 +40,14 @@
             </select>
             <div class="dx-filter-lead">
                 <select name="lead" class="form-select form-select-sm" data-dx-picker data-dx-lead-picker data-submit
-                    data-url="{{ route('admin.documents.lead-search') }}" data-placeholder="Any lead">
+                    data-url="{{ route('admin.documents.lead-search') }}" data-placeholder="Lead: any">
                     <option value=""></option>
                     @if($filterLead)<option value="{{ $filterLead->id }}" selected>{{ \App\Http\Controllers\Admin\Documents\DocumentLookupController::leadLabel($filterLead) }}</option>@endif
                 </select>
             </div>
             @if($isAdmin)
             <select name="created_by" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Created by">
-                <option value="">Anyone</option>
+                <option value="">Created by: anyone</option>
                 @foreach($creators as $c)<option value="{{ $c->id }}" @selected((int) request('created_by') === $c->id)>Created by {{ $c->name }}</option>@endforeach
             </select>
             @endif

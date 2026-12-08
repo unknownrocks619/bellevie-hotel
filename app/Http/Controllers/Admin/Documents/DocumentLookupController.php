@@ -10,7 +10,8 @@ use Illuminate\Http\Request;
 
 /**
  * Search-as-you-type for the Select2 pickers (public/js/documents.js `dxPicker`): 20 per ?page, `{results: [{id, text}], more}`.
- * leads: the lead picker on the document forms and the list filter (visible leads only, by reference, name or organization).
+ * leads: the lead picker on the document forms and the list filter (by reference, name or organization). Only leads the user
+ *        may see: assigned to them or unassigned, or every lead with "See all leads" (Lead::visibleTo).
  * documents: "Add existing document" on the lead page (by title, leaving out the lead's own documents).
  */
 class DocumentLookupController extends Controller
@@ -20,7 +21,7 @@ class DocumentLookupController extends Controller
     public function leads(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->canRoute('admin.documents.index') && ($user->canRoute('admin.documents.store') || $user->canRoute('admin.documents.update')), 403);
+        abort_unless($user->canRoute('admin.documents.index'), 403); // the list's lead filter is enough
         [$term, $page] = $this->input($request);
         $like = '%' . addcslashes($term, '%_\\') . '%';
 
