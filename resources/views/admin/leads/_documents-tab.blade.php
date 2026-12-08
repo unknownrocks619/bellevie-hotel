@@ -1,6 +1,6 @@
 {{--
     Lead page → Documents tab (only for users who can open documents). $part = 'pane' (the list) | 'modals' (New document,
-    Add existing). Buttons follow the documents permissions: create → New document, edit → Add existing / Remove from lead,
+    Add existing). Buttons follow the documents permissions: create → New document, link ("Attach to leads") → Add existing / Remove from lead,
     delete → Delete (a signed document: super admin only). Expects $lead, $leadDocs.
 --}}
 @php

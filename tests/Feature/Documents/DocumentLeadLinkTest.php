@@ -55,7 +55,7 @@ class DocumentLeadLinkTest extends DocumentTestCase
             ->assertDontSee(route('admin.documents.lead', $doc), false)
             ->assertDontSee('action="' . route('admin.documents.destroy', $doc) . '"', false);
 
-        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.create', 'documents.edit', 'documents.delete']))
+        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.create', 'documents.link', 'documents.delete']))
             ->get(route('admin.leads.show', $lead))->assertOk()
             ->assertSee('id="leadDocCreateModal"', false)
             ->assertSee('id="leadDocAttachModal"', false)
@@ -92,7 +92,7 @@ class DocumentLeadLinkTest extends DocumentTestCase
     {
         $lead = $this->lead();
         $doc = $this->document();
-        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.edit']))
+        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.link']))
             ->patch(route('admin.documents.lead', $doc), ['lead_id' => $lead->id])->assertRedirect();
         $this->assertSame($lead->id, $doc->fresh()->lead_id);
     }
@@ -101,18 +101,36 @@ class DocumentLeadLinkTest extends DocumentTestCase
     {
         $lead = $this->lead();
         $doc = $this->document(['lead_id' => $lead->id, 'status' => 'signed']);
-        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.edit']))
+        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.link']))
             ->patch(route('admin.documents.lead', $doc), ['lead_id' => ''])->assertRedirect();
         $this->assertNull($doc->fresh()->lead_id);
     }
 
-    public function test_attach_needs_edit_permission(): void
+    public function test_attach_needs_link_permission_not_edit(): void
     {
         $lead = $this->lead();
         $doc = $this->document();
         $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.create']))
             ->patch(route('admin.documents.lead', $doc), ['lead_id' => $lead->id])->assertForbidden();
+        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.edit']))
+            ->patch(route('admin.documents.lead', $doc), ['lead_id' => $lead->id])->assertForbidden();
         $this->assertNull($doc->fresh()->lead_id);
+    }
+
+    public function test_edit_alone_shows_no_attach_or_remove_buttons(): void
+    {
+        $lead = $this->lead();
+        $doc = $this->document(['lead_id' => $lead->id]);
+        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.edit']))
+            ->get(route('admin.leads.show', $lead))->assertOk()
+            ->assertDontSee('id="leadDocAttachModal"', false)
+            ->assertDontSee(route('admin.documents.lead', $doc), false);
+    }
+
+    public function test_link_extra_is_listed_under_documents(): void
+    {
+        $this->assertArrayHasKey('link', Permissions::EXTRAS['documents']);
+        $this->assertContains('link', Permissions::modules()['documents']['actions']);
     }
 
     public function test_cannot_attach_to_a_lead_the_user_cannot_see(): void
@@ -120,7 +138,7 @@ class DocumentLeadLinkTest extends DocumentTestCase
         $other = $this->user('staff', ['leads.view']);
         $lead = $this->lead(['assigned_to' => $other->id]);
         $doc = $this->document();
-        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.edit']))
+        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.link']))
             ->patch(route('admin.documents.lead', $doc), ['lead_id' => $lead->id])->assertForbidden();
         $this->assertNull($doc->fresh()->lead_id);
     }
@@ -223,16 +241,16 @@ class DocumentLeadLinkTest extends DocumentTestCase
         $mine = $this->document(['title' => 'Zebra catering contract', 'lead_id' => $lead->id]);
         $other = $this->document(['title' => 'Something else']);
 
-        $ids = collect($this->actingAs($this->user('staff', ['documents.view', 'documents.edit']))
+        $ids = collect($this->actingAs($this->user('staff', ['documents.view', 'documents.link']))
             ->getJson(route('admin.documents.search', ['q' => 'Zebra', 'lead' => $lead->id]))->assertOk()->json('results'))->pluck('id');
         $this->assertContains($free->id, $ids);
         $this->assertNotContains($mine->id, $ids);
         $this->assertNotContains($other->id, $ids);
     }
 
-    public function test_document_search_needs_edit(): void
+    public function test_document_search_needs_link(): void
     {
-        $this->actingAs($this->user('staff', ['documents.view']))
+        $this->actingAs($this->user('staff', ['documents.view', 'documents.edit']))
             ->getJson(route('admin.documents.search', ['q' => 'a']))->assertForbidden();
     }
 
@@ -334,6 +352,6 @@ class DocumentLeadLinkTest extends DocumentTestCase
 
     public function test_routes_map_to_permissions(): void
     {
-        $this->assertSame(['documents', 'edit'], Permissions::forRoute('admin.documents.lead'));
+        $this->assertSame(['documents', 'link'], Permissions::forRoute('admin.documents.lead'));
     }
 }

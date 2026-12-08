@@ -43,6 +43,7 @@ class Permissions
             'send'     => ['label' => 'Send for signature', 'hint' => 'Email the signing link (with its 6-digit code), email the PDF as an attachment, resend and cancel requests.'],
             'record'   => ['label' => 'Record signed copies', 'hint' => 'Upload a copy signed on paper (returned by email or signed at the office), which marks the document signed.'],
             'download' => ['label' => 'Download signed PDFs', 'hint' => 'Download the signed PDF or the signed paper copy.'],
+            'link'     => ['label' => 'Attach to leads', 'hint' => 'On the lead page: add an existing document to the lead, or remove a document from it (the document itself is kept).'],
         ],
         'leads' => [
             'view_all' => ['label' => 'See all leads',   'hint' => 'Without this, staff only see leads assigned to them and unassigned leads.'],
@@ -195,7 +196,8 @@ class Permissions
         'admin.documents.signed'           => 'download',
         'admin.documents.versions.show'    => 'view',
         'admin.documents.lead-search'      => 'view',   // list filter + forms; only leads the user may see
-        'admin.documents.search'           => 'view',   // the controller also needs edit
+        'admin.documents.search'           => 'link',   // "Add existing" on the lead page
+        'admin.documents.lead'             => 'link',   // attach to / remove from a lead
         'admin.documents.emails.show'      => 'view',
         'admin.documents.versions.store'   => 'edit',
         'admin.documents.fields'           => 'edit',
