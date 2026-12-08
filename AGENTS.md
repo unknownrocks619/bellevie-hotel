@@ -581,3 +581,9 @@ Setting::set('key', 'value');
 - **Document page:** Signed card (signer details, method, signature image, download), file / versions, boxes editor, Sent (each request with opened / code entered / wrong codes / status), Get it signed, Details, Timeline (built from versions, requests, signature and emails).
 - **Fallback if FPDI stamping isn't good enough:** replace `DocumentStamper::stamp()` with a Node (pdf-lib) script on the server; nothing else changes.
 - Tests: `tests/Feature/Documents/*` (`php artisan test tests/Feature/Documents`).
+
+## Local email goes to MailHog (added 2026-12-08)
+
+- `config('mail.catch_all')` (env `MAIL_CATCH_ALL`, on by default when `APP_ENV=local`): every email goes to the `catch` mailer (MailHog, `MAIL_CATCH_HOST` / `MAIL_CATCH_PORT`, default 127.0.0.1:1025): the default mailer is switched to it (`AppServiceProvider::configureMail`) and `MailAccount::mailer()` returns it for account emails (leads, bookings, documents).
+- Only the mail account **Test** button (Settings → Email / SMTP) sends through the real server: `MailAccount::mailer(real: true)`. Caught emails never get a Sent-folder copy (`SentFolderCopy::accountFor` returns null for anything not sent by an `account_N` mailer).
+- Open MailHog at http://127.0.0.1:8025. Tests: `tests/Feature/Mail/LocalMailCatchTest.php`.

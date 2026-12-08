@@ -163,6 +163,10 @@ class SentFolderCopy
         if (preg_match('/^account_(\d+)$/', $mailer, $m)) {
             return MailAccount::find($m[1]);
         }
+        // Local development: everything else went to MailHog, so nothing reached a real mailbox.
+        if (config('mail.catch_all')) {
+            return null;
+        }
 
         $from = strtolower((string) ($event->message->getFrom()[0] ?? null)?->getAddress());
         $accounts = MailAccount::active()->get();

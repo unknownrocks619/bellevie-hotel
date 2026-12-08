@@ -51,7 +51,7 @@ class MailAccountController extends Controller
 
         \App\Services\SentFolderCopy::$inline = true; // report the Sent copy result on this page
         try {
-            $mailAccount->mailer()->raw(
+            $mailAccount->mailer(real: true)->raw( // the real server, even in local development
                 "This is a test email from {$mailAccount->name} ({$mailAccount->host}). If you can read this, the account works.",
                 function ($m) use ($mailAccount, $to) {
                     $m->to($to)->from($mailAccount->from_address, $mailAccount->from_name ?: null)->subject('Test email — ' . $mailAccount->name);

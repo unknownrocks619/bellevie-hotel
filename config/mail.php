@@ -4,7 +4,24 @@ return [
 
     'default' => env('MAIL_MAILER', 'log'),
 
+    /*
+     * Local development: every email goes to the "catch" mailer (MailHog), including emails sent
+     * through a mail account. Only a mail account's Test button (Settings → Email / SMTP) uses the
+     * real server. Caught emails never get a Sent-folder copy. On by default when APP_ENV=local.
+     */
+    'catch_all' => (bool) env('MAIL_CATCH_ALL', env('APP_ENV') === 'local'),
+
     'mailers' => [
+
+        'catch' => [
+            'transport' => 'smtp',
+            'host' => env('MAIL_CATCH_HOST', '127.0.0.1'),
+            'port' => env('MAIL_CATCH_PORT', 1025),
+            'encryption' => null,
+            'username' => null,
+            'password' => null,
+            'timeout' => 10,
+        ],
 
         'smtp' => [
             'transport' => 'smtp',

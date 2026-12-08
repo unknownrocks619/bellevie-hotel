@@ -58,6 +58,11 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configureMail(): void
     {
+        // Local development: every automatic email goes to MailHog too (see config mail.catch_all).
+        if (config('mail.catch_all')) {
+            config(['mail.default' => 'catch']);
+            return;
+        }
         if ($this->app->environment('local', 'testing')) {
             return;
         }

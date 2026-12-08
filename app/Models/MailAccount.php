@@ -94,8 +94,15 @@ class MailAccount extends Model
     }
 
     /** A Laravel mailer that sends through this account. */
-    public function mailer(): Mailer
+    /**
+     * The mailer that sends as this account. In local development (config mail.catch_all) it is the
+     * "catch" mailer (MailHog) unless $real is set, which only the Test button does.
+     */
+    public function mailer(bool $real = false): Mailer
     {
+        if (!$real && config('mail.catch_all')) {
+            return Mail::mailer('catch');
+        }
         $name = 'account_' . $this->id;
         config(["mail.mailers.$name" => [
             'transport'  => 'smtp',
