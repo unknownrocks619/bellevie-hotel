@@ -11,7 +11,7 @@
 <div class="dx">
     <div class="dx-head">
         <div>
-            <div class="dx-sub mb-1"><a href="{{ route('admin.documents.index') }}" class="text-decoration-none">Documents</a> › {{ $document->category }}</div>
+            <div class="dx-sub mb-1"><a href="{{ route('admin.documents.index', $document->trashed() ? ['deleted' => 1] : []) }}" class="text-decoration-none">{{ $document->trashed() ? 'Deleted documents' : 'Documents' }}</a> › {{ $document->category }}</div>
             <h1>{{ $document->title }}</h1>
             <div class="d-flex flex-wrap gap-2 align-items-center dx-small">
                 <span class="dx-pill" style="color:{{ $stFg }};background:{{ $stBg }};">{{ $stLabel }}</span>
@@ -36,13 +36,21 @@
                 @endcanroute
             @endif
             @canroute('admin.documents.destroy')
-            @if(!$locked || $me->isSuperAdmin())
+            @if((!$locked || $me->isSuperAdmin()) && !$document->trashed())
                 <form method="POST" action="{{ route('admin.documents.destroy', $document) }}" data-confirm="Delete “{{ $document->title }}”?">@csrf @method('DELETE')
                     <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Delete</button></form>
             @endif
             @endcanroute
         </div>
     </div>
+
+    @if($document->trashed())
+    <div class="dx-deleted-note">
+        <div><i class="bi bi-trash3 me-1"></i><strong>This document was deleted</strong> on {{ $document->deleted_at->format('d M Y, H:i') }}{{ $document->deleter ? ' by ' . $document->deleter->name : '' }}. Only super admins can see it. Nothing can be changed until it is restored.</div>
+        <form method="POST" action="{{ route('admin.documents.restore', $document) }}" data-confirm="Restore “{{ $document->title }}”?">@csrf @method('PATCH')
+            <button class="btn btn-sm text-white" style="background:#C9A227;border:none;"><i class="bi bi-arrow-counterclockwise me-1"></i>Restore</button></form>
+    </div>
+    @endif
 
     <div class="dx-grid">
         <div>

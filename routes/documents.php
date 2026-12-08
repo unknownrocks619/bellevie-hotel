@@ -18,6 +18,7 @@ Route::get('/documents/{document}', [DocumentController::class, 'show'])->name('
 Route::put('/documents/{document}', [DocumentController::class, 'update'])->name('documents.update');
 Route::patch('/documents/{document}/status', [DocumentController::class, 'status'])->name('documents.status');
 Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
+Route::patch('/documents/{document}/restore', [DocumentController::class, 'restore'])->name('documents.restore')->withTrashed(); // super admin only
 Route::post('/documents/{document}/record', [DocumentController::class, 'record'])->name('documents.record');
 Route::get('/documents/{document}/signed', [DocumentController::class, 'signed'])->name('documents.signed');
 Route::get('/documents/{document}/signing-record', [DocumentController::class, 'signingRecord'])->name('documents.signing-record'); // super admin only

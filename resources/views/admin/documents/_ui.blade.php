@@ -26,6 +26,11 @@
 .dx .dx-dl dd { margin:0; }
 .dx .dx-btn-gold { background:var(--dx-gold); border:none; color:#fff; }
 .dx .dx-btn-gold:hover { background:#b08d1f; color:#fff; }
+.dx .dx-tabs { display:flex; gap:4px; border-bottom:1px solid var(--dx-line); margin-bottom:14px; }
+.dx .dx-tabs a { padding:8px 14px; font-size:.88rem; font-weight:500; color:var(--dx-muted); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
+.dx .dx-tabs a.active { color:#0D1B2A; border-bottom-color:#C9A227; }
+.dx .dx-tabs .n { display:inline-block; min-width:20px; padding:0 6px; margin-left:4px; border-radius:999px; background:#f1f5f9; font-size:.72rem; text-align:center; }
+.dx .dx-deleted-note { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:12px 16px; border:1px solid #fecaca; background:#fef2f2; color:#991b1b; border-radius:10px; margin-bottom:14px; }
 .dx .dx-empty { text-align:center; color:var(--dx-muted); padding:36px 12px; }
 .dx .dx-empty i { font-size:2rem; color:#cbd5e1; display:block; margin-bottom:8px; }
 .dx .dx-grid { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:16px; }

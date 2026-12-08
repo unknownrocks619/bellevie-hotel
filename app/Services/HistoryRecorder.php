@@ -62,6 +62,7 @@ class HistoryRecorder
         'admin.disparities.reject'          => 'Rejected the invoice of',
         'admin.settings.mail-accounts.test' => 'Sent a test email from',
         'admin.documents.send'              => 'Sent for signature',
+        'admin.documents.restore'           => 'Restored',
         'admin.documents.versions.store'    => 'Uploaded a new PDF version of',
         'admin.documents.fields'            => 'Changed the signature boxes of',
         'admin.documents.record'            => 'Recorded the signed copy of',

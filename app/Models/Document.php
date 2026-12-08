@@ -75,9 +75,28 @@ class Document extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function deleter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
+    }
+
+    /**
+     * Route binding: a super admin may open a deleted document (GET only: the page, its PDFs, emails), read-only.
+     * Every other request, and everyone else, gets 404 for a deleted document. Restore uses ->withTrashed() on its route.
+     */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        $q = static::query();
+        if (request()->isMethod('GET') && auth()->user()?->isSuperAdmin()) {
+            $q->withTrashed();
+        }
+        return $q->where($field ?? $this->getRouteKeyName(), $value)->first();
+    }
+
+    /** Nothing can change: signed, or deleted (a super admin viewing it on the Deleted tab). */
     public function isLocked(): bool
     {
-        return $this->status === 'signed';
+        return $this->status === 'signed' || $this->trashed();
     }
 
     /** The status to show: "expired" when the latest send was a link that has run out. */

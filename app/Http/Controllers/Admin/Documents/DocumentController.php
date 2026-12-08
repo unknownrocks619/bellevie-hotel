@@ -36,10 +36,18 @@ class DocumentController extends Controller
             }
         }
 
-        $documents = $q->latest()->paginate(25)->withQueryString();
+        // Super admins: ?deleted=1 lists deleted documents instead (staff never see them).
+        $isAdmin = $request->user()->isSuperAdmin();
+        $showDeleted = $isAdmin && $request->boolean('deleted');
+        if ($showDeleted) {
+            $q->onlyTrashed()->with('deleter:id,name');
+        }
+        $deletedCount = $isAdmin ? Document::onlyTrashed()->count() : 0;
+
+        $documents = $q->when($showDeleted, fn ($q) => $q->orderByDesc('deleted_at'), fn ($q) => $q->latest())->paginate(25)->withQueryString();
         $categories = array_values(array_unique(array_merge(Document::categories(), Document::query()->distinct()->pluck('category')->all())));
 
-        return view('admin.documents.index', compact('documents', 'categories'));
+        return view('admin.documents.index', compact('documents', 'categories', 'showDeleted', 'deletedCount'));
     }
 
     public function create(Request $request)
@@ -65,7 +73,7 @@ class DocumentController extends Controller
 
     public function show(Request $request, Document $document)
     {
-        $document->load(['lead', 'creator', 'currentVersion.uploader', 'versions.uploader', 'requests.sender', 'signature.recorder', 'emails.user']);
+        $document->load(['lead', 'creator', 'deleter', 'currentVersion.uploader', 'versions.uploader', 'requests.sender', 'signature.recorder', 'emails.user']);
 
         return view('admin.documents.show', [
             'document'   => $document,
@@ -109,9 +117,23 @@ class DocumentController extends Controller
             return back()->with('error', 'A signed document can only be deleted by a super admin.');
         }
         $document->closeActiveRequests('cancelled');
-        $document->delete();
+        $document->forceFill(['deleted_by' => $request->user()->id])->save();
+        $document->delete(); // soft delete: versions, signature, emails and files are all kept
 
         return redirect()->route('admin.documents.index')->with('success', "“{$document->title}” deleted.");
+    }
+
+    /** Super admins only: bring a deleted document back. Its signing link was cancelled on delete, so a sent one returns as draft. */
+    public function restore(Document $document)
+    {
+        abort_unless($document->trashed(), 404);
+        $document->restore();
+        $document->forceFill([
+            'deleted_by' => null,
+            'status' => $document->status === 'sent' ? 'draft' : $document->status,
+        ])->save();
+
+        return redirect()->route('admin.documents.show', $document)->with('success', "“{$document->title}” restored.");
     }
 
     /** A copy signed on paper (returned by email or signed at the office): upload it and the signer's details. */

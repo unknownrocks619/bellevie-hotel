@@ -34,6 +34,9 @@
     foreach ($document->emails->where('kind', 'signed_copy') as $m) {
         $add($m->created_at, 'bi-envelope-check', '#15803d', 'Signed copy emailed to ' . \App\Support\Contact::email($m->to_address));
     }
+    if ($document->trashed()) {
+        $add($document->deleted_at, 'bi-trash3', '#b91c1c', 'Document deleted', $document->deleter?->name);
+    }
     if ($document->status === 'cancelled') {
         $add($document->updated_at, 'bi-x-octagon', '#b91c1c', 'Document cancelled');
     }
