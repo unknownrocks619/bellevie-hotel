@@ -135,23 +135,37 @@ class DocumentController extends Controller
     }
 
     /**
-     * Attach the document to a lead (lead_id) or unlink it (blank) — from the lead page's Documents tab.
-     * Only filing: the PDF and any signature are untouched, so this works on signed documents too.
+     * Add the document to a lead (lead page → Add existing; documents.attach). Only filing: the PDF and any signature are
+     * untouched, so it works on signed documents too. Moving it off another lead also needs documents.detach.
      */
-    public function linkLead(Request $request, Document $document)
+    public function attachLead(Request $request, Document $document)
     {
-        $data = $request->validate(['lead_id' => ['nullable', 'integer', Rule::exists('leads', 'id')->whereNull('deleted_at')]]);
-        $leadId = $data['lead_id'] ?? null;
-        $lead = $leadId ? Lead::visibleTo($request->user())->find($leadId) : null;
-        abort_if($leadId && !$lead, 403, 'You cannot link a lead you are not allowed to see.');
-        $old = $document->lead_id ? Lead::find($document->lead_id) : null;
+        $data = $request->validate(['lead_id' => ['required', 'integer', Rule::exists('leads', 'id')->whereNull('deleted_at')]],
+            ['lead_id.required' => 'Choose the lead.']);
+        $user = $request->user();
+        $lead = Lead::visibleTo($user)->find($data['lead_id']);
+        abort_unless($lead, 403, 'You cannot link a lead you are not allowed to see.');
+        abort_if($document->lead_id && $document->lead_id !== $lead->id && !$user->canRoute('admin.documents.detach'), 403,
+            'This document is on another lead. Moving it needs the "Remove from leads" permission.');
 
-        $document->update(['lead_id' => $lead?->id]);
+        $document->update(['lead_id' => $lead->id]);
 
-        $back = $lead ?? $old;
-        $msg = $lead ? "“{$document->title}” added to {$lead->reference}." : "“{$document->title}” removed from this lead.";
-        return $back && $request->user()->canRoute('admin.leads.show')
-            ? redirect(route('admin.leads.show', $back) . '#documents')->with('success', $msg)
+        return $this->backToLead($request, $lead, "“{$document->title}” added to {$lead->reference}.");
+    }
+
+    /** Remove the document from its lead (lead page → ×; documents.detach). The document itself is kept. */
+    public function detachLead(Request $request, Document $document)
+    {
+        $lead = $document->lead_id ? Lead::find($document->lead_id) : null;
+        $document->update(['lead_id' => null]);
+
+        return $this->backToLead($request, $lead, "“{$document->title}” removed from this lead.");
+    }
+
+    private function backToLead(Request $request, ?Lead $lead, string $msg)
+    {
+        return $lead && $request->user()->canRoute('admin.leads.show')
+            ? redirect(route('admin.leads.show', $lead) . '#documents')->with('success', $msg)
             : back()->with('success', $msg);
     }
 

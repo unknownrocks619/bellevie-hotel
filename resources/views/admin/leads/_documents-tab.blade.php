@@ -1,12 +1,13 @@
 {{--
     Lead page → Documents tab (only for users who can open documents). $part = 'pane' (the list) | 'modals' (New document,
-    Add existing). Buttons follow the documents permissions: create → New document, link ("Attach to leads") → Add existing / Remove from lead,
+    Add existing). Buttons follow the documents permissions: create → New document, attach → Add existing, detach → Remove from lead (×),
     delete → Delete (a signed document: super admin only). Expects $lead, $leadDocs.
 --}}
 @php
     $__u = auth()->user();
     $__canCreate = $__u->canRoute('admin.documents.store');
-    $__canEdit = $__u->canRoute('admin.documents.lead');
+    $__canAttach = $__u->canRoute('admin.documents.attach');
+    $__canDetach = $__u->canRoute('admin.documents.detach');
     $__canDelete = $__u->canRoute('admin.documents.destroy');
 @endphp
 @if(($part ?? 'pane') === 'pane')
@@ -14,7 +15,7 @@
     <div class="lx-sec-h">
         <div class="t">Documents <span class="lx-muted lx-small fw-normal">· contracts and agreements for this lead</span></div>
         <div class="d-flex gap-2">
-            @if($__canEdit)<button type="button" class="lx-btn sm" data-bs-toggle="modal" data-bs-target="#leadDocAttachModal"><i class="bi bi-link-45deg"></i>Add existing</button>@endif
+            @if($__canAttach)<button type="button" class="lx-btn sm" data-bs-toggle="modal" data-bs-target="#leadDocAttachModal"><i class="bi bi-link-45deg"></i>Add existing</button>@endif
             @if($__canCreate)<button type="button" class="lx-btn gold sm" data-bs-toggle="modal" data-bs-target="#leadDocCreateModal"><i class="bi bi-plus-lg"></i>New document</button>@endif
         </div>
     </div>
@@ -28,9 +29,8 @@
             </div>
             <span class="lx-pill" style="color:{{ $stFg }};background:{{ $stBg }};"><i class="d"></i>{{ $stLabel }}</span>
             <a href="{{ route('admin.documents.show', $doc) }}" class="lx-btn ghost icon sm" title="Open" aria-label="Open {{ $doc->title }}"><i class="bi bi-box-arrow-up-right"></i></a>
-            @if($__canEdit)
-            <form action="{{ route('admin.documents.lead', $doc) }}" method="POST" data-confirm="Remove “{{ $doc->title }}” from this lead? The document itself is kept under Documents.">@csrf @method('PATCH')
-                <input type="hidden" name="lead_id" value="">
+            @if($__canDetach)
+            <form action="{{ route('admin.documents.detach', $doc) }}" method="POST" data-confirm="Remove “{{ $doc->title }}” from this lead? The document itself is kept under Documents.">@csrf @method('DELETE')
                 <button class="lx-btn ghost icon sm" title="Remove from this lead" aria-label="Remove {{ $doc->title }} from this lead"><i class="bi bi-x-lg"></i></button></form>
             @endif
             @if($__canDelete && (!$doc->isLocked() || $__u->isSuperAdmin()))
@@ -70,10 +70,10 @@
     </form>
 </div></div></div>
 @endif
-@if($__canEdit)
+@if($__canAttach)
 @include('admin.documents._picker')
 <div class="modal fade" id="leadDocAttachModal" tabindex="-1" aria-labelledby="leadDocAttachTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:12px;">
-    <form method="POST" action="#" id="leadDocAttachForm" data-action="{{ route('admin.documents.lead', ['document' => '__ID__']) }}">
+    <form method="POST" action="#" id="leadDocAttachForm" data-action="{{ route('admin.documents.attach', ['document' => '__ID__']) }}">
         @csrf @method('PATCH')
         <input type="hidden" name="lead_id" value="{{ $lead->id }}">
         <div class="modal-header"><h5 class="modal-title" id="leadDocAttachTitle"><i class="bi bi-link-45deg me-2"></i>Add an existing document</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
@@ -82,7 +82,7 @@
             <select id="ldDocPick" class="form-select" data-dx-picker data-url="{{ route('admin.documents.search') }}" data-extra="lead={{ $lead->id }}" data-placeholder="Search by title">
                 <option value=""></option>
             </select>
-            <div class="lx-muted lx-small mt-2">A document already on another lead moves to this one.</div>
+            <div class="lx-muted lx-small mt-2">@if($__canDetach)A document already on another lead moves to this one.@else Only documents not on any lead are listed.@endif</div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn text-white" style="background:#C9A227;" id="leadDocAttachBtn" disabled><i class="bi bi-link-45deg me-1"></i>Add to {{ $lead->reference }}</button></div>
     </form>

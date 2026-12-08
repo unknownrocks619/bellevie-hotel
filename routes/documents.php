@@ -23,7 +23,8 @@ Route::put('/documents/{document}', [DocumentController::class, 'update'])->name
 Route::patch('/documents/{document}/status', [DocumentController::class, 'status'])->name('documents.status');
 Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 Route::patch('/documents/{document}/restore', [DocumentController::class, 'restore'])->name('documents.restore')->withTrashed(); // super admin only
-Route::patch('/documents/{document}/lead', [DocumentController::class, 'linkLead'])->name('documents.lead'); // attach to / unlink from a lead
+Route::patch('/documents/{document}/lead', [DocumentController::class, 'attachLead'])->name('documents.attach');  // add to a lead
+Route::delete('/documents/{document}/lead', [DocumentController::class, 'detachLead'])->name('documents.detach'); // remove from its lead
 Route::post('/documents/{document}/record', [DocumentController::class, 'record'])->name('documents.record');
 Route::get('/documents/{document}/signed', [DocumentController::class, 'signed'])->name('documents.signed');
 Route::get('/documents/{document}/signing-record', [DocumentController::class, 'signingRecord'])->name('documents.signing-record'); // super admin only

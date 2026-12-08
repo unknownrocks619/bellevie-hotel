@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
  * Search-as-you-type for the Select2 pickers (public/js/documents.js `dxPicker`): 20 per ?page, `{results: [{id, text}], more}`.
  * leads: the lead picker on the document forms and the list filter (by reference, name or organization). Only leads the user
  *        may see: assigned to them or unassigned, or every lead with "See all leads" (Lead::visibleTo).
- * documents: "Add existing document" on the lead page (by title, leaving out the lead's own documents; needs documents.link).
+ * documents: "Add existing document" on the lead page (by title, leaving out the lead's own documents, and documents on other leads unless the user has documents.detach; needs documents.attach).
  */
 class DocumentLookupController extends Controller
 {
@@ -43,6 +43,8 @@ class DocumentLookupController extends Controller
         $rows = Document::query()
             ->when($term !== '', fn ($q) => $q->where('title', 'like', '%' . addcslashes($term, '%_\\') . '%'))
             ->when($lead, fn ($q) => $q->where(fn ($w) => $w->whereNull('lead_id')->orWhere('lead_id', '!=', $lead)))
+            // Documents on another lead can only be moved by someone who may also remove them from leads.
+            ->when(!$request->user()->canRoute('admin.documents.detach'), fn ($q) => $q->whereNull('lead_id'))
             ->with('lead:id,reference')->latest('id')
             ->skip(($page - 1) * self::PER_PAGE)->take(self::PER_PAGE + 1)
             ->get(['id', 'title', 'category', 'status', 'lead_id']);
