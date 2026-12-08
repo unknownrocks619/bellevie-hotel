@@ -29,7 +29,7 @@
     @endif
 </style>
 @if($__noCopy && !$__printable)<div class="pg-print-note">Printing admin pages is turned off for your account.</div>@endif
-@if($__blur)<div class="pg-shield" data-pg-shield role="button" tabindex="0" aria-label="Show the page"><div><i class="bi bi-eye-slash"></i>Hidden while a screenshot shortcut is used.<br><span style="color:#6B7280;font-size:13px;">Click to show the page.</span></div></div>@endif
+@if($__blur)<div class="pg-shield" data-pg-shield role="button" tabindex="0" aria-label="Show the page"><div><i class="bi bi-eye-slash"></i><span data-pg-msg>Hidden while a screenshot shortcut is used.</span><br><span data-pg-hint style="color:#6B7280;font-size:13px;">Click to show the page.</span></div></div>@endif
 <script>
 (function () {
     var noCopy = @json($__noCopy), blur = @json($__blur), printable = @json($__printable);
@@ -54,24 +54,67 @@
         }, true);
     }
     if (blur) {
-        // Screenshot shortcuts start with modifiers the page does see (Cmd+Shift on a Mac, the Windows key),
-        // before the operating system takes the picture. Blur at once and stay blurred until the page is
-        // clicked, because with Cmd+Shift+4 the keys are released before the area is dragged. If another key
-        // reaches the page, it was an ordinary shortcut (Cmd+Shift+T…), so the page shows again at once.
+        // Why the page is hidden: 'key' (a screenshot shortcut or Alt: stays until clicked), 'away' (tab or window
+        // not active: shows again when the user comes back) or 'tools' (developer tools open: until they close).
+        var reasons = {}, shield = document.querySelector('[data-pg-shield]');
+        var texts = {
+            tools: ['Close the developer tools to see this page.', 'Developer tools are turned off for your account.'],
+            key: ['Hidden while a screenshot shortcut is used.', 'Click to show the page.'],
+            away: ['Hidden while this page is in the background.', 'Click to show the page.']
+        };
+        var render = function () {
+            var r = reasons.tools ? 'tools' : (reasons.key ? 'key' : (reasons.away ? 'away' : null));
+            document.body.classList.toggle('pg-blur', !!r);
+            if (r) { shield.querySelector('[data-pg-msg]').textContent = texts[r][0]; shield.querySelector('[data-pg-hint]').textContent = texts[r][1]; }
+        };
+        var set = function (r, v) { if (!!reasons[r] !== v) { reasons[r] = v; render(); } };
+
+        // 1. Screenshot shortcuts and Alt. Their modifiers reach the page before the operating system takes the
+        // picture (Cmd+Shift on a Mac, the Windows key, Alt for Alt+PrintScreen). Stay blurred until clicked,
+        // because with Cmd+Shift+4 the keys are released before the area is dragged. Another key reaching the
+        // page means an ordinary shortcut (Cmd+Shift+T…), so the page shows again. Alt is ignored while typing
+        // in a field (Option / AltGr characters such as @ or é).
         var isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-        var isMod = function (k) { return k === 'Meta' || k === 'OS' || k === 'Shift' || k === 'Control' || k === 'Alt'; };
-        var on = function () { document.body.classList.add('pg-blur'); };
-        var off = function () { document.body.classList.remove('pg-blur'); };
+        var isMod = function (k) { return k === 'Meta' || k === 'OS' || k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'AltGraph'; };
+        var devKey = function (e) {
+            var k = (e.key || '').toLowerCase(), c = e.code || '';
+            if (k === 'f12') return true;
+            if (isMac) return e.metaKey && e.altKey && (c === 'KeyI' || c === 'KeyJ' || c === 'KeyC' || c === 'KeyU');
+            return (e.ctrlKey && e.shiftKey && (c === 'KeyI' || c === 'KeyJ' || c === 'KeyC')) || (e.ctrlKey && c === 'KeyU');
+        };
         document.addEventListener('keydown', function (e) {
             var k = e.key || '';
-            var trigger = isMac ? (e.metaKey && e.shiftKey) : (k === 'Meta' || k === 'OS');
-            if (k === 'PrintScreen' || (trigger && isMod(k))) { on(); return; }
-            if (!isMod(k) && document.body.classList.contains('pg-blur')) off();
+            if (devKey(e)) { e.preventDefault(); e.stopPropagation(); set('key', true); return; }
+            var shot = isMac ? (e.metaKey && e.shiftKey) : (k === 'Meta' || k === 'OS');
+            var alt = k === 'Alt' && !e.ctrlKey && !editable(e.target);
+            if (k === 'PrintScreen' || (shot && isMod(k)) || alt) { set('key', true); return; }
+            if (!isMod(k) && reasons.key) set('key', false);
         }, true);
-        document.addEventListener('keyup', function (e) { if (e.key === 'PrintScreen') on(); }, true);
-        var shield = document.querySelector('[data-pg-shield]');
-        shield.addEventListener('click', off);
-        shield.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); off(); } });
+        document.addEventListener('keyup', function (e) { if (e.key === 'PrintScreen') set('key', true); }, true);
+        shield.addEventListener('click', function () { set('key', false); set('away', false); });
+        shield.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set('key', false); set('away', false); } });
+
+        // 2. Tab or window not active (another tab, another app, a screenshot tool's overlay). Focus moving into
+        // an iframe on the page (email previews) is not leaving it.
+        document.addEventListener('visibilitychange', function () { if (document.hidden) set('away', true); });
+        window.addEventListener('blur', function () {
+            setTimeout(function () {
+                var a = document.activeElement;
+                if (!document.hasFocus() && !(a && a.tagName === 'IFRAME')) set('away', true);
+            }, 0);
+        });
+        window.addEventListener('focus', function () { if (!document.hidden) set('away', false); });
+
+        // 3. Developer tools (docked or in their own window). A `debugger` statement only pauses while the tools
+        // are open, so a long pause means they are open; the page stays hidden until a check runs without one.
+        // (Window-size checks are not used: Chrome's side panel and browser zoom look the same.)
+        var check = function () {
+            var t = performance.now();
+            (function () {}).constructor('debugger')();
+            set('tools', performance.now() - t > 120);
+        };
+        setInterval(check, 1500);
+        check();
     }
 })();
 </script>

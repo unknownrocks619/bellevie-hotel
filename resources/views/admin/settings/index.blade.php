@@ -504,8 +504,8 @@
                         <div class="form-check form-switch mb-4">
                             <input class="form-check-input" type="checkbox" name="admin_blur_screenshots" value="1" id="admin_blur_screenshots" style="width:2.4em;height:1.3em;cursor:pointer;"
                                    {{ \App\Models\Setting::get('admin_blur_screenshots', '1') === '1' ? 'checked' : '' }}>
-                            <label class="form-check-label fw-semibold ms-1" for="admin_blur_screenshots">Blur on screenshot shortcuts</label>
-                            <div class="small text-muted ms-1">The page blurs as soon as Cmd+Shift (Mac) or the Windows key is pressed, and after PrintScreen, until it is clicked. Catches Cmd+Shift+3/4/5 and Win+Shift+S; a plain PrintScreen key, screen recorders and phone cameras can't be detected by a website.</div>
+                            <label class="form-check-label fw-semibold ms-1" for="admin_blur_screenshots">Blur the page</label>
+                            <div class="small text-muted ms-1">Blurs admin pages for staff when a screenshot shortcut starts (Cmd+Shift on a Mac, the Windows key, Alt, PrintScreen; until clicked), when the tab or window isn't active (until they come back), and while developer tools are open (F12 / Inspect shortcuts are blocked too). A plain PrintScreen key, screen recorders and phone cameras can't be detected by a website.</div>
                         </div>
 
                         @canroute('admin.settings.update')

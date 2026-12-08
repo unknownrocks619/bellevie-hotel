@@ -36,7 +36,7 @@ class Permissions
             'invoice_delete' => ['label' => 'Delete invoices',       'hint' => 'Delete an issued invoice, which unlocks the booking for changes.'],
         ],
         'guests' => [
-            'copy_text' => ['label' => 'Copy, print & screenshot', 'hint' => 'Select, copy, right-click and print admin pages, and use screenshot shortcuts without the page blurring. Without it (per Settings → Security) text can\'t be selected or copied outside form fields, admin pages can\'t be printed (proformas and invoices still can) and the page blurs on screenshot shortcuts.'],
+            'copy_text' => ['label' => 'Copy, print & screenshot', 'hint' => 'Select, copy, right-click and print admin pages, and use screenshot shortcuts, other tabs and developer tools without the page blurring. Without it (per Settings → Security) text can\'t be selected or copied outside form fields, admin pages can\'t be printed (proformas and invoices still can) and the page blurs on screenshot shortcuts, when it is not the active tab and while developer tools are open.'],
             'see_contacts' => ['label' => 'See emails & phone numbers', 'hint' => 'Full guest and client emails and phone numbers everywhere: leads, bookings, calendar, guests, conference inquiries, reviews, History and exports. Without it they are masked (f•••••@path.org, ••••••• 012) and call / email links are hidden; search still finds them. Printed proformas and invoices keep the full details.'],
         ],
         'leads' => [
