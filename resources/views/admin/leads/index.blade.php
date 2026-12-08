@@ -415,7 +415,7 @@
                         @endif
                         <div class="foot">
                             <span>
-                                @if($key === 'won')<i class="bi bi-check2-circle" style="color:#16A34A;"></i> {{ $lead->booking?->booking_reference ?? ($lead->closed_at ? 'Won ' . $lead->closed_at->format('d M') : 'Won') }}@if(in_array($lead->id, $invoicedIds ?? [], true)) · <i class="bi bi-lock-fill"></i> Invoiced@endif
+                                @if($key === 'won')<i class="bi bi-check2-circle" style="color:#16A34A;"></i> {{ $lead->booking?->booking_reference ?? ($lead->closed_at ? 'Won ' . $lead->closed_at->format('d M') : 'Won') }}@if(in_array($lead->id, $invoicedIds ?? [], true)) · <i class="bi bi-lock-fill"></i> Invoiced @endif
                                 @elseif($key === 'lost'){{ Lead::LOST_REASONS[$lead->lost_reason] ?? 'Lost' }}
                                 @elseif($lead->is_decision_overdue)<span class="due-over"><i class="bi bi-exclamation-circle"></i> Decision overdue</span>
                                 @elseif($fu && $fu->isPast())<span class="due-over"><i class="bi bi-alarm"></i> Follow-up {{ $fu->isToday() ? 'today' : $fu->diffForHumans(['parts' => 1, 'short' => true]) }}</span>

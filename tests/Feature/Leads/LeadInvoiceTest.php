@@ -159,6 +159,16 @@ class LeadInvoiceTest extends TestCase
         $this->assertGreaterThan(5000, strlen($bytes));
     }
 
+    public function test_lead_list_and_board_render_with_invoiced_lead(): void
+    {
+        $lead = $this->wonLead();
+        $admin = $this->user('super_admin');
+        $this->actingAs($admin)->post(route('admin.leads.invoices.store', $lead), ['issue_date' => today()->toDateString()]);
+
+        $this->get(route('admin.leads.index', ['view' => 'list']))->assertOk()->assertSee('Invoiced');
+        $this->get(route('admin.leads.index', ['view' => 'board']))->assertOk()->assertSee('Invoiced');
+    }
+
     public function test_lead_page_shows_generate_button_only_when_allowed(): void
     {
         $lead = $this->wonLead();
