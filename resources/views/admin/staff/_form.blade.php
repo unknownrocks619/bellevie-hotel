@@ -94,6 +94,7 @@
                 </div>
             </div>
         </div>
+        @if(!empty($withReset))@include('admin.staff._reset-password')@endif
     </div>
 
     <div class="col-lg-8">
