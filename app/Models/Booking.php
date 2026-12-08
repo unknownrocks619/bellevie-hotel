@@ -17,6 +17,7 @@ class Booking extends Model
         'internal_notes', 'cancellation_token', 'cancelled_at', 'cancellation_reason', 'source',
         'review_token', 'completed_at', 'thank_you_sent_at',
         'no_show_reason', 'no_show_at', 'no_show_by',
+        'company_id', 'collate_queued_at', 'collate_queued_by',
     ];
 
     /** Stays that count as revenue: confirmed, in house or checked out (not pending, cancelled or no-show). */
@@ -52,6 +53,7 @@ class Booking extends Model
         'cash'          => 'Cash',
         'card'          => 'Card',
         'bank_transfer' => 'Bank transfer',
+        'virtual_card'  => 'Virtual card',
         'online'        => 'Online wallet / gateway',
         'cheque'        => 'Cheque',
         'other'         => 'Other',
@@ -71,7 +73,8 @@ class Booking extends Model
     ];
 
     /** The only things that may still change once the booking is invoiced (emails and review links). */
-    private const EDITABLE_WHEN_INVOICED = ['thank_you_sent_at', 'review_token', 'updated_at'];
+    /** Payments can still be recorded on an invoiced booking (they don't change its amounts), so its payment status follows. */
+    private const EDITABLE_WHEN_INVOICED = ['thank_you_sent_at', 'review_token', 'updated_at', 'payment_status', 'payment_method', 'collate_queued_at', 'collate_queued_by'];
 
     protected function casts(): array
     {
@@ -82,6 +85,7 @@ class Booking extends Model
             'no_show_at' => 'datetime',
             'completed_at' => 'datetime',
             'thank_you_sent_at' => 'datetime',
+            'collate_queued_at' => 'datetime',
             'price_per_night' => 'decimal:2',
             'subtotal' => 'decimal:2',
             'tax_amount' => 'decimal:2',
@@ -182,14 +186,100 @@ class Booking extends Model
         ];
     }
 
+    /** The booking's own invoice (internal or Normalisée-only); collated invoices are reached through invoices(). */
     public function invoice(): HasOne
     {
         return $this->hasOne(Invoice::class);
     }
 
+    /** Every invoice that covers this booking (its own and collated ones), through invoice_booking. Deleted ones excluded. */
+    public function invoices(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Invoice::class, 'invoice_booking')->withPivot('amount')->withTimestamps();
+    }
+
+    /** The invoice that locks this booking: its own one first, else the latest collated one. */
+    public function lockingInvoice(): ?Invoice
+    {
+        return $this->invoices()->orderByRaw("FIELD(invoices.type, 'collated') ASC")->orderByDesc('invoices.id')->first();
+    }
+
     public function isInvoiced(): bool
     {
-        return $this->invoice()->exists();
+        return $this->invoices()->exists();
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    public function queuedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'collate_queued_by');
+    }
+
+    public function payments(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(BookingPayment::class)->orderBy('paid_at')->orderBy('id');
+    }
+
+    /** What the guest / company owes for this stay: the invoiced amount once invoiced (VAT may be added then), else the booking total. */
+    public function amountDue(): float
+    {
+        $inv = $this->lockingInvoice();
+
+        return round((float) ($inv ? $inv->pivot->amount : $this->total_amount), 2);
+    }
+
+    public function amountPaid(): float
+    {
+        return round((float) $this->payments()->sum('amount'), 2);
+    }
+
+    public function balance(): float
+    {
+        return round(max(0, $this->amountDue() - $this->amountPaid()), 2);
+    }
+
+    /**
+     * Payment status follows the recorded payments: none → Unpaid, some → Partial, all → Paid. Refunded is set by
+     * hand and stays. Bookings that never had a payment recorded keep the status that was set before payments existed.
+     */
+    public function refreshPaymentStatus(): void
+    {
+        if ($this->payment_status === 'refunded' || $this->payments()->withTrashed()->doesntExist()) {
+            return;
+        }
+        $paid = $this->amountPaid();
+        $status = $paid <= 0 ? 'pending' : ($paid + 0.009 >= $this->amountDue() ? 'paid' : 'partial');
+        $this->forceFill([
+            'payment_status' => $status,
+            'payment_method' => $this->payments()->reorder()->latest('paid_at')->latest('id')->value('method'),
+        ])->save();
+    }
+
+    /**
+     * Adds `due_amount` (invoiced amount, else the booking total) and `paid_amount` (payments) columns, the same
+     * figures as amountDue() / amountPaid(), for lists and insights without one query per booking.
+     */
+    public function scopeWithMoney(Builder $q): Builder
+    {
+        if (!$q->getQuery()->columns) {
+            $q->select('bookings.*');
+        }
+
+        return $q->selectRaw("COALESCE((SELECT ib.amount FROM invoice_booking ib JOIN invoices i ON i.id = ib.invoice_id
+                WHERE ib.booking_id = bookings.id AND i.deleted_at IS NULL ORDER BY i.type = 'collated', i.id DESC LIMIT 1), bookings.total_amount) AS due_amount")
+            ->selectRaw('(SELECT COALESCE(SUM(p.amount), 0) FROM booking_payments p WHERE p.booking_id = bookings.id AND p.deleted_at IS NULL) AS paid_amount');
+    }
+
+    /** Invoice actions the booking's company allows: [individual invoice / Normalisée allowed, collation queue allowed]. */
+    public function invoiceModes(): array
+    {
+        $type = $this->company?->invoice_type ?? 'individual';
+
+        return [$type !== 'collate', $type !== 'individual'];
     }
 
     /** Reasons offered when marking a no-show (Settings → Bookings). */
@@ -217,9 +307,10 @@ class Booking extends Model
 
     public function assertNotInvoiced(): void
     {
-        if ($number = $this->invoice()->value('number')) {
+        if ($inv = $this->lockingInvoice()) {
+            $label = $inv->displayNumber();
             throw \Illuminate\Validation\ValidationException::withMessages([
-                'invoice' => "Booking {$this->booking_reference} is locked by invoice {$number}. Delete the invoice first to change anything.",
+                'invoice' => "Booking {$this->booking_reference} is locked by invoice {$label}. Delete the invoice first to change anything.",
             ]);
         }
     }

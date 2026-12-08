@@ -80,6 +80,12 @@ class SettingsController extends Controller
             'document_link_days'   => 'nullable|integer|min:1|max:90',
             'document_categories'  => 'nullable|array|max:30',
             'document_categories.*'=> 'nullable|string|max:120',
+            'payment_banks'        => 'nullable|array|max:30',
+            'payment_banks.*.name' => 'nullable|string|max:120',
+            'payment_banks.*.account_name'   => 'nullable|string|max:160',
+            'payment_banks.*.account_number' => 'nullable|string|max:60',
+            'payment_banks.*.swift'          => 'nullable|string|max:20',
+            'normalisee_url'       => 'nullable|url|max:255',
         ], [
             'no_show_reasons.*.max' => 'A no-show reason can be at most 255 characters.',
             'document_link_days.max' => 'Signing links can last at most 90 days.',
@@ -111,6 +117,18 @@ class SettingsController extends Controller
             $reasons = collect($request->input('no_show_reasons', []))->map(fn ($r) => trim((string) $r))->filter()
                 ->unique(fn ($r) => mb_strtolower($r))->values()->all();
             Setting::set('no_show_reasons', json_encode($reasons, JSON_UNESCAPED_UNICODE), 'bookings');
+        }
+
+        // Payments tab: banks (rows without a name dropped, duplicates by name + account number dropped) and the Normalisée site.
+        if ($request->has('payment_settings_present')) {
+            $banks = collect($request->input('payment_banks', []))
+                ->map(fn ($b) => array_map(fn ($v) => trim((string) $v), array_intersect_key((array) $b + ['name' => '', 'account_name' => '', 'account_number' => '', 'swift' => ''], array_flip(['name', 'account_name', 'account_number', 'swift']))))
+                ->filter(fn ($b) => $b['name'] !== '')
+                ->unique(fn ($b) => mb_strtolower($b['name'] . '|' . $b['account_number']))->values()->all();
+            Setting::set('payment_banks', json_encode($banks, JSON_UNESCAPED_UNICODE), 'payments');
+            if ($request->filled('normalisee_url')) {
+                Setting::set('normalisee_url', $request->input('normalisee_url'), 'payments');
+            }
         }
 
         // Documents tab: link expiry and categories (trimmed, blanks and duplicates dropped, order kept).

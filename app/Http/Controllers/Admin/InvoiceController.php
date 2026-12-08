@@ -1,0 +1,486 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Booking;
+use App\Models\BookingPayment;
+use App\Models\Company;
+use App\Models\Invoice;
+use App\Models\Setting;
+use App\Models\User;
+use App\Services\CollatedInvoice;
+use App\Services\InvoicePdf;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Reservations → Invoices: every invoice (booking, lead, Normalisée-only, collated) with insights, filters and CSV,
+ * the collate dialog, Normalisée numbers, and the collation queue on bookings.
+ */
+class InvoiceController extends Controller
+{
+    public const NORMALISEE_URL = 'https://edef.dgirdc.cd/esfe/pos';
+
+    public function __construct(private CollatedInvoice $collated, private InvoicePdf $pdf) {}
+
+    public static function normaliseeUrl(): string
+    {
+        return Setting::get('normalisee_url', self::NORMALISEE_URL) ?: self::NORMALISEE_URL;
+    }
+
+    /** View tabs: key => [label, filter]. */
+    private function tabs(): array
+    {
+        return [
+            ''           => ['All', fn (Builder $q) => $q],
+            'internal'   => ['Internal', fn (Builder $q) => $q->where('type', 'internal')],
+            'normalisee' => ['Normalisée', fn (Builder $q) => $q->whereNotNull('normalisee_number')],
+            'collated'   => ['Collated', fn (Builder $q) => $q->where('type', 'collated')],
+            'missing'    => ['Missing Normalisée', fn (Builder $q) => $q->whereNull('normalisee_number')],
+        ];
+    }
+
+    private function filtered(Request $request): Builder
+    {
+        $tabs = $this->tabs();
+        $tab = $tabs[(string) $request->query('view')] ?? $tabs[''];
+        $super = $request->user()->isSuperAdmin();
+        $s = trim((string) $request->query('search', ''));
+
+        return $tab[1](Invoice::query())
+            ->when($super && $request->boolean('deleted'), fn ($q) => $q->onlyTrashed())
+            ->when($s !== '', fn ($q) => $q->where(function ($w) use ($s) {
+                $like = '%' . addcslashes($s, '%_\\') . '%';
+                $w->where('number', 'like', $like)->orWhere('normalisee_number', 'like', $like)
+                    ->orWhereHas('bookings', fn ($b) => $b->where('booking_reference', 'like', $like)
+                        ->orWhereRaw("CONCAT(guest_first_name, ' ', guest_last_name) like ?", [$like]))
+                    ->orWhereHas('company', fn ($c) => $c->where('name', 'like', $like))
+                    ->orWhereHas('lead', fn ($l) => $l->where('reference', 'like', $like)->orWhere('organization', 'like', $like));
+            }))
+            ->when(in_array($request->query('type'), ['internal', 'normalisee', 'collated'], true), fn ($q) => $q->where('type', $request->query('type')))
+            ->when($request->query('type') === 'lead', fn ($q) => $q->whereNotNull('lead_id')->whereNull('booking_id'))
+            ->when($request->query('normalisee') === 'has', fn ($q) => $q->whereNotNull('normalisee_number'))
+            ->when($request->query('normalisee') === 'missing', fn ($q) => $q->whereNull('normalisee_number'))
+            ->when($request->integer('company'), fn ($q, $id) => $q->where(fn ($w) => $w->where('company_id', $id)
+                ->orWhereHas('bookings', fn ($b) => $b->where('company_id', $id))))
+            ->when(isset(BookingPayment::METHODS[$request->query('method')]) || isset(Booking::PAYMENT_METHODS[$request->query('method')]),
+                fn ($q) => $q->whereHas('bookings.payments', fn ($p) => $p->where('method', $request->query('method'))))
+            ->when($request->query('from'), fn ($q, $v) => $q->whereDate('issue_date', '>=', $v))
+            ->when($request->query('to'), fn ($q, $v) => $q->whereDate('issue_date', '<=', $v))
+            ->when($request->integer('created_by'), fn ($q, $id) => $q->where('created_by', $id));
+    }
+
+    public function index(Request $request)
+    {
+        $view = (string) $request->query('view');
+        $user = $request->user();
+        $waitingViews = ['waiting', 'queued'];
+
+        $invoices = null;
+        $waiting = null;
+        $totals = null;
+        if (in_array($view, $waitingViews, true)) {
+            // Checked-out stays with no invoice: not queued (waiting) or queued for collation.
+            $waiting = Booking::query()->withMoney()->where('status', 'checked_out')->whereDoesntHave('invoices')
+                ->when($view === 'queued', fn ($q) => $q->whereNotNull('collate_queued_at'), fn ($q) => $q->whereNull('collate_queued_at'))
+                ->when($request->integer('company'), fn ($q, $id) => $q->where('company_id', $id))
+                ->with(['company:id,name,invoice_type', 'room:id,name'])->orderByDesc('check_out')->paginate(25)->withQueryString();
+        } else {
+            $invoices = $this->filtered($request)
+                ->with(['booking:id,booking_reference,guest_first_name,guest_last_name,company_id', 'booking.company:id,name', 'lead:id,reference,organization,contact_name',
+                    'company:id,name', 'creator:id,name', 'normaliseeUser:id,name'])
+                ->withCount('bookings')
+                ->orderByDesc('issue_date')->orderByDesc('id')
+                ->paginate(25)->withQueryString();
+            // Totals of every invoice matching the filters (all pages), shown under the table.
+            $sums = $this->filtered($request)->toBase()->selectRaw('COUNT(*) AS n, COALESCE(SUM(total), 0) AS total, COALESCE(SUM(tax), 0) AS tax')->first();
+            $totals = ['count' => (int) $sums->n, 'total' => (float) $sums->total, 'tax' => (float) $sums->tax,
+                'page_total' => (float) $invoices->getCollection()->sum('total'), 'page_tax' => (float) $invoices->getCollection()->sum('tax')];
+        }
+
+        $payments = $invoices ? $this->paymentsFor($invoices->getCollection()) : [];
+
+        // Insights (whole hotel, not filtered).
+        $month = [today()->startOfMonth(), today()->endOfMonth()];
+        $last = [today()->startOfMonth()->subMonthNoOverflow(), today()->startOfMonth()->subMonthNoOverflow()->endOfMonth()];
+        $invoicedBookings = Booking::query()->withMoney()->whereHas('invoices')->get(['bookings.id', 'bookings.total_amount']);
+        $kpis = [
+            'month_total' => (float) Invoice::whereBetween('issue_date', $month)->sum('total'),
+            'month_count' => Invoice::whereBetween('issue_date', $month)->count(),
+            'last_total'  => (float) Invoice::whereBetween('issue_date', $last)->sum('total'),
+            'missing'     => Invoice::whereNull('normalisee_number')->count(),
+            'waiting'     => Booking::where('status', 'checked_out')->whereDoesntHave('invoices')->whereNull('collate_queued_at')->count(),
+            'queued'      => Booking::where('status', 'checked_out')->whereDoesntHave('invoices')->whereNotNull('collate_queued_at')->count(),
+            'balance'     => round($invoicedBookings->sum(fn ($b) => max(0, (float) $b->due_amount - (float) $b->paid_amount)), 2),
+            'unpaid'      => $invoicedBookings->filter(fn ($b) => (float) $b->due_amount - (float) $b->paid_amount > 0.009)->count(),
+        ];
+
+        $tabCounts = [];
+        foreach ($this->tabs() as $k => [$label, $fn]) {
+            $tabCounts[$k] = $fn(Invoice::query())->count();
+        }
+
+        $collateCompany = $request->integer('collate') ? Company::active()->collating()->find($request->integer('collate')) : null;
+
+        return view('admin.invoices.index', [
+            'invoices'   => $invoices,
+            'totals'     => $totals,
+            'tax'        => Setting::vatLabel(),
+            'waiting'    => $waiting,
+            'payments'   => $payments,
+            'kpis'       => $kpis,
+            'tabs'       => collect($this->tabs())->map(fn ($t) => $t[0])->all(),
+            'tabCounts'  => $tabCounts,
+            'alerts'     => Company::collationAlerts(),
+            'company'    => $request->integer('company') ? Company::withTrashed()->find($request->integer('company')) : null,
+            'creators'   => $user->isSuperAdmin() ? User::whereIn('id', Invoice::withTrashed()->whereNotNull('created_by')->distinct()->pluck('created_by'))->orderBy('name')->get(['id', 'name']) : collect(),
+            'collateCompany' => $collateCompany,
+            'currency'   => Setting::get('currency_symbol', '$'),
+            'normaliseeUrl' => self::normaliseeUrl(),
+        ]);
+    }
+
+    /** invoice id => ['methods' => [labels], 'last' => ?Carbon, 'paid' => float] from the payments of the stays it covers. */
+    private function paymentsFor($invoices): array
+    {
+        $ids = $invoices->pluck('id')->all();
+        if (!$ids) {
+            return [];
+        }
+        $links = DB::table('invoice_booking')->whereIn('invoice_id', $ids)->get(['invoice_id', 'booking_id']);
+        $pays = BookingPayment::whereIn('booking_id', $links->pluck('booking_id')->unique())->get(['booking_id', 'method', 'amount', 'paid_at'])->groupBy('booking_id');
+        $legacy = Booking::whereIn('id', $links->pluck('booking_id')->unique())->pluck('payment_method', 'id');
+
+        $out = [];
+        foreach ($links->groupBy('invoice_id') as $invId => $rows) {
+            $p = $rows->flatMap(fn ($r) => $pays[$r->booking_id] ?? []);
+            $methods = $p->map(fn ($x) => $x->methodLabel())->unique()->values();
+            if ($methods->isEmpty()) {
+                // Payments recorded before payment details existed: the booking's method, if any.
+                $methods = $rows->map(fn ($r) => $legacy[$r->booking_id] ?? null)->filter()
+                    ->map(fn ($m) => BookingPayment::METHODS[$m]['label'] ?? Booking::PAYMENT_METHODS[$m] ?? $m)->unique()->values();
+            }
+            $out[$invId] = ['methods' => $methods->all(), 'last' => $p->max('paid_at'), 'paid' => round((float) $p->sum('amount'), 2)];
+        }
+
+        return $out;
+    }
+
+    public function export(Request $request)
+    {
+        $invoices = $this->filtered($request)->with(['booking', 'lead', 'company', 'creator:id,name'])->withCount('bookings')->orderByDesc('issue_date')->get();
+        $payments = $this->paymentsFor($invoices);
+        $refs = DB::table('invoice_booking')->join('bookings', 'bookings.id', '=', 'invoice_booking.booking_id')
+            ->whereIn('invoice_id', $invoices->pluck('id'))->get(['invoice_id', 'booking_reference'])->groupBy('invoice_id');
+
+        return response()->streamDownload(function () use ($invoices, $payments, $refs) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Invoice', 'Type', 'Normalisée number', 'Normalisée date', 'Invoice date', 'Created', 'Created by', 'Bookings', 'Company / client', 'Payment type', 'Last payment', 'Paid', Setting::vatLabel() . ' rate', Setting::vatLabel(), 'Total', 'Deleted']);
+            foreach ($invoices as $i) {
+                $p = $payments[$i->id] ?? ['methods' => [], 'last' => null, 'paid' => 0];
+                fputcsv($out, [
+                    $i->number, Invoice::TYPES[$i->type]['label'] ?? $i->type, $i->normalisee_number, $i->normalisee_date?->format('Y-m-d'),
+                    $i->issue_date?->format('Y-m-d'), $i->created_at?->format('Y-m-d H:i'), $i->creator->name ?? '',
+                    ($refs[$i->id] ?? collect())->pluck('booking_reference')->join(' '),
+                    $i->company->name ?? $i->booking?->company?->name ?? $i->booking?->guest_name ?? $i->lead?->organization ?? $i->lead?->contact_name ?? '',
+                    implode(', ', $p['methods']), $p['last'] ? Carbon::parse($p['last'])->format('Y-m-d') : '', $p['paid'], $i->tax_exempt ? 'exempt' : (float) $i->tax_rate, $i->tax, $i->total, $i->deleted_at?->format('Y-m-d H:i'),
+                ]);
+            }
+            fclose($out);
+        }, 'invoices-' . now()->format('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** A collated invoice's page; other invoices open where they live (booking / lead page). */
+    public function show(Invoice $invoice)
+    {
+        if ($invoice->type !== 'collated') {
+            return ($url = $invoice->adminUrl()) ? redirect()->to($url) : abort(404);
+        }
+        $invoice->load(['company' => fn ($q) => $q->withTrashed(), 'creator:id,name', 'normaliseeUser:id,name', 'bookings.payments']);
+
+        return view('admin.invoices.collated', [
+            'invoice'  => $invoice,
+            'currency' => Setting::get('currency_symbol', '$'),
+            'hotel'    => Setting::hotelProfile(),
+            'pdf'      => false,
+        ]);
+    }
+
+    public function pdf(Invoice $invoice)
+    {
+        abort_unless($invoice->type === 'collated', 404);
+        if (!$invoice->pdf_public_id && !$invoice->trashed()) {
+            $this->pdf->store($invoice);
+        }
+        $bytes = $this->pdf->fetchStored($invoice);
+        if ($bytes === null) {
+            try {
+                $bytes = $this->pdf->render($invoice);
+            } catch (\Throwable $e) {
+                report($e);
+                return back()->with('error', 'The PDF could not be created: ' . $e->getMessage());
+            }
+        }
+
+        return response($bytes, 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $invoice->pdfFilename() . '"',
+            'Cache-Control'       => 'private, no-store',
+        ]);
+    }
+
+    /** Delete a collated invoice or a Normalisée-only record. Booking and lead invoices are deleted from their own page. */
+    public function destroy(Invoice $invoice)
+    {
+        if ($invoice->type === 'collated') {
+            $this->collated->delete($invoice);
+        } elseif ($invoice->type === 'normalisee') {
+            $invoice->forceFill(['deleted_by' => auth()->id()])->save();
+            $invoice->delete();
+        } else {
+            return back()->with('error', "Invoice {$invoice->number} is deleted from its " . ($invoice->booking_id ? 'booking' : 'lead') . ' page.');
+        }
+
+        return back()->with('success', $invoice->displayNumber() . ' deleted.' . ($invoice->type === 'collated' ? ' Its stays are unlocked.' : ' The booking is unlocked.'));
+    }
+
+    /** Record (or, with "Amend Normalisée numbers", change) the official Normalisée number of an invoice. */
+    public function normalisee(Request $request, Invoice $invoice)
+    {
+        $data = $this->validateNormalisee($request);
+        $user = $request->user();
+        if ($invoice->normalisee_number && $invoice->normalisee_number !== $data['normalisee_number']
+            && !$user->isSuperAdmin() && !$user->hasPermission('invoices', 'normalisee_amend')) {
+            return back()->with('error', 'This invoice already has Normalisée number ' . $invoice->normalisee_number . '. Changing it needs "Amend Normalisée numbers".');
+        }
+        if ($invoice->normalisee_number === $data['normalisee_number'] && $invoice->normalisee_date?->toDateString() === $data['normalisee_date']) {
+            return back()->with('success', 'Normalisée number unchanged.');
+        }
+        $this->assertUniqueNormalisee($data['normalisee_number'], $invoice->id);
+        $old = $invoice->normalisee_number;
+        $this->saveNormalisee(fn () => $invoice->update([
+            'normalisee_number' => $data['normalisee_number'], 'normalisee_date' => $data['normalisee_date'],
+            'normalisee_by' => $user->id, 'normalisee_at' => now(),
+        ]));
+        $invoice->booking?->logToLeads('stay', ($old ? 'Normalisée number changed to ' : 'Normalisée number recorded: ') . $data['normalisee_number'] . ' on ' . $invoice->displayNumber());
+
+        return back()->with('success', ($old ? 'Normalisée number changed' : 'Normalisée number recorded') . ': ' . $data['normalisee_number'] . $this->reusedNote($data['normalisee_number'], $invoice->id));
+    }
+
+    /**
+     * "Send to Normalisée" on a checked-out booking: records the official number. On the booking's own invoice when it
+     * has one; otherwise as a Normalisée-only invoice record, which locks the booking like an invoice.
+     */
+    public function bookingNormalisee(Request $request, Booking $booking)
+    {
+        $data = $this->validateNormalisee($request, true);
+
+        if ($booking->status !== 'checked_out') {
+            return back()->with('error', 'Send to Normalisée once the guest is checked out.');
+        }
+        if (!$booking->invoiceModes()[0]) {
+            return back()->with('error', $booking->company->name . ' is billed by collated invoice only: add the stay to the queue instead.');
+        }
+        if ($own = $booking->invoice) {
+            return $this->normalisee($request, $own);
+        }
+        if ($locking = $booking->lockingInvoice()) {
+            return back()->with('error', "This stay is billed on collated invoice {$locking->number}: record the Normalisée number on that invoice.");
+        }
+        $this->assertUniqueNormalisee($data['normalisee_number']);
+
+        $draft = Invoice::draftFor($booking);
+        $subtotal = (float) $booking->subtotal;
+        $discount = (float) $booking->discount_amount;
+        $total = round((float) $data['amount'], 2);
+        $tax = round(max(0, $total - max(0, $subtotal - $discount)), 2);
+
+        $invoice = $this->saveNormalisee(fn () => DB::transaction(function () use ($booking, $data, $draft, $subtotal, $discount, $total, $tax) {
+            $b = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if ($b->isInvoiced()) {
+                throw ValidationException::withMessages(['normalisee_number' => 'This booking was invoiced in the meantime. Reload the page.']);
+            }
+
+            return Invoice::create([
+                'type'                => 'normalisee',
+                'booking_id'          => $b->id,
+                'company_id'          => $b->company_id,
+                'issue_date'          => $data['normalisee_date'],
+                'normalisee_number'   => $data['normalisee_number'],
+                'normalisee_date'     => $data['normalisee_date'],
+                'normalisee_by'       => auth()->id(),
+                'normalisee_at'       => now(),
+                'items'               => [$draft['line']],
+                'subtotal'            => $subtotal,
+                'discount'            => $discount,
+                'service_charge_rate' => 0,
+                'service_charge'      => 0,
+                'tax_rate'            => max(0, $subtotal - $discount) > 0 ? round($tax / max(0.01, $subtotal - $discount) * 100, 2) : 0,
+                'tax'                 => $tax,
+                'tax_label'           => Setting::vatLabel(),
+                'total'               => $total,
+                'created_by'          => auth()->id(),
+                'booking_snapshot'    => $this->bookingSnapshot($b),
+            ]);
+        }));
+        $booking->logToLeads('stay', "Normalisée invoice {$data['normalisee_number']} recorded for " . Setting::get('currency_symbol', '$') . number_format($total, 2));
+
+        return redirect()->to(route('admin.bookings.show', $booking) . '#invoice')
+            ->with('success', "Normalisée invoice {$invoice->normalisee_number} recorded. The booking is now locked." . $this->reusedNote($invoice->normalisee_number, $invoice->id));
+    }
+
+    /** Add a checked-out stay to its company's collation queue. */
+    public function queue(Booking $booking)
+    {
+        if ($booking->status !== 'checked_out') {
+            return back()->with('error', 'A stay is queued for collation once the guest is checked out.');
+        }
+        if (!$booking->company?->collates()) {
+            return back()->with('error', 'This booking\'s company is not invoiced by collated invoice.');
+        }
+        if ($booking->isInvoiced()) {
+            return back()->with('error', 'This booking is already invoiced.');
+        }
+        $booking->update(['collate_queued_at' => now(), 'collate_queued_by' => auth()->id()]);
+
+        return redirect()->to(route('admin.bookings.show', $booking) . '#invoice')->with('success', "Added to {$booking->company->name}'s collation queue.");
+    }
+
+    public function unqueue(Booking $booking)
+    {
+        if ($booking->isInvoiced()) {
+            return back()->with('error', 'This booking is already invoiced.');
+        }
+        $booking->update(['collate_queued_at' => null, 'collate_queued_by' => null]);
+
+        return redirect()->to(route('admin.bookings.show', $booking) . '#invoice')->with('success', 'Removed from the collation queue.');
+    }
+
+    /** JSON for the collate dialog: the stays that match, their amounts and the totals. */
+    public function collatePreview(Request $request)
+    {
+        [$company, $from, $to, $mode] = $this->collateInput($request);
+        $p = $this->collated->preview($company, $from, $to, $mode);
+        $cur = Setting::get('currency_symbol', '$');
+        $all = $mode === 'B' ? $company->collatableBookings($from, $to, 'A')->whereNull('collate_queued_at')->whereDoesntHave('invoices')->count() : 0;
+
+        return response()->json([
+            'company' => ['id' => $company->id, 'name' => $company->name, 'type' => $company->typeLabel(), 'mode' => $company->defaultCollateMode()],
+            'period'  => $from->format('M Y') . ($from->isSameMonth($to) ? '' : ' – ' . $to->format('M Y')),
+            'lines'   => array_map(fn ($l) => [
+                'id' => $l['booking_id'], 'ref' => $l['booking_ref'], 'guest' => $l['guest'], 'room' => $l['description'],
+                'dates' => Carbon::parse($l['check_in'])->format('d M') . ' – ' . Carbon::parse($l['check_out'])->format('d M Y'),
+                'nights' => $l['qty_label'], 'total' => $l['money']['total'], 'paid' => $l['paid'],
+                'own' => $l['own_invoice'], 'queued' => $l['queued'], 'money' => $l['money'],
+                'url' => route('admin.bookings.show', $l['booking_id']),
+            ], $p['lines']),
+            'totals'   => $p['totals'],
+            'not_queued' => $all, // stays of the period left out of the queue (mode B)
+            'currency' => $cur,
+        ]);
+    }
+
+    public function collate(Request $request)
+    {
+        [$company, $from, $to, $mode] = $this->collateInput($request);
+        $data = $request->validate([
+            'booking_ids'   => 'required|array|min:1|max:500',
+            'booking_ids.*' => 'integer',
+            'issue_date'    => 'required|date',
+            'notes'         => 'nullable|string|max:3000',
+            'terms'         => 'nullable|string|max:5000',
+            'normalisee_number' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9][A-Za-z0-9\-\/\.\s]*$/'],
+            'normalisee_date'   => 'nullable|date|required_with:normalisee_number',
+        ], ['booking_ids.required' => 'Tick at least one stay.', 'normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.']);
+        if (!empty($data['normalisee_number'])) {
+            abort_unless($request->user()->isSuperAdmin() || $request->user()->hasPermission('invoices', 'normalisee'), 403);
+            $data['normalisee_number'] = trim($data['normalisee_number']);
+            $this->assertUniqueNormalisee($data['normalisee_number']);
+        }
+
+        $invoice = $this->saveNormalisee(fn () => $this->collated->create($company, $from, $to, $mode, array_map('intval', $data['booking_ids']), $data));
+        $stored = $this->pdf->store($invoice);
+
+        return redirect()->route('admin.invoices.show', $invoice)->with(
+            $stored ? 'success' : 'error',
+            "Collated invoice {$invoice->number} issued for {$company->name} ({$invoice->bookings()->count()} stays)." . ($stored ? '' : ' Its PDF copy couldn\'t be saved: ' . $invoice->pdf_error)
+        );
+    }
+
+    /** [company, from (start of month), to (end of month), mode] from the collate form / preview query. */
+    private function collateInput(Request $request): array
+    {
+        $data = $request->validate([
+            'company_id' => ['required', 'integer', Rule::exists('companies', 'id')->whereNull('deleted_at')->where('is_active', true)->whereIn('invoice_type', ['collate', 'collate_individual'])],
+            'from'       => 'required|date_format:Y-m',
+            'to'         => 'required|date_format:Y-m',
+            'mode'       => 'required|in:A,B',
+        ], ['company_id.exists' => 'Pick an active company that is invoiced by collated invoice.']);
+        $from = Carbon::createFromFormat('!Y-m', $data['from'])->startOfMonth();
+        $to = Carbon::createFromFormat('!Y-m', $data['to'])->endOfMonth()->startOfDay();
+        if ($to->lt($from)) {
+            throw ValidationException::withMessages(['to' => 'The end month must be after the start month.']);
+        }
+        if ($from->gt(today()->endOfMonth())) {
+            throw ValidationException::withMessages(['from' => 'The period can\'t start in the future.']);
+        }
+
+        return [Company::findOrFail($data['company_id']), $from, $to, $data['mode']];
+    }
+
+    private function validateNormalisee(Request $request, bool $withAmount = false): array
+    {
+        $request->merge(['normalisee_number' => trim((string) $request->input('normalisee_number'))]);
+
+        return $request->validateWithBag('normalisee', [
+            'normalisee_number' => ['required', 'string', 'max:60', 'regex:/^[A-Za-z0-9][A-Za-z0-9\-\/\.\s]*$/'],
+            'normalisee_date'   => 'required|date|before_or_equal:today',
+            ...($withAmount ? ['amount' => 'required|numeric|min:0|max:99999999'] : []),
+        ], [
+            'normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.',
+            'normalisee_date.before_or_equal' => 'The Normalisée invoice date can\'t be in the future.',
+        ], ['normalisee_number' => 'Normalisée invoice number', 'normalisee_date' => 'Normalisée invoice date', 'amount' => 'amount on the Normalisée invoice']);
+    }
+
+    private function assertUniqueNormalisee(string $number, ?int $exceptId = null): void
+    {
+        $other = Invoice::where('normalisee_number', $number)->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))->first();
+        if ($other) {
+            throw ValidationException::withMessages(['normalisee_number' => "Normalisée number {$number} is already on invoice {$other->displayNumber()}."])->errorBag('normalisee');
+        }
+    }
+
+    /** Run a save that writes a Normalisée number; a race on the unique index becomes a friendly error. */
+    private function saveNormalisee(callable $save)
+    {
+        try {
+            return $save();
+        } catch (UniqueConstraintViolationException $e) {
+            throw ValidationException::withMessages(['normalisee_number' => 'That Normalisée number was just recorded on another invoice.'])->errorBag('normalisee');
+        }
+    }
+
+    /** " (It was on deleted invoice X.)" when a deleted invoice had the same number. */
+    private function reusedNote(string $number, int $exceptId): string
+    {
+        $deleted = Invoice::onlyTrashed()->where('normalisee_number', $number)->whereKeyNot($exceptId)->first();
+
+        return $deleted ? " Note: it was on deleted invoice {$deleted->displayNumber()}." : '';
+    }
+
+    private function bookingSnapshot(Booking $b): array
+    {
+        return [
+            'reference' => $b->booking_reference, 'name' => $b->guest_name, 'email' => $b->guest_email, 'phone' => $b->guest_phone,
+            'check_in' => $b->check_in->toDateString(), 'check_out' => $b->check_out->toDateString(), 'nights' => $b->nights,
+            'adults' => $b->adults, 'children' => $b->children, 'payment_status' => $b->payment_status,
+            'payment_method' => $b->payment_method, 'booking_total' => $b->total_amount, 'company' => $b->company?->name,
+        ];
+    }
+}

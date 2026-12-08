@@ -34,6 +34,10 @@
                         type="button" role="tab">Security</button>
                 </li>
                 <li class="nav-item px-1" role="presentation">
+                    <button class="nav-link px-3 text-dark" id="payments-tab" data-bs-toggle="tab" data-bs-target="#payments"
+                        type="button" role="tab">Payments</button>
+                </li>
+                <li class="nav-item px-1" role="presentation">
                     <button class="nav-link px-3 text-dark" id="documents-tab" data-bs-toggle="tab" data-bs-target="#documents"
                         type="button" role="tab">Documents</button>
                 </li>
@@ -582,6 +586,46 @@
                         </div>
                     </div>
 
+                    <!-- Payments Tab -->
+                    <div class="tab-pane fade" id="payments" role="tabpanel">
+                        @php $__banks = old('payment_banks', \App\Models\BookingPayment::banks()); @endphp
+                        <input type="hidden" name="payment_settings_present" value="1">
+                        <h6 class="mb-1">Banks</h6>
+                        <p class="text-muted small mb-3">Card payments name the bank that processed them, and bank transfers the hotel account they were received into. Add the hotel's accounts here; the account number helps staff pick the right one.</p>
+                        <div class="d-none d-md-flex gap-2 small text-muted mb-1" style="max-width:900px;"><span style="flex:2;">Bank name *</span><span style="flex:2;">Account name</span><span style="flex:2;">Account number</span><span style="flex:1.3;">SWIFT</span><span style="width:38px;"></span></div>
+                        <div id="pbList" class="d-flex flex-column gap-2 mb-2" style="max-width:900px;">
+                            @foreach($__banks as $i => $bk)
+                                <div class="d-flex flex-wrap flex-md-nowrap gap-2 ns-row">
+                                    <input type="text" name="payment_banks[{{ $i }}][name]" class="form-control form-control-sm" style="flex:2;" value="{{ $bk['name'] ?? '' }}" maxlength="120" placeholder="e.g. Rawbank" aria-label="Bank name">
+                                    <input type="text" name="payment_banks[{{ $i }}][account_name]" class="form-control form-control-sm" style="flex:2;" value="{{ $bk['account_name'] ?? '' }}" maxlength="160" aria-label="Account name">
+                                    <input type="text" name="payment_banks[{{ $i }}][account_number]" class="form-control form-control-sm" style="flex:2;" value="{{ $bk['account_number'] ?? '' }}" maxlength="60" aria-label="Account number">
+                                    <input type="text" name="payment_banks[{{ $i }}][swift]" class="form-control form-control-sm" style="flex:1.3;" value="{{ $bk['swift'] ?? '' }}" maxlength="20" aria-label="SWIFT">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ns-del" title="Remove"><i class="bi bi-x-lg"></i></button>
+                                </div>
+                            @endforeach
+                        </div>
+                        @error('payment_banks.*.name')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
+                        <button type="button" class="btn btn-sm btn-outline-secondary mb-4" id="pbAdd"><i class="bi bi-plus-lg me-1"></i>Add bank</button>
+                        <template id="pbTpl">
+                            <div class="d-flex flex-wrap flex-md-nowrap gap-2 ns-row">
+                                <input type="text" data-f="name" class="form-control form-control-sm" style="flex:2;" maxlength="120" placeholder="e.g. Rawbank" aria-label="Bank name">
+                                <input type="text" data-f="account_name" class="form-control form-control-sm" style="flex:2;" maxlength="160" aria-label="Account name">
+                                <input type="text" data-f="account_number" class="form-control form-control-sm" style="flex:2;" maxlength="60" aria-label="Account number">
+                                <input type="text" data-f="swift" class="form-control form-control-sm" style="flex:1.3;" maxlength="20" aria-label="SWIFT">
+                                <button type="button" class="btn btn-sm btn-outline-secondary ns-del" title="Remove"><i class="bi bi-x-lg"></i></button>
+                            </div>
+                        </template>
+
+                        <h6 class="mb-1">Normalisée (DGI)</h6>
+                        <p class="text-muted small mb-2">"Send to Normalisée" opens this page in a new tab, where staff create the official invoice, then type its number back here.</p>
+                        <input type="url" name="normalisee_url" class="form-control form-control-sm mb-4 @error('normalisee_url') is-invalid @enderror" style="max-width:520px;" value="{{ old('normalisee_url', \App\Http\Controllers\Admin\InvoiceController::normaliseeUrl()) }}">
+                        <div>
+                        @canroute('admin.settings.update')
+                        <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save Payment Settings</button>
+                        @endcanroute
+                        </div>
+                    </div>
+
                     <!-- Documents Tab -->
                     <div class="tab-pane fade" id="documents" role="tabpanel">
                         @php $__dcats = old('document_categories', \App\Models\Document::categories()); @endphp
@@ -819,6 +863,21 @@
             if (!list) return;
             document.getElementById('nsReasonAdd').addEventListener('click', () => {
                 list.appendChild(document.getElementById('nsReasonTpl').content.cloneNode(true));
+                list.lastElementChild.querySelector('input').focus();
+            });
+            list.addEventListener('click', e => { const b = e.target.closest('.ns-del'); if (b) b.closest('.ns-row').remove(); });
+        });
+
+        // Banks (Payments tab): add / remove rows; new rows get the next index.
+        document.addEventListener('DOMContentLoaded', function () {
+            const list = document.getElementById('pbList');
+            if (!list) return;
+            let n = list.children.length + 1000;
+            document.getElementById('pbAdd').addEventListener('click', () => {
+                const row = document.getElementById('pbTpl').content.cloneNode(true);
+                row.querySelectorAll('[data-f]').forEach(el => el.name = 'payment_banks[' + n + '][' + el.dataset.f + ']');
+                n++;
+                list.appendChild(row);
                 list.lastElementChild.querySelector('input').focus();
             });
             list.addEventListener('click', e => { const b = e.target.closest('.ns-del'); if (b) b.closest('.ns-row').remove(); });

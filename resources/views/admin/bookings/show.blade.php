@@ -15,13 +15,30 @@
     $guest = $booking->guest;
     $seeContacts = \App\Support\Contact::visible();
     $wa = $seeContacts ? preg_replace('/\D+/', '', (string) $booking->guest_phone) : '';
-    $invoice = $booking->invoice;
-    $locked = (bool) $invoice; // an invoiced booking is frozen until the invoice is deleted
+    $invoice = $booking->invoice;            // its own invoice (internal or Normalisée-only)
+    $lockInv = $booking->lockingInvoice();   // own invoice, else a collated one
+    $locked = (bool) $lockInv; // an invoiced booking is frozen until the invoice is deleted
+    [$allowIndividual, $allowQueue] = $booking->invoiceModes();
+    $company = $booking->company;
     $canStatus = $me->canRoute('admin.bookings.status') && !$locked;
-    $canPayment = $me->canRoute('admin.bookings.payment') && !$locked;
+    // Payments can still be recorded on an invoiced booking (companies often pay after the invoice).
+    $canRecordPay = $me->canRoute('admin.bookings.payments.store') && $booking->payment_status !== 'refunded';
+    $canRefund = $me->canRoute('admin.bookings.payment');
+    $canDelPay = $me->canRoute('admin.bookings.payments.destroy') && (!$locked || $me->isSuperAdmin());
+    $canProof = $me->canRoute('admin.bookings.payments.proof');
+    $due = $booking->amountDue();
+    $paidSum = round((float) $booking->payments->sum('amount'), 2);
+    $balance = round(max(0, $due - $paidSum), 2);
+    $paidPct = $due > 0 ? min(100, round($paidSum / $due * 100)) : 0;
+    $legacyPay = $booking->payments->isEmpty() && $deletedPayments->isEmpty() && in_array($booking->payment_status, ['paid', 'partial'], true);
+    $upgradable = $invoice && $invoice->type === 'normalisee' && $lockInv?->is($invoice);
+    $canNormalisee = $me->canRoute('admin.invoices.booking-normalisee');
+    $canAmendNormalisee = $me->isSuperAdmin() || $me->hasPermission('invoices', 'normalisee_amend');
+    $canQueue = $me->canRoute('admin.bookings.queue');
+    $canCompany = $me->canRoute('admin.bookings.company') && !$locked;
     $canPrice = $me->canRoute('admin.bookings.price') && !$locked;
     $canDates = $me->canRoute('admin.bookings.dates') && !$locked;
-    $canInvoice = !$locked && $booking->isComplete() && $me->canRoute('admin.bookings.invoice.store');
+    $canInvoice = (!$locked || $upgradable) && $allowIndividual && $booking->isComplete() && $me->canRoute('admin.bookings.invoice.store');
     $canEmail = $me->canRoute('admin.bookings.send-confirmation-email') && $booking->guest_email;
     $canCancel = $canStatus && $me->hasPermission('bookings', 'cancel');
     $canNoShow = $me->canRoute('admin.bookings.no-show') && !$locked;
@@ -132,6 +149,15 @@
 
     .bk-mail { padding:11px 18px; border-bottom:1px solid var(--line); }
     .bk-mail:last-child { border-bottom:0; }
+    .bk-paybar { margin-top:14px; padding:14px 16px; background:#F7F8FA; border-radius:12px; }
+    .bk-progress { height:6px; background:#E5E7EB; border-radius:999px; overflow:hidden; }
+    .bk-progress span { display:block; height:100%; background:linear-gradient(90deg, #16A34A, #22C55E); border-radius:999px; transition:width .4s; }
+    .bk-pay { display:flex; gap:12px; align-items:flex-start; padding:12px 0; border-bottom:1px solid var(--line); }
+    .bk-pay:last-of-type { border-bottom:0; }
+    .bk-pay .ic { width:34px; height:34px; border-radius:10px; background:#FBF6E6; color:var(--gold7); display:flex; align-items:center; justify-content:center; flex:none; }
+    .bk-inv { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:12px 14px; border:1px solid var(--line); border-radius:10px; margin-bottom:10px; }
+    .bk-inv .ic { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; flex:none; font-size:1.05rem; }
+    .bk-nrow { display:flex; gap:10px; align-items:center; padding:10px 14px; border-radius:10px; background:#ECFDF3; color:#166534; margin-bottom:10px; }
     .bk-tl { list-style:none; margin:0; padding:0; }
     .bk-tl li { position:relative; padding:0 0 12px 20px; }
     .bk-tl li:last-child { padding-bottom:0; }
@@ -225,7 +251,7 @@
         </div>
     @endif
     @if($locked)
-        <div class="bk-alert info"><i class="bi bi-lock-fill"></i><div><b>Locked by invoice {{ $invoice->number }}.</b> Status, payment and the booking itself can't be changed. Delete the invoice first to make a change.</div></div>
+        <div class="bk-alert info"><i class="bi bi-lock-fill"></i><div><b>Locked by {{ $lockInv->type === 'collated' ? 'collated invoice' : ($lockInv->type === 'normalisee' ? 'Normalisée invoice' : 'invoice') }} {{ $lockInv->number ?? $lockInv->normalisee_number }}.</b> Status, dates, price and company can't be changed (payments can still be recorded). Delete the invoice first to make a change.</div></div>
     @endif
     @if($notice)<div class="bk-alert {{ $notice[0] }}"><i class="bi {{ $notice[1] }}"></i><div>{{ $notice[2] }}</div></div>@endif
 
@@ -265,8 +291,13 @@
             </section>
 
             {{-- Payment --}}
-            <section class="bk-card">
-                <div class="bk-h"><h2><i class="bi bi-receipt"></i>Payment</h2>@if($pay)<span class="bk-small fw-semibold" style="color:{{ $pay['fg'] }};">{{ $pay['label'] }}@if($booking->payment_method) · {{ Booking::PAYMENT_METHODS[$booking->payment_method] ?? \Illuminate\Support\Str::headline($booking->payment_method) }}@endif</span>@endif</div>
+            <section class="bk-card" id="payments">
+                <div class="bk-h"><h2><i class="bi bi-receipt"></i>Payment</h2>
+                    <div class="d-flex align-items-center gap-2">
+                        @if($pay)<span class="bk-pill" style="background:{{ $pay['fg'] }}17;color:{{ $pay['fg'] === '#9CA3AF' ? '#4B5563' : $pay['fg'] }};"><i class="d"></i>{{ $pay['label'] }}</span>@endif
+                        @if($canRecordPay)<button type="button" class="bk-btn sm gold" data-bs-toggle="modal" data-bs-target="#paymentModal"><i class="bi bi-plus-lg"></i>Record payment</button>@endif
+                    </div>
+                </div>
                 <div class="bk-b">
                     <table class="bk-rows">
                         <tr><td>{{ $nights }} {{ \Illuminate\Support\Str::plural('night', $nights) }} × {{ $money($booking->price_per_night) }}@if($canPrice) <button type="button" class="bk-btn sm ms-2" data-bs-toggle="collapse" data-bs-target="#bkPrice" aria-expanded="false" aria-controls="bkPrice"><i class="bi bi-pencil"></i>Change price</button>@endif</td><td>{{ $money($booking->subtotal) }}</td></tr>
@@ -287,47 +318,125 @@
                             </form>
                         </div>
                     @endif
-                    @if($canPayment)
-                        <form method="POST" action="{{ route('admin.bookings.payment', $booking) }}" class="row g-2 align-items-end mt-2 pt-3" style="border-top:1px dashed var(--line2);">
-                            @csrf @method('PATCH')
-                            <div class="col-sm-4">
-                                <label class="form-label bk-small bk-muted mb-1" for="bkPayStatus">Payment status</label>
-                                <select id="bkPayStatus" name="payment_status" class="form-select form-select-sm">
-                                    @foreach(Booking::PAYMENT_STYLES as $k => $p)<option value="{{ $k }}" @selected($booking->payment_status === $k)>{{ $p['label'] }}</option>@endforeach
-                                </select>
+                    {{-- Paid so far --}}
+                    <div class="bk-paybar">
+                        <div class="d-flex justify-content-between flex-wrap gap-2 align-items-end">
+                            <div><div class="bk-cap mb-1">{{ $lockInv ? 'Invoiced amount' : 'Amount due' }}</div><div class="fw-semibold" style="font-size:1.05rem;">{{ $money($due) }}</div></div>
+                            <div class="text-center"><div class="bk-cap mb-1">Paid</div><div class="fw-semibold" style="font-size:1.05rem;color:#15803D;">{{ $money($paidSum) }}</div></div>
+                            <div class="text-end"><div class="bk-cap mb-1">Balance</div><div class="fw-semibold" style="font-size:1.05rem;{{ $balance > 0 ? 'color:#B45309;' : '' }}">{{ $balance > 0 ? $money($balance) : 'Nothing due' }}</div></div>
+                        </div>
+                        <div class="bk-progress mt-2" role="progressbar" aria-valuenow="{{ $paidPct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Paid {{ $paidPct }}%"><span style="width:{{ $paidPct }}%;"></span></div>
+                        @if($lockInv && abs($due - (float) $booking->total_amount) >= 0.01)<div class="bk-small bk-muted mt-1">The invoice adds {{ \App\Models\Setting::vatLabel() }} / extras: booking total {{ $money($booking->total_amount) }}.</div>@endif
+                    </div>
+
+                    @forelse($booking->payments as $pm)
+                        <div class="bk-pay">
+                            <span class="ic"><i class="bi {{ $pm->methodIcon() }}"></i></span>
+                            <div style="min-width:0;flex:1;">
+                                <div class="d-flex justify-content-between gap-2 flex-wrap">
+                                    <span class="fw-semibold">{{ $pm->methodLabel() }}@if($pm->reference) <span class="bk-muted fw-normal">· {{ $pm->reference }}</span>@endif</span>
+                                    <span class="fw-semibold" style="font-variant-numeric:tabular-nums;">{{ $money($pm->amount) }}</span>
+                                </div>
+                                <div class="bk-small bk-muted">{{ $pm->paid_at->format('d M Y') }}@foreach($pm->detailRows() as $k => $v)@if($v !== $pm->reference) · {{ $k }}: {{ $v }}@endif @endforeach</div>
+                                <div class="bk-small bk-muted">Recorded by {{ $pm->creator->name ?? 'System' }}, {{ $pm->created_at->format('d M, H:i') }}</div>
                             </div>
-                            <div class="col-sm-5">
-                                <label class="form-label bk-small bk-muted mb-1" for="bkPayMethod">Method</label>
-                                <select id="bkPayMethod" name="payment_method" class="form-select form-select-sm">
-                                    <option value="">Not recorded</option>
-                                    @if($booking->payment_method && !isset(Booking::PAYMENT_METHODS[$booking->payment_method]))<option value="" selected>{{ \Illuminate\Support\Str::headline($booking->payment_method) }}</option>@endif
-                                    @foreach(Booking::PAYMENT_METHODS as $k => $label)<option value="{{ $k }}" @selected($booking->payment_method === $k)>{{ $label }}</option>@endforeach
-                                </select>
+                            <div class="d-flex gap-1 align-items-start">
+                                @if($pm->proof_public_id)
+                                    @if($canProof)<a href="{{ route('admin.bookings.payments.proof', [$booking, $pm]) }}" target="_blank" rel="noopener" class="bk-btn sm" title="{{ $pm->proof_name }}"><i class="bi {{ $pm->proof_format === 'pdf' ? 'bi-file-earmark-pdf' : 'bi-image' }}"></i>Proof</a>
+                                    @else<span class="bk-small bk-muted" title="Proof attached"><i class="bi bi-paperclip"></i></span>@endif
+                                @endif
+                                @if($canDelPay)
+                                    <form method="POST" action="{{ route('admin.bookings.payments.destroy', [$booking, $pm]) }}" class="m-0" data-confirm="Remove this {{ $pm->methodLabel() }} payment of {{ $money($pm->amount) }}? It stays in History.">@csrf @method('DELETE')
+                                        <button class="bk-btn sm icon" style="width:30px;color:#B91C1C;" aria-label="Remove payment"><i class="bi bi-trash"></i></button></form>
+                                @endif
                             </div>
-                            <div class="col-sm-3"><button class="bk-btn sm w-100"><i class="bi bi-check2"></i>Save payment</button></div>
+                        </div>
+                    @empty
+                        <div class="bk-small bk-muted mt-3">
+                            @if($legacyPay)Marked {{ $pay['label'] ?? '' }}@if($booking->payment_method) by {{ Booking::PAYMENT_METHODS[$booking->payment_method] ?? $booking->payment_method }}@endif before payment details were recorded.
+                            @else No payment recorded yet.@endif
+                        </div>
+                    @endforelse
+
+                    @if($canRefund && ($booking->payments->isNotEmpty() || $booking->payment_status === 'refunded' || $legacyPay))
+                        <form method="POST" action="{{ route('admin.bookings.payment', $booking) }}" class="mt-3 pt-3 d-flex align-items-center justify-content-between gap-2" style="border-top:1px dashed var(--line2);"
+                              data-confirm="{{ $booking->payment_status === 'refunded' ? 'Clear the refund? The status goes back to what the payments say.' : 'Mark this booking\'s payment as refunded?' }}">
+                            @csrf @method('PATCH')<input type="hidden" name="refunded" value="{{ $booking->payment_status === 'refunded' ? 0 : 1 }}">
+                            <span class="bk-small bk-muted">{{ $booking->payment_status === 'refunded' ? 'Marked refunded: no new payments can be recorded.' : 'Money returned to the guest?' }}</span>
+                            <button class="bk-btn sm"><i class="bi bi-arrow-counterclockwise"></i>{{ $booking->payment_status === 'refunded' ? 'Clear refund' : 'Mark refunded' }}</button>
                         </form>
                     @endif
                 </div>
             </section>
 
-            {{-- Invoice (after check-out) --}}
-            @if($booking->isComplete() || $locked)
+            {{-- Invoice (after check-out): what it offers depends on the company's invoice type --}}
+            @if($booking->isComplete() || $locked || $booking->collate_queued_at)
+            @php $liveInvoices = $invoices->whereNull('deleted_at')->sortBy(fn ($i) => $i->type === 'collated' ? 1 : 0); @endphp
             <section class="bk-card" id="invoice">
-                <div class="bk-h"><h2><i class="bi bi-file-earmark-text"></i>Invoice</h2>@if($locked)<span class="bk-pill" style="background:#EFF4FF;color:#1D4ED8;"><i class="bi bi-lock-fill"></i>Booking locked</span>@endif</div>
-                <div class="bk-b d-flex align-items-center gap-3 flex-wrap">
-                    @if($locked)
-                        <div style="flex:1;min-width:200px;">
-                            <div class="fw-semibold">{{ $invoice->number }} <span class="fw-bold ms-2">{{ $money($invoice->total) }}</span></div>
-                            <div class="bk-small bk-muted">Issued {{ $invoice->issue_date->format('d M Y') }} by {{ $invoice->creator->name ?? 'System' }}@if(abs((float) $invoice->total - (float) $booking->total_amount) >= 0.01) · booking total {{ $money($booking->total_amount) }}@endif</div>
+                <div class="bk-h"><h2><i class="bi bi-file-earmark-text"></i>Invoice</h2>
+                    <div class="d-flex gap-2 align-items-center">
+                        @if($company)<span class="bk-pill" style="background:#F3F4F6;color:#4B5563;" title="{{ \App\Models\Company::INVOICE_TYPES[$company->invoice_type]['hint'] ?? '' }}"><i class="bi bi-buildings"></i>{{ $company->typeLabel() }}</span>@endif
+                        @if($locked)<span class="bk-pill" style="background:#EFF4FF;color:#1D4ED8;"><i class="bi bi-lock-fill"></i>Booking locked</span>
+                        @elseif($booking->collate_queued_at)<span class="bk-pill" style="background:#FBF6E6;color:var(--gold7);"><i class="bi bi-inboxes"></i>In collation queue</span>@endif
+                    </div>
+                </div>
+                <div class="bk-b">
+                    @foreach($liveInvoices as $inv)
+                        @php $ts = $inv->typeStyle(); @endphp
+                        <div class="bk-inv">
+                            <span class="ic" style="background:{{ $ts['bg'] }};color:{{ $ts['fg'] }};"><i class="bi {{ $ts['icon'] }}"></i></span>
+                            <div style="flex:1;min-width:200px;">
+                                <div class="fw-semibold">{{ $inv->number ?? 'Normalisée only' }} <span class="bk-pill ms-1" style="background:{{ $ts['bg'] }};color:{{ $ts['fg'] }};">{{ $ts['label'] }}</span> <span class="fw-bold ms-2">{{ $money($inv->type === 'collated' ? (collect($inv->items)->firstWhere('booking_id', $booking->id)['money']['total'] ?? $inv->total) : $inv->total) }}</span>@if($inv->type === 'collated')<span class="bk-small bk-muted"> of {{ $money($inv->total) }}</span>@endif</div>
+                                <div class="bk-small bk-muted">Issued {{ $inv->issue_date?->format('d M Y') }} by {{ $inv->creator->name ?? 'System' }}@if($inv->type === 'collated') · {{ $inv->period_from?->format('M Y') }}{{ $inv->period_to && !$inv->period_to->isSameMonth($inv->period_from) ? ' – ' . $inv->period_to->format('M Y') : '' }}@endif</div>
+                                <div class="mt-1">
+                                    @if($inv->normalisee_number)
+                                        <span class="bk-small" style="color:#15803D;"><i class="bi bi-patch-check-fill me-1"></i>Normalisée <b>{{ $inv->normalisee_number }}</b> · {{ $inv->normalisee_date?->format('d M Y') }}@if($inv->normaliseeUser) · {{ $inv->normaliseeUser->name }}@endif</span>
+                                        @if($canNormalisee && $canAmendNormalisee)<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline bk-small" data-nrm-edit data-action="{{ route('admin.invoices.normalisee', $inv) }}" data-number="{{ $inv->normalisee_number }}" data-date="{{ $inv->normalisee_date?->toDateString() }}" data-title="Amend Normalisée number"><i class="bi bi-pencil"></i> Amend</button>@endif
+                                    @elseif($canNormalisee)
+                                        <button type="button" class="bk-btn sm" style="color:#B45309;border-color:#FCE3B6;background:#FEF5E7;" data-nrm-edit data-open-dgi="invoice-{{ $inv->id }}" data-action="{{ route('admin.invoices.normalisee', $inv) }}" data-number="" data-date="{{ today()->toDateString() }}" data-title="Normalisée number for {{ $inv->number }}"><i class="bi bi-send"></i><span>Send to Normalisée</span></button>
+                                    @else
+                                        <span class="bk-small" style="color:#B45309;"><i class="bi bi-exclamation-circle me-1"></i>No Normalisée number yet</span>
+                                    @endif
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2 flex-wrap">
+                                @if($inv->type === 'collated')
+                                    @if($me->canRoute('admin.invoices.show'))<a href="{{ route('admin.invoices.show', $inv) }}" target="_blank" class="bk-btn dark"><i class="bi bi-printer"></i>Open</a>@endif
+                                @else
+                                    @if($inv->type === 'internal' && $me->canRoute('admin.bookings.invoice.show'))<a href="{{ route('admin.bookings.invoice.show', $booking) }}" target="_blank" class="bk-btn dark"><i class="bi bi-printer"></i>Open / print</a>@endif
+                                    @canroute('admin.bookings.invoice.destroy')
+                                    <form method="POST" action="{{ route('admin.bookings.invoice.destroy', $booking) }}" class="m-0" data-confirm="{{ 'Delete ' . ($inv->number ? 'invoice ' . $inv->number : 'Normalisée record ' . $inv->normalisee_number) . '? The booking is unlocked and the super admin is told.' }}">@csrf @method('DELETE')
+                                        <button class="bk-btn" style="color:#B91C1C;"><i class="bi bi-trash"></i>Delete</button></form>
+                                    @endcanroute
+                                @endif
+                            </div>
                         </div>
-                        @if($me->canRoute('admin.bookings.invoice.show'))<a href="{{ route('admin.bookings.invoice.show', $booking) }}" target="_blank" class="bk-btn dark"><i class="bi bi-printer"></i>Open / print</a>@endif
-                        @canroute('admin.bookings.invoice.destroy')
-                        <form method="POST" action="{{ route('admin.bookings.invoice.destroy', $booking) }}" class="m-0" data-confirm="{{ 'Delete invoice ' . $invoice->number . '? The booking is unlocked and the super admin is told.' }}">@csrf @method('DELETE')
-                            <button class="bk-btn" style="color:#B91C1C;"><i class="bi bi-trash"></i>Delete invoice</button></form>
-                        @endcanroute
-                    @else
-                        <div style="flex:1;min-width:200px;" class="bk-small bk-sub">No invoice yet. Check the payment status first: once the invoice is generated nothing on this booking can change.</div>
-                        @if($canInvoice)<button type="button" class="bk-btn gold" data-bs-toggle="modal" data-bs-target="#invoiceModal"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
+                    @endforeach
+
+                    @if(!$locked || $upgradable)
+                        @if($booking->collate_queued_at)
+                            <div class="bk-nrow" style="background:#FBF6E6;color:var(--gold7);">
+                                <i class="bi bi-inboxes"></i>
+                                <div style="flex:1;" class="bk-small">Queued for {{ $company->name ?? 'the company' }}'s collated invoice since {{ $booking->collate_queued_at->format('d M Y') }}@if($booking->queuedBy) by {{ $booking->queuedBy->name }}@endif.</div>
+                                @if($canQueue)<form method="POST" action="{{ route('admin.bookings.unqueue', $booking) }}" class="m-0">@csrf @method('DELETE')<button class="bk-btn sm">Remove from queue</button></form>@endif
+                            </div>
+                        @endif
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div style="flex:1;min-width:220px;" class="bk-small bk-sub">
+                                @if($upgradable) Recorded with Normalisée only. Generate our own invoice too if the guest needs one (the Normalisée number is kept).
+                                @elseif($allowIndividual && $allowQueue) Invoice this stay on its own, or queue it for {{ $company->name }}'s collated invoice.
+                                @elseif($allowQueue) {{ $company->name }} is billed once for the period: queue the stay for its collated invoice.
+                                @else Check the payment first: once invoiced, the booking can't change (payments can still be added).
+                                @endif
+                            </div>
+                            @if($allowQueue && !$booking->collate_queued_at && !$upgradable && $canQueue && $booking->isComplete())
+                                <form method="POST" action="{{ route('admin.bookings.queue', $booking) }}" class="m-0">@csrf<button class="bk-btn"><i class="bi bi-inboxes"></i>Add to queue</button></form>
+                            @endif
+                            @if($allowIndividual && !$invoice && $canNormalisee && $booking->isComplete())
+                                <button type="button" class="bk-btn" data-bs-toggle="modal" data-bs-target="#normaliseeModal" data-open-dgi="booking-{{ $booking->id }}"><i class="bi bi-send"></i><span>Send to Normalisée</span></button>
+                            @endif
+                            @if($canInvoice)<button type="button" class="bk-btn gold" data-bs-toggle="modal" data-bs-target="#invoiceModal"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
+                        </div>
                     @endif
                 </div>
             </section>
@@ -406,7 +515,25 @@
                         <dt>Email</dt><dd>@if($booking->guest_email && $seeContacts)<a href="mailto:{{ $booking->guest_email }}">{{ $booking->guest_email }}</a>@elseif($booking->guest_email) @contactEmail($booking->guest_email) @else—@endif</dd>
                         <dt>Phone</dt><dd>@if($booking->guest_phone && $seeContacts)<a href="tel:{{ $booking->guest_phone }}">{{ $booking->guest_phone }}</a>@elseif($booking->guest_phone) @contactPhone($booking->guest_phone) @else—@endif</dd>
                         @if($guest)<dt>Past stays</dt><dd>{{ (int) $guest->total_stays }}@if((float) $guest->total_spent > 0) <span class="bk-muted">· {{ $money($guest->total_spent) }} spent</span>@endif</dd>@endif
+                        <dt>Company</dt>
+                        <dd class="d-flex justify-content-between gap-2 align-items-start">
+                            <span>@if($company)@if($me->canRoute('admin.companies.edit'))<a href="{{ route('admin.companies.edit', $company) }}">{{ $company->name }}</a>@else{{ $company->name }}@endif<span class="d-block bk-small bk-muted">{{ $company->typeLabel() }}</span>@else<span class="bk-muted">None · billed to the guest</span>@endif</span>
+                            @if($canCompany)<button type="button" class="btn btn-link btn-sm p-0 bk-small" data-bs-toggle="collapse" data-bs-target="#bkCompany" aria-expanded="false" aria-controls="bkCompany"><i class="bi bi-pencil"></i> {{ $company ? 'Change' : 'Add' }}</button>@endif
+                        </dd>
                     </dl>
+                    @if($canCompany)
+                        <div class="collapse {{ $errors->has('company_id') ? 'show' : '' }}" id="bkCompany">
+                            <form method="POST" action="{{ route('admin.bookings.company', $booking) }}" class="mt-2 pt-2" style="border-top:1px dashed var(--line2);">
+                                @csrf @method('PATCH')
+                                <select name="company_id" class="form-select form-select-sm" data-dx-picker data-url="{{ route('admin.companies.search') }}" data-placeholder="Search companies…">
+                                    @if($company)<option value="{{ $company->id }}" selected>{{ $company->name }}</option>@endif
+                                </select>
+                                @error('company_id')<div class="text-danger bk-small">{{ $message }}</div>@enderror
+                                <div class="d-flex justify-content-between align-items-center mt-2"><span class="bk-small bk-muted">Clear it to bill the guest.</span><button class="bk-btn sm"><i class="bi bi-check2"></i>Save</button></div>
+                            </form>
+                        </div>
+                        @include('admin.documents._picker')
+                    @endif
                     @if($otherStays->isNotEmpty())
                         <div class="mt-3 pt-3" style="border-top:1px solid var(--line);">
                             <div class="bk-small bk-muted mb-1">Other bookings</div>
@@ -435,10 +562,14 @@
                             [$booking->thank_you_sent_at, 'Thank-you email sent'],
                             [$booking->review?->created_at, 'Review received'],
                             [$booking->updated_at->gt($booking->created_at->copy()->addMinute()) ? $booking->updated_at : null, 'Last updated'],
+                            [$booking->collate_queued_at, 'Added to the collation queue' . ($booking->queuedBy ? ' by ' . $booking->queuedBy->name : '')],
                         ])->merge($invoices->flatMap(fn ($i) => [
-                            [$i->created_at, 'Invoice ' . $i->number . ' generated' . ($i->creator ? ' by ' . $i->creator->name : '')],
-                            [$i->deleted_at, 'Invoice ' . $i->number . ' deleted' . ($i->deleter ? ' by ' . $i->deleter->name : '')],
-                        ]))->filter(fn ($e) => $e[0])->sortByDesc(fn ($e) => $e[0]->timestamp);
+                            [$i->created_at, ($i->type === 'collated' ? 'Collated invoice ' : ($i->type === 'normalisee' ? 'Normalisée invoice ' : 'Invoice ')) . ($i->number ?? $i->normalisee_number) . ' ' . ($i->type === 'normalisee' ? 'recorded' : 'generated') . ($i->creator ? ' by ' . $i->creator->name : '')],
+                            [$i->number && $i->normalisee_at ? $i->normalisee_at : null, 'Normalisée number ' . $i->normalisee_number . ' recorded' . ($i->normaliseeUser ? ' by ' . $i->normaliseeUser->name : '')],
+                            [$i->deleted_at, 'Invoice ' . $i->displayNumber() . ' deleted' . ($i->deleter ? ' by ' . $i->deleter->name : '')],
+                        ]))->merge($booking->payments->map(fn ($pm) => [$pm->created_at, $pm->methodLabel() . ' payment of ' . $money($pm->amount) . ' recorded' . ($pm->creator ? ' by ' . $pm->creator->name : '')]))
+                        ->merge($deletedPayments->map(fn ($pm) => [$pm->deleted_at, $pm->methodLabel() . ' payment of ' . $money($pm->amount) . ' removed' . ($pm->deleter ? ' by ' . $pm->deleter->name : '')]))
+                        ->filter(fn ($e) => $e[0])->sortByDesc(fn ($e) => $e[0]->timestamp);
                     @endphp
                     <ul class="bk-tl">
                         @foreach($events as [$when, $what])
@@ -453,6 +584,12 @@
 
 @if($canInvoice)
     @include('admin.bookings._invoice-modal')
+@endif
+@if($canRecordPay)
+    @include('admin.bookings._payment-modal')
+@endif
+@if($canNormalisee && ($booking->isComplete() || $locked))
+    @include('admin.bookings._normalisee-modal', ['normaliseeUrl' => \App\Http\Controllers\Admin\InvoiceController::normaliseeUrl()])
 @endif
 
 {{-- Email Confirmation Modal --}}

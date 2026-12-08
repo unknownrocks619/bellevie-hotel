@@ -13,12 +13,24 @@ class Invoice extends Model
 {
     use SoftDeletes;
 
-    protected $guarded = ['id', 'number'];
+    protected $guarded = ['id', 'number', 'normalisee_active'];
+
+    /** internal = our INV-… invoice of one booking or lead; normalisee = only the official DGI number; collated = one invoice for a company's bookings. */
+    public const TYPES = [
+        'internal'   => ['label' => 'Internal',   'bg' => '#EFF4FF', 'fg' => '#1D4ED8', 'icon' => 'bi-receipt'],
+        'normalisee' => ['label' => 'Normalisée', 'bg' => '#ECFDF3', 'fg' => '#15803D', 'icon' => 'bi-patch-check'],
+        'collated'   => ['label' => 'Collated',   'bg' => '#FBF6E6', 'fg' => '#8A6D12', 'icon' => 'bi-collection'],
+    ];
 
     protected function casts(): array
     {
         return [
             'issue_date'       => 'date',
+            'normalisee_date'  => 'date',
+            'normalisee_at'    => 'datetime',
+            'period_from'      => 'date',
+            'period_to'        => 'date',
+            'company_snapshot' => 'array',
             'booking_snapshot' => 'array',
             'lead_snapshot'    => 'array',
             'tax_exempt'       => 'boolean',
@@ -32,34 +44,29 @@ class Invoice extends Model
         ];
     }
 
-    public array $historyHidden = ['booking_snapshot', 'lead_snapshot', 'items', 'pdf_public_id', 'pdf_bytes', 'pdf_stored_at', 'pdf_error'];
+    public array $historyHidden = ['booking_snapshot', 'lead_snapshot', 'company_snapshot', 'normalisee_active', 'items', 'pdf_public_id', 'pdf_bytes', 'pdf_stored_at', 'pdf_error'];
 
     protected static function booted(): void
     {
         static::creating(function (Invoice $i) {
-            $prefix = 'INV-' . now()->format('Y') . '-';
-            $last = static::withTrashed()->where('number', 'like', $prefix . '%')->orderByDesc('id')->value('number');
-            $i->number = $prefix . str_pad((string) (($last ? (int) substr($last, strlen($prefix)) : 0) + 1), 4, '0', STR_PAD_LEFT);
+            $i->type ??= 'internal';
+            if ($i->type !== 'normalisee') {
+                $i->number = static::nextNumber();
+            }
         });
         static::created(function (Invoice $i) {
-            if (!$i->booking) {
-                return; // a lead invoice (no booking): nothing to compare or recount
+            if ($i->booking_id) {
+                // The booking's own invoice covers (and locks) it.
+                $i->bookings()->syncWithoutDetaching([$i->booking_id => ['amount' => $i->total]]);
+                Booking::whereKey($i->booking_id)->update(['collate_queued_at' => null, 'collate_queued_by' => null]);
             }
-            $lead = $i->booking->sourceLead();
-            // Extra items and VAT are normal; a discount bigger than the one agreed (booking or proforma) lowers the price.
-            $booked = max((float) $i->booking->discount_amount, (float) $lead?->proformas()->reorder()->latest('id')->value('discount'));
-            if ((float) $i->discount - $booked >= 0.01) {
-                BookingAlert::raise($i->booking, 'invoice_differs', ["Discount on invoice {$i->number}" => [$booked, $i->discount]]);
-            }
-            $i->booking->guest?->recalculateStats();
-            if ($lead) {
-                InvoiceDisparity::refreshFor($lead);
-            }
+            $i->afterIssued();
         });
         static::deleted(function (Invoice $i) {
             if ($i->booking) {
-                BookingAlert::raise($i->booking, 'invoice_deleted', ["Invoice {$i->number}" => [$i->total, null]]);
+                BookingAlert::raise($i->booking, 'invoice_deleted', ['Invoice ' . $i->displayNumber() => [$i->total, null]]);
                 $i->booking->guest?->recalculateStats();
+                $i->booking->refreshPaymentStatus();
                 if ($lead = $i->booking->sourceLead()) {
                     InvoiceDisparity::refreshFor($lead);
                 }
@@ -67,9 +74,76 @@ class Invoice extends Model
         });
     }
 
+    /** Checks run once an invoice of a booking is issued (or a Normalisée record becomes our own invoice). */
+    public function afterIssued(): void
+    {
+        if (!$this->booking) {
+            return; // a lead or collated invoice: nothing to compare or recount here
+        }
+        $lead = $this->booking->sourceLead();
+        // Extra items and VAT are normal; a discount bigger than the one agreed (booking or proforma) lowers the price.
+        $booked = max((float) $this->booking->discount_amount, (float) $lead?->proformas()->reorder()->latest('id')->value('discount'));
+        if ((float) $this->discount - $booked >= 0.01) {
+            BookingAlert::raise($this->booking, 'invoice_differs', ['Discount on invoice ' . $this->displayNumber() => [$booked, $this->discount]]);
+        }
+        $this->booking->guest?->recalculateStats();
+        $this->booking->refreshPaymentStatus(); // the invoiced amount may differ from the booking total (VAT, extras)
+        if ($lead) {
+            InvoiceDisparity::refreshFor($lead);
+        }
+    }
+
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    /** Next INV-YYYY-0001 number (deleted invoices keep theirs, so numbers are never reused). */
+    public static function nextNumber(): string
+    {
+        $prefix = 'INV-' . now()->format('Y') . '-';
+        $last = static::withTrashed()->where('number', 'like', $prefix . '%')->orderByDesc('number')->value('number');
+
+        return $prefix . str_pad((string) (($last ? (int) substr($last, strlen($prefix)) : 0) + 1), 4, '0', STR_PAD_LEFT);
+    }
+
+    /** INV number, or the Normalisée number for a Normalisée-only record. */
+    public function displayNumber(): string
+    {
+        return $this->number ?? ('Normalisée ' . $this->normalisee_number);
+    }
+
+    public function typeStyle(): array
+    {
+        return self::TYPES[$this->type] ?? self::TYPES['internal'];
+    }
+
+    /** Every booking this invoice covers (one for a booking invoice, several for a collated one). */
+    public function bookings(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Booking::class, 'invoice_booking')->withPivot('amount')->withTimestamps();
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    public function normaliseeUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'normalisee_by');
+    }
+
+    /** Where to open this invoice in the admin (the booking / lead invoice page, or the Invoices page for collated ones). */
+    public function adminUrl(): ?string
+    {
+        return match (true) {
+            $this->type === 'collated'                   => route('admin.invoices.show', $this),
+            $this->type === 'normalisee' && (bool) $this->booking_id => route('admin.bookings.show', $this->booking_id) . '#invoice',
+            (bool) $this->booking_id                     => route('admin.bookings.invoice.show', $this->booking_id),
+            (bool) $this->lead_id                        => route('admin.leads.invoices.show', [$this->lead_id, $this->id]),
+            default                                      => null,
+        };
     }
 
     public function lead(): BelongsTo

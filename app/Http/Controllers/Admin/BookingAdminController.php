@@ -47,13 +47,14 @@ class BookingAdminController extends Controller
             ->when($request->room, fn ($q, $v) => $q->where('room_id', $v))
             ->when($request->source, fn ($q, $v) => $q->where('source', $v))
             ->when($request->payment, fn ($q, $v) => $q->where('payment_status', $v))
+            ->when($request->company, fn ($q, $v) => $q->where('company_id', (int) $v))
             ->when($request->date_from, fn ($q, $v) => $q->whereDate('check_out', '>=', $v))   // stays overlapping the range
             ->when($request->date_to, fn ($q, $v) => $q->whereDate('check_in', '<=', $v));
     }
 
     public function index(Request $request)
     {
-        $bookings = $this->filtered($request)->with(['room:id,name,room_number', 'emails:id,booking_id', 'invoice:id,booking_id,number'])
+        $bookings = $this->filtered($request)->with(['room:id,name,room_number', 'emails:id,booking_id', 'invoice:id,booking_id,number', 'company' => fn ($q) => $q->withTrashed()->select('id', 'name', 'invoice_type', 'deleted_at')])
             ->orderByRaw("FIELD(status, 'checked_in', 'confirmed', 'pending') DESC")
             ->orderByDesc('created_at')
             ->paginate(25)->withQueryString();
@@ -86,6 +87,7 @@ class BookingAdminController extends Controller
             'tabCounts' => $tabCounts,
             'stats'     => $stats,
             'rooms'     => \App\Models\Room::orderBy('name')->get(['id', 'name', 'room_number']),
+            'company'   => $request->company ? \App\Models\Company::withTrashed()->find((int) $request->company) : null,
             'currency'  => \App\Models\Setting::get('currency_symbol', '$'),
         ]);
     }
@@ -200,10 +202,14 @@ class BookingAdminController extends Controller
 
     public function show(Booking $booking)
     {
-        $booking->load(['room.roomType', 'guest', 'review', 'emails.user:id,name', 'invoice.creator:id,name', 'noShowUser:id,name']);
+        $booking->load(['room.roomType', 'guest', 'review', 'emails.user:id,name', 'invoice.creator:id,name', 'invoice.normaliseeUser:id,name', 'noShowUser:id,name',
+            'company', 'queuedBy:id,name', 'payments.creator:id,name']);
 
-        // Every invoice ever issued (deleted ones show in the timeline), and the super admin's open alerts.
-        $invoices = \App\Models\Invoice::withTrashed()->where('booking_id', $booking->id)->with(['creator:id,name', 'deleter:id,name'])->get();
+        // Every invoice ever issued for it, its own and collated ones (deleted ones show in the timeline), and the super admin's open alerts.
+        $invoices = \App\Models\Invoice::withTrashed()->where(fn ($q) => $q->where('booking_id', $booking->id)
+                ->orWhereIn('id', \Illuminate\Support\Facades\DB::table('invoice_booking')->where('booking_id', $booking->id)->select('invoice_id')))
+            ->with(['creator:id,name', 'deleter:id,name', 'normaliseeUser:id,name'])->get();
+        $deletedPayments = $booking->payments()->onlyTrashed()->with('deleter:id,name')->get();
         $alerts = auth()->user()->isSuperAdmin()
             ? \App\Models\BookingAlert::unreviewed()->where('booking_id', $booking->id)->with('user:id,name')->latest('id')->get()
             : collect();
@@ -221,7 +227,7 @@ class BookingAdminController extends Controller
         ];
         $noShowReasons = Booking::noShowReasons();
 
-        return view('admin.bookings.show', compact('booking', 'composers', 'otherStays', 'currency', 'invoices', 'alerts', 'noShowReasons'));
+        return view('admin.bookings.show', compact('booking', 'composers', 'otherStays', 'currency', 'invoices', 'alerts', 'noShowReasons', 'deletedPayments'));
     }
 
     /**
@@ -486,16 +492,22 @@ class BookingAdminController extends Controller
     }
 
     /** Payment status and method, from the booking page. */
+    /**
+     * Mark the booking's payment refunded, or clear it (back to the status the payments give). Needs "Mark refunded".
+     * Payments themselves are recorded with BookingPaymentController.
+     */
     public function updatePayment(Request $request, Booking $booking)
     {
-        $data = $request->validate([
-            'payment_status' => 'required|in:' . implode(',', array_keys(Booking::PAYMENT_STYLES)),
-            'payment_method' => 'nullable|in:' . implode(',', array_keys(Booking::PAYMENT_METHODS)),
-        ]);
-        $booking->assertNotInvoiced();
-        $booking->update($data);
+        $refunded = $request->validate(['refunded' => 'required|boolean'])['refunded'];
+        if ($refunded) {
+            $booking->update(['payment_status' => 'refunded']);
+        } else {
+            $booking->update(['payment_status' => 'pending']);
+            $booking->refreshPaymentStatus();
+        }
 
-        return back()->with('success', 'Payment updated.');
+        return redirect()->to(route('admin.bookings.show', $booking) . '#payments')
+            ->with('success', $refunded ? 'Marked refunded.' : 'Refund cleared.');
     }
 
     /** Change the nightly rate of this booking (needs "Change room price"). Reported to the super admin. */
@@ -550,17 +562,17 @@ class BookingAdminController extends Controller
     /** CSV of the bookings matching the current list filters (needs "Export CSV"). */
     public function export(Request $request)
     {
-        $bookings = $this->filtered($request)->with('room:id,name')->orderByDesc('check_in')->get();
+        $bookings = $this->filtered($request)->with(['room:id,name', 'company' => fn ($q) => $q->withTrashed()->select('id', 'name')])->orderByDesc('check_in')->get();
         $name = 'bookings-' . now()->format('Y-m-d') . '.csv';
 
         $user = $request->user(); // emails / phones masked unless they may see contacts
 
         return response()->streamDownload(function () use ($bookings, $user) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Booking Reference', 'Guest Name', 'Email', 'Phone', 'Room', 'Check-in', 'Check-out', 'Nights', 'Adults', 'Children', 'Total Amount', 'Status', 'Payment Status', 'Source', 'Created']);
+            fputcsv($out, ['Booking Reference', 'Guest Name', 'Company', 'Email', 'Phone', 'Room', 'Check-in', 'Check-out', 'Nights', 'Adults', 'Children', 'Total Amount', 'Status', 'Payment Status', 'Source', 'Created']);
             foreach ($bookings as $b) {
                 fputcsv($out, [
-                    $b->booking_reference, trim($b->guest_first_name . ' ' . $b->guest_last_name), \App\Support\Contact::email($b->guest_email, $user), \App\Support\Contact::phone($b->guest_phone, $user),
+                    $b->booking_reference, trim($b->guest_first_name . ' ' . $b->guest_last_name), $b->company->name ?? '', \App\Support\Contact::email($b->guest_email, $user), \App\Support\Contact::phone($b->guest_phone, $user),
                     $b->room->name ?? '', $b->check_in?->format('Y-m-d'), $b->check_out?->format('Y-m-d'), $b->nights, $b->adults, $b->children,
                     $b->total_amount, Booking::STATUSES[$b->status] ?? $b->status, $b->payment_status, $b->source, $b->created_at?->format('Y-m-d H:i'),
                 ]);
@@ -589,7 +601,7 @@ class BookingAdminController extends Controller
             'adults'           => 'required|integer|min:1',
             'children'         => 'nullable|integer|min:0',
             'status'           => 'required|in:pending,confirmed,checked_in',
-            'payment_status'   => 'nullable|in:pending,paid,partial',
+            'company_id'       => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('companies', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'special_requests' => 'nullable|string',
             'internal_notes'   => 'nullable|string',
         ]);
@@ -625,7 +637,8 @@ class BookingAdminController extends Controller
             'tax_amount'       => 0,
             'total_amount'     => $subtotal,
             'status'           => $request->status,
-            'payment_status'   => $request->payment_status ?? 'pending',
+            'payment_status'   => 'pending', // payments are recorded on the booking page, with their details and proof
+            'company_id'       => $request->company_id,
             'special_requests' => $request->special_requests,
             'internal_notes'   => $request->internal_notes,
             'source'           => 'admin',

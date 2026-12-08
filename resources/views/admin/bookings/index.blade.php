@@ -12,7 +12,7 @@
         $ini = collect(preg_split('/\s+/', trim($name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->join('') ?: '?';
         return '<span class="bx-av" style="background:' . $bg . ';color:' . $fg . ';" aria-hidden="true">' . e($ini) . '</span>';
     };
-    $filters = ['search', 'status', 'room', 'source', 'payment', 'date_from', 'date_to'];
+    $filters = ['search', 'status', 'room', 'company', 'source', 'payment', 'date_from', 'date_to'];
     $hasFilters = request()->hasAny($filters) && collect(request()->only($filters))->filter()->isNotEmpty();
     $revDelta = $stats && $stats['revenue_last'] > 0 ? round(($stats['revenue'] - $stats['revenue_last']) / $stats['revenue_last'] * 100) : null;
     $roomName = fn ($id) => optional($rooms->firstWhere('id', (int) $id))->name;
@@ -47,6 +47,15 @@
     .bx-filters .form-control, .bx-filters .form-select { height:34px; min-height:34px; border-color:var(--line2); border-radius:8px; font-size:.84rem; width:auto; flex:0 0 auto; }
     .bx-filters .form-select { max-width:170px; padding-right:2rem; }
     .bx-filters input[type=date] { width:132px; }
+    .bx-company { width:170px; flex:0 0 auto; }
+    .bx-dates { display:inline-flex; align-items:center; gap:8px; flex:0 0 auto; }
+    .bx-company .select2-container--default .dx-s2 { height:34px; border-color:var(--line2); border-radius:8px; }
+    .bx-company .select2-container--default .dx-s2 .select2-selection__rendered { line-height:32px; font-size:.84rem; }
+    .bx-company .select2-container--default .dx-s2 .select2-selection__arrow { height:32px; }
+    .bx-company.on .select2-container--default .dx-s2 { border-color:#C9A227; background:#FFFDF5; }
+    .bx-co { display:inline-flex; align-items:center; gap:6px; max-width:100%; color:var(--ink, #111827); text-decoration:none; font-weight:500; }
+    .bx-co i { color:#8A6D12; flex:none; }
+    .bx-co:hover { color:#8A6D12; text-decoration:underline; }
     .bx-filters .form-control:focus, .bx-filters .form-select:focus { border-color:#C9A227; box-shadow:0 0 0 3px rgba(201,162,39,.15); }
     .bx-search { position:relative; flex:1 1 200px; max-width:300px; }
     .bx-search i { position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--ink3); }
@@ -131,6 +140,7 @@
             <option value="">Any room</option>
             @foreach($rooms as $r)<option value="{{ $r->id }}" @selected((string) request('room') === (string) $r->id)>{{ $r->name }}{{ $r->room_number ? ' #' . $r->room_number : '' }}</option>@endforeach
         </select>
+        <div class="bx-company {{ $company ? 'on' : '' }}"><select name="company" class="form-select form-select-sm" aria-label="Company" data-dx-picker data-url="{{ route('admin.companies.search') }}" data-placeholder="Any company" data-submit>@if($company)<option value="{{ $company->id }}" selected>{{ $company->name }}</option>@endif</select></div>
         <select name="source" class="form-select {{ request('source') ? 'on' : '' }}" aria-label="Source" data-auto>
             <option value="">Any source</option>
             <option value="website" @selected(request('source') === 'website')>Website</option>
@@ -140,9 +150,9 @@
             <option value="">Any payment</option>
             @foreach(Booking::PAYMENT_STYLES as $k => $p)<option value="{{ $k }}" @selected(request('payment') === $k)>{{ $p['label'] }}</option>@endforeach
         </select>
-        <input type="date" name="date_from" value="{{ request('date_from') }}" class="form-control {{ request('date_from') ? 'on' : '' }}" aria-label="Staying from" title="Staying from" data-auto>
+        <span class="bx-dates"><input type="date" name="date_from" value="{{ request('date_from') }}" class="form-control {{ request('date_from') ? 'on' : '' }}" aria-label="Staying from" title="Staying from" data-auto>
         <span class="bx-muted">–</span>
-        <input type="date" name="date_to" value="{{ request('date_to') }}" class="form-control {{ request('date_to') ? 'on' : '' }}" aria-label="Staying until" title="Staying until" data-auto>
+        <input type="date" name="date_to" value="{{ request('date_to') }}" class="form-control {{ request('date_to') ? 'on' : '' }}" aria-label="Staying until" title="Staying until" data-auto></span>
         @if($hasFilters)<a href="{{ route('admin.bookings.index', array_filter(['view_tab' => $tab])) }}" class="bx-btn" style="border-style:dashed;"><i class="bi bi-x-lg"></i>Clear</a>@endif
     </form>
 
@@ -150,7 +160,7 @@
         <div class="table-responsive" style="border-radius:{{ $bookings->hasPages() ? '12px 12px 0 0' : '12px' }};">
         <table class="bx-table">
             <thead>
-                <tr><th>Guest</th><th>Room</th><th>Stay</th><th class="num">Total</th><th>Status</th><th>Booked</th><th style="width:36px;padding:0;"><span class="visually-hidden">Actions</span></th></tr>
+                <tr><th>Guest</th><th>Company</th><th>Room</th><th>Stay</th><th class="num">Total</th><th>Status</th><th>Booked</th><th style="width:36px;padding:0;"><span class="visually-hidden">Actions</span></th></tr>
             </thead>
             <tbody>
             @forelse($bookings as $b)
@@ -175,8 +185,14 @@
                             </div>
                         </div>
                     </td>
+                    <td style="min-width:150px;max-width:220px;">
+                        @if($b->company)
+                            <a href="{{ route('admin.bookings.index', array_filter(['view_tab' => $tab, 'company' => $b->company->id])) }}" class="bx-co text-truncate" title="Show {{ $b->company->name }}'s bookings"><i class="bi bi-buildings"></i>{{ $b->company->name }}</a>
+                            <div class="bx-muted bx-small" style="white-space:nowrap;">{{ $b->company->typeLabel() }}</div>
+                        @else<span class="bx-muted">—</span>@endif
+                    </td>
                     <td>
-                        <div>{{ $b->room->name ?? '—' }}</div>
+                        <div style="white-space:nowrap;">{{ $b->room->name ?? '—' }}</div>
                         <div class="bx-muted bx-small">@if($b->room?->room_number)#{{ $b->room->room_number }} · @endif{{ $guests }} {{ \Illuminate\Support\Str::plural('guest', $guests) }}</div>
                     </td>
                     <td style="white-space:nowrap;">
@@ -218,7 +234,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="text-center py-5">
+                <tr><td colspan="8" class="text-center py-5">
                     <i class="bi bi-calendar-x fs-2 d-block mb-2" style="color:#C9A22780;"></i>
                     <div class="bx-sub">No bookings{{ $hasFilters || $tab !== '' ? ' match these filters' : ' yet' }}.</div>
                     @if($hasFilters)<a href="{{ route('admin.bookings.index', array_filter(['view_tab' => $tab])) }}" class="bx-small" style="color:#8A6D12;">Clear filters</a>@endif
@@ -233,6 +249,7 @@
     </div>
 </div>
 
+@include('admin.documents._picker')
 @include('admin.bookings._email-composer-js')
 <script>
 // Row menu → open the same email composer as on the booking page.
