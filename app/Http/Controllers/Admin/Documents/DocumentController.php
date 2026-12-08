@@ -170,6 +170,15 @@ class DocumentController extends Controller
         return back()->with('success', 'Signed copy recorded. The document is now signed and locked.');
     }
 
+    /** The signed copy (stamped PDF, or the uploaded paper copy): a 5-minute private download link. */
+    public function signed(Document $document, DocumentFiles $files)
+    {
+        $sig = $document->signature;
+        abort_unless($sig && $sig->signed_public_id, 404);
+
+        return redirect()->away($files->signedUrl($sig->signed_public_id, $sig->signed_resource_type ?: 'image', $sig->signed_format ?: 'pdf', true));
+    }
+
     private function validated(Request $request, ?Document $doc = null): array
     {
         $categories = Document::categories();
