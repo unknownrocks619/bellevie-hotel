@@ -199,6 +199,17 @@ class Booking extends Model
         return array_values(array_filter(array_map('trim', is_array($list) ? $list : []), 'strlen'));
     }
 
+    /**
+     * "Other" (a typed reason) on the no-show dialog: super admins only. Staff must pick one of the reasons
+     * from Settings → Bookings; only when no reason is set up at all do they get "Other" so they aren't stuck.
+     */
+    public static function allowsOtherNoShowReason(?User $user = null): bool
+    {
+        $user ??= auth()->user();
+
+        return (bool) $user?->isSuperAdmin() || !self::noShowReasons();
+    }
+
     public function noShowUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'no_show_by');

@@ -9,6 +9,7 @@
     $sendOld = old('send_email', $hasEmail ? '1' : '0') === '1' && $hasEmail;
     $reasonOld = old('reason');
     $canSettings = auth()->user()->canRoute('admin.settings.index');
+    $allowOther = \App\Models\Booking::allowsOtherNoShowReason();
 @endphp
 <div class="modal fade" id="noShowModal" tabindex="-1" aria-labelledby="noShowModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable {{ $sendOld ? 'modal-xl' : 'modal-lg' }}">
@@ -32,13 +33,17 @@
                                             <span>{{ $r }}</span>
                                         </label>
                                     @endforeach
+                                    @if($allowOther)
                                     <label class="ns-reason">
                                         <input type="radio" name="reason" value="__other" @checked($reasonOld === '__other' || (!$noShowReasons && !$reasonOld)) required>
                                         <span>Other</span>
                                     </label>
+                                    @endif
                                 </div>
+                                @if($allowOther)
                                 <input type="text" name="reason_other" class="form-control form-control-sm mt-2 ns-other {{ $reasonOld === '__other' || !$noShowReasons ? '' : 'd-none' }} @error('reason_other') is-invalid @enderror"
                                        value="{{ old('reason_other') }}" maxlength="255" placeholder="Type the reason">
+                                @endif
                                 @error('reason')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
                                 @error('reason_other')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                 @if($canSettings)
@@ -122,7 +127,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var send = form.querySelector('#nsSendEmail');
     var dialog = modal.querySelector('.modal-dialog');
 
-    form.querySelectorAll('input[name=reason]').forEach(function (r) {
+    if (other) form.querySelectorAll('input[name=reason]').forEach(function (r) {
         r.addEventListener('change', function () {
             var isOther = form.querySelector('input[name=reason]:checked').value === '__other';
             other.classList.toggle('d-none', !isOther);
@@ -130,7 +135,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (isOther) other.focus();
         });
     });
-    other.required = !other.classList.contains('d-none');
+    if (other) other.required = !other.classList.contains('d-none');
 
     // Unticked: no email fields, no preview, narrower dialog.
     var sync = function () {

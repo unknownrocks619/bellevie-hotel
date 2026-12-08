@@ -347,7 +347,7 @@ class BookingAdminController extends Controller
     {
         $reasons = Booking::noShowReasons();
         $data = $request->validate([
-            'reason'          => ['required', 'string', \Illuminate\Validation\Rule::in(array_merge($reasons, ['__other']))],
+            'reason'          => ['required', 'string', \Illuminate\Validation\Rule::in(Booking::allowsOtherNoShowReason() ? array_merge($reasons, ['__other']) : $reasons)],
             'reason_other'    => 'required_if:reason,__other|nullable|string|max:255',
             'notes'           => 'nullable|string|max:2000',
             'send_email'      => 'nullable|boolean',

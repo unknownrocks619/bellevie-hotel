@@ -87,6 +87,27 @@ class NoShowTest extends TestCase
         $this->assertSame('confirmed', $b->fresh()->status);
     }
 
+    public function test_staff_must_pick_a_listed_reason_no_other(): void
+    {
+        $b = $this->booking();
+        $staff = $this->user('staff', ['bookings.view', 'bookings.edit']);
+
+        $this->actingAs($staff)->get(route('admin.bookings.show', $b))->assertOk()
+            ->assertSee('Booked elsewhere')->assertDontSee('value="__other"', false)->assertDontSee('name="reason_other"', false);
+        $this->actingAs($staff)->post(route('admin.bookings.no-show', $b), ['reason' => '__other', 'reason_other' => 'Typed', 'send_email' => '0'])
+            ->assertSessionHasErrors('reason');
+        $this->assertSame('confirmed', $b->fresh()->status);
+
+        $this->actingAs($this->user('super_admin'))->get(route('admin.bookings.show', $b))->assertSee('value="__other"', false);
+
+        // No reasons set up at all: staff get "Other" so they are not stuck.
+        Setting::set('no_show_reasons', '[]', 'bookings');
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->actingAs($staff)->post(route('admin.bookings.no-show', $b), ['reason' => '__other', 'reason_other' => 'Typed', 'send_email' => '0'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('Typed', $b->fresh()->no_show_reason);
+    }
+
     public function test_status_route_no_longer_marks_no_show(): void
     {
         $b = $this->booking();
