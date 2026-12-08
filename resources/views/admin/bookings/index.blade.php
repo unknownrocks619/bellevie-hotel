@@ -106,10 +106,10 @@
             <div class="v">{{ $fmt($stats['revenue']) }}</div>
             <div class="t">@if($revDelta !== null)<span class="{{ $revDelta >= 0 ? 'up' : 'down' }}">{{ $revDelta >= 0 ? '↑' : '↓' }} {{ abs($revDelta) }}%</span> vs last month · @endif{{ $stats['nights'] }} confirmed {{ \Illuminate\Support\Str::plural('night', $stats['nights']) }}</div>
         </div>
-        <div class="bx-kpi">
-            <div class="l"><i class="bi bi-wallet2"></i>Not yet paid</div>
+        <div class="bx-kpi" title="Confirmed and in-house bookings whose payment is not marked Paid yet (Unpaid or Partial). Pending bookings are not counted.">
+            <div class="l"><i class="bi bi-wallet2"></i>Payment to collect</div>
             <div class="v">{{ $fmt($stats['unpaid']) }}</div>
-            <div class="t">confirmed and in-house stays</div>
+            <div class="t">confirmed and in-house stays not marked paid</div>
         </div>
     </div>
     @endif
