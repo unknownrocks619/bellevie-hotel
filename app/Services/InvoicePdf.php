@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * PDF copies of lead invoices.
+ * PDF copies of lead invoices and collated (company) invoices.
  *
  * render() builds the PDF with dompdf (package dompdf/dompdf) from admin/leads/invoice.blade.php, the same
  * page staff open to print. store() uploads it to Cloudinary as a **private** asset (delivery type
@@ -32,15 +32,22 @@ class InvoicePdf
         if (!self::available()) {
             throw new \RuntimeException('PDF support is not installed on the server (run: composer require dompdf/dompdf).');
         }
-        $invoice->loadMissing(['lead', 'creator', 'proforma']);
-
-        $html = view('admin.leads.invoice', [
-            'invoice'  => $invoice,
-            'lead'     => $invoice->lead,
-            'currency' => Setting::get('currency_symbol', '$'),
-            'hotel'    => ['logo' => $this->logoDataUri()] + Setting::hotelProfile(),
-            'pdf'      => true,
-        ])->render();
+        $hotel = ['logo' => $this->logoDataUri()] + Setting::hotelProfile();
+        if ($invoice->type === 'collated') {
+            $invoice->loadMissing(['company' => fn ($q) => $q->withTrashed(), 'creator', 'bookings.payments']);
+            $html = view('admin.invoices.collated', [
+                'invoice' => $invoice, 'currency' => Setting::get('currency_symbol', '$'), 'hotel' => $hotel, 'pdf' => true,
+            ])->render();
+        } else {
+            $invoice->loadMissing(['lead', 'creator', 'proforma']);
+            $html = view('admin.leads.invoice', [
+                'invoice'  => $invoice,
+                'lead'     => $invoice->lead,
+                'currency' => Setting::get('currency_symbol', '$'),
+                'hotel'    => $hotel,
+                'pdf'      => true,
+            ])->render();
+        }
 
         $options = new \Dompdf\Options();
         $options->set('isRemoteEnabled', false);   // the logo is embedded as a data URI instead

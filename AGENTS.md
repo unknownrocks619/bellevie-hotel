@@ -604,3 +604,48 @@ Setting::set('key', 'value');
 - **History:** module `auth`, action `two_factor` ("Two-factor"), events `setup`, `passed` (with method), `failed`, `locked`, `device`, `forget`, `codes`, `reset`. The profile / staff 2FA routes are in `HistoryRecorder::NOT_RECORDED_ROUTES` because they write their own entry.
 - **Emergency:** `php artisan two-factor:disable` (switch off) and `php artisan two-factor:reset {email}` (lost phone, no recovery codes).
 - Tests: `tests/Unit/TotpTest.php`, `tests/Feature/Auth/TwoFactor*Test.php`. Tests that act as an admin while 2FA is on must add `withSession([TwoFactor::SESSION => $user->id])`.
+
+## Payments, Normalisée, Invoices menu and companies (added 2026-12-08)
+
+- **Spec:** `docs/superpowers/specs/2026-12-08-payments-invoices-companies-design.md`. Migration `2026_12_08_000009_add_payments_invoices_companies.php`. Routes in `routes/invoices.php` (required inside the admin group). Shared styles: `admin/invoices/_ui.blade.php` (scoped `.fx-*`).
+- **Payments** (`booking_payments`, `BookingPayment`, `BookingPaymentController`): a booking can have several payments. Each one has an amount, a date and a method from `BookingPayment::METHODS`. Each method defines its fields (stored in `details` JSON; reference / bank / holder are also copied to columns) and whether a proof is required:
+  - cash: voucher number (unique among payments that aren't deleted, `BookingPayment::uniqueReference()`) and proof
+  - cheque: number, bank, owner, date and proof
+  - card: bank from Settings, auth code, optional last 4 digits
+  - virtual card: transaction ID, date, holder
+  - bank transfer: received into, sender, sender bank, reference, date and proof
+  - other: reference, description and proof
+  Each method has a `hint`, shown under its section header (`.pm-head`) in the modal.
+  Rules come from `BookingPayment::rules($method)`; errors go into the `payment` error bag, which reopens `_payment-modal`. A payment above the balance is refused.
+  - **Proofs** are private Cloudinary files (`App\Services\PaymentProofs`, folder `{upload_folder}/payment-proofs/{year}`, opened through a 5-minute signed link).
+  - **Banks** are configured in Settings → Payments (`payment_banks` JSON: name, account name / number, swift; `BookingPayment::banks()`), together with `normalisee_url`.
+  - **Payment status is derived** by `Booking::refreshPaymentStatus()`: no payments = pending, then partial or paid against `amountDue()` (the invoiced amount once invoiced, else `total_amount`). Refunded is a manual toggle (`bookings.payment`). Bookings that never had a payment record keep their old status. The booking create form no longer sets a payment status.
+  - Payments can still be recorded after invoicing (`Booking::EDITABLE_WHEN_INVOICED`). Deleting a payment is a soft delete; on an invoiced booking only a super admin can do it.
+  - Permissions (booking extras): `payment_record`, `payment_proof` (both granted to staff with `bookings.edit`), `payment_delete`, `payment_refund`.
+- **Invoices** now have `type` = internal | normalisee | collated (`Invoice::TYPES`, `typeStyle()`, `displayNumber()`), and the link table `invoice_booking` (`amount` = that stay's share). The invoiced lock goes through the pivot (`Booking::invoices()`, `lockingInvoice()`, `isInvoiced()`), so a collated invoice locks every stay on it. `Invoice::nextNumber()` gives `INV-YYYY-0001`; a type-normalisee record has no number of ours.
+- **Normalisée** (DGI e-invoicing, https://edef.dgirdc.cd/esfe/pos): the number is stored as `invoices.normalisee_number|date|by|at`. It is unique among invoices that aren't deleted, enforced by the generated column `normalisee_active` with a unique index; a deleted invoice's number can be used again, with a note.
+  - **"Send to Normalisée"** on a checked-out booking (`admin.invoices.booking-normalisee`, `_normalisee-modal`) opens the DGI site and records the number. Only the first click opens the site: after that the button (`[data-open-dgi="booking-{id}|invoice-{id}"]`, remembered in the browser's localStorage `nrm-dgi:<key>`) reads "Normalisée entry" and only reopens the dialog, whose link opens the site again. If the stay has no invoice of ours yet, it creates a normalisee-type invoice with the amount typed in. Generating our own invoice later upgrades the same row to internal and keeps the number.
+  - The Generate invoice modal and the collate dialog also take an optional number.
+  - Recording a number needs `invoices.normalisee`; changing one already recorded needs `invoices.normalisee_amend` (`PATCH admin.invoices.normalisee`). Errors go into the `normalisee` error bag.
+- **Companies** (System → Companies, `Company`, `CompanyController`, module `companies`: CRUD; soft delete): legal details, billing contact, and `invoice_type`:
+  - `individual`: Generate invoice and Normalisée.
+  - `collate`: "Add to queue" only.
+  - `collate_individual`: both.
+  `Booking::invoiceModes()` gives `[individual allowed, queue allowed]`. Collating companies also have `collate_day` (default 5) and `last_collated_until`, which the system keeps up to date; staff can't change it once a collated invoice exists.
+  - The bookings list has a Company column (name links to the list filtered by it, with the invoicing type) and a company filter (`?company=`, Select2 picker, remembered like the other filters); the CSV export has a Company column.
+  - Bookings get a `company_id`, set with the picker on the booking create form or the Guest card (`PATCH admin.bookings.company`; refused when invoiced). Choosing the company picker uses `admin.companies.search` (always allowed; `?collating=1`).
+  - Queue: `bookings.collate_queued_at|by` (`admin.bookings.queue|unqueue`, needs `bookings.invoice_create`).
+  - The edit page shows insights: stays, revenue, balance, queue, 6-month chart, recent invoices and stays, and collation status with "Collate now".
+- **Collation** (`App\Services\CollatedInvoice`): over a month range, for checked-out stays whose check-out falls in the range and that are on no other collated invoice. Mode A = every such stay; mode B = queued stays only (default B for `collate`, A for the others). A stay that already has its own invoice goes in with that invoice's figures, and its own invoice still decides what the guest owes.
+  - Preview: `GET admin.invoices.collate-preview` (JSON). Create: `POST admin.invoices.collate`; this stores the PDF (`admin/invoices/collated.blade.php` through `InvoicePdf`), clears the queue and moves `last_collated_until` forward.
+  - Deleting a collated invoice (`admin.invoices.destroy`) puts mode-B stays back in the queue and resets `last_collated_until` (the snapshot keeps the previous value).
+  - `Company::collationStatus()` gives ok / due / overdue: stays up to the end of last month that aren't collated yet, overdue after `collate_day`. Shown as alerts on Invoices and Companies, and as a red sidebar count on Invoices.
+- **Invoices menu** (Reservations → Invoices, `InvoiceController`, module `invoices`: view / delete, extras `print`, `collate`, `normalisee`, `normalisee_amend`, `export`):
+  - KPIs and collation alerts.
+  - Tabs: All, Internal, Normalisée, Collated, Missing Normalisée, plus Not invoiced and Queued, which list bookings.
+  - Filters: search, type, Normalisée has / missing, company, payment method, invoice dates, created by, and Deleted for super admins.
+  - Columns: invoice / Normalisée number, booking(s), company, payment type and date, invoice date, created date.
+  - A tax column (`Setting::vatLabel()`, amount + rate, or "Exempt") and a footer with the totals of every invoice matching the filters (count, tax, total, before tax; plus "This page" when paginated). The CSV export has the tax rate and amount.
+  - CSV export of the filtered list, and the Collate dialog (`_collate-modal.blade.php`; `?collate={company}` opens it preselected).
+- Tests: `tests/Feature/Invoices/PaymentsInvoicesTest.php` (fakes `PaymentProofs` and `InvoicePdf`).
+- Blade gotcha: a directive glued to a word (`yet@if(...)`) is not compiled. Leave a space or a non-word character before `@`.

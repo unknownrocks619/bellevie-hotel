@@ -64,8 +64,18 @@
                     <div class="col-md-3"><label class="form-label small" for="invTax">{{ $vatName }} %</label><input type="number" id="invTax" name="tax_rate" step="0.01" min="0" max="100" class="form-control" value="{{ $draft['tax_rate'] }}"></div>
                     <div class="col-md-6"><label class="form-label small" for="invNotes">Notes to guest</label><textarea id="invNotes" name="notes" rows="2" class="form-control">{{ $draft['notes'] }}</textarea></div>
                     <div class="col-md-6"><label class="form-label small" for="invTerms">Terms</label><textarea id="invTerms" name="terms" rows="2" class="form-control">{{ $draft['terms'] }}</textarea></div>
+                    @if($booking->invoice?->type === 'normalisee')
+                        <div class="col-12"><div class="small" style="color:#15803D;"><i class="bi bi-patch-check-fill me-1"></i>Normalisée number <b>{{ $booking->invoice->normalisee_number }}</b> is kept on this invoice.</div></div>
+                    @elseif(auth()->user()->canRoute('admin.invoices.booking-normalisee'))
+                        <div class="col-md-6"><label class="form-label small" for="invNrm">Normalisée invoice number <span class="text-muted">· optional</span></label>
+                            <input id="invNrm" name="normalisee_number" maxlength="60" class="form-control @error('normalisee_number') is-invalid @enderror" value="{{ old('normalisee_number') }}" placeholder="From the DGI site, if already issued">
+                            @error('normalisee_number')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
+                        <div class="col-md-3"><label class="form-label small" for="invNrmDate">Normalisée date</label>
+                            <input type="date" id="invNrmDate" name="normalisee_date" class="form-control @error('normalisee_date') is-invalid @enderror" value="{{ old('normalisee_date', now()->toDateString()) }}" max="{{ now()->toDateString() }}"></div>
+                        <div class="col-md-3 d-flex align-items-end"><a href="{{ \App\Http\Controllers\Admin\InvoiceController::normaliseeUrl() }}" target="_blank" rel="noopener" class="btn btn-outline-secondary w-100"><i class="bi bi-box-arrow-up-right me-1"></i>Open Normalisée</a></div>
+                    @endif
                 </div>
-                <div class="alert alert-warning small mt-3 mb-0">Payment is recorded as <b>{{ \App\Models\Booking::PAYMENT_STYLES[$booking->payment_status]['label'] ?? $booking->payment_status }}</b>. After generating, nothing on this booking can change until the invoice is deleted.</div>
+                <div class="alert alert-warning small mt-3 mb-0">Payment is recorded as <b>{{ \App\Models\Booking::PAYMENT_STYLES[$booking->payment_status]['label'] ?? $booking->payment_status }}</b>. After generating, the booking can't change until the invoice is deleted (payments can still be recorded).</div>
             </div>
             <div class="modal-footer">
                 <div class="me-auto">

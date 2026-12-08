@@ -99,6 +99,19 @@
                         </div>
                     </div>
 
+                    <h6 class="mb-1 pb-2 border-bottom" style="color:#C9A227;">Company <span class="text-muted fw-normal small">· optional</span></h6>
+                    <div class="row g-3 mb-4 mt-0">
+                        <div class="col-md-8">
+                            @php $__co = old('company_id') ? \App\Models\Company::find(old('company_id')) : null; @endphp
+                            <select name="company_id" class="form-select @error('company_id') is-invalid @enderror" data-dx-picker data-url="{{ route('admin.companies.search') }}" data-placeholder="Search companies…">
+                                @if($__co)<option value="{{ $__co->id }}" selected>{{ $__co->name }}</option>@endif
+                            </select>
+                            @error('company_id')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                            <div class="form-text">Bill this stay to a company. Its invoice type decides what happens after check-out (individual invoice, collated invoice, or both).</div>
+                        </div>
+                    </div>
+                    @include('admin.documents._picker')
+
                     <h6 class="mb-3 pb-2 border-bottom" style="color:#C9A227;">Booking Status</h6>
                     <div class="row g-3 mb-4">
                         <div class="col-md-6">
@@ -109,13 +122,8 @@
                                 <option value="checked_in" {{ old('status')=='checked_in'?'selected':'' }}>Checked In</option>
                             </select>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold">Payment Status</label>
-                            <select name="payment_status" class="form-select">
-                                <option value="pending" {{ old('payment_status','pending')=='pending'?'selected':'' }}>Pending</option>
-                                <option value="paid" {{ old('payment_status')=='paid'?'selected':'' }}>Paid</option>
-                                <option value="partial" {{ old('payment_status')=='partial'?'selected':'' }}>Partial</option>
-                            </select>
+                        <div class="col-md-6 d-flex align-items-end">
+                            <div class="small text-muted"><i class="bi bi-wallet2 me-1"></i>Payments are recorded on the booking page after it is created, with their details and proof.</div>
                         </div>
                         <div class="col-12">
                             <label class="form-label fw-semibold">Special Requests</label>

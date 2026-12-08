@@ -212,7 +212,7 @@
         @php
             $__navUser = Auth::user();
             $__navShow = [];
-            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.reviews.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index', 'admin.documents.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'Inventory' => ['admin.inventory.stock.index', 'admin.inventory.items.index', 'admin.inventory.purchase-orders.index', 'admin.inventory.entries.index', 'admin.inventory.counts.index', 'admin.inventory.bar-sheet.index', 'admin.inventory.reports.index', 'admin.inventory.setup.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.email-design.index', 'admin.settings.index']] as $__sec => $__routes) {
+            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.reviews.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index', 'admin.invoices.index'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index', 'admin.documents.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'Inventory' => ['admin.inventory.stock.index', 'admin.inventory.items.index', 'admin.inventory.purchase-orders.index', 'admin.inventory.entries.index', 'admin.inventory.counts.index', 'admin.inventory.bar-sheet.index', 'admin.inventory.reports.index', 'admin.inventory.setup.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.email-design.index', 'admin.settings.index', 'admin.companies.index']] as $__sec => $__routes) {
                 $__navShow[$__sec] = collect($__routes)->contains(fn ($r) => $__navUser->canRoute($r));
             }
             $__navShow['System'] = $__navShow['System'] || $__navUser->isSuperAdmin() || $__navUser->canViewHistory();
@@ -271,6 +271,14 @@
             @if ($pendingCount > 0)
                 <span class="badge badge-pending ms-auto">{{ $pendingCount }}</span>
             @endif
+        </a>
+        @endif
+        @if($__navUser->canRoute('admin.invoices.index'))
+        <a href="{{ route('admin.invoices.index', ['restore' => 1]) }}"
+            class="nav-link {{ request()->routeIs('admin.invoices.*') ? 'active' : '' }}" title="Every invoice, Normalisée numbers and collated invoices">
+            <i class="bi bi-receipt"></i> Invoices
+            @php $__collateDue = \App\Models\Company::collationAlerts()->where('status.state', 'overdue')->count(); @endphp
+            @if($__collateDue > 0)<span class="badge bg-danger ms-auto" title="Collated invoices overdue">{{ $__collateDue }}</span>@endif
         </a>
         @endif
         @if($__navUser->isSuperAdmin())
@@ -422,6 +430,12 @@
         <a href="{{ route('admin.email-design.index') }}"
             class="nav-link {{ request()->routeIs('admin.email-design.*') ? 'active' : '' }}">
             <i class="bi bi-palette"></i> Email Design
+        </a>
+        @endif
+        @if($__navUser->canRoute('admin.companies.index'))
+        <a href="{{ route('admin.companies.index', ['restore' => 1]) }}"
+            class="nav-link {{ request()->routeIs('admin.companies.*') ? 'active' : '' }}">
+            <i class="bi bi-buildings"></i> Companies
         </a>
         @endif
         @if($__navUser->canRoute('admin.settings.index'))

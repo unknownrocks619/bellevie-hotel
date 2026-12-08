@@ -1,0 +1,35 @@
+<?php
+
+/*
+ * Booking payments, companies and the Invoices menu (spec: docs/superpowers/specs/2026-12-08-payments-invoices-companies-design.md).
+ * Required inside the admin route group of routes/web.php, so names get the `admin.` prefix and every route goes
+ * through admin.auth / admin.permission / admin.history.
+ */
+
+use App\Http\Controllers\Admin\BookingPaymentController;
+use App\Http\Controllers\Admin\CompanyController;
+use App\Http\Controllers\Admin\InvoiceController;
+use Illuminate\Support\Facades\Route;
+
+// Payments on a booking (several per booking; each with its method's details and proof).
+Route::post('/bookings/{booking}/payments', [BookingPaymentController::class, 'store'])->name('bookings.payments.store');
+Route::get('/bookings/{booking}/payments/{payment}/proof', [BookingPaymentController::class, 'proof'])->name('bookings.payments.proof');
+Route::delete('/bookings/{booking}/payments/{payment}', [BookingPaymentController::class, 'destroy'])->name('bookings.payments.destroy');
+Route::patch('/bookings/{booking}/company', [BookingPaymentController::class, 'company'])->name('bookings.company');
+Route::post('/bookings/{booking}/queue', [InvoiceController::class, 'queue'])->name('bookings.queue');
+Route::delete('/bookings/{booking}/queue', [InvoiceController::class, 'unqueue'])->name('bookings.unqueue');
+
+// Invoices menu
+Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
+Route::get('/invoices/export', [InvoiceController::class, 'export'])->name('invoices.export');
+Route::get('/invoices/collate/preview', [InvoiceController::class, 'collatePreview'])->name('invoices.collate-preview');
+Route::post('/invoices/collate', [InvoiceController::class, 'collate'])->name('invoices.collate');
+Route::post('/invoices/normalisee/booking/{booking}', [InvoiceController::class, 'bookingNormalisee'])->name('invoices.booking-normalisee');
+Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show')->withTrashed();
+Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])->name('invoices.pdf')->withTrashed();
+Route::patch('/invoices/{invoice}/normalisee', [InvoiceController::class, 'normalisee'])->name('invoices.normalisee');
+Route::delete('/invoices/{invoice}', [InvoiceController::class, 'destroy'])->name('invoices.destroy');
+
+// System → Companies
+Route::get('/companies/search', [CompanyController::class, 'search'])->name('companies.search');
+Route::resource('/companies', CompanyController::class)->except('show');

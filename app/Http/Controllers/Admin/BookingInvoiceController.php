@@ -29,7 +29,9 @@ class BookingInvoiceController extends Controller
             'items.*.quantity'    => 'required|numeric|min:0.01|max:100000',
             'items.*.duration'    => 'required|numeric|min:0.01|max:1000',
             'items.*.unit_price'  => 'required|numeric|min:0|max:99999999',
-        ], [], [
+            'normalisee_number'   => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9][A-Za-z0-9\-\/\.\s]*$/'],
+            'normalisee_date'     => 'nullable|date|before_or_equal:today|required_with:normalisee_number',
+        ], ['normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.'], [
             'items.*.category'    => 'item type',
             'items.*.description' => 'item description',
             'items.*.quantity'    => 'item quantity',
@@ -37,14 +39,26 @@ class BookingInvoiceController extends Controller
             'items.*.unit_price'  => 'item rate',
         ]);
         $extras = array_map(Invoice::extraLine(...), array_values($data['items'] ?? []));
+        $normalisee = trim((string) ($data['normalisee_number'] ?? ''));
+        if ($normalisee !== '') {
+            abort_unless($request->user()->isSuperAdmin() || $request->user()->hasPermission('invoices', 'normalisee'), 403);
+            if ($other = Invoice::where('normalisee_number', $normalisee)->where('booking_id', '!=', $booking->id)->first()) {
+                throw ValidationException::withMessages(['normalisee_number' => "Normalisée number {$normalisee} is already on invoice {$other->displayNumber()}."]);
+            }
+        }
 
-        $invoice = DB::transaction(function () use ($booking, $data, $extras) {
+        $invoice = DB::transaction(function () use ($booking, $data, $extras, $normalisee) {
             // Lock the booking row so two clicks can't issue two invoices.
             $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
             if ($booking->status !== 'checked_out') {
                 return 'An invoice can be generated once the guest is checked out.';
             }
-            if ($booking->isInvoiced()) {
+            if (!$booking->invoiceModes()[0]) {
+                return $booking->company->name . ' is billed by collated invoice only: add the stay to the queue instead.';
+            }
+            // A Normalisée-only record of this booking becomes our own invoice (same row, its number kept).
+            $upgrade = $booking->invoice?->type === 'normalisee' ? $booking->invoice : null;
+            if ($booking->isInvoiced() && !($upgrade && $booking->lockingInvoice()?->is($upgrade))) {
                 return 'This booking already has an invoice.';
             }
 
@@ -66,7 +80,7 @@ class BookingInvoiceController extends Controller
             $items = $totals['items'];
             unset($totals['items']);
 
-            return Invoice::create($totals + [
+            $attrs = $totals + [
                 'booking_id'          => $booking->id,
                 'issue_date'          => $data['issue_date'],
                 'items'               => $items,
@@ -89,8 +103,22 @@ class BookingInvoiceController extends Controller
                     'payment_status' => $booking->payment_status,
                     'payment_method' => $booking->payment_method,
                     'booking_total'  => $booking->total_amount,
+                    'company'        => $booking->company?->name,
                 ],
-            ]);
+            ];
+            if ($normalisee !== '' && !$upgrade) { // a Normalisée record keeps its number (changing it is "Amend")
+                $attrs += ['normalisee_number' => $normalisee, 'normalisee_date' => $data['normalisee_date'], 'normalisee_by' => auth()->id(), 'normalisee_at' => now()];
+            }
+
+            if ($upgrade) {
+                $upgrade->forceFill($attrs + ['type' => 'internal', 'number' => Invoice::nextNumber(), 'company_id' => $booking->company_id])->save();
+                $upgrade->bookings()->updateExistingPivot($booking->id, ['amount' => $upgrade->total]);
+                $upgrade->afterIssued();
+
+                return $upgrade;
+            }
+
+            return Invoice::create($attrs + ['company_id' => $booking->company_id]);
         });
 
         if (is_string($invoice)) {
@@ -119,8 +147,8 @@ class BookingInvoiceController extends Controller
         $invoice = $booking->invoice()->firstOrFail();
         $invoice->forceFill(['deleted_by' => auth()->id()])->save();
         $invoice->delete();
-        $booking->logToLeads('stay', "Invoice {$invoice->number} deleted");
+        $booking->logToLeads('stay', 'Invoice ' . $invoice->displayNumber() . ' deleted');
 
-        return back()->with('success', "Invoice {$invoice->number} deleted. The booking can be changed again.");
+        return back()->with('success', 'Invoice ' . $invoice->displayNumber() . ' deleted.' . ($booking->isInvoiced() ? '' : ' The booking can be changed again.'));
     }
 }

@@ -34,6 +34,17 @@ class Permissions
             'invoice_create' => ['label' => 'Generate invoices',    'hint' => 'Issue the invoice after check-out. The booking is then locked.'],
             'invoice_print'  => ['label' => 'Open / print invoices', 'hint' => 'Open an issued invoice, to print or save it as PDF.'],
             'invoice_delete' => ['label' => 'Delete invoices',       'hint' => 'Delete an issued invoice, which unlocks the booking for changes.'],
+            'payment_record' => ['label' => 'Record payments',       'hint' => 'Add a payment (amount, method, its details and the proof) to a booking, also after it is invoiced.'],
+            'payment_proof'  => ['label' => 'Open payment proofs',   'hint' => 'Open the receipt, cheque or transfer slip attached to a payment.'],
+            'payment_delete' => ['label' => 'Delete payments',       'hint' => 'Remove a payment recorded by mistake (on an invoiced booking: super admin only).'],
+            'payment_refund' => ['label' => 'Mark refunded',         'hint' => 'Mark a booking\'s payment as refunded, or clear it.'],
+        ],
+        'invoices' => [
+            'print'            => ['label' => 'Open / download collated invoices', 'hint' => 'Open a collated invoice to print it, or download its PDF.'],
+            'collate'          => ['label' => 'Generate collated invoices', 'hint' => 'Bill a company once for a period: its queued stays, or all its stays.'],
+            'normalisee'       => ['label' => 'Send to Normalisée', 'hint' => 'Open the DGI Normalisée site and record the official invoice number on a booking or an invoice that has none.'],
+            'normalisee_amend' => ['label' => 'Amend Normalisée numbers', 'hint' => 'Change a Normalisée number that was already recorded. Every change is kept in History.'],
+            'export'           => ['label' => 'Export CSV', 'hint' => 'Download the filtered invoices list as a spreadsheet.'],
         ],
         'guests' => [
             'copy_text' => ['label' => 'Copy, print & screenshot', 'hint' => 'Select, copy, right-click and print admin pages, and use screenshot shortcuts, other tabs and developer tools without the page blurring. Without it (per Settings → Security) text can\'t be selected or copied outside form fields, admin pages can\'t be printed (proformas and invoices still can) and the page blurs on screenshot shortcuts, when it is not the active tab and while developer tools are open.'],
@@ -104,6 +115,7 @@ class Permissions
         ],
         'Reservations' => [
             'bookings'   => ['label' => 'Bookings & Calendar', 'actions' => self::CRUD, 'routes' => ['admin.bookings.']],
+            'invoices'   => ['label' => 'Invoices', 'hint' => 'Every invoice (internal, Normalisée, collated), its insights and the collate action', 'actions' => ['view', 'delete'], 'routes' => ['admin.invoices.']],
         ],
         'Analytics' => [
             'analytics_traffic'  => ['label' => 'Traffic Overview', 'actions' => ['view'], 'routes' => ['admin.analytics.index']],
@@ -142,6 +154,7 @@ class Permissions
             'email_templates' => ['label' => 'Email Templates', 'actions' => ['view', 'edit'], 'routes' => ['admin.email-templates.']],
             'email_design'    => ['label' => 'Email Design',    'hint' => 'Logo and footer of every email, with a preview of each email', 'actions' => ['view', 'edit'], 'routes' => ['admin.email-design.']],
             'settings'        => ['label' => 'Settings',        'actions' => ['view', 'edit'], 'routes' => ['admin.settings.']],
+            'companies'       => ['label' => 'Companies',       'hint' => 'Client companies bookings are billed to, and how they are invoiced', 'actions' => self::CRUD, 'routes' => ['admin.companies.']],
         ],
     ];
 
@@ -151,6 +164,7 @@ class Permissions
         'admin.seo.remove-image', 'admin.faqs.by-category',
         'admin.inventory.item-search', // ItemSearchController checks the user can open a form with a line editor
         'admin.history.', // the controller limits it to the modules the user has History permission for
+        'admin.companies.search', // CompanyController::search checks the user can pick a company somewhere
     ];
 
     /** Routes only a super admin may use. */
@@ -185,6 +199,21 @@ class Permissions
         'admin.bookings.invoice.store'   => 'invoice_create', // needs "Generate invoices"
         'admin.bookings.invoice.show'    => 'invoice_print',  // needs "Open / print invoices"
         'admin.bookings.invoice.destroy' => 'invoice_delete', // needs "Delete invoices"
+        'admin.bookings.queue'           => 'invoice_create', // add to / remove from the collation queue
+        'admin.bookings.unqueue'         => 'invoice_create',
+        'admin.bookings.payments.store'  => 'payment_record',
+        'admin.bookings.payments.proof'  => 'payment_proof',
+        'admin.bookings.payments.destroy'=> 'payment_delete',
+        'admin.bookings.payment'         => 'payment_refund', // mark / clear refunded
+        'admin.bookings.company'         => 'edit',
+        // Invoices
+        'admin.invoices.show'              => 'print',
+        'admin.invoices.pdf'               => 'print',
+        'admin.invoices.export'            => 'export',
+        'admin.invoices.collate'           => 'collate',
+        'admin.invoices.collate-preview'   => 'collate',
+        'admin.invoices.normalisee'        => 'normalisee', // amending an existing number is checked in the controller
+        'admin.invoices.booking-normalisee'=> 'normalisee',
         'admin.leads.assign'           => 'assign', // change the owner (needs "Assign to staff")
         'admin.leads.claim'            => 'view',   // take an unassigned lead: anyone who can see leads
         'admin.email-design.preview'   => 'view',
