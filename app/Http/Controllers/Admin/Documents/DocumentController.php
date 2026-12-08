@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Admin\Documents;
 
 use App\Http\Controllers\Controller;
 use App\Models\Document;
+use App\Models\DocumentSignature;
 use App\Models\Lead;
+use App\Services\Documents\DocumentFiles;
+use Illuminate\Support\Facades\DB;
 use App\Support\Contact;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -109,6 +112,62 @@ class DocumentController extends Controller
         $document->delete();
 
         return redirect()->route('admin.documents.index')->with('success', "“{$document->title}” deleted.");
+    }
+
+    /** A copy signed on paper (returned by email or signed at the office): upload it and the signer's details. */
+    public function record(Request $request, Document $document, DocumentFiles $files)
+    {
+        if ($document->isLocked()) {
+            return back()->with('error', 'This document is already signed.');
+        }
+        if (!$document->currentVersion) {
+            return back()->with('error', 'Upload the PDF first.');
+        }
+        $data = $request->validate([
+            'file'    => 'required|file|mimes:pdf,jpg,jpeg,png|max:20480',
+            'method'  => 'required|in:returned,in_person',
+            'name'    => 'required|string|max:120',
+            'company' => 'required|string|max:120',
+            'title'   => 'required|string|max:120',
+            'date'    => 'required|date|after:2000-01-01|before_or_equal:' . today()->addDay()->toDateString(),
+        ], [
+            'file.required' => 'Upload the signed copy.', 'file.mimes' => 'The signed copy must be a PDF, JPG or PNG.',
+            'file.max' => 'The signed copy can be up to 20 MB.',
+            'name.required' => 'Enter the signer\'s name.', 'company.required' => 'Enter the company name.', 'title.required' => 'Enter the signer\'s title.',
+        ]);
+
+        $file = $request->file('file');
+        $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension()) ?: 'pdf';
+        $ext = $ext === 'jpeg' ? 'jpg' : $ext;
+        $bytes = (string) file_get_contents($file->getRealPath());
+        try {
+            $stored = $files->push($bytes, "signed.{$ext}", 'paper');
+        } catch (\Throwable $e) {
+            report($e);
+            return back()->withInput()->with('error', "The signed copy couldn't be saved to storage ({$e->getMessage()}). Please try again.");
+        }
+
+        DB::transaction(function () use ($document, $data, $request, $stored, $bytes, $ext) {
+            $latest = $document->requests()->getQuery()->where('method', 'attachment')->latest('id')->first();
+            DocumentSignature::create([
+                'document_id' => $document->id, 'version_id' => $document->current_version_id, 'request_id' => $latest?->id,
+                'method' => $data['method'], 'signer_name' => $data['name'], 'signer_company' => $data['company'],
+                'signer_title' => $data['title'], 'signed_date' => $data['date'], 'signer_email' => $document->signer_email,
+                'signed_at' => now(), 'signed_public_id' => $stored['public_id'], 'signed_resource_type' => $stored['resource_type'],
+                'signed_format' => $ext, 'signed_sha256' => hash('sha256', $bytes), 'signed_bytes' => strlen($bytes),
+                'source_sha256' => $document->currentVersion->sha256, 'recorded_by' => $request->user()->id,
+            ]);
+            $latest?->update(['status' => 'signed']);
+            $document->closeActiveRequests('cancelled');
+            $document->update([
+                'status' => 'signed', 'signed_at' => now(),
+                'signer_name' => $data['name'], 'signer_company' => $data['company'], 'signer_title' => $data['title'],
+            ]);
+            $how = $data['method'] === 'in_person' ? 'signed at the office' : 'returned signed by email';
+            $document->lead?->log('system', "“{$document->title}” was {$how} by {$data['name']} ({$data['company']}).", ['document_id' => $document->id]);
+        });
+
+        return back()->with('success', 'Signed copy recorded. The document is now signed and locked.');
     }
 
     private function validated(Request $request, ?Document $doc = null): array
