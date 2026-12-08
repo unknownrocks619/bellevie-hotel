@@ -29,6 +29,7 @@ class LeadInvoiceTest extends TestCase
             public function render(Invoice $invoice): string { return '%PDF-1.4 fake ' . $invoice->number; }
             protected function push(string $bytes, Invoice $invoice): array { $this->test->stored[] = $invoice->number; return ['public_id' => 'test/invoices/' . $invoice->number, 'bytes' => strlen($bytes)]; }
             public function signedUrl(Invoice $invoice): string { return 'https://api.cloudinary.test/download/' . $invoice->pdf_public_id; }
+            public function fetchStored(Invoice $invoice): ?string { return $invoice->pdf_public_id ? '%PDF-1.4 stored ' . $invoice->pdf_public_id : null; }
         });
     }
 
@@ -105,7 +106,10 @@ class LeadInvoiceTest extends TestCase
         $this->actingAs($viewer)->delete(route('admin.leads.invoices.destroy', [$lead, $inv]))->assertForbidden();
 
         $printer = $this->user('staff', ['leads.view', 'leads.invoice_print']);
-        $this->actingAs($printer)->get(route('admin.leads.invoices.pdf', [$lead, $inv]))->assertRedirect('https://api.cloudinary.test/download/test/invoices/' . $inv->number);
+        $res = $this->actingAs($printer)->get(route('admin.leads.invoices.pdf', [$lead, $inv]))->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Disposition', 'attachment; filename="' . $inv->number . '.pdf"');
+        $this->assertSame('%PDF-1.4 stored test/invoices/' . $inv->number, $res->getContent());
         $this->actingAs($printer)->get(route('admin.leads.invoices.show', [$lead, $inv]))->assertOk()->assertSee($inv->number)->assertSee('Download PDF');
 
         $this->actingAs($this->user('staff', ['leads.view', 'leads.invoice_delete']))
@@ -121,7 +125,7 @@ class LeadInvoiceTest extends TestCase
         $inv = $lead->invoices()->first();
         $inv->forceFill(['pdf_public_id' => null, 'pdf_stored_at' => null])->save();
 
-        $this->get(route('admin.leads.invoices.pdf', [$lead, $inv]))->assertRedirect();
+        $this->get(route('admin.leads.invoices.pdf', [$lead, $inv]))->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="' . $inv->number . '.pdf"');
         $this->assertNotNull($inv->fresh()->pdf_public_id);
         $this->assertCount(2, $this->stored);
     }
@@ -142,6 +146,24 @@ class LeadInvoiceTest extends TestCase
         $this->delete(route('admin.leads.invoices.destroy', [$lead, $lead->invoices()->first()]));
         $this->patch(route('admin.leads.status', $lead), ['status' => 'negotiation'])->assertSessionHasNoErrors();
         $this->assertSame('negotiation', $lead->fresh()->status);
+    }
+
+    public function test_only_the_latest_proforma_can_be_invoiced(): void
+    {
+        $lead = $this->wonLead();
+        $old = $lead->proformas()->first();
+        $latest = Proforma::create(['lead_id' => $lead->id, 'requirement_version' => 2, 'issue_date' => today(), 'items' => $old->items,
+            'subtotal' => 900, 'discount' => 0, 'service_charge_rate' => 0, 'service_charge' => 0, 'tax_rate' => 0, 'tax' => 0, 'tax_label' => 'VAT', 'total' => 900, 'tax_exempt' => false]);
+        $this->actingAs($this->user('super_admin'));
+
+        $this->get(route('admin.leads.show', $lead))->assertSee('Generate invoice from ' . $latest->number)->assertDontSee('Generate invoice from ' . $old->number);
+
+        $this->post(route('admin.leads.invoices.store', $lead), ['issue_date' => today()->toDateString(), 'proforma_id' => $old->id])->assertSessionHas('error');
+        $this->assertSame(0, $lead->invoices()->count());
+
+        $this->post(route('admin.leads.invoices.store', $lead), ['issue_date' => today()->toDateString(), 'proforma_id' => $latest->id])->assertSessionHas('success');
+        $this->assertEquals(900, (float) $lead->invoices()->first()->total);
+        $this->assertSame($latest->id, $lead->invoices()->first()->proforma_id);
     }
 
     public function test_real_pdf_renders_with_dompdf(): void

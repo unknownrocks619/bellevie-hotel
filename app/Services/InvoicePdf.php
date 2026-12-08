@@ -78,6 +78,25 @@ class InvoicePdf
         }
     }
 
+    /**
+     * The stored PDF's bytes, fetched from Cloudinary through a signed link (the link never reaches the browser,
+     * so the download keeps our file name). Null when it can't be fetched.
+     */
+    public function fetchStored(Invoice $invoice): ?string
+    {
+        if (!$invoice->pdf_public_id) {
+            return null;
+        }
+        try {
+            $res = \Illuminate\Support\Facades\Http::timeout(30)->get($this->signedUrl($invoice));
+            $body = $res->body();
+            return $res->successful() && str_starts_with($body, '%PDF') ? $body : null;
+        } catch (\Throwable $e) {
+            Log::warning("Invoice PDF fetch failed for {$invoice->number}: {$e->getMessage()}");
+            return null;
+        }
+    }
+
     /** Signed, short-lived download link to the private PDF in Cloudinary. */
     public function signedUrl(Invoice $invoice): string
     {

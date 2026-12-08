@@ -22,7 +22,8 @@ class LeadInvoiceController extends Controller
     public function store(Request $request, Lead $lead)
     {
         $data = $request->validate([
-            'issue_date' => 'required|date',
+            'issue_date'  => 'required|date',
+            'proforma_id' => 'nullable|integer',
             'notes'      => 'nullable|string|max:3000',
             'terms'      => 'nullable|string|max:5000',
         ]);
@@ -33,7 +34,11 @@ class LeadInvoiceController extends Controller
             if ($why = $lead->invoiceBlocker()) {
                 return $why;
             }
+            // The invoice is always built from the latest proforma; an older one is refused.
             $proforma = $lead->proformas()->reorder()->latest('id')->first();
+            if (!empty($data['proforma_id']) && (int) $data['proforma_id'] !== $proforma->id) {
+                return "Only the latest proforma ({$proforma->number}) can be invoiced.";
+            }
 
             return Invoice::create([
                 'lead_id'             => $lead->id,
@@ -96,7 +101,10 @@ class LeadInvoiceController extends Controller
         ]);
     }
 
-    /** Download the PDF: the stored Cloudinary copy (signed link), else rendered now (and stored again). */
+    /**
+     * Download the PDF as INV-YYYY-0001.pdf: the stored Cloudinary copy (fetched server side through a signed
+     * link), else rendered now (and stored again).
+     */
     public function pdf(Lead $lead, Invoice $invoice)
     {
         $this->belongs($lead, $invoice);
@@ -104,24 +112,21 @@ class LeadInvoiceController extends Controller
         if (!$invoice->pdf_public_id && !$invoice->trashed()) {
             $this->pdf->store($invoice);
         }
-        if ($invoice->pdf_public_id) {
+        $bytes = $this->pdf->fetchStored($invoice);
+
+        if ($bytes === null) {
             try {
-                return redirect()->away($this->pdf->signedUrl($invoice));
+                $bytes = $this->pdf->render($invoice);
             } catch (\Throwable $e) {
                 report($e);
+                return back()->with('error', 'The PDF could not be created: ' . $e->getMessage());
             }
-        }
-
-        try {
-            $bytes = $this->pdf->render($invoice);
-        } catch (\Throwable $e) {
-            report($e);
-            return back()->with('error', 'The PDF could not be created: ' . $e->getMessage());
         }
 
         return response($bytes, 200, [
             'Content-Type'        => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="' . $invoice->pdfFilename() . '"',
+            'Cache-Control'       => 'private, no-store',
         ]);
     }
 

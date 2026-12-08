@@ -298,6 +298,7 @@
                                             </div>
                                             <div class="fw-semibold text-nowrap">{{ $money0($pf->total) }}</div>
                                             @if($canPrint)<a href="{{ route('admin.leads.proformas.show', [$lead, $pf]) }}" target="_blank" class="lx-btn ghost icon sm" title="Print" aria-label="Print {{ $pf->number }}"><i class="bi bi-printer"></i></a>@endif
+                                            @if($loop->first && $canInvoice)<button type="button" class="lx-btn ghost icon sm" data-bs-toggle="modal" data-bs-target="#leadInvoiceModal" title="Generate invoice from {{ $pf->number }}" aria-label="Generate invoice from {{ $pf->number }}" style="color:#8A6D12;"><i class="bi bi-receipt"></i></button>@endif
                                             @canroute('admin.leads.proformas.destroy')
                                             <form action="{{ route('admin.leads.proformas.destroy', [$lead, $pf]) }}" method="POST" data-confirm="{{ 'Delete proforma ' . $pf->number . '?' . ($onlyOfCurrent ? ' The requirements it locks become editable again.' : '') }}">@csrf @method('DELETE')
                                                 <button class="lx-btn ghost icon sm" title="Delete" aria-label="Delete {{ $pf->number }}" style="color:#DC2626;"><i class="bi bi-trash"></i></button></form>
@@ -507,6 +508,7 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
 <div class="modal fade" id="leadInvoiceModal" tabindex="-1" aria-labelledby="leadInvoiceTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:12px;">
     <form method="POST" action="{{ route('admin.leads.invoices.store', $lead) }}" data-confirm="Issue the invoice for {{ $money($latestProforma->total) }}? The lead's stage is locked while it exists.">
         @csrf
+        <input type="hidden" name="proforma_id" value="{{ $latestProforma->id }}">
         <div class="modal-header"><h5 class="modal-title" id="leadInvoiceTitle"><i class="bi bi-receipt me-2"></i>Generate invoice</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="ld-pf mb-3">
