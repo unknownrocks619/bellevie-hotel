@@ -101,10 +101,10 @@
             <div class="v" @if($stats['pending']) style="color:#B45309;" @endif>{{ $stats['pending'] }}</div>
             <div class="t">waiting to be confirmed</div>
         </a>
-        <div class="bx-kpi">
+        <div class="bx-kpi" title="Confirmed, in-house and checked-out stays arriving this month. Pending, cancelled and no-show bookings are not counted.">
             <div class="l"><i class="bi bi-graph-up"></i>Revenue this month</div>
             <div class="v">{{ $fmt($stats['revenue']) }}</div>
-            <div class="t">@if($revDelta !== null)<span class="{{ $revDelta >= 0 ? 'up' : 'down' }}">{{ $revDelta >= 0 ? '↑' : '↓' }} {{ abs($revDelta) }}%</span> vs last month · @endif{{ $stats['nights'] }} {{ \Illuminate\Support\Str::plural('night', $stats['nights']) }}</div>
+            <div class="t">@if($revDelta !== null)<span class="{{ $revDelta >= 0 ? 'up' : 'down' }}">{{ $revDelta >= 0 ? '↑' : '↓' }} {{ abs($revDelta) }}%</span> vs last month · @endif{{ $stats['nights'] }} confirmed {{ \Illuminate\Support\Str::plural('night', $stats['nights']) }}</div>
         </div>
         <div class="bx-kpi">
             <div class="l"><i class="bi bi-wallet2"></i>Not yet paid</div>

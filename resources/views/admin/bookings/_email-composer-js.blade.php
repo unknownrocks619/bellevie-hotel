@@ -13,6 +13,7 @@ window.bmInitComposer = function (form) {
     form._bmReady = true;
     var frame = form.querySelector('.bm-preview'), status = form.querySelector('.bm-status'), timer, seq = 0;
     var refresh = function () {
+        if (form.dataset.previewOff === '1') return;
         var my = ++seq, fd = new FormData(form);
         fd.append('kind', form.dataset.kind);
         status.textContent = 'Updating…';
@@ -27,7 +28,7 @@ window.bmInitComposer = function (form) {
     form.closest('.modal').addEventListener('shown.bs.modal', refresh);
     form.addEventListener('submit', function () {
         var b = form.querySelector('[type=submit]'); b.disabled = true;
-        b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Sending…';
+        b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>' + (b.dataset.busy || 'Sending…');
     });
 };
 

@@ -18,6 +18,10 @@
                         type="button" role="tab">Pricing</button>
                 </li>
                 <li class="nav-item px-1" role="presentation">
+                    <button class="nav-link px-3 text-dark" id="bookings-tab" data-bs-toggle="tab" data-bs-target="#bookings"
+                        type="button" role="tab">Bookings</button>
+                </li>
+                <li class="nav-item px-1" role="presentation">
                     <button class="nav-link px-3 text-dark" id="email-tab" data-bs-toggle="tab" data-bs-target="#email"
                         type="button" role="tab">Email / SMTP</button>
                 </li>
@@ -493,6 +497,37 @@
                         @endcanroute
                     </div>
 
+                    <!-- Bookings Tab -->
+                    <div class="tab-pane fade" id="bookings" role="tabpanel">
+                        @php $__reasons = old('no_show_reasons', \App\Models\Booking::noShowReasons()); @endphp
+                        <h6 class="mb-1">No-show reasons</h6>
+                        <p class="text-muted small mb-3">Staff pick one of these when they mark a booking as a no-show (they can also choose “Other” and type one). The reason is kept on the booking.</p>
+                        <input type="hidden" name="no_show_reasons_present" value="1">
+                        <div id="nsReasonList" class="d-flex flex-column gap-2 mb-2" style="max-width:640px;">
+                            @foreach($__reasons as $r)
+                                <div class="input-group input-group-sm ns-row">
+                                    <span class="input-group-text bg-white"><i class="bi bi-person-x text-muted"></i></span>
+                                    <input type="text" name="no_show_reasons[]" class="form-control" value="{{ $r }}" maxlength="255">
+                                    <button type="button" class="btn btn-outline-secondary ns-del" title="Remove"><i class="bi bi-x-lg"></i></button>
+                                </div>
+                            @endforeach
+                        </div>
+                        @error('no_show_reasons.*')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
+                        <button type="button" class="btn btn-sm btn-outline-secondary mb-4" id="nsReasonAdd"><i class="bi bi-plus-lg me-1"></i>Add reason</button>
+                        <template id="nsReasonTpl">
+                            <div class="input-group input-group-sm ns-row">
+                                <span class="input-group-text bg-white"><i class="bi bi-person-x text-muted"></i></span>
+                                <input type="text" name="no_show_reasons[]" class="form-control" maxlength="255" placeholder="e.g. Guest did not arrive">
+                                <button type="button" class="btn btn-outline-secondary ns-del" title="Remove"><i class="bi bi-x-lg"></i></button>
+                            </div>
+                        </template>
+                        <div>
+                        @canroute('admin.settings.update')
+                        <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save Booking Settings</button>
+                        @endcanroute
+                        </div>
+                    </div>
+
                     <!-- Leads & Analytics Tab -->
                     <div class="tab-pane fade" id="leads" role="tabpanel">
                         <h6 class="mb-3">Lead Alerts</h6>
@@ -685,6 +720,17 @@
     </script>
 
     <script>
+        // No-show reasons: add / remove rows.
+        document.addEventListener('DOMContentLoaded', function () {
+            const list = document.getElementById('nsReasonList');
+            if (!list) return;
+            document.getElementById('nsReasonAdd').addEventListener('click', () => {
+                list.appendChild(document.getElementById('nsReasonTpl').content.cloneNode(true));
+                list.lastElementChild.querySelector('input').focus();
+            });
+            list.addEventListener('click', e => { const b = e.target.closest('.ns-del'); if (b) b.closest('.ns-row').remove(); });
+        });
+
         // Remember active tab based on URL hash
         document.addEventListener('DOMContentLoaded', function() {
             const hash = window.location.hash;

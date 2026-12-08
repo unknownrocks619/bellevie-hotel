@@ -28,6 +28,7 @@ class Permissions
         'bookings' => [
             'stats'  => ['label' => 'See booking figures', 'hint' => 'Arrivals, in-house, pending and revenue figures at the top of the bookings list.'],
             'export' => ['label' => 'Export CSV',          'hint' => 'Download the bookings list (with guest contact details) as a spreadsheet.'],
+            'cancel' => ['label' => 'Cancel bookings',     'hint' => 'Mark a booking as Cancelled. Without it, staff can still mark a no-show (with a reason).'],
             'dates'          => ['label' => 'Change stay dates',     'hint' => 'Change check-in and check-out on a booking. The room must be free; the super admin is told about every change.'],
             'price'          => ['label' => 'Change room price',     'hint' => 'Change the nightly rate on a booking. The super admin is told about every change.'],
             'invoice_create' => ['label' => 'Generate invoices',    'hint' => 'Issue the invoice after check-out. The booking is then locked.'],
@@ -40,6 +41,9 @@ class Permissions
             'proforma_create' => ['label' => 'Generate proformas', 'hint' => 'Issue a proforma from the lead\'s requirements (this locks that requirement version).'],
             'proforma_print'  => ['label' => 'Open / print proformas', 'hint' => 'Open a proforma that was issued, to print or save it as PDF.'],
             'proforma_delete' => ['label' => 'Delete proformas', 'hint' => 'Delete an issued proforma. Deleting the last one of a requirement version unlocks it again.'],
+            'invoice_create'  => ['label' => 'Generate invoices', 'hint' => 'Issue the invoice of a won lead that has no booking, from its latest proforma.'],
+            'invoice_print'   => ['label' => 'Open / download invoices', 'hint' => 'Open a lead invoice, print it or download its PDF.'],
+            'invoice_delete'  => ['label' => 'Delete invoices', 'hint' => 'Delete a lead invoice so a new one can be issued. The number is not reused.'],
         ],
         'inventory_stock' => [
             'see_costs' => ['label' => 'See costs', 'hint' => 'Average cost, stock value and cost % everywhere in Inventory, including exports.'],
@@ -152,6 +156,10 @@ class Permissions
         'admin.leads.proformas.show'   => 'proforma_print',  // needs "Open / print proformas"
         'admin.leads.proformas.store'  => 'proforma_create', // needs "Generate proformas"
         'admin.leads.proformas.destroy'=> 'proforma_delete', // needs "Delete proformas"
+        'admin.leads.invoices.store'   => 'invoice_create',  // needs "Generate invoices"
+        'admin.leads.invoices.show'    => 'invoice_print',   // needs "Open / download invoices"
+        'admin.leads.invoices.pdf'     => 'invoice_print',
+        'admin.leads.invoices.destroy' => 'invoice_delete',  // needs "Delete invoices"
         'admin.leads.requirements.amend' => 'edit',          // start a new requirement version
         'admin.leads.emails.store'     => 'edit',   // emailing a lead = working the lead
         'admin.leads.emails.preview'   => 'edit',
