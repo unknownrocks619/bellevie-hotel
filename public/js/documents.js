@@ -240,6 +240,7 @@
                 }
                 fields = j.fields;
                 setDirty(false);
+                document.dispatchEvent(new CustomEvent('dx:boxes-saved', { detail: { count: fields.length } }));
                 draw();
                 if (window.appToast) window.appToast(j.message || 'Saved.');
             } catch (x) {
@@ -254,6 +255,13 @@
 
     window.dxRenderPdf = dxRenderPdf;
     window.dxPlace = dxPlace;
+
+    // The "Send signing link" button follows the saved boxes without a reload.
+    document.addEventListener('dx:boxes-saved', function (e) {
+        var none = !e.detail.count;
+        document.querySelectorAll('[data-dx-needs-boxes]').forEach(function (b) { b.disabled = none; });
+        document.querySelectorAll('[data-dx-no-boxes]').forEach(function (n) { n.hidden = !none; });
+    });
 
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('form.dx-upload').forEach(initUpload);

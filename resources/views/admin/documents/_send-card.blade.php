@@ -17,11 +17,11 @@
         @else
         <div class="d-grid gap-2">
             @if($canSend)
-                <button type="button" class="btn dx-btn-gold text-start" data-bs-toggle="modal" data-bs-target="#dxSendLink" @disabled(!$hasBoxes)>
+                <button type="button" class="btn dx-btn-gold text-start" data-bs-toggle="modal" data-bs-target="#dxSendLink" data-dx-needs-boxes @disabled(!$hasBoxes)>
                     <i class="bi bi-link-45deg me-1"></i>Send signing link
                     <div class="small fw-normal" style="opacity:.9;">They sign online after entering a 6-digit code.</div>
                 </button>
-                @unless($hasBoxes)<div class="text-danger small">Mark at least one signature box first.</div>@endunless
+                <div class="text-danger small" data-dx-no-boxes @if($hasBoxes) hidden @endif>Mark at least one signature box first.</div>
                 <button type="button" class="btn btn-outline-secondary text-start" data-bs-toggle="modal" data-bs-target="#dxSendAttachment">
                     <i class="bi bi-paperclip me-1"></i>Email the PDF
                     <div class="small fw-normal dx-muted">They print, sign and send it back.</div>
