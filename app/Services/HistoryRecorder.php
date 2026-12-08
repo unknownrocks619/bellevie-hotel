@@ -61,10 +61,15 @@ class HistoryRecorder
         'admin.disparities.resolve'         => 'Resolved the invoice difference of',
         'admin.disparities.reject'          => 'Rejected the invoice of',
         'admin.settings.mail-accounts.test' => 'Sent a test email from',
+        'admin.documents.send'              => 'Sent for signature',
+        'admin.documents.versions.store'    => 'Uploaded a new PDF version of',
+        'admin.documents.fields'            => 'Changed the signature boxes of',
+        'admin.documents.record'            => 'Recorded the signed copy of',
+        'admin.documents.requests.cancel'   => 'Cancelled a signing request of',
     ];
 
     /** Write routes that change nothing (previews) and are never recorded. */
-    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview'];
+    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview', 'admin.documents.preview'];
 
     /** GET routes that still count as an action worth recording. */
     public const RECORDED_GET_ROUTES = ['admin.bookings.export'];

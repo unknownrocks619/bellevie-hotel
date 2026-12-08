@@ -29,6 +29,14 @@ class EmailTemplate extends Model
         'lead_reference'    => 'Lead: enquiry reference (e.g. LD-2026-0001)',
         'stay_dates'        => 'Lead: stay or event dates',
         'hotel_name'        => 'Hotel name',
+        // Document emails (templates whose key starts with "document_")
+        'signer_name'       => 'Document: signer\'s name',
+        'signer_company'    => 'Document: signer\'s company',
+        'document_title'    => 'Document: title',
+        'sign_link'         => 'Document: link to the signing page (plain URL)',
+        'sign_button'       => 'Document: a gold "Review and sign" button linking to the signing page',
+        'sign_code'         => 'Document: the 6-digit code (only in the code email; staff never see it)',
+        'link_expiry_date'  => 'Document: date the signing link stops working',
     ];
 
     /** Templates offered when emailing a lead. */
@@ -61,7 +69,29 @@ class EmailTemplate extends Model
     }
 
     /** Shortcodes that become HTML (button / image) when the email is sent, so they stay as-is in the editable text. */
-    public const SEND_TIME_SHORTCODES = ['review_button', 'review_qr'];
+    public const SEND_TIME_SHORTCODES = ['review_button', 'review_qr', 'sign_button', 'sign_code', 'sign_link'];
+
+    /** Templates offered when sending a document. */
+    public function scopeForDocuments($q)
+    {
+        return $q->where('key', 'like', 'document\_%')->orderBy('name');
+    }
+
+    /**
+     * Shortcode values for a document email. [sign_link] / [sign_button] / [sign_code] are left for send time
+     * (DocumentMailer), since the link and code only exist then.
+     */
+    public static function dataForDocument(Document $doc, ?User $user = null, ?\Carbon\CarbonInterface $expires = null): array
+    {
+        return [
+            'signer_name'      => $doc->signer_name ?: 'Sir / Madam',
+            'signer_company'   => $doc->signer_company,
+            'document_title'   => $doc->title,
+            'link_expiry_date' => ($expires ?? now()->addDays(Document::linkDays()))->format('d F Y'),
+            'hotel_name'       => Setting::get('hotel_name', 'Bellevie Hotel'),
+            'user'             => ($user ?? auth()->user())->name ?? 'Bellevie Hotel Team',
+        ];
+    }
 
     /**
      * Build the shortcode replacement values for a given booking.

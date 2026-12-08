@@ -61,6 +61,13 @@ Route::get('/booking/cancel/{booking}/{token}', [BookingController::class, 'canc
 // Guest reviews ("rate your stay" — link from the thank-you email / QR code)
 Route::get('/review/{token}', [\App\Http\Controllers\Frontend\ReviewController::class, 'show'])->name('review.show');
 Route::post('/review/{token}', [\App\Http\Controllers\Frontend\ReviewController::class, 'store'])->middleware('throttle:10,1')->name('review.store');
+
+// Signing a document online (link from the "Please sign" email + 6-digit code from the second email)
+Route::get('/sign/{token}', [\App\Http\Controllers\Frontend\DocumentSignController::class, 'show'])->middleware('throttle:60,1')->name('documents.sign.show');
+Route::post('/sign/{token}/verify', [\App\Http\Controllers\Frontend\DocumentSignController::class, 'verify'])->middleware('throttle:10,1')->name('documents.sign.verify');
+Route::get('/sign/{token}/file', [\App\Http\Controllers\Frontend\DocumentSignController::class, 'file'])->middleware('throttle:30,1')->name('documents.sign.file');
+Route::post('/sign/{token}', [\App\Http\Controllers\Frontend\DocumentSignController::class, 'store'])->middleware('throttle:10,1')->name('documents.sign.store');
+Route::get('/sign/{token}/signed', [\App\Http\Controllers\Frontend\DocumentSignController::class, 'download'])->middleware('throttle:30,1')->name('documents.sign.download');
 Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
 Route::get('/blog/{post}', [BlogController::class, 'show'])->name('blog.show');
 Route::get('/blog/category/{category}', [BlogController::class, 'category'])->name('blog.category');
