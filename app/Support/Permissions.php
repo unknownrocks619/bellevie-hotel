@@ -194,6 +194,8 @@ class Permissions
         'admin.documents.record'           => 'record',
         'admin.documents.signed'           => 'download',
         'admin.documents.versions.show'    => 'view',
+        'admin.documents.lead-search'      => 'view',   // the controller also needs create or edit
+        'admin.documents.search'           => 'view',   // the controller also needs edit
         'admin.documents.emails.show'      => 'view',
         'admin.documents.versions.store'   => 'edit',
         'admin.documents.fields'           => 'edit',

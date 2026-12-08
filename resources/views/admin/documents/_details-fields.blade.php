@@ -1,10 +1,15 @@
-{{-- Title, description, category, lead (+ signer prefill when $withSigner). Expects $doc (nullable), $categories, $leads. --}}
+{{-- Title, description, category, lead (+ signer prefill when $withSigner). Expects $doc (nullable), $categories; $lead (create page, optional). --}}
 @php
     $doc = $doc ?? null;
     $cats = $categories;
     if ($doc && $doc->category && !in_array($doc->category, $cats, true)) $cats[] = $doc->category;
     $leadId = old('lead_id', $doc?->lead_id ?? ($lead->id ?? null));
+    // Only the chosen lead is in the HTML; the rest are searched as you type (DocumentLookupController).
+    $chosenLead = !$leadId ? null : ((int) $leadId === (int) $doc?->lead_id
+        ? \App\Models\Lead::find($leadId)                                  // its current lead, even one this user can't open
+        : \App\Models\Lead::visibleTo(auth()->user())->find($leadId));
 @endphp
+@include('admin.documents._picker')
 <div class="mb-3">
     <label class="form-label fw-semibold">Title</label>
     <input type="text" name="title" maxlength="150" required class="form-control @error('title') is-invalid @enderror" value="{{ old('title', $doc?->title) }}" placeholder="e.g. Conference hall hire contract – March">
@@ -26,11 +31,10 @@
     </div>
     <div class="col-md-6">
         <label class="form-label fw-semibold">Lead <span class="text-muted fw-normal">(optional)</span></label>
-        <select name="lead_id" class="form-select @error('lead_id') is-invalid @enderror">
+        <select name="lead_id" class="form-select @error('lead_id') is-invalid @enderror" data-dx-picker data-dx-lead-picker
+            data-url="{{ route('admin.documents.lead-search') }}" data-placeholder="Search lead number, name or organization">
             <option value="">Not linked</option>
-            @foreach($leads as $l)
-                <option value="{{ $l->id }}" @selected((int) $leadId === $l->id)>{{ $l->reference }} · {{ $l->contact_name }}{{ $l->organization ? ' · ' . $l->organization : '' }}</option>
-            @endforeach
+            @if($chosenLead)<option value="{{ $chosenLead->id }}" selected>{{ \App\Http\Controllers\Admin\Documents\DocumentLookupController::leadLabel($chosenLead) }}</option>@endif
         </select>
         <div class="form-text">The signer's name, company and email are filled in from the lead.</div>
         @error('lead_id')<div class="invalid-feedback">{{ $message }}</div>@enderror

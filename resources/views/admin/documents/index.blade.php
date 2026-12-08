@@ -2,8 +2,9 @@
 @section('page-title', 'Documents')
 @section('content')
 @include('admin.documents._ui')
+@include('admin.documents._picker')
 @php
-    $filtered = request()->hasAny(['search', 'category', 'status', 'lead']);
+    $filtered = collect(['search', 'category', 'status', 'lead', 'created_by'])->contains(fn ($k) => filled(request($k)));
     $isAdmin = auth()->user()->isSuperAdmin();
     $statusOptions = ['draft' => 'Draft', 'sent' => 'Awaiting signature', 'expired' => 'Link expired', 'signed' => 'Signed', 'cancelled' => 'Cancelled'];
 @endphp
@@ -37,7 +38,19 @@
                 <option value="">Any status</option>
                 @foreach($statusOptions as $k => $l)<option value="{{ $k }}" @selected(request('status') === $k)>{{ $l }}</option>@endforeach
             </select>
-            @if(request('lead'))<input type="hidden" name="lead" value="{{ request('lead') }}">@endif
+            <div class="dx-filter-lead">
+                <select name="lead" class="form-select form-select-sm" data-dx-picker data-dx-lead-picker data-submit
+                    data-url="{{ route('admin.documents.lead-search') }}" data-placeholder="Any lead">
+                    <option value=""></option>
+                    @if($filterLead)<option value="{{ $filterLead->id }}" selected>{{ \App\Http\Controllers\Admin\Documents\DocumentLookupController::leadLabel($filterLead) }}</option>@endif
+                </select>
+            </div>
+            @if($isAdmin)
+            <select name="created_by" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Created by">
+                <option value="">Anyone</option>
+                @foreach($creators as $c)<option value="{{ $c->id }}" @selected((int) request('created_by') === $c->id)>Created by {{ $c->name }}</option>@endforeach
+            </select>
+            @endif
             <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>
             @if($filtered)<a href="{{ route('admin.documents.index', $showDeleted ? ['deleted' => 1] : []) }}" class="btn btn-sm btn-link text-decoration-none">Clear</a>@endif
         </form>
@@ -49,7 +62,7 @@
         @else
         <div class="table-responsive">
             <table class="dx-table">
-                <thead><tr><th>Title</th><th>{{ $showDeleted ? 'Deleted' : 'Created' }}</th><th>Category</th><th>Status</th><th>Lead</th>@if($showDeleted)<th></th>@endif</tr></thead>
+                <thead><tr><th>Title</th><th>{{ $showDeleted ? 'Deleted' : 'Created by' }}</th><th>Last updated</th><th>Category</th><th>Status</th><th>Lead</th>@if($showDeleted)<th></th>@endif</tr></thead>
                 <tbody>
                 @foreach($documents as $d)
                     @php [$label, $fg, $bg] = $d->statusStyle(); @endphp
@@ -61,8 +74,9 @@
                         @if($showDeleted)
                             <td class="text-nowrap">{{ $d->deleted_at->format('d M Y') }}<div class="dx-muted dx-small">{{ $d->deleter?->name ?? '—' }}</div></td>
                         @else
-                            <td class="text-nowrap">{{ $d->created_at->format('d M Y') }}</td>
+                            <td class="text-nowrap">{{ $d->creator?->name ?? 'Unknown' }}<div class="dx-muted dx-small">{{ $d->created_at->format('d M Y') }}</div></td>
                         @endif
+                        <td class="text-nowrap" title="{{ $d->updated_at->format('d M Y, H:i') }}">{{ $d->updated_at->format('d M Y') }}<div class="dx-muted dx-small">{{ $d->updated_at->diffForHumans() }}</div></td>
                         <td><span class="dx-chip">{{ $d->category }}</span></td>
                         <td><span class="dx-pill" style="color:{{ $fg }};background:{{ $bg }};">{{ $label }}</span></td>
                         <td class="dx-small">

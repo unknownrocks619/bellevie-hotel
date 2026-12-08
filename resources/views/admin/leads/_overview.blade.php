@@ -288,6 +288,5 @@
 
         @include('admin.leads._rates-card', ['ctx' => 'ov'])
 
-        @include('admin.leads._documents-card')
     </div>
 </div>

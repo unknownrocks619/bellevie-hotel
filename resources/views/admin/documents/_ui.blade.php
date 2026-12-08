@@ -20,6 +20,7 @@
 .dx .dx-table a.dx-title:hover { color:var(--dx-gold); }
 .dx .dx-desc { color:var(--dx-muted); font-size:.8rem; max-width:520px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dx .dx-filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:12px 16px; }
+.dx .dx-filters .dx-filter-lead { width:260px; max-width:100%; }
 .dx .dx-filters .form-control, .dx .dx-filters .form-select { max-width:220px; }
 .dx .dx-dl { display:grid; grid-template-columns:140px 1fr; gap:6px 12px; font-size:.88rem; margin:0; }
 .dx .dx-dl dt { color:var(--dx-muted); font-weight:500; }

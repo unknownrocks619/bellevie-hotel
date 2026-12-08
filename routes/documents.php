@@ -7,11 +7,15 @@
  */
 
 use App\Http\Controllers\Admin\Documents\DocumentController;
+use App\Http\Controllers\Admin\Documents\DocumentLookupController;
 use App\Http\Controllers\Admin\Documents\DocumentSendController;
 use App\Http\Controllers\Admin\Documents\DocumentVersionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
+// Search-as-you-type pickers (Select2). Before /documents/{document} so "lookup" isn't read as a document id.
+Route::get('/documents/lookup/leads', [DocumentLookupController::class, 'leads'])->name('documents.lead-search');
+Route::get('/documents/lookup/documents', [DocumentLookupController::class, 'documents'])->name('documents.search');
 Route::get('/documents/create', [DocumentController::class, 'create'])->name('documents.create');
 Route::post('/documents', [DocumentController::class, 'store'])->name('documents.store');
 Route::get('/documents/{document}', [DocumentController::class, 'show'])->name('documents.show');
@@ -19,6 +23,7 @@ Route::put('/documents/{document}', [DocumentController::class, 'update'])->name
 Route::patch('/documents/{document}/status', [DocumentController::class, 'status'])->name('documents.status');
 Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 Route::patch('/documents/{document}/restore', [DocumentController::class, 'restore'])->name('documents.restore')->withTrashed(); // super admin only
+Route::patch('/documents/{document}/lead', [DocumentController::class, 'linkLead'])->name('documents.lead'); // attach to / unlink from a lead
 Route::post('/documents/{document}/record', [DocumentController::class, 'record'])->name('documents.record');
 Route::get('/documents/{document}/signed', [DocumentController::class, 'signed'])->name('documents.signed');
 Route::get('/documents/{document}/signing-record', [DocumentController::class, 'signingRecord'])->name('documents.signing-record'); // super admin only

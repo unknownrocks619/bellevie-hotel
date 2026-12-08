@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Document;
 use App\Models\DocumentSignature;
 use App\Models\Lead;
+use App\Models\User;
 use App\Services\Documents\DocumentFiles;
 use Illuminate\Support\Facades\DB;
 use App\Support\Contact;
@@ -17,7 +18,7 @@ class DocumentController extends Controller
 {
     public function index(Request $request)
     {
-        $q = Document::query()->with(['lead:id,reference,contact_name', 'requests' => fn ($r) => $r->limit(1)]);
+        $q = Document::query()->with(['lead:id,reference,contact_name', 'creator:id,name', 'requests' => fn ($r) => $r->limit(1)]);
 
         if ($s = trim((string) $request->input('search'))) {
             $q->where(fn ($w) => $w->where('title', 'like', "%{$s}%")->orWhere('description', 'like', "%{$s}%"));
@@ -36,8 +37,15 @@ class DocumentController extends Controller
             }
         }
 
-        // Super admins: ?deleted=1 lists deleted documents instead (staff never see them).
+        // Super admins: ?created_by= (who added it) and ?deleted=1 (deleted documents instead; staff never see them).
         $isAdmin = $request->user()->isSuperAdmin();
+        if ($isAdmin && ($by = $request->integer('created_by'))) {
+            $q->where('created_by', $by);
+        }
+        $creators = $isAdmin
+            ? User::whereIn('id', Document::withTrashed()->whereNotNull('created_by')->distinct()->select('created_by'))->orderBy('name')->get(['id', 'name'])
+            : collect();
+        $filterLead = $request->integer('lead') ? Lead::visibleTo($request->user())->find($request->integer('lead')) : null;
         $showDeleted = $isAdmin && $request->boolean('deleted');
         if ($showDeleted) {
             $q->onlyTrashed()->with('deleter:id,name');
@@ -47,13 +55,13 @@ class DocumentController extends Controller
         $documents = $q->when($showDeleted, fn ($q) => $q->orderByDesc('deleted_at'), fn ($q) => $q->latest())->paginate(25)->withQueryString();
         $categories = array_values(array_unique(array_merge(Document::categories(), Document::query()->distinct()->pluck('category')->all())));
 
-        return view('admin.documents.index', compact('documents', 'categories', 'showDeleted', 'deletedCount'));
+        return view('admin.documents.index', compact('documents', 'categories', 'showDeleted', 'deletedCount', 'creators', 'filterLead'));
     }
 
     public function create(Request $request)
     {
         $lead = $request->integer('lead') ? Lead::visibleTo($request->user())->find($request->integer('lead')) : null;
-        return view('admin.documents.create', ['categories' => Document::categories(), 'lead' => $lead, 'leads' => $this->leadChoices($request)]);
+        return view('admin.documents.create', ['categories' => Document::categories(), 'lead' => $lead]);
     }
 
     public function store(Request $request)
@@ -78,7 +86,6 @@ class DocumentController extends Controller
         return view('admin.documents.show', [
             'document'   => $document,
             'categories' => Document::categories(),
-            'leads'      => $this->leadChoices($request, $document->lead_id),
         ]);
     }
 
@@ -120,7 +127,31 @@ class DocumentController extends Controller
         $document->forceFill(['deleted_by' => $request->user()->id])->save();
         $document->delete(); // soft delete: versions, signature, emails and files are all kept
 
+        if ($request->boolean('back_to_lead') && $document->lead_id && ($lead = Lead::find($document->lead_id))) {
+            return redirect(route('admin.leads.show', $lead) . '#documents')->with('success', "“{$document->title}” deleted.");
+        }
         return redirect()->route('admin.documents.index')->with('success', "“{$document->title}” deleted.");
+    }
+
+    /**
+     * Attach the document to a lead (lead_id) or unlink it (blank) — from the lead page's Documents tab.
+     * Only filing: the PDF and any signature are untouched, so this works on signed documents too.
+     */
+    public function linkLead(Request $request, Document $document)
+    {
+        $data = $request->validate(['lead_id' => ['nullable', 'integer', Rule::exists('leads', 'id')->whereNull('deleted_at')]]);
+        $leadId = $data['lead_id'] ?? null;
+        $lead = $leadId ? Lead::visibleTo($request->user())->find($leadId) : null;
+        abort_if($leadId && !$lead, 403, 'You cannot link a lead you are not allowed to see.');
+        $old = $document->lead_id ? Lead::find($document->lead_id) : null;
+
+        $document->update(['lead_id' => $lead?->id]);
+
+        $back = $lead ?? $old;
+        $msg = $lead ? "“{$document->title}” added to {$lead->reference}." : "“{$document->title}” removed from this lead.";
+        return $back && $request->user()->canRoute('admin.leads.show')
+            ? redirect(route('admin.leads.show', $back) . '#documents')->with('success', $msg)
+            : back()->with('success', $msg);
     }
 
     /** Super admins only: bring a deleted document back. Its signing link was cancelled on delete, so a sent one returns as draft. */
@@ -227,17 +258,11 @@ class DocumentController extends Controller
             'signer_email'   => 'nullable|email|max:255',
         ], ['category.in' => 'Pick one of the categories.']);
 
-        if (!empty($data['lead_id']) && !Lead::visibleTo($request->user())->whereKey($data['lead_id'])->exists()) {
+        // Keeping the lead it already has is fine even if this user can't see that lead; choosing one needs it to be visible.
+        $changed = (int) ($data['lead_id'] ?? 0) !== (int) ($doc?->lead_id ?? 0);
+        if ($changed && !empty($data['lead_id']) && !Lead::visibleTo($request->user())->whereKey($data['lead_id'])->exists()) {
             abort(403, 'You cannot link a lead you are not allowed to see.');
         }
         return $data;
-    }
-
-    /** Leads the user may link: open ones plus the currently linked one, newest first. */
-    private function leadChoices(Request $request, ?int $currentId = null)
-    {
-        return Lead::visibleTo($request->user())
-            ->where(fn ($q) => $q->whereNotIn('status', ['lost'])->when($currentId, fn ($w) => $w->orWhere('id', $currentId)))
-            ->latest()->limit(300)->get(['id', 'reference', 'contact_name', 'organization', 'email']);
     }
 }
