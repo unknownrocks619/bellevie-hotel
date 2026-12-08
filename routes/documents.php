@@ -20,6 +20,7 @@ Route::patch('/documents/{document}/status', [DocumentController::class, 'status
 Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 Route::post('/documents/{document}/record', [DocumentController::class, 'record'])->name('documents.record');
 Route::get('/documents/{document}/signed', [DocumentController::class, 'signed'])->name('documents.signed');
+Route::get('/documents/{document}/signing-record', [DocumentController::class, 'signingRecord'])->name('documents.signing-record'); // super admin only
 
 Route::post('/documents/{document}/versions', [DocumentVersionController::class, 'store'])->name('documents.versions.store');
 Route::get('/documents/{document}/versions/{version}', [DocumentVersionController::class, 'show'])->name('documents.versions.show');

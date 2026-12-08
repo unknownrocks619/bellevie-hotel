@@ -10,7 +10,7 @@ class DocumentSignature extends Model
 {
     protected $guarded = ['id'];
 
-    public array $historyHidden = ['signature_png', 'signed_public_id', 'signed_sha256', 'source_sha256'];
+    public array $historyHidden = ['signature_png', 'signed_public_id', 'signed_sha256', 'source_sha256', 'record_public_id', 'record_sha256'];
 
     public const METHODS = [
         'online'    => 'Signed online',

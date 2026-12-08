@@ -9,7 +9,7 @@ use setasign\Fpdi\PdfParser\StreamReader;
 
 /**
  * Builds the signed PDF with FPDI: every page of the exact version the signer saw, the signature and the signer's
- * name, title, company and date inside each box, then a signing record page (rendered with dompdf) at the end.
+ * name, title, company and date inside each box, the signing record is a separate PDF (record()).
  * This is the one class to replace with a Node (pdf-lib) implementation if FPDI struggles with real files.
  */
 class DocumentStamper
@@ -20,7 +20,7 @@ class DocumentStamper
     /**
      * @param array $sig name, company, title, date (Y-m-d), png (binary), email, ip, user_agent, code_verified_at,
      *                   signed_at, sent_by, request_id, document_title, version, source_sha256
-     * @return string the signed PDF's bytes
+     * @return string the signed PDF's bytes: the document's own pages only (the signing record is separate, see record())
      */
     public function stamp(DocumentVersion $v, string $sourceBytes, array $sig): string
     {
@@ -47,16 +47,6 @@ class DocumentStamper
                 foreach ($byPage->get($n, []) as $box) {
                     $this->drawBox($pdf, $box, (float) $size['width'], (float) $size['height'], $sig, $imgPath, $imgW, $imgH);
                 }
-            }
-
-            // Signing record page(s).
-            $record = $this->recordPdf($sig, $flat);
-            $rc = $pdf->setSourceFile(StreamReader::createByString($record));
-            for ($n = 1; $n <= $rc; $n++) {
-                $tpl = $pdf->importPage($n);
-                $size = $pdf->getTemplateSize($tpl);
-                $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
-                $pdf->useTemplate($tpl);
             }
 
             return $pdf->Output('S');
@@ -108,9 +98,13 @@ class DocumentStamper
         }
     }
 
-    /** The signing record as a PDF (dompdf). */
-    private function recordPdf(array $sig, string $png): string
+    /**
+     * The signing record as its own PDF (dompdf), for super admins only: who signed, when, from where,
+     * the code check and the fingerprints of the version shown and of the signed copy ($sig['signed_sha256']).
+     */
+    public function record(array $sig): string
     {
+        $png = $this->flatPng($sig['png']);
         $fmt = fn ($d) => $d ? \Carbon\Carbon::parse($d)->timezone(config('app.timezone'))->format('d M Y, H:i:s T') : '—';
         $html = view('documents.signing-record', [
             'hotel' => Setting::get('hotel_name', 'Bellevie Hotel'),

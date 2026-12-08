@@ -179,6 +179,15 @@ class DocumentController extends Controller
         return redirect()->away($files->signedUrl($sig->signed_public_id, $sig->signed_resource_type ?: 'image', $sig->signed_format ?: 'pdf', true));
     }
 
+    /** The signing record (who, when, IP, browser, code check, fingerprints): super admins only (Permissions::SUPER_ADMIN_ONLY). */
+    public function signingRecord(Document $document, DocumentFiles $files)
+    {
+        $sig = $document->signature;
+        abort_unless($sig && $sig->record_public_id, 404);
+
+        return redirect()->away($files->signedUrl($sig->record_public_id, $sig->signed_resource_type ?: 'image', 'pdf', true));
+    }
+
     private function validated(Request $request, ?Document $doc = null): array
     {
         $categories = Document::categories();

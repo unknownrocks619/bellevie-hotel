@@ -36,6 +36,7 @@
         <tr><td class="k">Browser</td><td>{{ \Illuminate\Support\Str::limit((string) ($sig['user_agent'] ?? ''), 180) }}</td></tr>
         <tr><td class="k">Request</td><td>#{{ $sig['request_id'] ?? '' }}</td></tr>
         <tr><td class="k">Fingerprint of the document signed (SHA-256)</td><td class="mono">{{ $sig['source_sha256'] ?? '' }}</td></tr>
+        @if(!empty($sig['signed_sha256']))<tr><td class="k">Fingerprint of the signed copy (SHA-256)</td><td class="mono">{{ $sig['signed_sha256'] }}</td></tr>@endif
     </table>
 
     <div class="sig">

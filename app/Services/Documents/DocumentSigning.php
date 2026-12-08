@@ -113,13 +113,17 @@ class DocumentSigning
             }
 
             $now = now();
-            $pdf = $this->stamper->stamp($version, $source, [
+            $facts = [
                 'name' => $input['name'], 'company' => $input['company'], 'title' => $input['title'], 'date' => $input['date'],
                 'png' => $input['png'], 'email' => $r->to_email, 'ip' => $req->ip(), 'user_agent' => (string) $req->userAgent(),
                 'code_verified_at' => $r->verified_at, 'signed_at' => $now, 'sent_by' => $r->sender?->name,
                 'request_id' => $r->id, 'document_title' => $doc->title, 'version' => $version->version, 'source_sha256' => $version->sha256,
-            ]);
+            ];
+            // The signed copy (signer, staff) and the signing record (super admins only) are separate private files.
+            $pdf = $this->stamper->stamp($version, $source, $facts);
+            $record = $this->stamper->record($facts + ['signed_sha256' => hash('sha256', $pdf)]);
             $stored = $this->files->push($pdf, 'signed.pdf', 'signed');
+            $storedRecord = $this->files->push($record, 'signing-record.pdf', 'records');
 
             $sig = DocumentSignature::create([
                 'document_id' => $doc->id, 'version_id' => $version->id, 'request_id' => $r->id, 'method' => 'online',
@@ -129,6 +133,7 @@ class DocumentSigning
                 'user_agent' => mb_substr((string) $req->userAgent(), 0, 255), 'code_verified_at' => $r->verified_at, 'signed_at' => $now,
                 'signed_public_id' => $stored['public_id'], 'signed_resource_type' => $stored['resource_type'], 'signed_format' => 'pdf',
                 'signed_sha256' => hash('sha256', $pdf), 'signed_bytes' => strlen($pdf), 'source_sha256' => $version->sha256,
+                'record_public_id' => $storedRecord['public_id'], 'record_sha256' => hash('sha256', $record),
             ]);
             $r->forceFill(['status' => 'signed'])->save();
             $doc->closeActiveRequests('replaced', $r->id);

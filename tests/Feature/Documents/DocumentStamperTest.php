@@ -42,11 +42,18 @@ class DocumentStamperTest extends DocumentTestCase
         return app(DocumentStamper::class)->stamp($v, $this->files[$v->public_id], $this->sig($sig));
     }
 
-    public function test_output_has_source_pages_plus_record_page(): void
+    public function test_signed_copy_has_only_the_document_pages(): void
     {
         $out = $this->stamp(['P', 'P'], [['id' => 'a', 'page' => 2, 'x' => 0.1, 'y' => 0.75, 'w' => 0.35, 'h' => 0.12]]);
         $this->assertStringStartsWith('%PDF', $out);
-        $this->assertGreaterThanOrEqual(3, count((new PdfInspector())->pageSizes($out)));
+        $this->assertCount(2, (new PdfInspector())->pageSizes($out));
+    }
+
+    public function test_signing_record_is_its_own_pdf(): void
+    {
+        $out = app(DocumentStamper::class)->record($this->sig(['signed_sha256' => str_repeat('b', 64)]));
+        $this->assertStringStartsWith('%PDF', $out);
+        $this->assertGreaterThanOrEqual(1, count((new PdfInspector())->pageSizes($out)));
     }
 
     public function test_landscape_page_keeps_size(): void

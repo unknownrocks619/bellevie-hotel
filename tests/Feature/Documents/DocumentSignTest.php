@@ -29,6 +29,10 @@ class DocumentSignTest extends DocumentTestCase
                 $this->test->stamped++;
                 return '%PDF-1.4 signed by ' . $sig['name'];
             }
+            public function record(array $sig): string
+            {
+                return '%PDF-1.4 signing record for ' . $sig['name'] . ' · ' . $sig['signed_sha256'];
+            }
         });
     }
 
@@ -138,6 +142,12 @@ class DocumentSignTest extends DocumentTestCase
         $this->assertSame(hash('sha256', '%PDF-1.4 signed by Asha Rai'), $sig->signed_sha256);
         $this->assertNotNull($sig->ip);
         $this->assertNotNull($sig->code_verified_at);
+
+        // The signing record is a separate private file, never part of the signed copy.
+        $this->assertNotNull($sig->record_public_id);
+        $this->assertNotSame($sig->signed_public_id, $sig->record_public_id);
+        $this->assertSame('%PDF-1.4 signing record for Asha Rai · ' . $sig->signed_sha256, $this->files[$sig->record_public_id]);
+        $this->assertSame(hash('sha256', $this->files[$sig->record_public_id]), $sig->record_sha256);
     }
 
     public function test_done_page_and_download_after_signing(): void
@@ -146,8 +156,9 @@ class DocumentSignTest extends DocumentTestCase
         $this->withSession($this->verified($req))->post(route('documents.sign.store', $token), $this->signInput());
         $this->withSession($this->verified($req) + ["doc_signed.{$req->id}" => true])->get(route('documents.sign.show', $token))
             ->assertOk()->assertSee('Thank you');
-        $this->withSession(["doc_signed.{$req->id}" => true])->get(route('documents.sign.download', $token))
+        $res = $this->withSession(["doc_signed.{$req->id}" => true])->get(route('documents.sign.download', $token))
             ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame('%PDF-1.4 signed by Asha Rai', $res->getContent()); // no signing record for the signer
         $this->flushSession();
         $this->get(route('documents.sign.download', $token))->assertForbidden();
     }

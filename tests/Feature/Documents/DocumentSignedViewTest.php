@@ -15,7 +15,7 @@ class DocumentSignedViewTest extends DocumentTestCase
         $sig = DocumentSignature::create($attrs + [
             'document_id' => $doc->id, 'version_id' => $doc->current_version_id, 'method' => 'online',
             'signer_name' => 'Asha Rai', 'signer_company' => 'Acme NGO', 'signer_title' => 'Programme Director',
-            'signed_date' => today(), 'signer_email' => 'client@example.test', 'signed_at' => now(),
+            'signed_date' => today(), 'signer_email' => 'client@example.test', 'signed_at' => now(), 'ip' => '127.0.0.9',
             'signed_public_id' => $id, 'signed_resource_type' => 'image', 'signed_format' => 'pdf',
         ]);
         $doc->update(['status' => 'signed', 'signed_at' => now()]);
@@ -83,5 +83,35 @@ class DocumentSignedViewTest extends DocumentTestCase
         $res->assertSee('Timeline')->assertSee('Version 1 uploaded')->assertSee('Signing link sent')
             ->assertSee('Opened by the signer')->assertSee('Code entered')->assertSee('Signed online');
         $res->assertDontSee('135790');
+    }
+
+    public function test_signing_record_is_for_super_admins_only(): void
+    {
+        $doc = $this->document();
+        $this->storedVersion($doc);
+        $rid = 'test/documents/records/' . uniqid();
+        $this->files[$rid] = '%PDF record';
+        $this->signed($doc, ['record_public_id' => $rid]);
+
+        $staff = $this->user('staff', ['documents.view', 'documents.download']);
+        $this->actingAs($staff)->get(route('admin.documents.signing-record', $doc))->assertForbidden();
+        $this->actingAs($staff)->get(route('admin.documents.show', $doc))->assertOk()
+            ->assertSee(route('admin.documents.signed', $doc), false)
+            ->assertDontSee(route('admin.documents.signing-record', $doc), false)
+            ->assertDontSee('IP 127');
+
+        $admin = $this->user();
+        $this->actingAs($admin)->get(route('admin.documents.show', $doc))->assertOk()
+            ->assertSee(route('admin.documents.signing-record', $doc), false);
+        $this->actingAs($admin)->get(route('admin.documents.signing-record', $doc))
+            ->assertRedirect('https://api.cloudinary.test/download/' . $rid);
+    }
+
+    public function test_signing_record_404_when_none(): void
+    {
+        $doc = $this->document();
+        $this->storedVersion($doc);
+        $this->signed($doc, ['method' => 'in_person']);
+        $this->actingAs($this->user())->get(route('admin.documents.signing-record', $doc))->assertNotFound();
     }
 }
