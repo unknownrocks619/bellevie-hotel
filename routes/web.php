@@ -220,5 +220,6 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/settings/email-design/preview/{design}', [EmailDesignController::class, 'preview'])->name('email-design.preview');
 
         require __DIR__.'/inventory.php';
+        require __DIR__.'/documents.php';
     });
 });

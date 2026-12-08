@@ -34,6 +34,10 @@
                         type="button" role="tab">Security</button>
                 </li>
                 <li class="nav-item px-1" role="presentation">
+                    <button class="nav-link px-3 text-dark" id="documents-tab" data-bs-toggle="tab" data-bs-target="#documents"
+                        type="button" role="tab">Documents</button>
+                </li>
+                <li class="nav-item px-1" role="presentation">
                     <button class="nav-link px-3 text-dark" id="leads-tab" data-bs-toggle="tab" data-bs-target="#leads"
                         type="button" role="tab">Leads &amp; Analytics</button>
                 </li>
@@ -545,6 +549,45 @@
                         </div>
                     </div>
 
+                    <!-- Documents Tab -->
+                    <div class="tab-pane fade" id="documents" role="tabpanel">
+                        @php $__dcats = old('document_categories', \App\Models\Document::categories()); @endphp
+                        <input type="hidden" name="document_settings_present" value="1">
+                        <h6 class="mb-1">Signing links</h6>
+                        <p class="text-muted small mb-2">A link emailed for signature stops working after this many days. Staff then resend it, which sends a new link and a new 6-digit code.</p>
+                        <div class="input-group input-group-sm mb-1" style="max-width:220px;">
+                            <input type="number" name="document_link_days" min="1" max="90" class="form-control @error('document_link_days') is-invalid @enderror"
+                                value="{{ old('document_link_days', \App\Models\Document::linkDays()) }}">
+                            <span class="input-group-text">days</span>
+                        </div>
+                        @error('document_link_days')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
+                        <h6 class="mb-1 mt-4">Categories</h6>
+                        <p class="text-muted small mb-3">Staff pick one of these when they add a document.</p>
+                        <div id="docCatList" class="d-flex flex-column gap-2 mb-2" style="max-width:640px;">
+                            @foreach($__dcats as $c)
+                                <div class="input-group input-group-sm ns-row">
+                                    <span class="input-group-text bg-white"><i class="bi bi-tag text-muted"></i></span>
+                                    <input type="text" name="document_categories[]" class="form-control" value="{{ $c }}" maxlength="120">
+                                    <button type="button" class="btn btn-outline-secondary ns-del" title="Remove"><i class="bi bi-x-lg"></i></button>
+                                </div>
+                            @endforeach
+                        </div>
+                        @error('document_categories.*')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
+                        <button type="button" class="btn btn-sm btn-outline-secondary mb-4" id="docCatAdd"><i class="bi bi-plus-lg me-1"></i>Add category</button>
+                        <template id="docCatTpl">
+                            <div class="input-group input-group-sm ns-row">
+                                <span class="input-group-text bg-white"><i class="bi bi-tag text-muted"></i></span>
+                                <input type="text" name="document_categories[]" class="form-control" maxlength="120" placeholder="e.g. Conference contract">
+                                <button type="button" class="btn btn-outline-secondary ns-del" title="Remove"><i class="bi bi-x-lg"></i></button>
+                            </div>
+                        </template>
+                        <div>
+                        @canroute('admin.settings.update')
+                        <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save Document Settings</button>
+                        @endcanroute
+                        </div>
+                    </div>
+
                     <!-- Leads & Analytics Tab -->
                     <div class="tab-pane fade" id="leads" role="tabpanel">
                         <h6 class="mb-3">Lead Alerts</h6>
@@ -743,6 +786,17 @@
             if (!list) return;
             document.getElementById('nsReasonAdd').addEventListener('click', () => {
                 list.appendChild(document.getElementById('nsReasonTpl').content.cloneNode(true));
+                list.lastElementChild.querySelector('input').focus();
+            });
+            list.addEventListener('click', e => { const b = e.target.closest('.ns-del'); if (b) b.closest('.ns-row').remove(); });
+        });
+
+        // Document categories: add / remove rows.
+        document.addEventListener('DOMContentLoaded', function () {
+            const list = document.getElementById('docCatList');
+            if (!list) return;
+            document.getElementById('docCatAdd').addEventListener('click', () => {
+                list.appendChild(document.getElementById('docCatTpl').content.cloneNode(true));
                 list.lastElementChild.querySelector('input').focus();
             });
             list.addEventListener('click', e => { const b = e.target.closest('.ns-del'); if (b) b.closest('.ns-row').remove(); });

@@ -39,6 +39,11 @@ class Permissions
             'copy_text' => ['label' => 'Copy, print & screenshot', 'hint' => 'Select, copy, right-click and print admin pages, and use screenshot shortcuts, other tabs and developer tools without the page blurring. Without it (per Settings → Security) text can\'t be selected or copied outside form fields, admin pages can\'t be printed (proformas and invoices still can) and the page blurs on screenshot shortcuts, when it is not the active tab and while developer tools are open.'],
             'see_contacts' => ['label' => 'See emails & phone numbers', 'hint' => 'Full guest and client emails and phone numbers everywhere: leads, bookings, calendar, guests, conference inquiries, reviews, History and exports. Without it they are masked (f•••••@path.org, ••••••• 012) and call / email links are hidden; search still finds them. Printed proformas and invoices keep the full details.'],
         ],
+        'documents' => [
+            'send'     => ['label' => 'Send for signature', 'hint' => 'Email the signing link (with its 6-digit code), email the PDF as an attachment, resend and cancel requests.'],
+            'record'   => ['label' => 'Record signed copies', 'hint' => 'Upload a copy signed on paper (returned by email or signed at the office), which marks the document signed.'],
+            'download' => ['label' => 'Download signed PDFs', 'hint' => 'Download the signed PDF or the signed paper copy.'],
+        ],
         'leads' => [
             'view_all' => ['label' => 'See all leads',   'hint' => 'Without this, staff only see leads assigned to them and unassigned leads.'],
             'assign'   => ['label' => 'Assign to staff', 'hint' => 'Change who a lead is assigned to. Anyone can still take an unassigned lead for themselves.'],
@@ -106,6 +111,7 @@ class Permissions
         'CRM' => [
             'leads'      => ['label' => 'Leads & Enquiries', 'actions' => self::CRUD, 'routes' => ['admin.leads.']],
             'guests'     => ['label' => 'Guests',            'actions' => ['view', 'edit', 'delete'], 'routes' => ['admin.guests.']],
+            'documents'  => ['label' => 'Documents',         'hint' => 'Contracts and agreements sent for signature', 'actions' => self::CRUD, 'routes' => ['admin.documents.']],
         ],
         'Content' => [
             'blog'            => ['label' => 'Blog',            'actions' => self::CRUD, 'routes' => ['admin.blog.']],
@@ -146,7 +152,7 @@ class Permissions
     ];
 
     /** Routes only a super admin may use. */
-    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse'];
+    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.documents.requests.code', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse'];
 
     /** Exact route-name → action overrides (where the last segment is misleading). */
     private const ACTION_OVERRIDES = [
@@ -179,7 +185,19 @@ class Permissions
         'admin.bookings.invoice.destroy' => 'invoice_delete', // needs "Delete invoices"
         'admin.leads.assign'           => 'assign', // change the owner (needs "Assign to staff")
         'admin.leads.claim'            => 'view',   // take an unassigned lead: anyone who can see leads
-        'admin.email-design.preview'   => 'view',   // preview frames on the Email Design page
+        'admin.email-design.preview'   => 'view',
+        // Documents
+        'admin.documents.composer'         => 'send',
+        'admin.documents.preview'          => 'send',
+        'admin.documents.send'             => 'send',
+        'admin.documents.requests.cancel'  => 'send',
+        'admin.documents.record'           => 'record',
+        'admin.documents.signed'           => 'download',
+        'admin.documents.versions.show'    => 'view',
+        'admin.documents.emails.show'      => 'view',
+        'admin.documents.versions.store'   => 'edit',
+        'admin.documents.fields'           => 'edit',
+        'admin.documents.status'           => 'edit',   // preview frames on the Email Design page
         'admin.gallery.import'         => 'create',
         'admin.gallery.cloudinaryLibrary' => 'view',
         // Inventory

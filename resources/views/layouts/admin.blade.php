@@ -212,7 +212,7 @@
         @php
             $__navUser = Auth::user();
             $__navShow = [];
-            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.reviews.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'Inventory' => ['admin.inventory.stock.index', 'admin.inventory.items.index', 'admin.inventory.purchase-orders.index', 'admin.inventory.entries.index', 'admin.inventory.counts.index', 'admin.inventory.bar-sheet.index', 'admin.inventory.reports.index', 'admin.inventory.setup.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.email-design.index', 'admin.settings.index']] as $__sec => $__routes) {
+            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.reviews.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index', 'admin.documents.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'Inventory' => ['admin.inventory.stock.index', 'admin.inventory.items.index', 'admin.inventory.purchase-orders.index', 'admin.inventory.entries.index', 'admin.inventory.counts.index', 'admin.inventory.bar-sheet.index', 'admin.inventory.reports.index', 'admin.inventory.setup.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.email-design.index', 'admin.settings.index']] as $__sec => $__routes) {
                 $__navShow[$__sec] = collect($__routes)->contains(fn ($r) => $__navUser->canRoute($r));
             }
             $__navShow['System'] = $__navShow['System'] || $__navUser->isSuperAdmin() || $__navUser->canViewHistory();
@@ -320,6 +320,12 @@
         <a href="{{ route('admin.guests.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.guests.*') ? 'active' : '' }}">
             <i class="bi bi-people"></i> Guests
+        </a>
+        @endif
+        @if($__navUser->canRoute('admin.documents.index'))
+        <a href="{{ route('admin.documents.index', ['restore' => 1]) }}"
+            class="nav-link {{ request()->routeIs('admin.documents.*') ? 'active' : '' }}">
+            <i class="bi bi-file-earmark-text"></i> Documents
         </a>
         @endif
 
