@@ -10,6 +10,7 @@
 
 {{-- The Reset Password card sits in the form's left column; its fields post this form. --}}
 <form action="{{ route('admin.staff.reset-password', $staff) }}" method="POST" id="staffResetForm" autocomplete="off">@csrf</form>
+<form action="{{ route('admin.staff.two-factor-reset', $staff) }}" method="POST" id="staffTwoFactorForm">@csrf</form>
 @endsection
 
 @push('page_script')

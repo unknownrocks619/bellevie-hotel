@@ -110,6 +110,15 @@ class StaffController extends Controller
         return back()->with('success', "Password for {$staff->name} has been reset. Share it with them securely.");
     }
 
+    /** Super admin: a staff member lost their phone. Next sign-in asks them to scan a new QR code. */
+    public function resetTwoFactor(Request $request, User $staff, \App\Services\TwoFactor $twoFactor)
+    {
+        $twoFactor->reset($staff);
+        $twoFactor->log($request, 'reset', "Reset two-factor sign-in for {$staff->name}", $staff);
+
+        return back()->with('success', "Two-factor sign-in reset for {$staff->name}. At their next sign-in they'll scan a new QR code.");
+    }
+
     // ── Internals ───────────────────────────────────────────────
 
     private function validated(Request $request, ?User $staff = null): array

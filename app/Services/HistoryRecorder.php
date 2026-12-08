@@ -70,7 +70,9 @@ class HistoryRecorder
     ];
 
     /** Write routes that change nothing (previews) and are never recorded. */
-    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview', 'admin.documents.preview'];
+    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview', 'admin.documents.preview',
+        // two-factor actions write their own entry (App\Services\TwoFactor::log)
+        'admin.profile.two-factor.forget', 'admin.profile.two-factor.codes', 'admin.profile.two-factor.reset', 'admin.staff.two-factor-reset'];
 
     /** GET routes that still count as an action worth recording. */
     public const RECORDED_GET_ROUTES = ['admin.bookings.export'];

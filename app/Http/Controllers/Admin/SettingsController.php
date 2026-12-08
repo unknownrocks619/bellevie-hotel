@@ -68,6 +68,7 @@ class SettingsController extends Controller
             'map_embed'            => 'nullable|string',
             'logo_image_id'        => 'nullable|exists:images,id',
             'recaptcha_site_key'   => 'nullable|string',
+            'two_factor_remember_days' => 'nullable|integer|min:0|max:' . \App\Services\TwoFactor::MAX_REMEMBER_DAYS,
             'recaptcha_secret_key' => 'nullable|string',
             'lead_alert_email'     => 'nullable|email',
             'hotel_pan_number'     => 'nullable|string|max:50',
@@ -125,6 +126,11 @@ class SettingsController extends Controller
         // Boolean toggles — checkboxes are absent when unchecked, so handle explicitly
         Setting::set('show_featured_room_price', $request->has('show_featured_room_price') ? '1' : '0');
         Setting::set('recaptcha_enabled', $request->has('recaptcha_enabled') ? '1' : '0');
+        // Two-factor sign-in (App\Services\TwoFactor). Turning it on sends signed-in users to the code / setup page on their next admin page.
+        if ($request->has('two_factor_present')) {
+            Setting::set('two_factor_enabled', $request->has('two_factor_enabled') ? '1' : '0', 'security');
+            Setting::set('two_factor_remember_days', (string) (int) $request->input('two_factor_remember_days', 15), 'security');
+        }
         if ($request->has('protect_present')) {
             Setting::set('admin_block_copy', $request->has('admin_block_copy') ? '1' : '0', 'security');
             Setting::set('admin_blur_screenshots', $request->has('admin_blur_screenshots') ? '1' : '0', 'security');

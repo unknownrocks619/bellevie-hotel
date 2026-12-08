@@ -496,6 +496,39 @@
                         </div>
 
                         <hr class="my-4">
+                        @php
+                            $__tf = app(\App\Services\TwoFactor::class);
+                            $__tfAdmins = \App\Models\User::query()->where('is_active', true)->whereIn('role', ['super_admin', 'manager', 'staff']);
+                            $__tfTotal = (clone $__tfAdmins)->count();
+                            $__tfReady = (clone $__tfAdmins)->whereNotNull('two_factor_confirmed_at')->count();
+                        @endphp
+                        <h6 class="fw-semibold mb-1"><i class="bi bi-shield-lock me-1"></i>Two-factor sign-in</h6>
+                        <p class="text-muted small mb-3">Signing in to the admin panel needs the password <em>and</em> a 6-digit code from an authenticator app on the person's phone (Google Authenticator, Microsoft Authenticator…). Applies to everyone, super admins included.</p>
+                        <input type="hidden" name="two_factor_present" value="1">
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" name="two_factor_enabled" value="1" id="two_factor_enabled" style="width:2.4em;height:1.3em;cursor:pointer;"
+                                   @checked($__tf->enabled())>
+                            <label class="form-check-label fw-semibold ms-1" for="two_factor_enabled">Ask for a code from an authenticator app</label>
+                            <div class="small text-muted ms-1">
+                                @if($__tf->enabled())
+                                    On. {{ $__tfReady }} of {{ $__tfTotal }} active {{ \Illuminate\Support\Str::plural('user', $__tfTotal) }} have set up the app; the rest are asked to at their next admin page.
+                                @else
+                                    When you save with this on, everyone signed in (you too) is asked to scan a QR code with their phone on their next admin page. Lost phone: a super admin resets it under Staffs.
+                                @endif
+                            </div>
+                        </div>
+                        <div class="mb-4 ms-1" style="max-width:360px;">
+                            <label class="form-label fw-semibold mb-1" for="two_factor_remember_days">Remember a device for</label>
+                            <div class="input-group">
+                                <input type="number" name="two_factor_remember_days" id="two_factor_remember_days" min="0" max="{{ \App\Services\TwoFactor::MAX_REMEMBER_DAYS }}"
+                                       class="form-control @error('two_factor_remember_days') is-invalid @enderror" value="{{ old('two_factor_remember_days', $__tf->rememberDays()) }}">
+                                <span class="input-group-text">days</span>
+                                @error('two_factor_remember_days')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="form-text">People can tick “Remember this device” when they enter a code; that browser then skips the code for this many days. 0 = always ask. Changing a password, or “Forget remembered devices” under My Account, ends it.</div>
+                        </div>
+
+                        <hr class="my-4">
                         <h6 class="fw-semibold mb-1"><i class="bi bi-eye-slash me-1"></i>Protect guest data in the admin panel</h6>
                         <p class="text-muted small mb-3">Applies to staff only, never to super admins.</p>
                         <input type="hidden" name="protect_present" value="1">

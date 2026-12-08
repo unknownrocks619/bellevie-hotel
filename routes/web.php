@@ -83,6 +83,15 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.post');
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    // Two-factor sign-in (App\Services\TwoFactor): signed in by password but not yet past admin.auth
+    Route::controller(\App\Http\Controllers\Admin\TwoFactorController::class)->prefix('two-factor')->name('two-factor.')->group(function () {
+        Route::get('/', 'challenge')->name('challenge');
+        Route::post('/', 'verify')->middleware('throttle:10,1')->name('verify');
+        Route::post('/recovery', 'recovery')->middleware('throttle:10,1')->name('recovery');
+        Route::get('/setup', 'setup')->name('setup');
+        Route::post('/setup', 'confirm')->middleware('throttle:10,1')->name('confirm');
+        Route::get('/recovery-codes', 'codes')->name('codes');
+    });
     // Every route below is checked against the staff member's permissions (App\Support\Permissions)
     Route::middleware(['admin.auth', 'admin.permission', 'admin.history', 'admin.prefs'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
@@ -90,9 +99,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
         Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
         Route::put('/profile/password', [ProfileController::class, 'password'])->name('profile.password');
+        Route::post('/profile/two-factor/forget', [ProfileController::class, 'forgetDevices'])->name('profile.two-factor.forget');
+        Route::post('/profile/two-factor/codes', [ProfileController::class, 'newRecoveryCodes'])->name('profile.two-factor.codes');
+        Route::post('/profile/two-factor/reset', [ProfileController::class, 'resetTwoFactor'])->name('profile.two-factor.reset');
         // Staff & permissions (super admin only)
         Route::post('/staff/{staff}/reset-password', [StaffController::class, 'resetPassword'])->name('staff.reset-password');
         Route::post('/staff/{staff}/toggle', [StaffController::class, 'toggle'])->name('staff.toggle');
+        Route::post('/staff/{staff}/two-factor-reset', [StaffController::class, 'resetTwoFactor'])->name('staff.two-factor-reset');
         Route::resource('/staff', StaffController::class)->except('show')->parameters(['staff' => 'staff']);
         Route::resource('/room-types', RoomTypeController::class);
         Route::resource('/rooms', RoomAdminController::class);

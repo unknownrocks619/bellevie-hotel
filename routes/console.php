@@ -25,3 +25,24 @@ Artisan::command('leads:remind', function (\App\Services\LeadAlertService $alert
 })->purpose('Fetch today\'s official exchange rates from the Banque Centrale du Congo');
 \Illuminate\Support\Facades\Schedule::command('rates:sync')->timezone('Africa/Kinshasa')->dailyAt('10:30');
 \Illuminate\Support\Facades\Schedule::command('rates:sync')->timezone('Africa/Kinshasa')->dailyAt('15:30');
+
+// Two-factor sign-in emergencies (e.g. the only super admin lost their phone and their recovery codes).
+Artisan::command('two-factor:disable', function () {
+    \App\Models\Setting::set('two_factor_enabled', '0', 'security');
+    $this->info('Two-factor sign-in is off. Switch it back on in Settings → Security.');
+})->purpose('Turn off two-factor sign-in for the admin panel');
+
+Artisan::command('two-factor:reset {email}', function (string $email, \App\Services\TwoFactor $twoFactor) {
+    $user = \App\Models\User::where('email', $email)->first();
+    if (!$user) {
+        $this->error("No user with the email $email.");
+        return 1;
+    }
+    $twoFactor->reset($user);
+    \App\Models\ActivityLog::create([
+        'module' => 'auth', 'action' => 'two_factor', 'event' => 'reset', 'user_name' => 'Command line',
+        'description' => "Reset two-factor sign-in for {$user->name} (php artisan two-factor:reset)",
+        'subject_type' => \App\Models\User::class, 'subject_id' => $user->id, 'subject_label' => $user->name,
+    ]);
+    $this->info("Two-factor sign-in reset for {$user->name}. At the next sign-in they scan a new QR code.");
+})->purpose('Reset one person\'s authenticator app (lost phone)');
