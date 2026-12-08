@@ -75,7 +75,8 @@ class BookingAdminController extends Controller
                 'revenue_last' => (float) Booking::whereIn('status', $earning)
                     ->whereBetween('check_in', [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()->endOfMonth()])->sum('total_amount'),
                 'nights'       => (int) Booking::whereIn('status', $earning)->whereBetween('check_in', $month)->sum('nights'),
-                'unpaid'       => (float) Booking::whereIn('status', ['confirmed', 'checked_in'])->where('payment_status', '!=', 'paid')->sum('total_amount'),
+                // "Payment to collect": confirmed / in-house, marked Unpaid or Partial (Paid and Refunded left out).
+                'unpaid'       => (float) Booking::whereIn('status', ['confirmed', 'checked_in'])->whereNotIn('payment_status', ['paid', 'refunded'])->sum('total_amount'),
             ];
         }
 
