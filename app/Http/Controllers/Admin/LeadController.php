@@ -524,10 +524,13 @@ class LeadController extends Controller
 
     private function changeStatus(Lead $lead, string $status, ?string $lostReason = null, ?string $note = null): void
     {
-        // An invoiced lead is closed for good: its stage can't move until the invoice is deleted.
-        if ($status !== $lead->status && ($numbers = $lead->invoiceNumbers())->isNotEmpty()) {
+        // An invoiced lead: while open it can only be marked Won or Lost; once closed its stage is locked.
+        if ($status !== $lead->status && ($numbers = $lead->invoiceNumbers())->isNotEmpty()
+            && !in_array($status, $lead->invoicedStatusChoices(), true)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
-                'status' => 'This lead is invoiced (' . $numbers->join(', ') . '), so its stage is locked. Delete the invoice to change it.',
+                'status' => 'This lead is invoiced (' . $numbers->join(', ') . '), so '
+                    . ($lead->invoicedStatusChoices() ? 'it can only be marked Won or Lost.' : 'its stage is locked.')
+                    . ' Delete the invoice to change it.',
             ]);
         }
         $from = $lead->status_label;

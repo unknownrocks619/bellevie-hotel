@@ -76,15 +76,15 @@ class LeadInvoiceTest extends TestCase
         $this->assertSame([$inv->number], $this->stored);
     }
 
-    public function test_needs_won_lead_without_booking_and_with_proforma(): void
+    public function test_needs_open_or_won_lead_without_booking_and_with_proforma(): void
     {
         $admin = $this->user('super_admin');
         $noPf = $this->wonLead(false);
         $this->actingAs($admin)->post(route('admin.leads.invoices.store', $noPf), ['issue_date' => today()->toDateString()])->assertSessionHas('error');
 
-        $open = $this->wonLead();
-        $open->update(['status' => 'negotiation']);
-        $this->post(route('admin.leads.invoices.store', $open), ['issue_date' => today()->toDateString()])->assertSessionHas('error');
+        $lost = $this->wonLead();
+        $lost->update(['status' => 'lost', 'lost_reason' => array_key_first(Lead::LOST_REASONS)]);
+        $this->post(route('admin.leads.invoices.store', $lost), ['issue_date' => today()->toDateString()])->assertSessionHas('error');
 
         $lead = $this->wonLead();
         $this->post(route('admin.leads.invoices.store', $lead), ['issue_date' => today()->toDateString()])->assertSessionHas('success');
@@ -179,6 +179,39 @@ class LeadInvoiceTest extends TestCase
         $bytes = $real->render($inv);
         $this->assertStringStartsWith('%PDF-', $bytes);
         $this->assertGreaterThan(5000, strlen($bytes));
+    }
+
+    public function test_open_lead_can_be_invoiced_then_only_won_or_lost(): void
+    {
+        $lead = $this->wonLead();
+        $lead->update(['status' => 'negotiation', 'closed_at' => null]);
+        $this->actingAs($this->user('super_admin'));
+
+        $this->get(route('admin.leads.show', $lead))->assertSee('Generate invoice from ' . $lead->proformas()->value('number'));
+        $this->post(route('admin.leads.invoices.store', $lead), ['issue_date' => today()->toDateString()])->assertSessionHas('success');
+        $number = $lead->invoices()->value('number');
+
+        $this->get(route('admin.leads.show', $lead))->assertOk()->assertSee('Invoiced · ' . $number)->assertSee('data-won', false);
+        $this->get(route('admin.leads.edit', $lead))->assertOk()->assertSee('only Won or Lost can be chosen');
+
+        // Other stages are refused; Won is allowed, then everything is locked.
+        $this->patchJson(route('admin.leads.status', $lead), ['status' => 'contacted'])->assertStatus(422)->assertJsonPath('errors.status.0', fn ($m) => str_contains($m, 'only be marked Won or Lost'));
+        $this->patchJson(route('admin.leads.status', $lead), ['status' => 'won', 'create_booking' => 0])->assertOk();
+        $this->assertSame('won', $lead->fresh()->status);
+        $this->patchJson(route('admin.leads.status', $lead), ['status' => 'lost', 'lost_reason' => array_key_first(Lead::LOST_REASONS)])->assertStatus(422);
+        $this->assertSame('won', $lead->fresh()->status);
+    }
+
+    public function test_invoiced_open_lead_can_be_marked_lost_then_locked(): void
+    {
+        $lead = $this->wonLead();
+        $lead->update(['status' => 'quoted', 'closed_at' => null]);
+        $this->actingAs($this->user('super_admin'));
+        $this->post(route('admin.leads.invoices.store', $lead), ['issue_date' => today()->toDateString()]);
+
+        $this->patchJson(route('admin.leads.status', $lead), ['status' => 'lost', 'lost_reason' => array_key_first(Lead::LOST_REASONS)])->assertOk();
+        $this->patchJson(route('admin.leads.status', $lead), ['status' => 'won'])->assertStatus(422);
+        $this->assertSame('lost', $lead->fresh()->status);
     }
 
     public function test_lead_list_and_board_render_with_invoiced_lead(): void

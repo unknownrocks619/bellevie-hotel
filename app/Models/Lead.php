@@ -180,6 +180,15 @@ class Lead extends Model
         return $this->invoiceNumbers()->isNotEmpty();
     }
 
+    /**
+     * Stages an invoiced lead may still move to: Won or Lost while it is open, nothing once it is closed.
+     * (A lead without an invoice can move anywhere.)
+     */
+    public function invoicedStatusChoices(): array
+    {
+        return in_array($this->status, ['won', 'lost'], true) ? [] : ['won', 'lost'];
+    }
+
     /** Which of these lead ids are invoiced (lists and the board, in one query). */
     public static function invoicedIds(array $ids): array
     {
@@ -196,13 +205,14 @@ class Lead extends Model
     }
 
     /**
-     * Why an invoice can't be issued from this lead right now (null = it can): the lead must be won,
-     * have no booking (bookings are invoiced from the booking page), have a proforma and no active invoice.
+     * Why an invoice can't be issued from this lead right now (null = it can): it must not be lost, have no
+     * booking (bookings are invoiced from the booking page), have a proforma and no active invoice.
+     * It doesn't have to be won yet: an invoiced open lead can then only be marked Won or Lost.
      */
     public function invoiceBlocker(): ?string
     {
         return match (true) {
-            $this->status !== 'won'                  => 'Invoices are issued once the lead is won.',
+            $this->status === 'lost'                 => 'This lead is lost. Reopen it to issue an invoice.',
             $this->activeBookings()->exists()        => 'This lead has a booking: issue the invoice from the booking after check-out.',
             !$this->proformas()->exists()            => 'Issue a proforma first: the invoice is built from the latest proforma.',
             $this->invoices()->exists()              => 'This lead already has an invoice. Delete it to issue a new one.',

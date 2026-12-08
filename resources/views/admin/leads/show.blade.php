@@ -12,8 +12,10 @@
     $prio = Lead::PRIORITIES[$lead->priority] ?? null;
     $vat = \App\Models\Setting::vatLabel();
     $invoiceNumbers = $lead->invoiceNumbers();
-    $invoiced = $invoiceNumbers->isNotEmpty(); // invoiced → the stage is locked
-    $canStatus = auth()->user()->canRoute('admin.leads.status') && !$invoiced;
+    $invoiced = $invoiceNumbers->isNotEmpty(); // invoiced → steps locked; an open lead can still be marked Won / Lost
+    $canStatusRoute = auth()->user()->canRoute('admin.leads.status');
+    $canStatus = $canStatusRoute && !$invoiced;                                             // the stage steps
+    $canOutcome = $canStatusRoute && (!$invoiced || $lead->invoicedStatusChoices());        // Won / Lost buttons
     $leadInvoice = $lead->invoices()->with('creator:id,name')->first();
     $pastInvoices = $lead->invoices()->onlyTrashed()->with('deleter:id,name')->get();
     $invoiceBlocker = $lead->invoiceBlocker();
@@ -22,7 +24,7 @@
     $leadBookings = $lead->activeBookings()->with('room:id,name,room_number')->orderBy('id')->get();
     $wonInfo = [
         'name'     => $lead->contact_name,
-        'room'     => $lead->needsRoomBooking(),
+        'room'     => $lead->needsRoomBooking() && !$invoiceNumbers->isNotEmpty(), // invoiced leads never get a booking
         'booked'   => $leadBookings->pluck('booking_reference')->join(', '),
         'already'  => $lead->status === 'won',
     ] + $lead->wonDates();
@@ -202,7 +204,7 @@
                     <form action="{{ route('admin.leads.status', $lead) }}" method="POST">
                         @csrf @method('PATCH')
                         <input type="hidden" name="status" value="{{ $s }}">
-                        <button type="submit" class="ld-st {{ $cls }}" @if($invoiced) title="Invoiced: the stage is locked" @endif @if($closed && !$invoiced) data-confirm="Reopen this lead at “{{ Lead::STATUSES[$s]['label'] }}”?{{ $leadBookings->isNotEmpty() ? ' Booking ' . $wonInfo['booked'] . ' stays: cancel it on the booking page if the deal is off.' : '' }}" @endif @if($closed && !$invoiced) title="Reopen at this step" @endif @disabled(!$canStatus || $lead->status === $s)>
+                        <button type="submit" class="ld-st {{ $cls }}" @if($invoiced) title="Invoiced: these steps are locked{{ $lead->invoicedStatusChoices() ? ' (Won or Lost can still be chosen)' : '' }}" @endif @if($closed && !$invoiced) data-confirm="Reopen this lead at “{{ Lead::STATUSES[$s]['label'] }}”?{{ $leadBookings->isNotEmpty() ? ' Booking ' . $wonInfo['booked'] . ' stays: cancel it on the booking page if the deal is off.' : '' }}" @endif @if($closed && !$invoiced) title="Reopen at this step" @endif @disabled(!$canStatus || $lead->status === $s)>
                             @if($cls === 'done')<i class="bi bi-check2"></i>@elseif($cls === '')<i class="bi bi-circle"></i><i class="bi bi-arrow-right-short go"></i>@endif{{ Lead::STATUSES[$s]['label'] }}
                         </button>
                     </form>
@@ -226,11 +228,15 @@
                     @endif
                 @elseif($lead->status === 'lost')
                     <span class="ld-out is-lost"><i class="bi bi-x-circle"></i>Lost{{ $lead->lost_reason ? ' · ' . (Lead::LOST_REASONS[$lead->lost_reason] ?? '') : '' }}</span>
-                @elseif($canStatus)
-                    <button type="button" class="ld-out win" data-won><i class="bi bi-check2-circle"></i>Won</button>
-                    <button type="button" class="ld-out lose" data-bs-toggle="modal" data-bs-target="#lostModal"><i class="bi bi-x-circle"></i>Lost</button>
+                    @if($invoiced)<span class="ld-out is-inv" title="Invoiced: the stage is locked. Delete the invoice to change it."><i class="bi bi-lock-fill"></i>Invoiced · {{ $invoiceNumbers->join(', ') }}</span>@endif
                 @else
-                    <span class="ld-out" style="color:var(--lx-ink3);">Open</span>
+                    @if($canOutcome)
+                        <button type="button" class="ld-out win" data-won><i class="bi bi-check2-circle"></i>Won</button>
+                        <button type="button" class="ld-out lose" data-bs-toggle="modal" data-bs-target="#lostModal"><i class="bi bi-x-circle"></i>Lost</button>
+                    @else
+                        <span class="ld-out" style="color:var(--lx-ink3);">Open</span>
+                    @endif
+                    @if($invoiced)<span class="ld-out is-inv" title="Invoiced: only Won or Lost can be chosen now. Delete the invoice to change the stage."><i class="bi bi-receipt"></i>Invoiced · {{ $invoiceNumbers->join(', ') }}</span>@endif
                 @endif
             </div>
         </div>
@@ -491,7 +497,7 @@
     </div>
 </div>
 
-@if($canStatus)
+@if($canOutcome)
 @include('admin.leads._won-flow')
 <script>
 document.querySelectorAll('[data-won]').forEach(function (btn) {
@@ -506,7 +512,7 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
 @if($canInvoice && $latestProforma)
 {{-- Generate the lead's invoice from its latest proforma (won, no booking) --}}
 <div class="modal fade" id="leadInvoiceModal" tabindex="-1" aria-labelledby="leadInvoiceTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:12px;">
-    <form method="POST" action="{{ route('admin.leads.invoices.store', $lead) }}" data-confirm="Issue the invoice for {{ $money($latestProforma->total) }}? The lead's stage is locked while it exists.">
+    <form method="POST" action="{{ route('admin.leads.invoices.store', $lead) }}" data-confirm="Issue the invoice for {{ $money($latestProforma->total) }}? {{ in_array($lead->status, ['won', 'lost'], true) ? 'The lead\'s stage is locked while it exists.' : 'After this the lead can only be marked Won or Lost.' }}">
         @csrf
         <input type="hidden" name="proforma_id" value="{{ $latestProforma->id }}">
         <div class="modal-header"><h5 class="modal-title" id="leadInvoiceTitle"><i class="bi bi-receipt me-2"></i>Generate invoice</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>

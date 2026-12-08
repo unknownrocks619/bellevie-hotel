@@ -351,13 +351,20 @@
             <div class="lx-card">
                 <div class="lx-sec">
                     <label class="form-label" for="leadStatus">Stage</label>
-                    @php $__invoiced = ($lead->exists ?? false) && $lead->isInvoiced(); @endphp
-                    <select name="status" id="leadStatus" class="form-select" @disabled($__invoiced) @if($__invoiced) title="Invoiced: the stage is locked" @endif>
+                    @php
+                        $__invoiced = ($lead->exists ?? false) && $lead->isInvoiced();
+                        // Invoiced: an open lead may only become Won or Lost; a closed one is locked.
+                        $__allowed = $__invoiced ? array_merge([$lead->status], $lead->invoicedStatusChoices()) : array_keys(Lead::STATUSES);
+                        $__locked = $__invoiced && count($__allowed) === 1;
+                    @endphp
+                    <select name="status" id="leadStatus" class="form-select" @disabled($__locked) @if($__invoiced) title="Invoiced" @endif>
                         @foreach(Lead::STATUSES as $k => $s)
+                            @if(in_array($k, $__allowed, true))
                             <option value="{{ $k }}" @selected(old('status', $lead->status ?? 'new') === $k)>{{ $s['label'] }}</option>
+                            @endif
                         @endforeach
                     </select>
-                    @if($__invoiced)<div class="small text-muted mt-1"><i class="bi bi-lock-fill"></i> Invoiced ({{ $lead->invoiceNumbers()->join(', ') }}): the stage is locked.</div>@endif
+                    @if($__invoiced)<div class="small text-muted mt-1"><i class="bi bi-lock-fill"></i> Invoiced ({{ $lead->invoiceNumbers()->join(', ') }}): {{ $__locked ? 'the stage is locked.' : 'only Won or Lost can be chosen.' }}</div>@endif
                     <div class="mt-3" id="lostReasonWrap" style="display:none;">
                         <label class="form-label" for="lfLost">Lost reason</label>
                         <select name="lost_reason" id="lfLost" class="form-select @error('lost_reason') is-invalid @enderror">
@@ -616,7 +623,7 @@
                 };
             }),
             name: leadForm.querySelector('[name=contact_name]').value,
-            room: wantsRooms() || !!roomsBody.children.length,
+            room: (wantsRooms() || !!roomsBody.children.length) && !@json(($lead->exists ?? false) && $lead->isInvoiced()), // invoiced leads never get a booking
             booked: @json($lead->exists ? $lead->activeBookings()->pluck('booking_reference')->join(', ') : ''),
             checkIn: checkIn.value, checkOut: checkOut.value,
         });
