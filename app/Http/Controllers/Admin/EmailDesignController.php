@@ -6,11 +6,13 @@ use App\Mail\BookingConfirmationMail;
 use App\Mail\BookingEnquiryMail;
 use App\Mail\LeadAlertMail;
 use App\Models\Booking;
+use App\Models\Document;
 use App\Models\EmailTemplate;
 use App\Models\Image;
 use App\Models\Lead;
 use App\Models\Room;
 use App\Models\Setting;
+use App\Services\Documents\DocumentMailer;
 use App\Services\ImageService;
 use App\Support\MailBrand;
 use Illuminate\Http\Request;
@@ -31,6 +33,10 @@ class EmailDesignController extends Controller
         'lead_reply'      => ['Reply to an enquiry', 'Client · sent from a lead', 'bi-reply'],
         'lead_alert'      => ['Lead alert', 'Staff · new, won, lost, daily reminder', 'bi-bell'],
         'booking_enquiry' => ['Website booking enquiry', 'Staff · a guest booked on the website', 'bi-globe'],
+        'doc_sign_link'   => ['Document signing link', 'Signer · sent from a document', 'bi-pen'],
+        'doc_sign_code'   => ['Document signing code', 'Signer · sent with the signing link', 'bi-key'],
+        'doc_attachment'  => ['Document by email (PDF)', 'Signer · print, sign and return', 'bi-paperclip'],
+        'doc_signed'      => ['Signed document copy', 'Signer · after signing online', 'bi-patch-check'],
     ];
 
     public function __construct(private ImageService $images) {}
@@ -81,6 +87,7 @@ class EmailDesignController extends Controller
                 collect([$this->sampleLead()]),
             ))->render(),
             'booking_enquiry'           => (new BookingEnquiryMail($this->sampleBooking(), route('admin.email-design.index')))->render(),
+            'doc_sign_link', 'doc_sign_code', 'doc_attachment', 'doc_signed' => $this->documentEmail(substr($design, 4)),
         };
 
         return response($html)->header('Content-Security-Policy', "default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com");
@@ -98,6 +105,21 @@ class EmailDesignController extends Controller
 
         $heading = ['thank_you' => 'Thank You for Staying With Us', 'no_show' => 'Sorry We Missed You'][$kind] ?? 'Booking Confirmed';
         return (new BookingConfirmationMail($booking, $subject, $body, $heading, null, $kind))->render();
+    }
+
+    /** A document email with a sample, unsaved document. The sample code is only ever shown here. */
+    private function documentEmail(string $kind): string
+    {
+        $kind = $kind === 'signed' ? 'signed_copy' : $kind;
+        $doc = new Document([
+            'title' => 'Sample hall hire agreement', 'category' => 'Event agreement',
+            'signer_name' => 'Ramesh Shrestha', 'signer_company' => 'Himal Trading Pvt. Ltd.', 'signer_title' => 'Director',
+            'signer_email' => 'ramesh@example.com',
+        ]);
+        $mailer = app(DocumentMailer::class);
+        $d = $mailer->draft($doc, $kind, auth()->user(), now()->addDays(Document::linkDays()));
+
+        return $mailer->render($doc, $kind, $d['subject'], $d['body'], route('admin.email-design.index') . '#sample-link', '123456');
     }
 
     private function leadReply(): string
