@@ -12,6 +12,7 @@ class BookingEmail extends Model
     public const KINDS = [
         'confirmation' => ['label' => 'Booking confirmation', 'icon' => 'bi-envelope-check'],
         'thank_you'    => ['label' => 'Thank-you & review',   'icon' => 'bi-envelope-heart'],
+        'no_show'      => ['label' => 'No-show apology',      'icon' => 'bi-envelope-exclamation'],
     ];
 
     /** History: don't diff the stored HTML. */

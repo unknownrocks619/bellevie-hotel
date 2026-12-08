@@ -16,7 +16,11 @@ class Booking extends Model
         'total_amount', 'status', 'payment_status', 'payment_method', 'special_requests',
         'internal_notes', 'cancellation_token', 'cancelled_at', 'cancellation_reason', 'source',
         'review_token', 'completed_at', 'thank_you_sent_at',
+        'no_show_reason', 'no_show_at', 'no_show_by',
     ];
+
+    /** Stays that count as revenue: confirmed, in house or checked out (not pending, cancelled or no-show). */
+    public const EARNING_STATUSES = ['confirmed', 'checked_in', 'checked_out'];
 
     public const STATUSES = [
         'pending'     => 'Pending',
@@ -75,6 +79,7 @@ class Booking extends Model
             'check_in' => 'date',
             'check_out' => 'date',
             'cancelled_at' => 'datetime',
+            'no_show_at' => 'datetime',
             'completed_at' => 'datetime',
             'thank_you_sent_at' => 'datetime',
             'price_per_night' => 'decimal:2',
@@ -185,6 +190,18 @@ class Booking extends Model
     public function isInvoiced(): bool
     {
         return $this->invoice()->exists();
+    }
+
+    /** Reasons offered when marking a no-show (Settings → Bookings). */
+    public static function noShowReasons(): array
+    {
+        $list = json_decode((string) Setting::get('no_show_reasons', '[]'), true);
+        return array_values(array_filter(array_map('trim', is_array($list) ? $list : []), 'strlen'));
+    }
+
+    public function noShowUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'no_show_by');
     }
 
     public function assertNotInvoiced(): void

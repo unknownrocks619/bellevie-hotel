@@ -11,7 +11,14 @@
     $st = Lead::STAGE_STYLES[$lead->status] ?? Lead::STAGE_STYLES['new'];
     $prio = Lead::PRIORITIES[$lead->priority] ?? null;
     $vat = \App\Models\Setting::vatLabel();
-    $canStatus = auth()->user()->canRoute('admin.leads.status');
+    $invoiceNumbers = $lead->invoiceNumbers();
+    $invoiced = $invoiceNumbers->isNotEmpty(); // invoiced → the stage is locked
+    $canStatus = auth()->user()->canRoute('admin.leads.status') && !$invoiced;
+    $leadInvoice = $lead->invoices()->with('creator:id,name')->first();
+    $pastInvoices = $lead->invoices()->onlyTrashed()->with('deleter:id,name')->get();
+    $invoiceBlocker = $lead->invoiceBlocker();
+    $canInvoice = !$invoiceBlocker && auth()->user()->canRoute('admin.leads.invoices.store');
+    $latestProforma = $lead->proformas->first();
     $leadBookings = $lead->activeBookings()->with('room:id,name,room_number')->orderBy('id')->get();
     $wonInfo = [
         'name'     => $lead->contact_name,
@@ -43,6 +50,8 @@
     .ld-out.lose:hover { border-color:#FCA5A5; color:#DC2626; background:#FEF2F2; }
     .ld-out.is-won { background:#16A34A; border-color:#16A34A; color:#fff; font-weight:600; }
     .ld-out.is-lost { background:#FEF2F2; border-color:#FECACA; color:#B91C1C; font-weight:600; }
+    .ld-out.is-inv { background:#0D1B2A; border-color:#0D1B2A; color:#fff; font-weight:600; }
+    .ld-inv-pdf { font-size:.72rem; }
     .ld-out.reopen { border-style:dashed; }
     .ld-steps.closed .ld-st:not(.done) { opacity:.75; }
     .ld-stages form { margin:0; }
@@ -193,7 +202,7 @@
                     <form action="{{ route('admin.leads.status', $lead) }}" method="POST">
                         @csrf @method('PATCH')
                         <input type="hidden" name="status" value="{{ $s }}">
-                        <button type="submit" class="ld-st {{ $cls }}" @if($closed) data-confirm="Reopen this lead at “{{ Lead::STATUSES[$s]['label'] }}”?{{ $leadBookings->isNotEmpty() ? ' Booking ' . $wonInfo['booked'] . ' stays: cancel it on the booking page if the deal is off.' : '' }}" title="Reopen at this step" @endif @disabled(!$canStatus || $lead->status === $s)>
+                        <button type="submit" class="ld-st {{ $cls }}" @if($invoiced) title="Invoiced: the stage is locked" @endif @if($closed && !$invoiced) data-confirm="Reopen this lead at “{{ Lead::STATUSES[$s]['label'] }}”?{{ $leadBookings->isNotEmpty() ? ' Booking ' . $wonInfo['booked'] . ' stays: cancel it on the booking page if the deal is off.' : '' }}" @endif @if($closed && !$invoiced) title="Reopen at this step" @endif @disabled(!$canStatus || $lead->status === $s)>
                             @if($cls === 'done')<i class="bi bi-check2"></i>@elseif($cls === '')<i class="bi bi-circle"></i><i class="bi bi-arrow-right-short go"></i>@endif{{ Lead::STATUSES[$s]['label'] }}
                         </button>
                     </form>
@@ -205,8 +214,15 @@
             <div class="ld-outcome">
                 @if($lead->status === 'won')
                     <span class="ld-out is-won"><i class="bi bi-trophy"></i>Won{{ $lead->closed_at ? ' · ' . $lead->closed_at->format('d M Y') : '' }}</span>
-                    @if($canStatus && $wonInfo['room'] && $leadBookings->isEmpty() && auth()->user()->canRoute('admin.bookings.store'))
-                        <button type="button" class="ld-out win" data-won><i class="bi bi-calendar-plus"></i>Create booking</button>
+                    @if($invoiced)
+                        <span class="ld-out is-inv" title="Invoiced: the stage is locked. Delete the invoice to change it."><i class="bi bi-lock-fill"></i>Invoiced · {{ $invoiceNumbers->join(', ') }}</span>
+                    @else
+                        @if($canStatus && $wonInfo['room'] && $leadBookings->isEmpty() && auth()->user()->canRoute('admin.bookings.store'))
+                            <button type="button" class="ld-out win" data-won><i class="bi bi-calendar-plus"></i>Create booking</button>
+                        @endif
+                        @if($canInvoice)
+                            <button type="button" class="ld-out win" data-bs-toggle="modal" data-bs-target="#leadInvoiceModal"><i class="bi bi-receipt"></i>Generate invoice</button>
+                        @endif
                     @endif
                 @elseif($lead->status === 'lost')
                     <span class="ld-out is-lost"><i class="bi bi-x-circle"></i>Lost{{ $lead->lost_reason ? ' · ' . (Lead::LOST_REASONS[$lead->lost_reason] ?? '') : '' }}</span>
@@ -282,6 +298,7 @@
                                             </div>
                                             <div class="fw-semibold text-nowrap">{{ $money0($pf->total) }}</div>
                                             @if($canPrint)<a href="{{ route('admin.leads.proformas.show', [$lead, $pf]) }}" target="_blank" class="lx-btn ghost icon sm" title="Print" aria-label="Print {{ $pf->number }}"><i class="bi bi-printer"></i></a>@endif
+                                            @if($loop->first && $canInvoice)<button type="button" class="lx-btn ghost icon sm" data-bs-toggle="modal" data-bs-target="#leadInvoiceModal" title="Generate invoice from {{ $pf->number }}" aria-label="Generate invoice from {{ $pf->number }}" style="color:#8A6D12;"><i class="bi bi-receipt"></i></button>@endif
                                             @canroute('admin.leads.proformas.destroy')
                                             <form action="{{ route('admin.leads.proformas.destroy', [$lead, $pf]) }}" method="POST" data-confirm="{{ 'Delete proforma ' . $pf->number . '?' . ($onlyOfCurrent ? ' The requirements it locks become editable again.' : '') }}">@csrf @method('DELETE')
                                                 <button class="lx-btn ghost icon sm" title="Delete" aria-label="Delete {{ $pf->number }}" style="color:#DC2626;"><i class="bi bi-trash"></i></button></form>
@@ -293,6 +310,41 @@
                         @else
                             <div class="lx-muted lx-small">No proforma issued yet.@if($canProforma && $lead->items->isNotEmpty()) Use <b>Generate proforma</b> on the lines above.@endif</div>
                         @endif
+                    </div>
+                    <div class="lx-sec" id="lead-invoice">
+                        <div class="lx-sec-h"><div class="t">Invoice</div>
+                            @if($canInvoice)<button type="button" class="lx-btn dark sm" data-bs-toggle="modal" data-bs-target="#leadInvoiceModal"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
+                        </div>
+                        @if($leadInvoice)
+                            @php $canOpenInv = auth()->user()->canRoute('admin.leads.invoices.show'); @endphp
+                            <div class="ld-pf">
+                                <span class="ic" style="background:#0D1B2A;color:#fff;"><i class="bi bi-receipt"></i></span>
+                                <div style="flex:1;min-width:0;">
+                                    @if($canOpenInv)<a href="{{ route('admin.leads.invoices.show', [$lead, $leadInvoice]) }}" target="_blank" class="fw-semibold text-reset text-decoration-none">{{ $leadInvoice->number }}</a>@else<span class="fw-semibold">{{ $leadInvoice->number }}</span>@endif
+                                    <div class="lx-muted lx-small">{{ $leadInvoice->issue_date->format('d M Y') }} · from {{ $leadInvoice->lead_snapshot['proforma'] ?? 'proforma' }}@if($leadInvoice->creator) · by {{ $leadInvoice->creator->name }}@endif</div>
+                                    <div class="ld-inv-pdf {{ $leadInvoice->pdf_public_id ? 'text-success' : 'text-danger' }}">
+                                        @if($leadInvoice->pdf_public_id)<i class="bi bi-cloud-check"></i> PDF saved (private){{ $leadInvoice->pdf_stored_at ? ' · ' . $leadInvoice->pdf_stored_at->format('d M, H:i') : '' }}
+                                        @else<i class="bi bi-cloud-slash"></i> PDF not saved yet{{ $leadInvoice->pdf_error ? ': ' . \Illuminate\Support\Str::limit($leadInvoice->pdf_error, 120) : '' }} — Download PDF tries again.@endif
+                                    </div>
+                                </div>
+                                <div class="fw-semibold text-nowrap">{{ $money($leadInvoice->total) }}</div>
+                                @if($canOpenInv)
+                                    <a href="{{ route('admin.leads.invoices.pdf', [$lead, $leadInvoice]) }}" class="lx-btn ghost icon sm" title="Download PDF" aria-label="Download {{ $leadInvoice->number }} as PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+                                    <a href="{{ route('admin.leads.invoices.show', [$lead, $leadInvoice]) }}" target="_blank" class="lx-btn ghost icon sm" title="Open / print" aria-label="Open {{ $leadInvoice->number }}"><i class="bi bi-printer"></i></a>
+                                @endif
+                                @canroute('admin.leads.invoices.destroy')
+                                <form action="{{ route('admin.leads.invoices.destroy', [$lead, $leadInvoice]) }}" method="POST" data-confirm="Delete invoice {{ $leadInvoice->number }}? The number is not reused, and the lead's stage can be changed again.">@csrf @method('DELETE')
+                                    <button class="lx-btn ghost icon sm" title="Delete" aria-label="Delete {{ $leadInvoice->number }}" style="color:#DC2626;"><i class="bi bi-trash"></i></button></form>
+                                @endcanroute
+                            </div>
+                        @elseif($leadBookings->isNotEmpty())
+                            <div class="lx-muted lx-small">This lead has a booking ({{ $wonInfo['booked'] }}): it is invoiced from the booking page after check-out.</div>
+                        @else
+                            <div class="lx-muted lx-small">{{ $invoiceBlocker ?? 'No invoice yet.' }}</div>
+                        @endif
+                        @foreach($pastInvoices as $old)
+                            <div class="lx-muted lx-small mt-1"><i class="bi bi-trash3"></i> {{ $old->number }} ({{ $money($old->total) }}) deleted {{ $old->deleted_at->format('d M Y') }}@if($old->deleter) by {{ $old->deleter->name }}@endif</div>
+                        @endforeach
                     </div>
                 </div>
 
@@ -449,6 +501,30 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
     });
 });
 </script>
+@endif
+
+@if($canInvoice && $latestProforma)
+{{-- Generate the lead's invoice from its latest proforma (won, no booking) --}}
+<div class="modal fade" id="leadInvoiceModal" tabindex="-1" aria-labelledby="leadInvoiceTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:12px;">
+    <form method="POST" action="{{ route('admin.leads.invoices.store', $lead) }}" data-confirm="Issue the invoice for {{ $money($latestProforma->total) }}? The lead's stage is locked while it exists.">
+        @csrf
+        <input type="hidden" name="proforma_id" value="{{ $latestProforma->id }}">
+        <div class="modal-header"><h5 class="modal-title" id="leadInvoiceTitle"><i class="bi bi-receipt me-2"></i>Generate invoice</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="ld-pf mb-3">
+                <span class="ic"><i class="bi bi-file-earmark-text"></i></span>
+                <div style="flex:1;min-width:0;"><div class="fw-semibold">From proforma {{ $latestProforma->number }}</div>
+                    <div class="lx-muted lx-small">{{ count($latestProforma->items ?? []) }} {{ \Illuminate\Support\Str::plural('line', count($latestProforma->items ?? [])) }} · issued {{ $latestProforma->issue_date->format('d M Y') }}@if($latestProforma->discount > 0) · discount {{ $money($latestProforma->discount) }}@endif @if($latestProforma->tax_exempt)· {{ $vat }} exempt @endif</div></div>
+                <div class="fw-semibold text-nowrap">{{ $money($latestProforma->total) }}</div>
+            </div>
+            <p class="lx-muted lx-small">Lines, discount, service charge and {{ $vat }} are copied exactly from the latest proforma. A PDF copy is saved privately in Cloudinary.</p>
+            <div class="mb-3"><label class="form-label" for="liDate">Invoice date</label><input type="date" name="issue_date" id="liDate" class="form-control" value="{{ today()->toDateString() }}" required></div>
+            <div class="mb-3"><label class="form-label" for="liNotes">Notes <span class="lx-muted lx-small">(optional, printed)</span></label><textarea name="notes" id="liNotes" rows="2" class="form-control" maxlength="3000"></textarea></div>
+            <div class="mb-0"><label class="form-label" for="liTerms">Terms</label><textarea name="terms" id="liTerms" rows="3" class="form-control" maxlength="5000">{{ \App\Models\Setting::get('invoice_terms', $latestProforma->terms) }}</textarea></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn text-white" style="background:#C9A227;"><i class="bi bi-receipt me-1"></i>Generate invoice</button></div>
+    </form>
+</div></div></div>
 @endif
 
 <div class="modal fade" id="lostModal" tabindex="-1" aria-labelledby="lostModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:12px;">

@@ -78,6 +78,7 @@ class EmailTemplate extends Model
             'user'              => auth()->user()->name ?? 'Bellevie Hotel Team',
             'check_out_date'    => optional($booking->check_out)->format('F d, Y'),
             'review_link'       => $booking->reviewUrl('link'),
+            'hotel_name'        => Setting::get('hotel_name', 'Bellevie Hotel'),
         ];
     }
 

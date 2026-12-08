@@ -1,5 +1,6 @@
 {{--
-    Guest emails sent from a booking: confirmation ($kind = confirmation) and thank-you & review ($kind = thank_you).
+    Guest emails sent from a booking: confirmation ($kind = confirmation), thank-you & review ($kind = thank_you)
+    and the no-show apology ($kind = no_show).
     Vars: $booking, $bodyText (the message staff wrote), $heading, $kind.
     Confirmation adds the stay card, payment summary and "Before you arrive" under the message.
 --}}
@@ -11,10 +12,15 @@
     $first = $booking->guest_first_name ?: 'there';
     $pageTitle = ($heading ?? 'Booking Confirmed') . ' — ' . $booking->booking_reference;
     $isThanks = $kind === 'thank_you';
+    $isNoShow = $kind === 'no_show';
     $preheader = $isThanks
         ? 'Thank you for staying with us — tell us how it went.'
-        : 'Your stay is confirmed · ' . $booking->booking_reference . ' · ' . $booking->check_in?->format('d M') . ' – ' . $booking->check_out?->format('d M Y');
+        : ($isNoShow
+            ? 'We\'re sorry we missed you · ' . $booking->booking_reference
+            : 'Your stay is confirmed · ' . $booking->booking_reference . ' · ' . $booking->check_in?->format('d M') . ' – ' . $booking->check_out?->format('d M Y'));
     $footerReason = $isThanks ? 'You received this email because you stayed at ' . $b['name'] . '.' : 'You received this email because you booked a stay with ' . $b['name'] . '.';
+    [$eyebrow, $title] = $isThanks ? ['THANK YOU', 'It was a pleasure to host you, ' . $first]
+        : ($isNoShow ? ['WE MISSED YOU', 'We\'re sorry we missed you, ' . $first] : ['RESERVATION CONFIRMED', 'We look forward to welcoming you, ' . $first]);
     $label = 'font-size:11px;letter-spacing:.14em;color:#6B655A;font-weight:500;';
     $guests = $booking->adults . ' adult' . ($booking->adults == 1 ? '' : 's') . ($booking->children ? ', ' . $booking->children . ' child' . ($booking->children == 1 ? '' : 'ren') : '');
     $money = fn ($v) => \App\Support\MailBrand::money($v, $b['currency']);
@@ -24,9 +30,9 @@
 @section('content')
     <tr>
         <td class="em-pad" align="center" style="padding:44px 48px 6px;">
-            <div style="font-size:11px;letter-spacing:.24em;color:{{ $b['goldText'] }};font-weight:600;">{{ $isThanks ? 'THANK YOU' : 'RESERVATION CONFIRMED' }}</div>
+            <div style="font-size:11px;letter-spacing:.24em;color:{{ $b['goldText'] }};font-weight:600;">{{ $eyebrow }}</div>
             <h1 class="em-h1" style="margin:12px 0 0;font-family:{{ $b['serif'] }};font-weight:500;font-size:38px;line-height:1.15;color:{{ $b['navy'] }};">
-                {{ $isThanks ? 'It was a pleasure to host you, ' . $first : 'We look forward to welcoming you, ' . $first }}
+                {{ $title }}
             </h1>
         </td>
     </tr>
@@ -37,7 +43,28 @@
         </td>
     </tr>
 
-    @unless($isThanks)
+    @if($isNoShow)
+    <tr>
+        <td class="em-pad" style="padding:28px 48px 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E6DFD0;border-radius:4px;border-collapse:separate;background:#FAF7F0;">
+                <tr>
+                    <td style="padding:14px 22px;{{ $label }}">BOOKING</td>
+                    <td align="right" style="padding:14px 22px;font-size:13.5px;color:#3A3A3A;">
+                        <span style="font-family:{{ $b['serif'] }};font-size:18px;font-weight:600;color:{{ $b['navy'] }};letter-spacing:.04em;">{{ $booking->booking_reference }}</span><br>
+                        {{ $booking->check_in?->format('d M') }} – {{ $booking->check_out?->format('d M Y') }}@if($booking->room) · {{ $booking->room->name }}@endif
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="em-pad" align="center" style="padding:26px 48px 0;font-size:12.5px;color:#5A5A5A;">
+            Would you like new dates? Simply reply to this email.
+        </td>
+    </tr>
+    @endif
+
+    @unless($isThanks || $isNoShow)
     {{-- Stay card --}}
     <tr>
         <td class="em-pad" style="padding:30px 48px 0;">

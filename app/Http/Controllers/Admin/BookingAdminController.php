@@ -62,7 +62,8 @@ class BookingAdminController extends Controller
         $stats = null;
         if (auth()->user()->hasPermission('bookings', 'stats')) {
             $month = [now()->startOfMonth(), now()->endOfMonth()];
-            $earning = ['confirmed', 'checked_in', 'checked_out'];
+            // Revenue counts confirmed stays only (confirmed, in house, checked out) — never pending, cancelled or no-show.
+            $earning = Booking::EARNING_STATUSES;
             $stats = [
                 'arrivals'     => $tabCounts['arrivals'],
                 'departures'   => Booking::where('status', 'checked_in')->whereDate('check_out', today())->count(),
@@ -196,7 +197,7 @@ class BookingAdminController extends Controller
 
     public function show(Booking $booking)
     {
-        $booking->load(['room.roomType', 'guest', 'review', 'emails.user:id,name', 'invoice.creator:id,name']);
+        $booking->load(['room.roomType', 'guest', 'review', 'emails.user:id,name', 'invoice.creator:id,name', 'noShowUser:id,name']);
 
         // Every invoice ever issued (deleted ones show in the timeline), and the super admin's open alerts.
         $invoices = \App\Models\Invoice::withTrashed()->where('booking_id', $booking->id)->with(['creator:id,name', 'deleter:id,name'])->get();
@@ -213,9 +214,11 @@ class BookingAdminController extends Controller
         $composers = [
             'confirmation' => $this->composerData($booking, 'confirmation'),
             'thank_you'    => $this->composerData($booking, 'thank_you'),
+            'no_show'      => $this->composerData($booking, 'no_show'),
         ];
+        $noShowReasons = Booking::noShowReasons();
 
-        return view('admin.bookings.show', compact('booking', 'composers', 'otherStays', 'currency', 'invoices', 'alerts'));
+        return view('admin.bookings.show', compact('booking', 'composers', 'otherStays', 'currency', 'invoices', 'alerts', 'noShowReasons'));
     }
 
     /**
@@ -251,6 +254,17 @@ class BookingAdminController extends Controller
             ] + $accounts;
         }
 
+        if ($kind === 'no_show') {
+            $tpl = EmailTemplate::where('key', 'booking_no_show')->first();
+            $mail = $tpl ? $tpl->renderForBooking($booking)
+                : ['subject' => 'We missed you — ' . $booking->booking_reference, 'body' => "Dear [first_name],\n\nWe're sorry we missed you."];
+            return [
+                'kind'    => 'no_show',
+                'subject' => $mail['subject'], 'body' => $mail['body'],
+                'note'    => 'The guest receives this apology. Edit the text before sending.' . $tplLink('Edit the default template'),
+            ] + $accounts;
+        }
+
         $tpl = EmailTemplate::where('key', 'booking_confirmation')->first();
         $mail = $tpl ? $tpl->renderForBooking($booking)
             : ['subject' => 'Your Booking is Confirmed — ' . $booking->booking_reference, 'body' => ''];
@@ -274,7 +288,23 @@ class BookingAdminController extends Controller
         $booking->assertNotInvoiced();
 
         $oldStatus = $booking->status;
+        if ($request->status !== $oldStatus) {
+            // A no-show needs a reason (and may send the apology email): it goes through the No-show dialog.
+            if ($request->status === 'no_show') {
+                return back()->with('error', 'Use the “No show” button to pick a reason.');
+            }
+            if ($request->status === 'cancelled' && !auth()->user()->hasPermission('bookings', 'cancel')) {
+                return back()->with('error', 'You don\'t have permission to cancel bookings.');
+            }
+        }
+
         $booking->update(['status' => $request->status]);
+        if ($request->status === 'cancelled' && $oldStatus !== 'cancelled') {
+            $booking->update(['cancelled_at' => now()]);
+        }
+        if ($oldStatus === 'no_show' && $request->status !== 'no_show') {
+            $booking->update(['no_show_reason' => null, 'no_show_at' => null, 'no_show_by' => null]);
+        }
 
         if ($request->notes) {
             $booking->update(['internal_notes' => $request->notes]);
@@ -306,10 +336,59 @@ class BookingAdminController extends Controller
         return $redirect;
     }
 
+    /**
+     * Mark a booking as a no-show from the No-show dialog: a reason from Settings → Bookings (or typed,
+     * when "Other"), an optional internal note, and — ticked by default — the apology email to the guest,
+     * sent and recorded like every other booking email.
+     */
+    public function markNoShow(Request $request, Booking $booking)
+    {
+        $reasons = Booking::noShowReasons();
+        $data = $request->validate([
+            'reason'          => ['required', 'string', \Illuminate\Validation\Rule::in(array_merge($reasons, ['__other']))],
+            'reason_other'    => 'required_if:reason,__other|nullable|string|max:255',
+            'notes'           => 'nullable|string|max:2000',
+            'send_email'      => 'nullable|boolean',
+            'subject'         => 'exclude_unless:send_email,1|required|string|max:255',
+            'body'            => 'exclude_unless:send_email,1|required|string',
+            'mail_account_id' => 'nullable|integer',
+        ], ['reason.required' => 'Pick the reason for the no-show.', 'reason_other.required_if' => 'Type the reason.']);
+
+        $booking->assertNotInvoiced();
+        if (in_array($booking->status, ['checked_out', 'no_show'], true)) {
+            return back()->with('error', $booking->status === 'no_show' ? 'This booking is already a no-show.' : 'A completed stay can\'t be marked as a no-show.');
+        }
+
+        $reason = $data['reason'] === '__other' ? trim($data['reason_other']) : $data['reason'];
+        $sendEmail = $request->boolean('send_email') && $booking->guest_email;
+
+        $booking->update(['status' => 'no_show', 'no_show_reason' => $reason, 'no_show_at' => now(), 'no_show_by' => auth()->id()]);
+        if (!empty($data['notes'])) {
+            $booking->update(['internal_notes' => trim(($booking->internal_notes ? $booking->internal_notes . "\n\n" : '') . 'No-show: ' . $data['notes'])]);
+        }
+        $booking->logToLeads('stay', 'No-show — ' . $booking->booking_reference . ' (' . $reason . ')');
+
+        if ($sendEmail) {
+            try {
+                $this->sendBookingEmail($booking, 'no_show', $data['subject'], $data['body'], $data['mail_account_id'] ?? null);
+            } catch (\Throwable $e) {
+                report($e);
+                return back()->with('error', 'Marked as a no-show, but the apology email could not be sent: ' . $e->getMessage());
+            }
+            $booking->logToLeads('email', 'No-show apology email sent to ' . $booking->guest_email . ' (' . $booking->booking_reference . ')');
+
+            return redirect()->to(route('admin.bookings.show', $booking) . '#booking-emails')
+                ->with('success', 'Marked as a no-show. Apology email sent to ' . $booking->guest_email);
+        }
+
+        return back()->with('success', 'Marked as a no-show.');
+    }
+
     /** Email kinds sent from the booking page: heading shown in the email. */
     private const EMAIL_HEADINGS = [
         'confirmation' => 'Booking Confirmed',
         'thank_you'    => 'Thank You for Staying With Us',
+        'no_show'      => 'Sorry We Missed You',
     ];
 
     /**

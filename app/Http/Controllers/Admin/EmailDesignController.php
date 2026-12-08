@@ -27,6 +27,7 @@ class EmailDesignController extends Controller
     public const DESIGNS = [
         'confirmation'    => ['Booking confirmation', 'Guest · sent from a booking', 'bi-envelope-check'],
         'thank_you'       => ['Thank you & review', 'Guest · after check-out', 'bi-envelope-heart'],
+        'no_show'         => ['No-show apology', 'Guest · marked as a no-show', 'bi-envelope-exclamation'],
         'lead_reply'      => ['Reply to an enquiry', 'Client · sent from a lead', 'bi-reply'],
         'lead_alert'      => ['Lead alert', 'Staff · new, won, lost, daily reminder', 'bi-bell'],
         'booking_enquiry' => ['Website booking enquiry', 'Staff · a guest booked on the website', 'bi-globe'],
@@ -71,7 +72,7 @@ class EmailDesignController extends Controller
         abort_unless(isset(self::DESIGNS[$design]), 404);
 
         $html = match ($design) {
-            'confirmation', 'thank_you' => $this->bookingEmail($design),
+            'confirmation', 'thank_you', 'no_show' => $this->bookingEmail($design),
             'lead_reply'                => $this->leadReply(),
             'lead_alert'                => (new LeadAlertMail(
                 'New enquiry LD-2026-0087 — Ramesh Shrestha',
@@ -88,14 +89,14 @@ class EmailDesignController extends Controller
     private function bookingEmail(string $kind): string
     {
         $booking = $this->sampleBooking();
-        $key = $kind === 'thank_you' ? 'booking_complete' : 'booking_confirmation';
+        $key = ['thank_you' => 'booking_complete', 'no_show' => 'booking_no_show'][$kind] ?? 'booking_confirmation';
         $tpl = EmailTemplate::where('key', $key)->first();
         $data = EmailTemplate::dataForBooking($booking);
         $subject = $tpl ? EmailTemplate::replaceShortcodes($tpl->subject, $data) : 'Preview';
         $body = $tpl ? EmailTemplate::replaceShortcodes($tpl->body, $data)
             : "Dear Anita,\n\nThank you for choosing us." . ($kind === 'thank_you' ? "\n\n[review_button]\n\n[review_qr]" : '');
 
-        $heading = $kind === 'thank_you' ? 'Thank You for Staying With Us' : 'Booking Confirmed';
+        $heading = ['thank_you' => 'Thank You for Staying With Us', 'no_show' => 'Sorry We Missed You'][$kind] ?? 'Booking Confirmed';
         return (new BookingConfirmationMail($booking, $subject, $body, $heading, null, $kind))->render();
     }
 

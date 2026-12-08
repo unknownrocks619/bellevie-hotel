@@ -90,6 +90,7 @@ class LeadController extends Controller
         ];
 
         return view('admin.leads.index', [
+            'invoicedIds' => Lead::invoicedIds(collect($leads instanceof \Illuminate\Support\Collection ? $leads->flatten(1) : $leads->items())->pluck('id')->all()),
             'leads'    => $leads,
             'view'     => $view,
             'stats'    => $stats,
@@ -523,6 +524,12 @@ class LeadController extends Controller
 
     private function changeStatus(Lead $lead, string $status, ?string $lostReason = null, ?string $note = null): void
     {
+        // An invoiced lead is closed for good: its stage can't move until the invoice is deleted.
+        if ($status !== $lead->status && ($numbers = $lead->invoiceNumbers())->isNotEmpty()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'status' => 'This lead is invoiced (' . $numbers->join(', ') . '), so its stage is locked. Delete the invoice to change it.',
+            ]);
+        }
         $from = $lead->status_label;
         $updates = ['status' => $status];
 

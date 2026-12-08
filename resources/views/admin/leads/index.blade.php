@@ -304,6 +304,7 @@
                 @php $pg = $lead->progress; @endphp
                 <td>
                     <span class="lx-pill" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"><i class="d"></i>{{ $lead->status_label }}</span>
+                    @if(in_array($lead->id, $invoicedIds ?? [], true))<span class="lx-pill" style="background:#0D1B2A;color:#fff;" title="Invoiced: stage locked"><i class="bi bi-lock-fill"></i>Invoiced</span>@endif
                     <div class="lx-prog {{ $pg['lost'] ? 'is-lost' : ($pg['won'] ? 'is-won' : '') }}" title="{{ $pg['label'] }}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $pg['pct'] }}" aria-label="Progress">
                         <span class="track"><span class="fill" style="width:{{ $pg['pct'] }}%;"></span></span><span class="pct">{{ $pg['lost'] ? '—' : $pg['pct'] . '%' }}</span>
                     </div>
@@ -397,7 +398,7 @@
                             'booked'   => $lead->createdBookings->pluck('booking_reference')->push($lead->booking?->booking_reference)->filter()->unique()->join(', '),
                         ] + $lead->wonDates();
                     @endphp
-                    <div class="lead-card {{ $over ? 'is-over' : '' }}" data-won="{{ json_encode($won) }}" draggable="{{ $__canMove ? 'true' : 'false' }}" data-id="{{ $lead->id }}" data-url="{{ route('admin.leads.status', $lead) }}" style="--pri:{{ Lead::PRIORITIES[$lead->priority]['color'] ?? 'transparent' }};">
+                    <div class="lead-card {{ $over ? 'is-over' : '' }}" data-won="{{ json_encode($won) }}" draggable="{{ $__canMove && !in_array($lead->id, $invoicedIds ?? [], true) ? 'true' : 'false' }}" data-id="{{ $lead->id }}" data-url="{{ route('admin.leads.status', $lead) }}" style="--pri:{{ Lead::PRIORITIES[$lead->priority]['color'] ?? 'transparent' }};">
                         <div class="top">
                             <div style="min-width:0;">
                                 <a class="stretch nm" href="{{ route('admin.leads.show', $lead) }}" draggable="false">{{ $lead->contact_name }}</a>
@@ -414,7 +415,7 @@
                         @endif
                         <div class="foot">
                             <span>
-                                @if($key === 'won')<i class="bi bi-check2-circle" style="color:#16A34A;"></i> {{ $lead->booking?->booking_reference ?? ($lead->closed_at ? 'Won ' . $lead->closed_at->format('d M') : 'Won') }}
+                                @if($key === 'won')<i class="bi bi-check2-circle" style="color:#16A34A;"></i> {{ $lead->booking?->booking_reference ?? ($lead->closed_at ? 'Won ' . $lead->closed_at->format('d M') : 'Won') }}@if(in_array($lead->id, $invoicedIds ?? [], true)) · <i class="bi bi-lock-fill"></i> Invoiced @endif
                                 @elseif($key === 'lost'){{ Lead::LOST_REASONS[$lead->lost_reason] ?? 'Lost' }}
                                 @elseif($lead->is_decision_overdue)<span class="due-over"><i class="bi bi-exclamation-circle"></i> Decision overdue</span>
                                 @elseif($fu && $fu->isPast())<span class="due-over"><i class="bi bi-alarm"></i> Follow-up {{ $fu->isToday() ? 'today' : $fu->diffForHumans(['parts' => 1, 'short' => true]) }}</span>

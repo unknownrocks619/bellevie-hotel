@@ -351,11 +351,13 @@
             <div class="lx-card">
                 <div class="lx-sec">
                     <label class="form-label" for="leadStatus">Stage</label>
-                    <select name="status" id="leadStatus" class="form-select">
+                    @php $__invoiced = ($lead->exists ?? false) && $lead->isInvoiced(); @endphp
+                    <select name="status" id="leadStatus" class="form-select" @disabled($__invoiced) @if($__invoiced) title="Invoiced: the stage is locked" @endif>
                         @foreach(Lead::STATUSES as $k => $s)
                             <option value="{{ $k }}" @selected(old('status', $lead->status ?? 'new') === $k)>{{ $s['label'] }}</option>
                         @endforeach
                     </select>
+                    @if($__invoiced)<div class="small text-muted mt-1"><i class="bi bi-lock-fill"></i> Invoiced ({{ $lead->invoiceNumbers()->join(', ') }}): the stage is locked.</div>@endif
                     <div class="mt-3" id="lostReasonWrap" style="display:none;">
                         <label class="form-label" for="lfLost">Lost reason</label>
                         <select name="lost_reason" id="lfLost" class="form-select @error('lost_reason') is-invalid @enderror">

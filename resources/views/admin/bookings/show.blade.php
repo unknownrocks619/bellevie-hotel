@@ -22,6 +22,8 @@
     $canDates = $me->canRoute('admin.bookings.dates') && !$locked;
     $canInvoice = !$locked && $booking->isComplete() && $me->canRoute('admin.bookings.invoice.store');
     $canEmail = $me->canRoute('admin.bookings.send-confirmation-email') && $booking->guest_email;
+    $canCancel = $canStatus && $me->hasPermission('bookings', 'cancel');
+    $canNoShow = $me->canRoute('admin.bookings.no-show') && !$locked;
 
     $steps = ['pending' => 'Pending', 'confirmed' => 'Confirmed', 'checked_in' => 'Checked in', 'checked_out' => 'Checked out'];
     $at = array_search($booking->status, array_keys($steps), true); // false when cancelled / no show
@@ -50,6 +52,8 @@
         if ($booking->check_out->isSameDay($today)) $notice = ['warn', 'bi-box-arrow-right', 'Leaves today.'];
         elseif ($booking->check_out->lt($today)) $notice = ['danger', 'bi-exclamation-triangle', 'Check-out was due ' . $booking->check_out->format('d M Y') . '.'];
         else $notice = ['info', 'bi-house-door', 'In house · night ' . ((int) $booking->check_in->diffInDays($today) + 1) . ' of ' . $nights . '.'];
+    } elseif ($booking->status === 'no_show') {
+        $notice = ['danger', 'bi-person-x', 'No-show' . ($booking->no_show_at ? ' · marked ' . $booking->no_show_at->format('d M Y') : '') . ($booking->noShowUser ? ' by ' . $booking->noShowUser->name : '') . ($booking->no_show_reason ? ' · ' . $booking->no_show_reason : '') . '.'];
     } elseif ($booking->status === 'cancelled') {
         $notice = ['danger', 'bi-x-circle', 'Cancelled' . ($booking->cancelled_at ? ' on ' . $booking->cancelled_at->format('d M Y') : '') . ($booking->cancellation_reason ? ' · ' . $booking->cancellation_reason : '') . '.'];
     }
@@ -197,12 +201,13 @@
         <div>
             <div class="bk-cap" style="padding-left:14px;">Fell through</div>
             <div class="bk-out">
-                @foreach(['cancelled' => ['Cancelled', 'Cancel', 'bi-x-circle'], 'no_show' => ['No show', 'No show', 'bi-person-x']] as $k => [$isLabel, $doLabel, $icon])
-                    <form action="{{ route('admin.bookings.status', $booking) }}" method="POST" data-confirm="{{ $ask($k) }}">
-                        @csrf @method('PATCH')<input type="hidden" name="status" value="{{ $k }}">
-                        <button class="bk-step bad {{ $booking->status === $k ? 'is' : '' }}" @disabled(!$canStatus || $booking->status === $k || $booking->status === 'checked_out')><i class="bi {{ $icon }}"></i>{{ $booking->status === $k ? $isLabel : $doLabel }}</button>
+                @if($canCancel || $booking->status === 'cancelled')
+                    <form action="{{ route('admin.bookings.status', $booking) }}" method="POST" data-confirm="{{ $ask('cancelled') }}">
+                        @csrf @method('PATCH')<input type="hidden" name="status" value="cancelled">
+                        <button class="bk-step bad {{ $booking->status === 'cancelled' ? 'is' : '' }}" @disabled(!$canCancel || in_array($booking->status, ['cancelled', 'checked_out'], true))><i class="bi bi-x-circle"></i>{{ $booking->status === 'cancelled' ? 'Cancelled' : 'Cancel' }}</button>
                     </form>
-                @endforeach
+                @endif
+                <button type="button" class="bk-step bad {{ $booking->status === 'no_show' ? 'is' : '' }}" data-bs-toggle="modal" data-bs-target="#noShowModal" @disabled(!$canNoShow || in_array($booking->status, ['no_show', 'checked_out'], true))><i class="bi bi-person-x"></i>No show</button>
             </div>
         </div>
     </div>
@@ -425,6 +430,7 @@
                             [$booking->created_at, 'Booking made'],
                             [$booking->completed_at, 'Checked out'],
                             [$booking->cancelled_at, 'Cancelled'],
+                            [$booking->no_show_at, 'Marked as no-show' . ($booking->noShowUser ? ' by ' . $booking->noShowUser->name : '')],
                             [$booking->thank_you_sent_at, 'Thank-you email sent'],
                             [$booking->review?->created_at, 'Review received'],
                             [$booking->updated_at->gt($booking->created_at->copy()->addMinute()) ? $booking->updated_at : null, 'Last updated'],
@@ -452,6 +458,10 @@
 @canroute('admin.bookings.send-confirmation-email')
 @include('admin.bookings._email-composer', $composers['confirmation'])
 @endcanroute
+
+@if($canNoShow && !in_array($booking->status, ['no_show', 'checked_out'], true))
+    @include('admin.bookings._no-show-modal', $composers['no_show'])
+@endif
 
 @if($booking->isComplete())
 @php $deskUrl = $booking->reviewUrl('desk'); @endphp

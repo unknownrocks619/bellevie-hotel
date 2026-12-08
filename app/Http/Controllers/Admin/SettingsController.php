@@ -74,7 +74,9 @@ class SettingsController extends Controller
             'service_charge_rate'  => 'nullable|numeric|min:0|max:100',
             'proforma_bank_details'=> 'nullable|string|max:2000',
             'proforma_terms'       => 'nullable|string|max:5000',
-        ]);
+            'no_show_reasons'      => 'nullable|array|max:30',
+            'no_show_reasons.*'    => 'nullable|string|max:255',
+        ], ['no_show_reasons.*.max' => 'A no-show reason can be at most 255 characters.']);
 
         $settingKeys = [
             'hotel_name', 'hotel_tagline', 'hotel_description',
@@ -93,6 +95,13 @@ class SettingsController extends Controller
             if ($request->has($key)) {
                 Setting::set($key, $request->input($key));
             }
+        }
+
+        // No-show reasons (Bookings tab): trimmed, blanks and duplicates dropped, order kept.
+        if ($request->has('no_show_reasons_present')) {
+            $reasons = collect($request->input('no_show_reasons', []))->map(fn ($r) => trim((string) $r))->filter()
+                ->unique(fn ($r) => mb_strtolower($r))->values()->all();
+            Setting::set('no_show_reasons', json_encode($reasons, JSON_UNESCAPED_UNICODE), 'bookings');
         }
 
         // Boolean toggles — checkboxes are absent when unchecked, so handle explicitly

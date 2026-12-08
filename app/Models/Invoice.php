@@ -20,6 +20,9 @@ class Invoice extends Model
         return [
             'issue_date'       => 'date',
             'booking_snapshot' => 'array',
+            'lead_snapshot'    => 'array',
+            'tax_exempt'       => 'boolean',
+            'pdf_stored_at'    => 'datetime',
             'items'            => 'array',
             'subtotal'         => 'decimal:2',
             'discount'         => 'decimal:2',
@@ -29,7 +32,7 @@ class Invoice extends Model
         ];
     }
 
-    public array $historyHidden = ['booking_snapshot', 'items'];
+    public array $historyHidden = ['booking_snapshot', 'lead_snapshot', 'items', 'pdf_public_id', 'pdf_bytes', 'pdf_stored_at', 'pdf_error'];
 
     protected static function booted(): void
     {
@@ -39,6 +42,9 @@ class Invoice extends Model
             $i->number = $prefix . str_pad((string) (($last ? (int) substr($last, strlen($prefix)) : 0) + 1), 4, '0', STR_PAD_LEFT);
         });
         static::created(function (Invoice $i) {
+            if (!$i->booking) {
+                return; // a lead invoice (no booking): nothing to compare or recount
+            }
             $lead = $i->booking->sourceLead();
             // Extra items and VAT are normal; a discount bigger than the one agreed (booking or proforma) lowers the price.
             $booked = max((float) $i->booking->discount_amount, (float) $lead?->proformas()->reorder()->latest('id')->value('discount'));
@@ -66,9 +72,25 @@ class Invoice extends Model
         return $this->belongsTo(Booking::class);
     }
 
+    public function lead(): BelongsTo
+    {
+        return $this->belongsTo(Lead::class);
+    }
+
+    public function proforma(): BelongsTo
+    {
+        return $this->belongsTo(Proforma::class);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** File name of the PDF copy, e.g. INV-2026-0007.pdf */
+    public function pdfFilename(): string
+    {
+        return $this->number . '.pdf';
     }
 
     public function deleter(): BelongsTo

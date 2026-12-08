@@ -98,6 +98,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/bookings/export', [BookingAdminController::class, 'export'])->name('bookings.export');
         Route::get('/bookings/{booking}', [BookingAdminController::class, 'show'])->name('bookings.show');
         Route::patch('/bookings/{booking}/status', [BookingAdminController::class, 'updateStatus'])->name('bookings.status');
+        Route::post('/bookings/{booking}/no-show', [BookingAdminController::class, 'markNoShow'])->name('bookings.no-show');
         Route::post('/bookings/{booking}/send-confirmation-email', [BookingAdminController::class, 'sendConfirmationEmail'])->name('bookings.send-confirmation-email');
         Route::post('/bookings/{booking}/send-complete-email', [BookingAdminController::class, 'sendCompleteEmail'])->name('bookings.send-complete-email');
         Route::post('/bookings/{booking}/email-preview', [BookingAdminController::class, 'previewEmail'])->name('bookings.email-preview');
@@ -138,6 +139,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/leads/{lead}/proformas', [LeadController::class, 'storeProforma'])->name('leads.proformas.store');
         Route::get('/leads/{lead}/proformas/{proforma}', [LeadController::class, 'showProforma'])->name('leads.proformas.show');
         Route::delete('/leads/{lead}/proformas/{proforma}', [LeadController::class, 'destroyProforma'])->name('leads.proformas.destroy');
+        Route::post('/leads/{lead}/invoices', [\App\Http\Controllers\Admin\LeadInvoiceController::class, 'store'])->name('leads.invoices.store');
+        Route::get('/leads/{lead}/invoices/{invoice}', [\App\Http\Controllers\Admin\LeadInvoiceController::class, 'show'])->name('leads.invoices.show');
+        Route::get('/leads/{lead}/invoices/{invoice}/pdf', [\App\Http\Controllers\Admin\LeadInvoiceController::class, 'pdf'])->name('leads.invoices.pdf');
+        Route::delete('/leads/{lead}/invoices/{invoice}', [\App\Http\Controllers\Admin\LeadInvoiceController::class, 'destroy'])->name('leads.invoices.destroy');
         Route::resource('/leads', LeadController::class);
         Route::resource('/blog', BlogAdminController::class);
         Route::resource('/blog-categories', BlogCategoryController::class);

@@ -158,6 +158,58 @@ class Lead extends Model
         return $this->hasMany(Proforma::class)->latest('id');
     }
 
+    /** Invoices issued straight from the lead (won, no booking), newest first; deleted ones are soft deleted. */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class)->latest('id');
+    }
+
+    /**
+     * Active invoices of this lead: its own (issued from the proforma) and those of its bookings.
+     * While there is one, the lead's stage is locked (Lead::isInvoiced, LeadController::changeStatus).
+     */
+    public function invoiceNumbers(): \Illuminate\Support\Collection
+    {
+        return Invoice::where(fn ($q) => $q->where('lead_id', $this->id)
+                ->orWhereIn('booking_id', $this->activeBookings()->select('id')))
+            ->orderBy('id')->pluck('number');
+    }
+
+    public function isInvoiced(): bool
+    {
+        return $this->invoiceNumbers()->isNotEmpty();
+    }
+
+    /** Which of these lead ids are invoiced (lists and the board, in one query). */
+    public static function invoicedIds(array $ids): array
+    {
+        if (!$ids) {
+            return [];
+        }
+        $direct = Invoice::whereIn('lead_id', $ids)->pluck('lead_id');
+        $viaBooking = Booking::whereIn('lead_id', $ids)->whereNotIn('status', ['cancelled', 'no_show'])
+            ->whereHas('invoice')->pluck('lead_id');
+        $viaLink = static::whereIn('id', $ids)->whereNotNull('booking_id')
+            ->whereHas('booking', fn ($q) => $q->whereNotIn('status', ['cancelled', 'no_show'])->whereHas('invoice'))->pluck('id');
+
+        return $direct->merge($viaBooking)->merge($viaLink)->unique()->values()->all();
+    }
+
+    /**
+     * Why an invoice can't be issued from this lead right now (null = it can): the lead must be won,
+     * have no booking (bookings are invoiced from the booking page), have a proforma and no active invoice.
+     */
+    public function invoiceBlocker(): ?string
+    {
+        return match (true) {
+            $this->status !== 'won'                  => 'Invoices are issued once the lead is won.',
+            $this->activeBookings()->exists()        => 'This lead has a booking: issue the invoice from the booking after check-out.',
+            !$this->proformas()->exists()            => 'Issue a proforma first: the invoice is built from the latest proforma.',
+            $this->invoices()->exists()              => 'This lead already has an invoice. Delete it to issue a new one.',
+            default                                  => null,
+        };
+    }
+
     // ── Requirement versions ────────────────────────────────────
     // The items on a lead are its current requirement version. Issuing a proforma locks that version;
     // to change anything afterwards the user starts a new version (a copy of the last one), so every
