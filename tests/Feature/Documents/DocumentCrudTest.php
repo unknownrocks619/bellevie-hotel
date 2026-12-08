@@ -96,4 +96,24 @@ class DocumentCrudTest extends DocumentTestCase
         $this->actingAs($this->user('staff', ['documents.view']))->get(route('admin.documents.show', $doc))
             ->assertOk()->assertDontSee('secret.person@acme.test')->assertSee('@acme.test');
     }
+
+    public function test_delete_is_soft_and_keeps_versions_signature_and_files(): void
+    {
+        $doc = $this->document(['status' => 'signed', 'signed_at' => now()]);
+        $v = $this->storedVersion($doc);
+        $sig = \App\Models\DocumentSignature::create([
+            'document_id' => $doc->id, 'version_id' => $v->id, 'method' => 'in_person', 'signer_name' => 'Asha Rai',
+            'signer_company' => 'Acme NGO', 'signer_title' => 'Director', 'signed_date' => today(), 'signed_at' => now(),
+        ]);
+        $files = array_keys($this->files);
+
+        $this->actingAs($this->user())->delete(route('admin.documents.destroy', $doc))->assertRedirect(route('admin.documents.index'));
+
+        $this->assertSoftDeleted('documents', ['id' => $doc->id]);
+        $this->assertDatabaseHas('document_versions', ['id' => $v->id]);
+        $this->assertDatabaseHas('document_signatures', ['id' => $sig->id]);
+        $this->assertSame($files, array_keys($this->files)); // nothing removed from storage
+        $this->assertNotNull(\App\Models\Document::withTrashed()->find($doc->id));
+        $this->actingAs($this->user())->get(route('admin.documents.index'))->assertDontSee(route('admin.documents.show', $doc), false);
+    }
 }
