@@ -161,15 +161,15 @@
             </div>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            @if($lead->phone)<a href="tel:{{ $lead->phone }}" class="lx-btn icon" title="Call {{ $lead->phone }}" aria-label="Call"><i class="bi bi-telephone"></i></a>@endif
+            @if($lead->phone && \App\Support\Contact::visible())<a href="tel:{{ $lead->phone }}" class="lx-btn icon" title="Call {{ $lead->phone }}" aria-label="Call"><i class="bi bi-telephone"></i></a>@endif
             @if($lead->email)
                 @canroute('admin.leads.emails.store')
-                    <button type="button" class="lx-btn" data-email-compose title="Write an email to {{ $lead->email }}"><i class="bi bi-envelope"></i>Email</button>
+                    <button type="button" class="lx-btn" data-email-compose title="Write an email to @contactEmail($lead->email)"><i class="bi bi-envelope"></i>Email</button>
                 @else
-                    <a href="mailto:{{ $lead->email }}" class="lx-btn icon" title="Email {{ $lead->email }}" aria-label="Email"><i class="bi bi-envelope"></i></a>
+                    @contacts<a href="mailto:{{ $lead->email }}" class="lx-btn icon" title="Email {{ $lead->email }}" aria-label="Email"><i class="bi bi-envelope"></i></a>@endcontacts
                 @endcanroute
             @endif
-            @if(strlen($waNumber) >= 8)<a href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener" class="lx-btn icon" title="WhatsApp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>@endif
+            @if(strlen($waNumber) >= 8 && \App\Support\Contact::visible())<a href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener" class="lx-btn icon" title="WhatsApp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>@endif
             @canroute('admin.leads.edit')
             <a href="{{ route('admin.leads.edit', $lead) }}" class="lx-btn"><i class="bi bi-pencil"></i>Edit</a>
             @endcanroute
@@ -470,10 +470,10 @@
                                 <div class="who"><b class="fw-semibold">{{ $a->user->name ?? 'System' }}</b> <span class="lx-sub">· {{ $sentEmail ? 'Sent email' : $a->type_label }}</span> <span class="when" title="{{ $a->created_at->format('d M Y H:i') }}">· {{ $a->created_at->diffForHumans() }}</span></div>
                                 @if($sentEmail)
                                     <div class="subj">{{ $a->meta['subject'] ?? '' }}</div>
-                                    <div class="to">To {{ $a->meta['to'] ?? '' }}@if(!empty($a->meta['cc'])) · Cc {{ $a->meta['cc'] }}@endif @if(!empty($a->meta['from']))· from {{ $a->meta['from'] }}@endif</div>
-                                    <div class="body">{{ \Illuminate\Support\Str::limit($a->body, 280) }}</div>
+                                    <div class="to">To @contactEmail($a->meta['to'] ?? '')@if(!empty($a->meta['cc'])) · Cc @contactEmail($a->meta['cc'])@endif @if(!empty($a->meta['from']))· from {{ $a->meta['from'] }}@endif</div>
+                                    <div class="body">{{ \App\Support\Contact::text(\Illuminate\Support\Str::limit($a->body, 280)) }}</div>
                                 @elseif($a->body)
-                                    <div class="body">{{ $a->body }}</div>
+                                    <div class="body">{{ \App\Support\Contact::text($a->body) }}</div>
                                 @endif
                                 @if($sentEmail || ($lead->email && $replyable($a) && auth()->user()->canRoute('admin.leads.emails.store')))
                                 <div class="acts">
@@ -582,7 +582,12 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
                                     @if($mailAccount)<input type="hidden" name="mail_account_id" value="{{ $mailAccount->id }}">@endif</div>
                             @endif
                         </div>
+                        @contacts
                         <div class="em-field"><label for="emTo">To</label><input type="email" name="to" id="emTo" class="form-control form-control-sm" value="{{ old('to', $lead->email) }}" required></div>
+                        @else
+                        {{-- Without "See emails & phone numbers" the address stays hidden; the server sends to the lead's email. --}}
+                        <div class="em-field"><label for="emTo">To</label><input type="text" id="emTo" class="form-control form-control-sm" value="@contactEmail($lead->email)" readonly disabled title="Sent to the lead's email address"></div>
+                        @endcontacts
                         @php $__sysCc = \App\Support\MailCc::current($lead->email); @endphp
                         <div class="em-field"><label for="emCc">Cc</label><input type="text" id="emCc" class="form-control form-control-sm" value="{{ implode(', ', $__sysCc) }}" placeholder="None — set “CC every outgoing email” in Settings → Email / SMTP" readonly disabled title="Set in Settings → Email / SMTP"></div>
                         @if($emailTemplates->isNotEmpty())

@@ -491,6 +491,23 @@
                             </div>
                         </div>
 
+                        <hr class="my-4">
+                        <h6 class="fw-semibold mb-1"><i class="bi bi-eye-slash me-1"></i>Protect guest data in the admin panel</h6>
+                        <p class="text-muted small mb-3">Applies to staff only, never to super admins.</p>
+                        <input type="hidden" name="protect_present" value="1">
+                        <div class="form-check form-switch mb-4">
+                            <input class="form-check-input" type="checkbox" name="admin_block_copy" value="1" id="admin_block_copy" style="width:2.4em;height:1.3em;cursor:pointer;"
+                                   {{ \App\Models\Setting::get('admin_block_copy', '1') === '1' ? 'checked' : '' }}>
+                            <label class="form-check-label fw-semibold ms-1" for="admin_block_copy">Block copying</label>
+                            <div class="small text-muted ms-1">No text selection, copy, right-click or printing on admin pages (form fields still work). Staff with “Copy, print &amp; screenshot” (Staffs → Guests) are not blocked.</div>
+                        </div>
+                        <div class="form-check form-switch mb-4">
+                            <input class="form-check-input" type="checkbox" name="admin_blur_screenshots" value="1" id="admin_blur_screenshots" style="width:2.4em;height:1.3em;cursor:pointer;"
+                                   {{ \App\Models\Setting::get('admin_blur_screenshots', '1') === '1' ? 'checked' : '' }}>
+                            <label class="form-check-label fw-semibold ms-1" for="admin_blur_screenshots">Blur on screenshot shortcuts</label>
+                            <div class="small text-muted ms-1">The page blurs as soon as Cmd+Shift (Mac) or the Windows key is pressed, and after PrintScreen, until it is clicked. Catches Cmd+Shift+3/4/5 and Win+Shift+S; a plain PrintScreen key, screen recorders and phone cameras can't be detected by a website.</div>
+                        </div>
+
                         @canroute('admin.settings.update')
                         <button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save
                             Security Settings</button>

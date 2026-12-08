@@ -31,8 +31,8 @@
                         <span class="badge bg-danger ms-1">Blacklisted</span>
                         @endif
                     </td>
-                    <td>{{ $guest->email }}</td>
-                    <td>{{ $guest->phone ?? '-' }}</td>
+                    <td>@contactEmail($guest->email)</td>
+                    <td>{{ \App\Support\Contact::phone($guest->phone) ?? '-' }}</td>
                     <td>
                         @php $vip_colors=['regular'=>'secondary','silver'=>'info','gold'=>'warning','platinum'=>'dark']; @endphp
                         <span class="badge bg-{{ $vip_colors[$guest->vip_status]??'secondary' }}">{{ ucfirst($guest->vip_status) }}</span>

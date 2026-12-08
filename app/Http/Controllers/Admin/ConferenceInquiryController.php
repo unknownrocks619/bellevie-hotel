@@ -18,7 +18,7 @@ class ConferenceInquiryController extends Controller
             $s = $request->search;
             $query->where(function ($q) use ($s) {
                 $q->where('name', 'like', "%{$s}%")
-                  ->orWhere('email', 'like', "%{$s}%")
+                  ->orWhere(fn ($e) => \App\Support\Contact::orWhereEmail($e, 'email', $s))
                   ->orWhere('company', 'like', "%{$s}%");
             });
         }

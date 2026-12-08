@@ -107,6 +107,10 @@ class SettingsController extends Controller
         // Boolean toggles — checkboxes are absent when unchecked, so handle explicitly
         Setting::set('show_featured_room_price', $request->has('show_featured_room_price') ? '1' : '0');
         Setting::set('recaptcha_enabled', $request->has('recaptcha_enabled') ? '1' : '0');
+        if ($request->has('protect_present')) {
+            Setting::set('admin_block_copy', $request->has('admin_block_copy') ? '1' : '0', 'security');
+            Setting::set('admin_blur_screenshots', $request->has('admin_blur_screenshots') ? '1' : '0', 'security');
+        }
         Setting::set('analytics_enabled', $request->has('analytics_enabled') ? '1' : '0', 'analytics');
         Setting::set('analytics_respect_dnt', $request->has('analytics_respect_dnt') ? '1' : '0', 'analytics');
 

@@ -14,8 +14,8 @@
                 <div class="row">
                     <div class="col-md-6">
                         <p><strong>Name:</strong> {{ $guest->first_name }} {{ $guest->last_name }}</p>
-                        <p><strong>Email:</strong> {{ $guest->email }}</p>
-                        <p><strong>Phone:</strong> {{ $guest->phone ?? '-' }}</p>
+                        <p><strong>Email:</strong> @contactEmail($guest->email)</p>
+                        <p><strong>Phone:</strong> {{ \App\Support\Contact::phone($guest->phone) ?? '-' }}</p>
                         <p><strong>Nationality:</strong> {{ $guest->nationality ?? '-' }}</p>
                     </div>
                     <div class="col-md-6">

@@ -10,8 +10,8 @@
             <div class="card-body">
                 <dl class="row mb-0">
                     <dt class="col-sm-4">Name</dt><dd class="col-sm-8">{{ $inquiry->name }}</dd>
-                    <dt class="col-sm-4">Email</dt><dd class="col-sm-8"><a href="mailto:{{ $inquiry->email }}">{{ $inquiry->email }}</a></dd>
-                    <dt class="col-sm-4">Phone</dt><dd class="col-sm-8">{{ $inquiry->phone ?: '—' }}</dd>
+                    <dt class="col-sm-4">Email</dt><dd class="col-sm-8">@contacts<a href="mailto:{{ $inquiry->email }}">{{ $inquiry->email }}</a>@else @contactEmail($inquiry->email) @endcontacts</dd>
+                    <dt class="col-sm-4">Phone</dt><dd class="col-sm-8">{{ \App\Support\Contact::phone($inquiry->phone) ?: '—' }}</dd>
                     <dt class="col-sm-4">Company</dt><dd class="col-sm-8">{{ $inquiry->company ?: '—' }}</dd>
                     <dt class="col-sm-4">Event Date</dt><dd class="col-sm-8">{{ $inquiry->event_date?->format('d M Y') ?? '—' }}</dd>
                     <dt class="col-sm-4">Guests</dt><dd class="col-sm-8">{{ $inquiry->guests_count ?? '—' }}</dd>

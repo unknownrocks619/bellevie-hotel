@@ -79,7 +79,7 @@
                     <span class="hx-badge" style="background:{{ $act['color'] }}18;color:{{ $act['color'] }};"><i class="bi {{ $act['icon'] }} me-1"></i>{{ $act['label'] }}</span>
                     <span class="hx-mod">{{ $log->module_label }}</span>
                 </div>
-                <div class="mt-1"><strong>{{ $name }}</strong> {{ lcfirst($log->description) }}</div>
+                <div class="mt-1"><strong>{{ $name }}</strong> {{ \App\Support\Contact::text(lcfirst($log->description)) }}</div>
                 @if($changes->isNotEmpty())
                     <details class="hx-details">
                         @php
@@ -101,8 +101,8 @@
                                     @foreach($c['fields'] as $field => $pair)
                                         <tr>
                                             <td>{{ \Illuminate\Support\Str::headline($field) }}</td>
-                                            <td>@if(($pair[0] ?? null) === null || $pair[0] === '')<span class="text-muted">—</span>@else<span class="hx-old">{{ is_bool($pair[0]) ? ($pair[0] ? 'Yes' : 'No') : $pair[0] }}</span>@endif</td>
-                                            <td>@if(($pair[1] ?? null) === null || $pair[1] === '')<span class="text-muted">—</span>@else<span class="hx-new">{{ is_bool($pair[1]) ? ($pair[1] ? 'Yes' : 'No') : $pair[1] }}</span>@endif</td>
+                                            <td>@if(($pair[0] ?? null) === null || $pair[0] === '')<span class="text-muted">—</span>@else<span class="hx-old">{{ is_bool($pair[0]) ? ($pair[0] ? 'Yes' : 'No') : \App\Support\Contact::field($field, $pair[0]) }}</span>@endif</td>
+                                            <td>@if(($pair[1] ?? null) === null || $pair[1] === '')<span class="text-muted">—</span>@else<span class="hx-new">{{ is_bool($pair[1]) ? ($pair[1] ? 'Yes' : 'No') : \App\Support\Contact::field($field, $pair[1]) }}</span>@endif</td>
                                         </tr>
                                     @endforeach
                                     </tbody>

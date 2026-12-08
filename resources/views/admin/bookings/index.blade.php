@@ -171,7 +171,7 @@
                             {!! $avatar($name, 'b' . $b->id) !!}
                             <div style="min-width:0;">
                                 <a href="{{ route('admin.bookings.show', $b) }}" class="bx-name">{{ $name }}</a>@if($b->invoice) <i class="bi bi-lock-fill bx-muted" style="font-size:.7rem;" title="Locked by invoice {{ $b->invoice->number }}"></i>@endif
-                                <div class="bx-muted bx-small text-truncate" style="max-width:240px;">{{ $b->booking_reference }} · {{ $b->guest_email }}</div>
+                                <div class="bx-muted bx-small text-truncate" style="max-width:240px;">{{ $b->booking_reference }} · @contactEmail($b->guest_email)</div>
                             </div>
                         </div>
                     </td>
@@ -197,11 +197,11 @@
                             <button type="button" class="bx-menu" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="Actions for {{ $name }}"><i class="bi bi-three-dots"></i></button>
                             <ul class="dropdown-menu dropdown-menu-end bx-drop" style="min-width:170px;">
                                 <li><a class="dropdown-item rounded" href="{{ route('admin.bookings.show', $b) }}"><i class="bi bi-eye me-2"></i>Open</a></li>
-                                @if($b->guest_phone)<li><a class="dropdown-item rounded" href="tel:{{ $b->guest_phone }}"><i class="bi bi-telephone me-2"></i>Call</a></li>@endif
+                                @if($b->guest_phone && \App\Support\Contact::visible())<li><a class="dropdown-item rounded" href="tel:{{ $b->guest_phone }}"><i class="bi bi-telephone me-2"></i>Call</a></li>@endif
                                 @if($b->guest_email)
                                     @if($me->canRoute('admin.bookings.send-confirmation-email'))
                                         <li><button type="button" class="dropdown-item rounded" data-bm-compose="{{ route('admin.bookings.email-composer', $b) }}"><i class="bi bi-envelope me-2"></i>Email confirmation</button></li>
-                                    @else
+                                    @elseif(\App\Support\Contact::visible())
                                         <li><a class="dropdown-item rounded" href="mailto:{{ $b->guest_email }}"><i class="bi bi-envelope me-2"></i>Email</a></li>
                                     @endif
                                     @if($b->isComplete() && $me->canRoute('admin.bookings.send-complete-email'))

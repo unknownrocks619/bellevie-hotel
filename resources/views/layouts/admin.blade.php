@@ -204,6 +204,7 @@
 </head>
 
 <body>
+@include('partials.protect')
     <div class="sidebar" id="sidebar">
         <div class="sidebar-brand">Bellevie<span>.</span></div>
         <div class="sidebar-subtitle">Hotel Management System</div>
@@ -497,7 +498,7 @@
     <script>
         (function () {
             if (!window.Swal) return;
-            var errors = @json($errors->all()), error = @json(session('error')), success = @json(session('success'));
+            var errors = @json($errors->all()), error = @json(\App\Support\Contact::text(session('error'))), success = @json(\App\Support\Contact::text(session('success')));
             if (error) errors = errors.concat(error);
             if (errors.length) {
                 var list = document.createElement('ul');

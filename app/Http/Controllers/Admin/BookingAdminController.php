@@ -36,10 +36,12 @@ class BookingAdminController extends Controller
 
         return $tab[1](Booking::query())
             ->when($request->search, function ($q, $s) {
-                $q->where(fn ($q) => $q->where('booking_reference', 'like', "%$s%")
-                    ->orWhere('guest_email', 'like', "%$s%")
-                    ->orWhere('guest_phone', 'like', "%$s%")
-                    ->orWhereRaw("CONCAT(guest_first_name, ' ', guest_last_name) like ?", ["%$s%"]));
+                $q->where(function ($q) use ($s) {
+                    $q->where('booking_reference', 'like', "%$s%")
+                        ->orWhereRaw("CONCAT(guest_first_name, ' ', guest_last_name) like ?", ["%$s%"]);
+                    \App\Support\Contact::orWhereEmail($q, 'guest_email', $s);
+                    \App\Support\Contact::orWherePhone($q, 'guest_phone', $s);
+                });
             })
             ->when($request->status && isset(Booking::STATUSES[$request->status]), fn ($q) => $q->where('status', $request->status))
             ->when($request->room, fn ($q, $v) => $q->where('room_id', $v))
@@ -550,12 +552,14 @@ class BookingAdminController extends Controller
         $bookings = $this->filtered($request)->with('room:id,name')->orderByDesc('check_in')->get();
         $name = 'bookings-' . now()->format('Y-m-d') . '.csv';
 
-        return response()->streamDownload(function () use ($bookings) {
+        $user = $request->user(); // emails / phones masked unless they may see contacts
+
+        return response()->streamDownload(function () use ($bookings, $user) {
             $out = fopen('php://output', 'w');
             fputcsv($out, ['Booking Reference', 'Guest Name', 'Email', 'Phone', 'Room', 'Check-in', 'Check-out', 'Nights', 'Adults', 'Children', 'Total Amount', 'Status', 'Payment Status', 'Source', 'Created']);
             foreach ($bookings as $b) {
                 fputcsv($out, [
-                    $b->booking_reference, trim($b->guest_first_name . ' ' . $b->guest_last_name), $b->guest_email, $b->guest_phone,
+                    $b->booking_reference, trim($b->guest_first_name . ' ' . $b->guest_last_name), \App\Support\Contact::email($b->guest_email, $user), \App\Support\Contact::phone($b->guest_phone, $user),
                     $b->room->name ?? '', $b->check_in?->format('Y-m-d'), $b->check_out?->format('Y-m-d'), $b->nights, $b->adults, $b->children,
                     $b->total_amount, Booking::STATUSES[$b->status] ?? $b->status, $b->payment_status, $b->source, $b->created_at?->format('Y-m-d H:i'),
                 ]);

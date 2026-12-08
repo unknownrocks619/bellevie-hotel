@@ -56,7 +56,7 @@
                                     <input class="form-check-input" type="checkbox" name="send_email" value="1" id="nsSendEmail" @checked($sendOld) @disabled(!$hasEmail)>
                                     <label class="form-check-label fw-semibold" for="nsSendEmail">Send an apology email to the guest</label>
                                 </div>
-                                <div class="small text-muted mt-1">{{ $hasEmail ? 'To ' . $booking->guest_email . '. Recorded under “Emails sent”.' : 'This booking has no email address.' }}</div>
+                                <div class="small text-muted mt-1">{{ $hasEmail ? 'To ' . \App\Support\Contact::email($booking->guest_email) . '. Recorded under “Emails sent”.' : 'This booking has no email address.' }}</div>
                             </div>
 
                             <div class="ns-email mt-3 {{ $sendOld ? '' : 'd-none' }}">
@@ -71,7 +71,7 @@
                                         @if(!empty($mailAccount))<input type="hidden" name="mail_account_id" value="{{ $mailAccount->id }}">@endif
                                     @endif
                                 </div>
-                                <div class="bm-field"><label>To</label><input type="text" class="form-control form-control-sm" value="{{ $booking->guest_email }}" readonly disabled></div>
+                                <div class="bm-field"><label>To</label><input type="text" class="form-control form-control-sm" value="{{ \App\Support\Contact::email($booking->guest_email) }}" readonly disabled></div>
                                 <div class="bm-field"><label>Cc</label><input type="text" class="form-control form-control-sm" value="{{ implode(', ', $__cc) }}" placeholder="None" readonly disabled title="Set in Settings → Email / SMTP"></div>
                                 <div class="mb-3 mt-3">
                                     <label class="form-label" for="nsSubject">Subject</label>

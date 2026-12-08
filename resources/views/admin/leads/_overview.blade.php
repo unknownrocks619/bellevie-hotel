@@ -49,8 +49,12 @@
     $empty = new HtmlString('<span class="ov-empty-v">—</span>');
     $v = fn ($x) => ($x === null || $x === '') ? $empty : $x;
     $link = fn ($href, $text) => new HtmlString('<a href="' . e($href) . '">' . e($text) . '</a>');
+    // Contact details are masked without "See emails & phone numbers" (no mailto / tel links then either).
+    $seeContacts = \App\Support\Contact::visible();
+    $shownEmail = \App\Support\Contact::email($lead->email);
     $emailValue = $lead->email
-        ? ($canEmail ? new HtmlString('<a href="#" data-email-compose title="Write an email to ' . e($lead->email) . '">' . e($lead->email) . '</a> <i class="bi bi-reply" style="color:var(--lx-gold700);"></i>') : $link('mailto:' . $lead->email, $lead->email))
+        ? ($canEmail ? new HtmlString('<a href="#" data-email-compose title="Write an email to ' . e($shownEmail) . '">' . e($shownEmail) . '</a> <i class="bi bi-reply" style="color:var(--lx-gold700);"></i>')
+            : ($seeContacts ? $link('mailto:' . $lead->email, $lead->email) : $shownEmail))
         : null;
     $due = fn ($text, $over) => new HtmlString('<span class="' . ($over ? 'lx-due-over' : '') . '">' . e($text) . '</span>');
 
@@ -61,8 +65,8 @@
             ['Position', $lead->position, 'position'],
             ['Organization', $lead->organization, 'organization'],
             ['Type', Lead::ORGANIZATION_TYPES[$lead->organization_type] ?? null, 'organization_type'],
-            ['Phone', $lead->phone ? $link('tel:' . $lead->phone, $lead->phone) : null, 'phone'],
-            ['Other phone', $lead->alt_phone, 'alt_phone', 'optional'],
+            ['Phone', $lead->phone ? ($seeContacts ? $link('tel:' . $lead->phone, $lead->phone) : \App\Support\Contact::phone($lead->phone)) : null, 'phone'],
+            ['Other phone', \App\Support\Contact::phone($lead->alt_phone), 'alt_phone', 'optional'],
             ['Email', $emailValue, 'email'],
             ['Address', $lead->address, 'address'],
             ['Guest record', $lead->guest ? new HtmlString('<a href="' . route('admin.guests.show', $lead->guest) . '">' . e($lead->guest->full_name) . '</a>') : null, null, 'optional'],
@@ -200,9 +204,9 @@
                             <div class="col-md-6"><label class="form-label">Position</label><input name="position" class="form-control" value="{{ $lead->position }}"></div>
                             <div class="col-md-6"><label class="form-label">Organization</label><input name="organization" class="form-control" value="{{ $lead->organization }}"></div>
                             <div class="col-md-6"><label class="form-label">Type</label><select name="organization_type" class="form-select"><option value="">—</option>@foreach(Lead::ORGANIZATION_TYPES as $k => $l)<option value="{{ $k }}" @selected($lead->organization_type === $k)>{{ $l }}</option>@endforeach</select></div>
-                            <div class="col-md-4"><label class="form-label">Phone</label><input name="phone" class="form-control" value="{{ $lead->phone }}"></div>
-                            <div class="col-md-4"><label class="form-label">Other phone</label><input name="alt_phone" class="form-control" value="{{ $lead->alt_phone }}"></div>
-                            <div class="col-md-4"><label class="form-label">Email</label><input type="email" name="email" class="form-control" value="{{ $lead->email }}"></div>
+                            <div class="col-md-4"><label class="form-label">Phone</label><input name="phone" class="form-control" value="{{ \App\Support\Contact::inputValue(null, $lead->phone) }}" placeholder="{{ \App\Support\Contact::placeholder($lead->phone) }}"></div>
+                            <div class="col-md-4"><label class="form-label">Other phone</label><input name="alt_phone" class="form-control" value="{{ \App\Support\Contact::inputValue(null, $lead->alt_phone) }}" placeholder="{{ \App\Support\Contact::placeholder($lead->alt_phone) }}"></div>
+                            <div class="col-md-4"><label class="form-label">Email</label><input type="email" name="email" class="form-control" value="{{ \App\Support\Contact::inputValue(null, $lead->email) }}" placeholder="{{ \App\Support\Contact::placeholder($lead->email) }}"></div>
                             <div class="col-12"><label class="form-label">Address</label><input name="address" class="form-control" value="{{ $lead->address }}"></div>
                             @break
                         @case('enquiry')

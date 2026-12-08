@@ -18,7 +18,7 @@ class ReviewController extends Controller
             ->when($request->rating, fn ($q, $v) => $q->where('rating', $v))
             ->when($request->search, function ($q, $v) {
                 $q->where(fn ($q) => $q->where('guest_name', 'like', "%{$v}%")
-                    ->orWhere('guest_email', 'like', "%{$v}%")
+                    ->orWhere(fn ($e) => \App\Support\Contact::orWhereEmail($e, 'guest_email', $v))
                     ->orWhere('comment', 'like', "%{$v}%")
                     ->orWhereHas('booking', fn ($b) => $b->where('booking_reference', 'like', "%{$v}%")));
             });

@@ -175,7 +175,7 @@
     <input type="hidden" name="view" value="{{ $view }}">
     @if($status !== '')<input type="hidden" name="status" value="{{ $status }}">@endif
     <div class="d-flex align-items-center flex-wrap gap-2" style="flex:1;min-width:0;">
-        <label class="lx-search mb-0"><i class="bi bi-search"></i><input type="search" name="search" value="{{ request('search') }}" placeholder="Search name, company, phone, ref…" aria-label="Search leads"></label>
+        <label class="lx-search mb-0"><i class="bi bi-search"></i><input type="search" name="search" value="{{ request('search') }}" placeholder="Search name, company, email, phone, ref…" aria-label="Search leads"></label>
 
         {{-- Stage --}}
         <div class="dropdown">
@@ -316,8 +316,10 @@
                         <button type="button" class="lx-menu" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="Actions for {{ $lead->contact_name }}"><i class="bi bi-three-dots"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end lx-drop" style="min-width:170px;">
                             <li><a class="dropdown-item rounded" href="{{ route('admin.leads.show', $lead) }}"><i class="bi bi-eye me-2"></i>Open</a></li>
+                            @contacts
                             @if($lead->phone)<li><a class="dropdown-item rounded" href="tel:{{ $lead->phone }}"><i class="bi bi-telephone me-2"></i>Call</a></li>@endif
                             @if($lead->email)<li><a class="dropdown-item rounded" href="mailto:{{ $lead->email }}"><i class="bi bi-envelope me-2"></i>Email</a></li>@endif
+                            @endcontacts
                             @canroute('admin.leads.edit')
                             <li><a class="dropdown-item rounded" href="{{ route('admin.leads.edit', $lead) }}"><i class="bi bi-pencil me-2"></i>Edit</a></li>
                             @endcanroute

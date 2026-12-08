@@ -13,7 +13,8 @@
     $guests = (int) $booking->adults + (int) $booking->children;
     $room = $booking->room;
     $guest = $booking->guest;
-    $wa = preg_replace('/\D+/', '', (string) $booking->guest_phone);
+    $seeContacts = \App\Support\Contact::visible();
+    $wa = $seeContacts ? preg_replace('/\D+/', '', (string) $booking->guest_phone) : '';
     $invoice = $booking->invoice;
     $locked = (bool) $invoice; // an invoiced booking is frozen until the invoice is deleted
     $canStatus = $me->canRoute('admin.bookings.status') && !$locked;
@@ -159,11 +160,11 @@
             </div>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            @if($booking->guest_phone)<a href="tel:{{ $booking->guest_phone }}" class="bk-btn icon" title="Call {{ $booking->guest_phone }}" aria-label="Call"><i class="bi bi-telephone"></i></a>@endif
+            @if($booking->guest_phone && $seeContacts)<a href="tel:{{ $booking->guest_phone }}" class="bk-btn icon" title="Call {{ $booking->guest_phone }}" aria-label="Call"><i class="bi bi-telephone"></i></a>@endif
             @if(strlen($wa) >= 8)<a href="https://wa.me/{{ $wa }}" target="_blank" rel="noopener" class="bk-btn icon" title="WhatsApp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>@endif
             @if($canEmail)
                 <button type="button" class="bk-btn" data-bs-toggle="modal" data-bs-target="#emailConfirmationModal"><i class="bi bi-envelope-check"></i>Email confirmation</button>
-            @elseif($booking->guest_email)
+            @elseif($booking->guest_email && $seeContacts)
                 <a href="mailto:{{ $booking->guest_email }}" class="bk-btn icon" title="Email {{ $booking->guest_email }}" aria-label="Email"><i class="bi bi-envelope"></i></a>
             @endif
             @if($canStatus && $next)
@@ -340,9 +341,9 @@
                         <i class="bi {{ \App\Models\BookingEmail::KINDS[$em->kind]['icon'] ?? 'bi-envelope' }}" style="color:var(--gold);font-size:1.1rem;"></i>
                         <div style="min-width:0;flex:1;">
                             <div class="fw-semibold text-truncate">{{ $em->subject }}</div>
-                            <div class="bk-small bk-muted text-truncate">{{ $em->kind_label }} · to {{ $em->to_address }}@if($em->cc) · cc {{ $em->cc }}@endif · by {{ $em->user->name ?? 'System' }} · <span title="{{ $em->created_at->format('d M Y, H:i') }}">{{ $em->created_at->diffForHumans() }}</span></div>
+                            <div class="bk-small bk-muted text-truncate">{{ $em->kind_label }} · to @contactEmail($em->to_address)@if($em->cc) · cc @contactEmail($em->cc) @endif · by {{ $em->user->name ?? 'System' }} · <span title="{{ $em->created_at->format('d M Y, H:i') }}">{{ $em->created_at->diffForHumans() }}</span></div>
                         </div>
-                        <button type="button" class="bk-btn sm" data-bm-view="{{ route('admin.bookings.emails.show', [$booking, $em]) }}" data-bm-title="{{ $em->subject }}" data-bm-meta="To {{ $em->to_address }}{{ $em->cc ? ' · Cc ' . $em->cc : '' }} · {{ $em->created_at->format('d M Y, H:i') }} · by {{ $em->user->name ?? 'System' }}"><i class="bi bi-eye"></i>View</button>
+                        <button type="button" class="bk-btn sm" data-bm-view="{{ route('admin.bookings.emails.show', [$booking, $em]) }}" data-bm-title="{{ $em->subject }}" data-bm-meta="To {{ \App\Support\Contact::email($em->to_address) }}{{ $em->cc ? ' · Cc ' . \App\Support\Contact::email($em->cc) : '' }} · {{ $em->created_at->format('d M Y, H:i') }} · by {{ $em->user->name ?? 'System' }}"><i class="bi bi-eye"></i>View</button>
                     </div>
                 @empty
                     <div class="bk-b bk-small bk-muted">No emails sent from this booking yet.</div>
@@ -402,8 +403,8 @@
                     @endif
                     <dl class="bk-dl">
                         <dt>Name</dt><dd>{{ $name }}</dd>
-                        <dt>Email</dt><dd>@if($booking->guest_email)<a href="mailto:{{ $booking->guest_email }}">{{ $booking->guest_email }}</a>@else—@endif</dd>
-                        <dt>Phone</dt><dd>@if($booking->guest_phone)<a href="tel:{{ $booking->guest_phone }}">{{ $booking->guest_phone }}</a>@else—@endif</dd>
+                        <dt>Email</dt><dd>@if($booking->guest_email && $seeContacts)<a href="mailto:{{ $booking->guest_email }}">{{ $booking->guest_email }}</a>@elseif($booking->guest_email) @contactEmail($booking->guest_email) @else—@endif</dd>
+                        <dt>Phone</dt><dd>@if($booking->guest_phone && $seeContacts)<a href="tel:{{ $booking->guest_phone }}">{{ $booking->guest_phone }}</a>@elseif($booking->guest_phone) @contactPhone($booking->guest_phone) @else—@endif</dd>
                         @if($guest)<dt>Past stays</dt><dd>{{ (int) $guest->total_stays }}@if((float) $guest->total_spent > 0) <span class="bk-muted">· {{ $money($guest->total_spent) }} spent</span>@endif</dd>@endif
                     </dl>
                     @if($otherStays->isNotEmpty())
@@ -482,7 +483,7 @@
                     @canroute('admin.bookings.send-complete-email')
                     <button type="button" class="btn text-white py-2" style="background:#C9A227;" data-next="#completeEmailModal">
                         <i class="bi bi-envelope-heart me-1"></i> Send thank-you &amp; review email
-                        <div class="small opacity-75 fw-normal">To {{ $booking->guest_email }}</div>
+                        <div class="small opacity-75 fw-normal">To @contactEmail($booking->guest_email)</div>
                     </button>
                     @endcanroute
                     <button type="button" class="btn btn-outline-secondary js-copy-review"><i class="bi bi-link-45deg me-1"></i><span>Copy review link</span></button>

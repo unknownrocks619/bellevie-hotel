@@ -129,12 +129,12 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="lfPhone">Phone</label>
-                        <input type="text" id="lfPhone" name="phone" class="form-control @error('phone') is-invalid @enderror" value="{{ old('phone', $lead->phone) }}" placeholder="+977 98…">
+                        <input type="text" id="lfPhone" name="phone" class="form-control @error('phone') is-invalid @enderror" value="{{ \App\Support\Contact::inputValue(old('phone'), $lead->phone) }}" placeholder="{{ \App\Support\Contact::placeholder($lead->phone, '+977 98…') }}">
                         @error('phone')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="lfEmail">Email</label>
-                        <input type="email" id="lfEmail" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $lead->email) }}" placeholder="name@organization.org">
+                        <input type="email" id="lfEmail" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ \App\Support\Contact::inputValue(old('email'), $lead->email) }}" placeholder="{{ \App\Support\Contact::placeholder($lead->email, 'name@organization.org') }}">
                         @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                 </div>
@@ -142,7 +142,7 @@
                     <div class="row g-3 mt-0">
                         <div class="col-md-6">
                             <label class="form-label" for="lfAlt">Alternate phone</label>
-                            <input type="text" id="lfAlt" name="alt_phone" class="form-control" value="{{ old('alt_phone', $lead->alt_phone) }}">
+                            <input type="text" id="lfAlt" name="alt_phone" class="form-control" value="{{ \App\Support\Contact::inputValue(old('alt_phone'), $lead->alt_phone) }}" placeholder="{{ \App\Support\Contact::placeholder($lead->alt_phone) }}">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label" for="lfAddr">Address</label>

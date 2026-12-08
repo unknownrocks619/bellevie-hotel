@@ -79,6 +79,7 @@
 </style>
 </head>
 <body>
+@unless($pdf)@include('partials.protect', ['printable' => true])@endunless
 @unless($pdf)
 <div class="toolbar">
     <a class="navy" href="{{ route('admin.leads.invoices.pdf', [$lead, $invoice]) }}">Download PDF</a>

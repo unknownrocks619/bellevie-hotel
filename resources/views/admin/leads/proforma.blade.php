@@ -58,6 +58,7 @@
 </style>
 </head>
 <body>
+@include('partials.protect', ['printable' => true])
 <div class="toolbar">
     <button onclick="window.print()">Print / Save as PDF</button>
     <a href="{{ route('admin.leads.show', $lead) }}">Back to Lead</a>

@@ -541,3 +541,21 @@ Setting::set('key', 'value');
 - **Permissions** (lead extras, not granted to existing staff; super admin always): `leads.invoice_create`, `leads.invoice_print` (open + PDF), `leads.invoice_delete` — mapped in `ACTION_OVERRIDES`.
 - **Invoiced = stage locked:** `Lead::invoiceNumbers()` / `isInvoiced()` (its own invoice or an invoice on one of its active bookings); `LeadController::changeStatus()` refuses any stage change (422 / `status` error), the stage bar and form select are disabled, board cards can't be dragged. Shown as a navy "Invoiced · INV-…" chip next to Won (lead page), an "Invoiced" pill under the stage (list) and on the board card (`Lead::invoicedIds()`). Delete the invoice to unlock.
 - Tests: `tests/Feature/Leads/LeadInvoiceTest.php`.
+
+## Masked emails and phone numbers (added 2026-12-08)
+
+- Guest / client emails and phones are shown in full only with the extra **`guests.see_contacts`** ("See emails & phone numbers", not granted to existing staff; super admin always). Everyone else sees `f••••••@domain.org` / `••••••• 234`.
+- `App\Support\Contact`: `visible()`, `email()`, `phone()`, `any()`, `text()` (masks emails and 8+ digit numbers inside free text: timeline notes, History descriptions, flash toasts), `field()` (History diffs, by `Contact::FIELDS`). Blade: `@contactEmail($v)`, `@contactPhone($v)`, `@contacts … @else … @endcontacts`. Hide `mailto:` / `tel:` / WhatsApp links when not visible.
+- Masked on: leads list / board / page / composer / timeline, bookings list / page / calendar panel (JSON carries masked values; `mailto` / `tel` only when visible) / composers / no-show modal, booking CSV export, guests, reviews, conference enquiries, History.
+- **Search:** use `Contact::orWhereEmail($q, $col, $term)` / `orWherePhone()` instead of `like` on contact columns. Masked users only match the whole email (case ignored) or the whole number (8+ digits, with or without country code), so a partial search can't rebuild a value.
+- **Edit forms:** contact inputs use `Contact::inputValue()` / `placeholder()` (empty with the masked value as placeholder); controllers call `Contact::keep($request, $model, [...])` first, so a blank field keeps the stored value. Lead emails always go to `$lead->email` for masked users.
+- Not masked: printed / PDF proformas and invoices, and emails sent to staff mailboxes (lead alerts, booking enquiry).
+- Tests: `tests/Feature/Contacts/ContactMaskingTest.php`.
+
+## Copy block and screenshot blur (added 2026-12-08)
+
+- `App\Support\Protect::blocksCopy()` + `partials/protect.blade.php` (included right after `<body>` in `layouts/admin` and, with `printable => true`, in the proforma / booking invoice / lead invoice pages; never in the dompdf render). Staff only; super admins are never affected.
+- Setting `admin_block_copy` (default on, Settings → Security → "Block copying"): no text selection, copy / cut, right-click, drag, Ctrl/Cmd+A/S/P and printing of admin pages (print shows a "turned off" note). Form fields (input, textarea, select, contenteditable) keep selection, copy and paste. Lifted by the extra `guests.copy_text` ("Copy text & print pages"). Printable documents can still be printed.
+- **Screenshot blur** (`Protect::blursScreenshots()`, setting `admin_blur_screenshots`, default on, own switch): the page blurs behind a "Hidden while a screenshot shortcut is used · Click to show" shield the moment Cmd+Shift (Mac) or the Windows key is held, and after PrintScreen; it stays blurred until clicked (Cmd+Shift+4 releases the keys before the drag). Any other key reaching the page (an ordinary Cmd+Shift+T shortcut) unblurs it. A plain PrintScreen, screen recorders and phone cameras can't be caught. Lifted by the same `guests.copy_text` extra (label "Copy, print & screenshot").
+- No watermark (tried and removed at the user's request).
+- Tests: `tests/Feature/Contacts/CopyProtectionTest.php`.

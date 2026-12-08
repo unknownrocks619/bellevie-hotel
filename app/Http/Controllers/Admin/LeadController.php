@@ -41,11 +41,13 @@ class LeadController extends Controller
             ->when($request->priority, fn ($q, $v) => $q->where('priority', $v))
             ->when($request->assigned, fn ($q, $v) => $v === 'none' ? $q->whereNull('assigned_to') : $q->where('assigned_to', $v))
             ->when($request->search, function ($q, $s) {
-                $q->where(fn ($q) => $q->where('contact_name', 'like', "%$s%")
-                    ->orWhere('organization', 'like', "%$s%")
-                    ->orWhere('email', 'like', "%$s%")
-                    ->orWhere('phone', 'like', "%$s%")
-                    ->orWhere('reference', 'like', "%$s%"));
+                $q->where(function ($q) use ($s) {
+                    $q->where('contact_name', 'like', "%$s%")
+                        ->orWhere('organization', 'like', "%$s%")
+                        ->orWhere('reference', 'like', "%$s%");
+                    \App\Support\Contact::orWhereEmail($q, 'email', $s);
+                    \App\Support\Contact::orWherePhone($q, 'phone', $s);
+                });
             });
 
         $view = $request->get('view', 'list') === 'board' ? 'board' : 'list';
@@ -686,6 +688,9 @@ class LeadController extends Controller
 
     private function validated(Request $request, ?Lead $lead = null): array
     {
+        // Hidden contact details (no "See emails & phone numbers"): blank keeps the stored value.
+        \App\Support\Contact::keep($request, $lead, ['email', 'phone', 'alt_phone']);
+
         // Room enquiries need stay dates: asked on the new / edit form and the Enquiry card, not when
         // another card is saved (older and website leads may not have them yet).
         $dates = in_array($request->input('enquiry_type'), Lead::ROOM_ENQUIRIES, true)

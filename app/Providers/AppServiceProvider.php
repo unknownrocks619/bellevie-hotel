@@ -45,6 +45,10 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSent::class, [\App\Services\SentFolderCopy::class, 'handle']);
 
         Blade::if('canroute', fn (string $route) => (bool) auth()->user()?->canRoute($route));
+        // Guest / client contact details, masked without "See emails & phone numbers" (App\Support\Contact).
+        Blade::directive('contactEmail', fn ($v) => "<?php echo e(\\App\\Support\\Contact::email($v)); ?>");
+        Blade::directive('contactPhone', fn ($v) => "<?php echo e(\\App\\Support\\Contact::phone($v)); ?>");
+        Blade::if('contacts', fn () => \App\Support\Contact::visible());
     }
 
     /**

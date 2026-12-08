@@ -26,15 +26,18 @@
     $n = count($days);
 
     // Everything the side panel needs, one entry per booking.
-    $panel = $bookings->values()->map(function (Booking $b) use ($currency, $canEmail) {
+    $seeContacts = \App\Support\Contact::visible();
+    $panel = $bookings->values()->map(function (Booking $b) use ($currency, $canEmail, $seeContacts) {
         $st = Booking::STATUS_STYLES[$b->status] ?? ['bg' => '#F3F4F6', 'fg' => '#4B5563'];
         $pay = Booking::PAYMENT_STYLES[$b->payment_status] ?? null;
         return [
             'id' => $b->id,
             'ref' => $b->booking_reference,
             'name' => trim($b->guest_first_name . ' ' . $b->guest_last_name),
-            'email' => $b->guest_email,
-            'phone' => $b->guest_phone,
+            'email' => \App\Support\Contact::email($b->guest_email),
+            'phone' => \App\Support\Contact::phone($b->guest_phone),
+            'mailto' => $seeContacts ? $b->guest_email : null,
+            'tel' => $seeContacts ? $b->guest_phone : null,
             'room' => $b->room->name ?? '—',
             'roomNo' => $b->room->room_number ?? null,
             'in' => $b->check_in->format('D, d M Y'),
@@ -459,14 +462,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 '<dt>Room</dt><dd>' + esc(b.room) + (b.roomNo ? ' <span class="bc-muted">#' + esc(b.roomNo) + '</span>' : '') + '</dd>' +
                 '<dt>Guests</dt><dd>' + guests(b) + '</dd>' +
                 '<dt>Total</dt><dd class="fw-semibold">' + esc(b.total) + '</dd>' +
-                (b.email ? '<dt>Email</dt><dd><a href="mailto:' + esc(b.email) + '">' + esc(b.email) + '</a></dd>' : '') +
-                (b.phone ? '<dt>Phone</dt><dd><a href="tel:' + esc(b.phone) + '">' + esc(b.phone) + '</a></dd>' : '') +
+                (b.email ? '<dt>Email</dt><dd>' + (b.mailto ? '<a href="mailto:' + esc(b.mailto) + '">' + esc(b.email) + '</a>' : esc(b.email)) + '</dd>' : '') +
+                (b.phone ? '<dt>Phone</dt><dd>' + (b.tel ? '<a href="tel:' + esc(b.tel) + '">' + esc(b.phone) + '</a>' : esc(b.phone)) + '</dd>' : '') +
                 (b.requests ? '<dt>Requests</dt><dd class="bc-sub">' + esc(b.requests) + '</dd>' : '') +
             '</dl>' +
             '<div class="d-flex gap-2 mt-4 flex-wrap">' +
                 '<a href="' + b.url + '" class="bc-btn gold"><i class="bi bi-box-arrow-up-right"></i>Open booking</a>' +
                 (b.compose ? '<button type="button" class="bc-btn" data-bm-compose="' + b.compose + '"><i class="bi bi-envelope"></i>Email</button>' : '') +
-                (b.phone ? '<a href="tel:' + esc(b.phone) + '" class="bc-btn"><i class="bi bi-telephone"></i>Call</a>' : '') +
+                (b.tel ? '<a href="tel:' + esc(b.tel) + '" class="bc-btn"><i class="bi bi-telephone"></i>Call</a>' : '') +
             '</div>';
         panel.show();
     }

@@ -35,6 +35,10 @@ class Permissions
             'invoice_print'  => ['label' => 'Open / print invoices', 'hint' => 'Open an issued invoice, to print or save it as PDF.'],
             'invoice_delete' => ['label' => 'Delete invoices',       'hint' => 'Delete an issued invoice, which unlocks the booking for changes.'],
         ],
+        'guests' => [
+            'copy_text' => ['label' => 'Copy, print & screenshot', 'hint' => 'Select, copy, right-click and print admin pages, and use screenshot shortcuts without the page blurring. Without it (per Settings → Security) text can\'t be selected or copied outside form fields, admin pages can\'t be printed (proformas and invoices still can) and the page blurs on screenshot shortcuts.'],
+            'see_contacts' => ['label' => 'See emails & phone numbers', 'hint' => 'Full guest and client emails and phone numbers everywhere: leads, bookings, calendar, guests, conference inquiries, reviews, History and exports. Without it they are masked (f•••••@path.org, ••••••• 012) and call / email links are hidden; search still finds them. Printed proformas and invoices keep the full details.'],
+        ],
         'leads' => [
             'view_all' => ['label' => 'See all leads',   'hint' => 'Without this, staff only see leads assigned to them and unassigned leads.'],
             'assign'   => ['label' => 'Assign to staff', 'hint' => 'Change who a lead is assigned to. Anyone can still take an unassigned lead for themselves.'],

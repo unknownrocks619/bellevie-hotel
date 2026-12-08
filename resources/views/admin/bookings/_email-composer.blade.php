@@ -28,7 +28,7 @@
                                     @if(!empty($mailAccount))<input type="hidden" name="mail_account_id" value="{{ $mailAccount->id }}">@endif
                                 @endif
                             </div>
-                            <div class="bm-field"><label>To</label><input type="text" class="form-control form-control-sm" value="{{ $booking->guest_email }}" readonly disabled></div>
+                            <div class="bm-field"><label>To</label><input type="text" class="form-control form-control-sm" value="{{ \App\Support\Contact::email($booking->guest_email) }}" readonly disabled></div>
                             <div class="bm-field"><label>Cc</label><input type="text" class="form-control form-control-sm" value="{{ implode(', ', $__cc) }}" placeholder="None — set “CC every outgoing email” in Settings → Email / SMTP" readonly disabled title="Set in Settings → Email / SMTP"></div>
                             <div class="mb-3 mt-3">
                                 <label class="form-label" for="{{ $modalId }}Subject">Subject</label>

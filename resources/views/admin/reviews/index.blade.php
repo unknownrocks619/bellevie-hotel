@@ -86,7 +86,7 @@
                         @if($rv->title)<div class="fw-semibold">{{ $rv->title }}</div>@endif
                         @if($rv->comment)<div class="rv-comment text-body mt-1">{{ $rv->comment }}</div>@else<div class="small text-muted fst-italic">No comment, rating only.</div>@endif
                         <div class="small text-muted mt-2">
-                            {{ $rv->guest_name }}@if($rv->guest_email) · {{ $rv->guest_email }}@endif
+                            {{ $rv->guest_name }}@if($rv->guest_email) · @contactEmail($rv->guest_email) @endif
                             · {{ $rv->created_at->format('d M Y, H:i') }}
                             · via {{ Review::VIA[$rv->via] ?? 'link' }}
                             @if($rv->booking)

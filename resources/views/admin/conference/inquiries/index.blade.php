@@ -47,7 +47,7 @@
                 <tr>
                     <td>
                         <div class="fw-semibold">{{ $inquiry->name }}</div>
-                        <small class="text-muted">{{ $inquiry->email }}</small>
+                        <small class="text-muted">@contactEmail($inquiry->email)</small>
                     </td>
                     <td class="text-muted small">{{ $inquiry->company ?: '—' }}</td>
                     <td class="text-muted small">{{ $inquiry->event_date?->format('d M Y') ?? '—' }}</td>

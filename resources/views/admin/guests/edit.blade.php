@@ -26,14 +26,14 @@
                 <div class="col-md-6">
                     <div class="mb-3">
                         <label class="form-label">Email</label>
-                        <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $guest->email) }}" required>
+                        <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ \App\Support\Contact::inputValue(old('email'), $guest->email) }}" placeholder="{{ \App\Support\Contact::placeholder($guest->email) }}" @if(\App\Support\Contact::canRequire($guest->email)) required @endif>
                         @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                 </div>
                 <div class="col-md-6">
                     <div class="mb-3">
                         <label class="form-label">Phone</label>
-                        <input type="tel" name="phone" class="form-control @error('phone') is-invalid @enderror" value="{{ old('phone', $guest->phone) }}">
+                        <input type="tel" name="phone" class="form-control @error('phone') is-invalid @enderror" value="{{ \App\Support\Contact::inputValue(old('phone'), $guest->phone) }}" placeholder="{{ \App\Support\Contact::placeholder($guest->phone) }}">
                         @error('phone')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                 </div>

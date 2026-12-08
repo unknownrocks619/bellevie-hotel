@@ -66,6 +66,10 @@ class LeadEmailController extends Controller
     /** @return array{0: array, 1: ?LeadActivity} */
     private function validated(Request $request, Lead $lead, bool $preview = false): array
     {
+        // Staff who can't see contact details never see or choose the address: it always goes to the lead.
+        if (!\App\Support\Contact::visible()) {
+            $request->merge(['to' => $lead->email]);
+        }
         $data = $request->validate([
             'to'                   => $preview ? 'nullable|email' : 'required|email|max:255',
             'cc'                   => ['nullable', 'string', 'max:500', function ($attr, $value, $fail) {

@@ -17,8 +17,9 @@ class GuestController extends Controller
             $query->where(function ($q) use ($request) {
                 $q->where('first_name', 'like', "%{$request->search}%")
                     ->orWhere('last_name', 'like', "%{$request->search}%")
-                    ->orWhere('email', 'like', "%{$request->search}%")
-                    ->orWhere('phone', 'like', "%{$request->search}%");
+                    ->orWhereRaw("CONCAT(first_name, ' ', last_name) like ?", ["%{$request->search}%"]);
+                \App\Support\Contact::orWhereEmail($q, 'email', $request->search);
+                \App\Support\Contact::orWherePhone($q, 'phone', $request->search);
             });
         }
 
@@ -51,6 +52,8 @@ class GuestController extends Controller
 
     public function update(Request $request, Guest $guest)
     {
+        // Hidden contact details (no "See emails & phone numbers"): blank keeps the stored value.
+        \App\Support\Contact::keep($request, $guest, ['email', 'phone']);
         $request->validate([
             'first_name' => 'required|string',
             'last_name' => 'required|string',
