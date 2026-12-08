@@ -171,7 +171,8 @@ class HistoryRecorder
     }
 
     /** Record something that does not go through the middleware (login, logout). */
-    public function log(string $module, string $action, string $event, string $description, ?Request $request = null, ?Model $subject = null): void
+    /** $actorName: who did it when it isn't a signed-in user (e.g. "Signer · name@company.com" on the public signing page). */
+    public function log(string $module, string $action, string $event, string $description, ?Request $request = null, ?Model $subject = null, ?string $actorName = null): void
     {
         $this->write([
             'module'        => $module,
@@ -181,16 +182,16 @@ class HistoryRecorder
             'subject_type'  => $subject ? $subject::class : null,
             'subject_id'    => $subject?->getKey(),
             'subject_label' => $subject ? $this->label($subject) : null,
-        ], $request ?? request());
+        ], $request ?? request(), $actorName);
     }
 
-    private function write(array $row, Request $request): void
+    private function write(array $row, Request $request, ?string $actorName = null): void
     {
         try {
-            $user = $request->user();
+            $user = $actorName === null ? $request->user() : null;
             ActivityLog::create($row + [
                 'user_id'    => $user?->id,
-                'user_name'  => $user?->name,
+                'user_name'  => $actorName ?? $user?->name,
                 'ip'         => $request->ip(),
                 'user_agent' => Str::limit((string) $request->userAgent(), 250),
             ]);
