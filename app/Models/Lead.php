@@ -228,11 +228,28 @@ class Lead extends Model
         };
     }
 
-    /** The uploaded tax exemption document: a (not deleted) document in the "Tax exemption" category that has its PDF. */
+    /**
+     * The tax exemption document: one uploaded on this lead (category "Tax exemption", with its PDF), or else the certificate
+     * of the exempt company named in the lead's organization (matched by name or legal name, ignoring case).
+     */
     public function taxDocument(): ?Document
     {
         return $this->documents()->reorder()->whereRaw('LOWER(category) = ?', [mb_strtolower(Document::TAX_CATEGORY)])
-            ->whereNotNull('current_version_id')->where('status', '!=', 'cancelled')->latest('id')->first();
+            ->whereNotNull('current_version_id')->where('status', '!=', 'cancelled')->latest('id')->first()
+            ?? $this->exemptCompany()?->taxDocument();
+    }
+
+    /** The company in the Companies list that this lead's organization is, when it is exempt with its certificate in order. */
+    public function exemptCompany(): ?Company
+    {
+        $org = mb_strtolower(trim((string) $this->organization));
+        if ($org === '') {
+            return null;
+        }
+
+        return Company::query()->where('is_active', true)->where('tax_exempt', true)
+            ->where(fn ($q) => $q->whereRaw('LOWER(name) = ?', [$org])->orWhereRaw('LOWER(legal_name) = ?', [$org]))
+            ->get()->first(fn (Company $c) => $c->taxExemptionReady());
     }
 
     /** What a tax-exempt lead must have filled in: only companies are exempt, so the organization (its tax number is optional). */
