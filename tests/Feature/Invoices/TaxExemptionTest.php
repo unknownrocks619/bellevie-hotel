@@ -83,16 +83,11 @@ class TaxExemptionTest extends TestCase
 
     // ── Company ────────────────────────────────────────────────
 
-    public function test_company_needs_details_to_be_exempt(): void
+    public function test_company_details_are_optional_for_exemption(): void
     {
-        $admin = $this->user();
         $c = Company::create(['name' => 'Bare Co', 'invoice_type' => 'individual', 'is_active' => true]);
-        $this->actingAs($admin)->put(route('admin.companies.update', $c), ['name' => 'Bare Co', 'invoice_type' => 'individual', 'tax_exempt' => 1])
-            ->assertSessionHasErrors(['legal_name', 'tax_number', 'address']);
-        $this->assertFalse($c->fresh()->tax_exempt);
-
-        $this->actingAs($admin)->put(route('admin.companies.update', $c), ['name' => 'Bare Co', 'invoice_type' => 'individual', 'tax_exempt' => 1,
-            'legal_name' => 'Bare Company SARL', 'tax_number' => 'A9', 'address' => 'Rue 1'])->assertSessionHasNoErrors();
+        $this->actingAs($this->user())->put(route('admin.companies.update', $c), ['name' => 'Bare Co', 'invoice_type' => 'individual', 'tax_exempt' => 1])
+            ->assertSessionHasNoErrors();
         $this->assertTrue($c->fresh()->tax_exempt);
     }
 
@@ -101,8 +96,6 @@ class TaxExemptionTest extends TestCase
         $c = Company::create(['name' => 'Co', 'invoice_type' => 'individual', 'is_active' => true]);
         $this->assertStringContainsString('not marked', $c->taxExemptionBlocker());
         $c->update(['tax_exempt' => true]);
-        $this->assertStringContainsString('legal name, tax number, address', $c->taxExemptionBlocker());
-        $c->update(['legal_name' => 'Co SARL', 'tax_number' => 'A1', 'address' => 'x']);
         $this->assertStringContainsString('certificate', $c->taxExemptionBlocker());
         $this->certificate($c);
         $this->assertNull($c->fresh()->taxExemptionBlocker());
@@ -234,21 +227,21 @@ class TaxExemptionTest extends TestCase
 
     // ── Leads ──────────────────────────────────────────────────
 
-    public function test_exempt_lead_needs_organization_and_tax_number(): void
+    public function test_exempt_lead_needs_an_organization(): void
     {
         $base = ['contact_name' => 'Person', 'email' => 'p@example.test', 'enquiry_type' => 'conference', 'source' => 'phone', 'priority' => 'warm', 'tax_exempt' => 1];
-        $this->actingAs($this->user())->post(route('admin.leads.store'), $base)->assertSessionHasErrors(['organization', 'tax_number']);
+        $this->actingAs($this->user())->post(route('admin.leads.store'), $base)->assertSessionHasErrors('organization');
         $this->assertSame(0, Lead::where('contact_name', 'Person')->count());
-        $this->actingAs($this->user())->post(route('admin.leads.store'), $base + ['organization' => 'Embassy', 'tax_number' => 'A1'])->assertSessionHasNoErrors();
-        $this->assertSame('A1', Lead::where('contact_name', 'Person')->first()->tax_number);
+        $this->actingAs($this->user())->post(route('admin.leads.store'), $base + ['organization' => 'Embassy'])->assertSessionHasNoErrors(); // tax number optional
+        $this->assertNotNull(Lead::where('contact_name', 'Person')->first());
     }
 
     public function test_lead_gates_name_missing_company_details(): void
     {
         $lead = Lead::create(['contact_name' => 'P', 'email' => 'p@example.test', 'enquiry_type' => 'conference', 'source' => 'phone', 'status' => 'new', 'priority' => 'warm', 'tax_exempt' => true]);
-        $this->assertSame(['organization name', 'tax number'], $lead->taxDetailsMissing());
-        $this->assertStringContainsString('organization name and tax number', $lead->taxDocumentBlocker());
-        $lead->update(['organization' => 'Embassy', 'tax_number' => 'A1']);
+        $this->assertSame(['organization name'], $lead->taxDetailsMissing());
+        $this->assertStringContainsString('fill in the organization name', $lead->taxDocumentBlocker());
+        $lead->update(['organization' => 'Embassy']); // no tax number needed
         $this->assertStringContainsString('upload the exemption document', $lead->taxDocumentBlocker());
     }
 

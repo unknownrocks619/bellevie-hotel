@@ -223,7 +223,7 @@
                             <div class="col-12" id="ovTaxFields" @unless($lead->tax_exempt) hidden @endunless>
                                 <div class="row g-2 align-items-end">
                                     <div class="col-md-6"><label class="form-label">Organization <span class="text-danger">*</span></label><input name="organization" class="form-control" value="{{ $lead->organization }}" maxlength="160"></div>
-                                    <div class="col-md-6"><label class="form-label">Tax number (NIF) <span class="text-danger">*</span></label><input name="tax_number" class="form-control" value="{{ $lead->tax_number }}" maxlength="60"></div>
+                                    <div class="col-md-6"><label class="form-label">Tax number (NIF) <span class="text-muted fw-normal">· optional</span></label><input name="tax_number" class="form-control" value="{{ $lead->tax_number }}" maxlength="60"></div>
                                     <div class="col-12"><label class="form-label">Document needed</label><input name="tax_exempt_document" class="form-control" value="{{ $lead->tax_exempt_document }}" placeholder="e.g. {{ \App\Models\Setting::vatLabel() }} exemption letter">
                                         <div class="lx-muted lx-small mt-1"><i class="bi bi-info-circle"></i> The file itself is uploaded in the <b>Documents</b> tab.</div></div>
                                 </div>

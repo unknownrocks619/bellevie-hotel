@@ -93,7 +93,7 @@
                         <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" id="coExempt" name="tax_exempt" value="1" @checked(old('tax_exempt', $company->tax_exempt))><label class="form-check-label fx-small" for="coExempt">Exempt</label></div>
                     </div>
                     <div class="fx-b">
-                        <div class="fx-small fx-muted">Only companies can be exempt, not individuals. Switching it on needs the <b>legal name</b>, <b>tax number</b> and <b>address</b> above, and the exemption certificate uploaded (saved first, then added here). Stays billed to this company can then be marked {{ $taxLabel }} exempt: they are invoiced without tax.</div>
+                        <div class="fx-small fx-muted">Only companies can be exempt, not individuals. Switching it on needs the exemption certificate uploaded (save the company first, then add it here); legal name, tax number and address are optional but print on the invoice when filled in. Stays billed to this company can then be marked {{ $taxLabel }} exempt: they are invoiced without tax.</div>
                         @foreach(['legal_name', 'tax_number', 'address'] as $f)@error($f)<div class="text-danger small mt-1">{{ $message }}</div>@enderror @endforeach
                     </div>
                 </section>

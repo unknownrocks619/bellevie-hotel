@@ -327,7 +327,7 @@
                 </label>
                 <div class="row g-3 mt-0 tax-fields" style="display:none;">
                     <div class="col-md-6">
-                        <label class="form-label" for="lfTaxNo">Organization's tax number (NIF) <span class="text-danger">*</span></label>
+                        <label class="form-label" for="lfTaxNo">Organization's tax number (NIF) <span class="text-muted fw-normal">· optional</span></label>
                         <input type="text" id="lfTaxNo" name="tax_number" maxlength="60" class="form-control @error('tax_number') is-invalid @enderror" value="{{ old('tax_number', $lead->tax_number) }}">
                         @error('tax_number')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         <div class="lx-muted lx-small mt-1"><i class="bi bi-info-circle"></i> Only companies are exempt: the organization above must be filled in too.</div>
