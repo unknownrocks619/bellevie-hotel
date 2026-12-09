@@ -255,4 +255,32 @@ class TaxExemptionTest extends TestCase
         $this->assertTrue($draft['tax_exempt']);
         $this->assertEquals(0, $draft['tax_rate']);
     }
+
+    public function test_lead_uses_its_organizations_company_certificate(): void
+    {
+        $company = $this->company(['name' => 'Rainforest foundation', 'legal_name' => 'Rainforest Foundation Norway']);
+        $lead = Lead::create(['contact_name' => 'F', 'organization' => 'rainforest FOUNDATION', 'email' => 'f@example.test', 'enquiry_type' => 'conference',
+            'source' => 'phone', 'status' => 'negotiation', 'priority' => 'warm', 'tax_exempt' => true]);
+        $this->assertSame($company->id, $lead->exemptCompany()->id);
+        $this->assertTrue($lead->taxDocumentReady());
+        $this->assertNull($lead->taxDocumentBlocker());
+        $this->assertSame($company->taxDocument()->id, $lead->taxDocument()->id);
+
+        // The legal name matches too.
+        $lead->update(['organization' => 'Rainforest Foundation Norway']);
+        $this->assertTrue($lead->fresh()->taxDocumentReady());
+
+        $this->actingAs($this->user())->get(route('admin.leads.show', $lead))->assertOk()->assertDontSee("exemption document isn't uploaded");
+    }
+
+    public function test_company_without_certificate_or_not_exempt_does_not_satisfy_the_lead(): void
+    {
+        $noCert = $this->company(['name' => 'No Cert Co'], false);
+        $off = $this->company(['name' => 'Not Exempt Co', 'tax_exempt' => false]);
+        foreach (['No Cert Co', 'Not Exempt Co', 'Unknown Co'] as $org) {
+            $lead = Lead::create(['contact_name' => 'F', 'organization' => $org, 'email' => 'f@example.test', 'enquiry_type' => 'conference',
+                'source' => 'phone', 'status' => 'new', 'priority' => 'warm', 'tax_exempt' => true]);
+            $this->assertFalse($lead->taxDocumentReady(), $org);
+        }
+    }
 }
