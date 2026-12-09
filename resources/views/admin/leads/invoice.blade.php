@@ -107,6 +107,7 @@
                     <tr><td>Date</td><td>{{ $invoice->issue_date->format('d M Y') }}</td></tr>
                     <tr><td>Enquiry ref.</td><td>{{ $snap['reference'] ?? $lead->reference }}</td></tr>
                     @if(!empty($snap['proforma']))<tr><td>Proforma</td><td>{{ $snap['proforma'] }}</td></tr>@endif
+                    @if($invoice->normalisee_number)<tr><td>Normalisée</td><td><strong>{{ $invoice->normalisee_number }}</strong>@if($invoice->normalisee_date) · {{ $invoice->normalisee_date->format('d M Y') }}@endif</td></tr>@endif
                 </table>
                 @if($invoice->trashed())<div class="void">VOID</div>@endif
             </td>
@@ -171,6 +172,15 @@
         @endif
         <tr class="grand"><td>Total</td><td class="v">{{ $currency }} {{ $money($invoice->total) }}</td></tr>
     </table>
+    @php
+        $paidTotal = round((float) \App\Models\BookingPayment::where('lead_id', $invoice->lead_id)->sum('amount'), 2);
+    @endphp
+    @if($paidTotal > 0 && !$invoice->trashed())
+        <table class="totals" style="margin-top:4px;">
+            <tr><td>Paid</td><td class="v">− {{ $currency }} {{ $money($paidTotal) }}</td></tr>
+            <tr class="grand"><td>Balance due</td><td class="v">{{ $currency }} {{ $money(max(0, $invoice->total - $paidTotal)) }}</td></tr>
+        </table>
+    @endif
     @if($words)<div class="words">In words: {{ $words }} only.</div>@endif
 
     @if($invoice->notes)

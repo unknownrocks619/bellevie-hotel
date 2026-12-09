@@ -66,6 +66,9 @@ class Permissions
             'invoice_create'  => ['label' => 'Generate invoices', 'hint' => 'Issue the invoice of a won lead that has no booking, from its latest proforma.'],
             'invoice_print'   => ['label' => 'Open / download invoices', 'hint' => 'Open a lead invoice, print it or download its PDF.'],
             'invoice_delete'  => ['label' => 'Delete invoices', 'hint' => 'Delete a lead invoice so a new one can be issued. The number is not reused.'],
+            'payment_record'  => ['label' => 'Record payments', 'hint' => 'Record a payment (amount, method, its details and the proof) against a lead\'s proforma or invoice, also after it is invoiced.'],
+            'payment_proof'   => ['label' => 'Open payment proofs', 'hint' => 'Open the receipt, cheque or transfer slip attached to a lead\'s payment.'],
+            'payment_delete'  => ['label' => 'Delete payments', 'hint' => 'Remove a payment recorded on a lead by mistake (on an invoiced lead: super admin only).'],
         ],
         'inventory_stock' => [
             'see_costs' => ['label' => 'See costs', 'hint' => 'Average cost, stock value and cost % everywhere in Inventory, including exports.'],
@@ -186,6 +189,9 @@ class Permissions
         'admin.leads.invoices.show'    => 'invoice_print',   // needs "Open / download invoices"
         'admin.leads.invoices.pdf'     => 'invoice_print',
         'admin.leads.invoices.destroy' => 'invoice_delete',  // needs "Delete invoices"
+        'admin.leads.payments.store'   => 'payment_record',
+        'admin.leads.payments.proof'   => 'payment_proof',
+        'admin.leads.payments.destroy' => 'payment_delete',
         'admin.leads.requirements.amend' => 'edit',          // start a new requirement version
         'admin.leads.emails.store'     => 'edit',   // emailing a lead = working the lead
         'admin.leads.emails.preview'   => 'edit',
@@ -214,6 +220,7 @@ class Permissions
         'admin.invoices.collate-preview'   => 'collate',
         'admin.invoices.normalisee'        => 'normalisee', // amending an existing number is checked in the controller
         'admin.invoices.booking-normalisee'=> 'normalisee',
+        'admin.invoices.lead-normalisee'   => 'normalisee', // also needs leads.invoice_create (checked in the controller)
         'admin.leads.assign'           => 'assign', // change the owner (needs "Assign to staff")
         'admin.leads.claim'            => 'view',   // take an unassigned lead: anyone who can see leads
         'admin.email-design.preview'   => 'view',

@@ -176,9 +176,10 @@ class Lead extends Model
      */
     public function invoiceNumbers(): \Illuminate\Support\Collection
     {
+        // INV number, or "Normalisée …" for a record that only has the official number.
         return Invoice::where(fn ($q) => $q->where('lead_id', $this->id)
                 ->orWhereIn('booking_id', $this->activeBookings()->select('id')))
-            ->orderBy('id')->pluck('number');
+            ->orderBy('id')->get(['id', 'number', 'normalisee_number'])->map(fn (Invoice $i) => $i->displayNumber());
     }
 
     public function isInvoiced(): bool
@@ -221,9 +222,68 @@ class Lead extends Model
             $this->status === 'lost'                 => 'This lead is lost. Reopen it to issue an invoice.',
             $this->activeBookings()->exists()        => 'This lead has a booking: issue the invoice from the booking after check-out.',
             !$this->proformas()->exists()            => 'Issue a proforma first: the invoice is built from the latest proforma.',
-            $this->invoices()->exists()              => 'This lead already has an invoice. Delete it to issue a new one.',
+            $this->invoices()->where('type', '!=', 'normalisee')->exists() => 'This lead already has an invoice. Delete it to issue a new one.',
             default                                  => null,
         };
+    }
+
+    /** What an invoice keeps of the lead (and the proforma it came from) as it was when issued. */
+    public function invoiceSnapshot(Proforma $proforma): array
+    {
+        return [
+            'reference'    => $this->reference,
+            'organization' => $this->organization,
+            'contact_name' => $this->contact_name,
+            'position'     => $this->position,
+            'address'      => $this->address,
+            'email'        => $this->email,
+            'phone'        => $this->phone,
+            'tax_exempt_document' => $this->tax_exempt_document,
+            'proforma'     => $proforma->number,
+        ];
+    }
+
+    /** The lead's Normalisée-only record (official number, no invoice of ours yet); Generate invoice turns it into our invoice. */
+    public function normaliseeRecord(): ?Invoice
+    {
+        return $this->invoices()->where('type', 'normalisee')->first();
+    }
+
+    // ── Payments (a lead that has no booking is paid against its proforma, then its invoice) ──────
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(BookingPayment::class)->orderBy('paid_at')->orderBy('id');
+    }
+
+    /** Why payments can't be recorded now, or null. Leads with a booking are paid on the booking. */
+    public function paymentBlocker(): ?string
+    {
+        return match (true) {
+            $this->status === 'lost'                 => 'This lead is lost. Reopen it to record a payment.',
+            $this->activeBookings()->exists()        => 'This lead has a booking: payments are recorded on the booking.',
+            !$this->proformas()->exists()            => 'Issue a proforma first: payments are recorded against it.',
+            default                                  => null,
+        };
+    }
+
+    /** What the client owes: the invoice once there is one, else the latest proforma. */
+    public function amountDue(): float
+    {
+        $invoice = $this->invoices()->first();
+        $total = $invoice ? $invoice->total : $this->proformas()->reorder()->latest('id')->value('total');
+
+        return round((float) $total, 2);
+    }
+
+    public function amountPaid(): float
+    {
+        return round((float) $this->payments()->sum('amount'), 2);
+    }
+
+    public function balance(): float
+    {
+        return round(max(0, $this->amountDue() - $this->amountPaid()), 2);
     }
 
     // ── Requirement versions ────────────────────────────────────

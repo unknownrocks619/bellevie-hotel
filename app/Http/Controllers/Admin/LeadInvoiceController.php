@@ -7,8 +7,10 @@ use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\Setting;
 use App\Services\InvoicePdf;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Invoices issued straight from a won lead that has no booking (conference, food, services…),
@@ -26,50 +28,69 @@ class LeadInvoiceController extends Controller
             'proforma_id' => 'nullable|integer',
             'notes'      => 'nullable|string|max:3000',
             'terms'      => 'nullable|string|max:5000',
+            'normalisee_number' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9][A-Za-z0-9\-\/\.\s]*$/'],
+            'normalisee_date'   => 'nullable|date|before_or_equal:today|required_with:normalisee_number',
+        ], ['normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.'], [
+            'normalisee_number' => 'Normalisée invoice number', 'normalisee_date' => 'Normalisée invoice date',
         ]);
 
-        $invoice = DB::transaction(function () use ($lead, $data) {
-            // Lock the lead row so two clicks can't issue two invoices.
-            $lead = Lead::whereKey($lead->id)->lockForUpdate()->firstOrFail();
-            if ($why = $lead->invoiceBlocker()) {
-                return $why;
+        // An optional official number goes with the invoice (needs "Normalisée numbers"). A lead that already has a
+        // Normalisée-only record keeps that number: the record becomes our invoice.
+        $normalisee = trim((string) ($data['normalisee_number'] ?? ''));
+        if ($normalisee !== '') {
+            abort_unless($request->user()->isSuperAdmin() || $request->user()->hasPermission('invoices', 'normalisee'), 403);
+            if ($other = Invoice::where('normalisee_number', $normalisee)->where('lead_id', '!=', $lead->id)->first()) {
+                throw ValidationException::withMessages(['normalisee_number' => "Normalisée number {$normalisee} is already on invoice {$other->displayNumber()}."]);
             }
-            // The invoice is always built from the latest proforma; an older one is refused.
-            $proforma = $lead->proformas()->reorder()->latest('id')->first();
-            if (!empty($data['proforma_id']) && (int) $data['proforma_id'] !== $proforma->id) {
-                return "Only the latest proforma ({$proforma->number}) can be invoiced.";
-            }
+        }
 
-            return Invoice::create([
-                'lead_id'             => $lead->id,
-                'proforma_id'         => $proforma->id,
-                'issue_date'          => $data['issue_date'],
-                'items'               => $proforma->items,
-                'subtotal'            => $proforma->subtotal,
-                'discount'            => $proforma->discount,
-                'service_charge_rate' => $proforma->service_charge_rate,
-                'service_charge'      => $proforma->service_charge,
-                'tax_rate'            => $proforma->tax_exempt ? 0 : $proforma->tax_rate,
-                'tax'                 => $proforma->tax,
-                'tax_label'           => $proforma->tax_label ?: Setting::vatLabel(),
-                'tax_exempt'          => $proforma->tax_exempt,
-                'total'               => $proforma->total,
-                'notes'               => $data['notes'] ?? null,
-                'terms'               => $data['terms'] ?? null,
-                'created_by'          => auth()->id(),
-                'lead_snapshot'       => [
-                    'reference'    => $lead->reference,
-                    'organization' => $lead->organization,
-                    'contact_name' => $lead->contact_name,
-                    'position'     => $lead->position,
-                    'address'      => $lead->address,
-                    'email'        => $lead->email,
-                    'phone'        => $lead->phone,
-                    'tax_exempt_document' => $lead->tax_exempt_document,
-                    'proforma'     => $proforma->number,
-                ],
-            ]);
-        });
+        try {
+            $invoice = DB::transaction(function () use ($lead, $data, $normalisee) {
+                // Lock the lead row so two clicks can't issue two invoices.
+                $lead = Lead::whereKey($lead->id)->lockForUpdate()->firstOrFail();
+                if ($why = $lead->invoiceBlocker()) {
+                    return $why;
+                }
+                // The invoice is always built from the latest proforma; an older one is refused.
+                $proforma = $lead->proformas()->reorder()->latest('id')->first();
+                if (!empty($data['proforma_id']) && (int) $data['proforma_id'] !== $proforma->id) {
+                    return "Only the latest proforma ({$proforma->number}) can be invoiced.";
+                }
+
+                $attrs = [
+                    'lead_id'             => $lead->id,
+                    'proforma_id'         => $proforma->id,
+                    'issue_date'          => $data['issue_date'],
+                    'items'               => $proforma->items,
+                    'subtotal'            => $proforma->subtotal,
+                    'discount'            => $proforma->discount,
+                    'service_charge_rate' => $proforma->service_charge_rate,
+                    'service_charge'      => $proforma->service_charge,
+                    'tax_rate'            => $proforma->tax_exempt ? 0 : $proforma->tax_rate,
+                    'tax'                 => $proforma->tax,
+                    'tax_label'           => $proforma->tax_label ?: Setting::vatLabel(),
+                    'tax_exempt'          => $proforma->tax_exempt,
+                    'total'               => $proforma->total,
+                    'notes'               => $data['notes'] ?? null,
+                    'terms'               => $data['terms'] ?? null,
+                    'created_by'          => auth()->id(),
+                    'lead_snapshot'       => $lead->invoiceSnapshot($proforma),
+                ];
+
+                if ($record = $lead->normaliseeRecord()) {
+                    $record->forceFill($attrs + ['type' => 'internal', 'number' => Invoice::nextNumber()])->save();
+
+                    return $record;
+                }
+                if ($normalisee !== '') {
+                    $attrs += ['normalisee_number' => $normalisee, 'normalisee_date' => $data['normalisee_date'], 'normalisee_by' => auth()->id(), 'normalisee_at' => now()];
+                }
+
+                return Invoice::create($attrs);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            throw ValidationException::withMessages(['normalisee_number' => 'That Normalisée number was just recorded on another invoice.']);
+        }
 
         if (is_string($invoice)) {
             return back()->with('error', $invoice);
@@ -91,6 +112,9 @@ class LeadInvoiceController extends Controller
     public function show(Lead $lead, Invoice $invoice)
     {
         $this->belongs($lead, $invoice);
+        if (!$invoice->number) {
+            return $this->normaliseeOnly($lead);
+        }
 
         return view('admin.leads.invoice', [
             'invoice'  => $invoice->load(['creator', 'proforma']),
@@ -108,6 +132,9 @@ class LeadInvoiceController extends Controller
     public function pdf(Lead $lead, Invoice $invoice)
     {
         $this->belongs($lead, $invoice);
+        if (!$invoice->number) {
+            return $this->normaliseeOnly($lead);
+        }
 
         if (!$invoice->pdf_public_id && !$invoice->trashed()) {
             $this->pdf->store($invoice);
@@ -136,9 +163,16 @@ class LeadInvoiceController extends Controller
         $this->belongs($lead, $invoice);
         $invoice->forceFill(['deleted_by' => auth()->id()])->save();
         $invoice->delete();
-        $lead->log('proforma', "Invoice {$invoice->number} deleted");
+        $lead->log('proforma', "Invoice {$invoice->displayNumber()} deleted");
 
-        return redirect()->to(route('admin.leads.show', $lead) . '#quote')->with('success', "Invoice {$invoice->number} deleted.");
+        return redirect()->to(route('admin.leads.show', $lead) . '#quote')->with('success', "Invoice {$invoice->displayNumber()} deleted.");
+    }
+
+    /** A Normalisée-only record has no invoice of ours to print yet. */
+    private function normaliseeOnly(Lead $lead)
+    {
+        return redirect()->to(route('admin.leads.show', $lead) . '#lead-invoice')
+            ->with('error', 'Only the Normalisée number is recorded. Generate our invoice to print it.');
     }
 
     private function belongs(Lead $lead, Invoice $invoice): void

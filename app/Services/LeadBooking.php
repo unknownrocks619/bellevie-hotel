@@ -26,8 +26,12 @@ class LeadBooking
         if ($existing = $lead->activeBookings()->pluck('booking_reference')->join(', ')) {
             $this->fail(["This lead already has a booking ({$existing})."]);
         }
-        if ($number = $lead->invoices()->value('number')) {
+        if ($number = $lead->invoices()->first()?->displayNumber()) {
             $this->fail(["This lead was invoiced directly ({$number}). Delete that invoice before creating a booking, so the stay isn't invoiced twice."]);
+        }
+
+        if ($lead->payments()->exists()) {
+            $this->fail(['Payments were recorded on this lead. Remove them before creating a booking, so they are not left behind.']);
         }
 
         $problems = [];

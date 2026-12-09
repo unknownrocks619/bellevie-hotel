@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RecordsPayments;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\BookingPayment;
@@ -19,64 +20,21 @@ use Illuminate\Validation\ValidationException;
  */
 class BookingPaymentController extends Controller
 {
+    use RecordsPayments;
+
     public function __construct(private PaymentProofs $proofs) {}
 
     public function store(Request $request, Booking $booking)
     {
-        $method = (string) $request->input('method');
-        $request->validateWithBag('payment', [
-            'method'  => ['required', Rule::in(array_keys(BookingPayment::METHODS))],
-            'amount'  => 'required|numeric|min:0.01|max:99999999',
-            'paid_at' => 'required|date|before_or_equal:today',
-            ...BookingPayment::rules($method),
-        ], [
-            'paid_at.before_or_equal' => 'The payment date can\'t be in the future.',
-            'details.*.in'            => 'Pick one of the banks set up in Settings → Payments.',
-            'proof.mimes'             => 'The proof must be a photo (JPG, PNG, WebP, HEIC) or a PDF.',
-            'proof.max'               => 'The proof can be up to ' . (BookingPayment::PROOF_MAX_KB / 1024) . ' MB.',
-        ], BookingPayment::attributeNames($method) + ['paid_at' => 'payment date']);
-
         if ($booking->payment_status === 'refunded') {
             throw ValidationException::withMessages(['amount' => 'This booking is marked refunded. Clear "Refunded" first to record a payment.'])->errorBag('payment');
         }
-        $amount = round((float) $request->input('amount'), 2);
-        $balance = $booking->balance();
-        if ($amount - $balance > 0.009) {
-            $cur = Setting::get('currency_symbol', '$');
-            throw ValidationException::withMessages(['amount' => "That is more than the balance due ({$cur} " . number_format($balance, 2) . ').'])->errorBag('payment');
-        }
-
-        $def = BookingPayment::METHODS[$method];
-        $details = [];
-        $columns = ['reference' => null, 'bank_name' => null, 'account_holder' => null];
-        foreach ($def['fields'] as $key => $f) {
-            $v = trim((string) $request->input("details.$key", ''));
-            $details[$key] = $v === '' ? null : $v;
-            if (!empty($f['column']) && $v !== '') {
-                $columns[$f['column']] = mb_substr($v, 0, $f['column'] === 'reference' ? 120 : 160);
-            }
-        }
-
-        // The proof goes up first: when it is required, a payment never exists without it.
-        $stored = [];
-        if ($request->hasFile('proof')) {
-            try {
-                $stored = $this->proofs->store($request->file('proof'));
-            } catch (\Throwable $e) {
-                report($e);
-                throw ValidationException::withMessages(['proof' => 'The proof couldn\'t be uploaded (' . $e->getMessage() . '). Try again.'])->errorBag('payment');
-            }
-        }
+        [$attrs, $stored] = $this->paymentInput($request, $booking->balance());
+        $amount = $attrs['amount'];
 
         try {
-            $payment = DB::transaction(function () use ($booking, $method, $amount, $request, $details, $columns, $stored) {
-                $p = $booking->payments()->create($columns + $stored + [
-                    'method'     => $method,
-                    'amount'     => $amount,
-                    'paid_at'    => $request->input('paid_at'),
-                    'details'    => $details,
-                    'created_by' => auth()->id(),
-                ]);
+            $payment = DB::transaction(function () use ($booking, $attrs) {
+                $p = $booking->payments()->create($attrs);
                 $booking->refreshPaymentStatus();
 
                 return $p;

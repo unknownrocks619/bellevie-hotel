@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\BookingPayment;
 use App\Models\Company;
 use App\Models\Invoice;
+use App\Models\Lead;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\CollatedInvoice;
@@ -70,7 +71,8 @@ class InvoiceController extends Controller
             ->when($request->integer('company'), fn ($q, $id) => $q->where(fn ($w) => $w->where('company_id', $id)
                 ->orWhereHas('bookings', fn ($b) => $b->where('company_id', $id))))
             ->when(isset(BookingPayment::METHODS[$request->query('method')]) || isset(Booking::PAYMENT_METHODS[$request->query('method')]),
-                fn ($q) => $q->whereHas('bookings.payments', fn ($p) => $p->where('method', $request->query('method'))))
+                fn ($q) => $q->where(fn ($w) => $w->whereHas('bookings.payments', fn ($p) => $p->where('method', $request->query('method')))
+                    ->orWhereHas('lead.payments', fn ($p) => $p->where('method', $request->query('method')))))
             ->when($request->query('from'), fn ($q, $v) => $q->whereDate('issue_date', '>=', $v))
             ->when($request->query('to'), fn ($q, $v) => $q->whereDate('issue_date', '<=', $v))
             ->when($request->integer('created_by'), fn ($q, $id) => $q->where('created_by', $id));
@@ -169,6 +171,16 @@ class InvoiceController extends Controller
             $out[$invId] = ['methods' => $methods->all(), 'last' => $p->max('paid_at'), 'paid' => round((float) $p->sum('amount'), 2)];
         }
 
+        // Invoices of a lead without a booking: the payments recorded on the lead.
+        $leadInvoices = $invoices->filter(fn ($i) => $i->lead_id && !$i->booking_id && $i->type !== 'collated');
+        if ($leadInvoices->isNotEmpty()) {
+            $leadPays = BookingPayment::whereIn('lead_id', $leadInvoices->pluck('lead_id')->unique())->get(['lead_id', 'method', 'amount', 'paid_at'])->groupBy('lead_id');
+            foreach ($leadInvoices as $i) {
+                $p = $leadPays[$i->lead_id] ?? collect();
+                $out[$i->id] = ['methods' => $p->map(fn ($x) => $x->methodLabel())->unique()->values()->all(), 'last' => $p->max('paid_at'), 'paid' => round((float) $p->sum('amount'), 2)];
+            }
+        }
+
         return $out;
     }
 
@@ -243,11 +255,12 @@ class InvoiceController extends Controller
         } elseif ($invoice->type === 'normalisee') {
             $invoice->forceFill(['deleted_by' => auth()->id()])->save();
             $invoice->delete();
+            $invoice->lead?->log('proforma', "Normalisée invoice {$invoice->normalisee_number} deleted");
         } else {
             return back()->with('error', "Invoice {$invoice->number} is deleted from its " . ($invoice->booking_id ? 'booking' : 'lead') . ' page.');
         }
 
-        return back()->with('success', $invoice->displayNumber() . ' deleted.' . ($invoice->type === 'collated' ? ' Its stays are unlocked.' : ' The booking is unlocked.'));
+        return back()->with('success', $invoice->displayNumber() . ' deleted.' . ($invoice->type === 'collated' ? ' Its stays are unlocked.' : ($invoice->booking_id ? ' The booking is unlocked.' : ' The lead is unlocked.')));
     }
 
     /** Record (or, with "Amend Normalisée numbers", change) the official Normalisée number of an invoice. */
@@ -269,6 +282,7 @@ class InvoiceController extends Controller
             'normalisee_by' => $user->id, 'normalisee_at' => now(),
         ]));
         $invoice->booking?->logToLeads('stay', ($old ? 'Normalisée number changed to ' : 'Normalisée number recorded: ') . $data['normalisee_number'] . ' on ' . $invoice->displayNumber());
+        $invoice->lead?->log('proforma', ($old ? 'Normalisée number changed to ' : 'Normalisée number recorded: ') . $data['normalisee_number'] . ' on ' . $invoice->displayNumber());
 
         return back()->with('success', ($old ? 'Normalisée number changed' : 'Normalisée number recorded') . ': ' . $data['normalisee_number'] . $this->reusedNote($data['normalisee_number'], $invoice->id));
     }
@@ -333,6 +347,65 @@ class InvoiceController extends Controller
 
         return redirect()->to(route('admin.bookings.show', $booking) . '#invoice')
             ->with('success', "Normalisée invoice {$invoice->normalisee_number} recorded. The booking is now locked." . $this->reusedNote($invoice->normalisee_number, $invoice->id));
+    }
+
+    /**
+     * "Send to Normalisée" on a lead (no booking): records the official number on the lead's invoice when it has one;
+     * otherwise as a Normalisée-only invoice record built from the latest proforma, which locks the lead's stage like an
+     * invoice. Needs invoices.normalisee (route) and leads.invoice_create.
+     */
+    public function leadNormalisee(Request $request, Lead $lead)
+    {
+        $data = $this->validateNormalisee($request, true);
+        $user = $request->user();
+        abort_unless($user->isSuperAdmin() || $user->hasPermission('leads', 'invoice_create'), 403);
+
+        if ($own = $lead->invoices()->first()) {
+            return $this->normalisee($request, $own);
+        }
+        if ($why = $lead->invoiceBlocker()) {
+            return back()->with('error', $why);
+        }
+        $this->assertUniqueNormalisee($data['normalisee_number']);
+
+        $invoice = $this->saveNormalisee(fn () => DB::transaction(function () use ($lead, $data) {
+            $l = Lead::whereKey($lead->id)->lockForUpdate()->firstOrFail();
+            if ($why = $l->invoiceBlocker() ?? ($l->invoices()->exists() ? 'This lead was invoiced in the meantime. Reload the page.' : null)) {
+                throw ValidationException::withMessages(['normalisee_number' => $why])->errorBag('normalisee');
+            }
+            $pf = $l->proformas()->reorder()->latest('id')->first();
+            $total = round((float) $data['amount'], 2);
+            $same = abs($total - (float) $pf->total) < 0.01;      // the same as the proforma: copy it exactly
+            $base = max(0, (float) $pf->subtotal - (float) $pf->discount + (float) $pf->service_charge);
+            $tax = $same ? (float) $pf->tax : round(max(0, $total - $base), 2);
+
+            return Invoice::create([
+                'type'                => 'normalisee',
+                'lead_id'             => $l->id,
+                'proforma_id'         => $pf->id,
+                'issue_date'          => $data['normalisee_date'],
+                'normalisee_number'   => $data['normalisee_number'],
+                'normalisee_date'     => $data['normalisee_date'],
+                'normalisee_by'       => auth()->id(),
+                'normalisee_at'       => now(),
+                'items'               => $pf->items,
+                'subtotal'            => $pf->subtotal,
+                'discount'            => $pf->discount,
+                'service_charge_rate' => $pf->service_charge_rate,
+                'service_charge'      => $pf->service_charge,
+                'tax_rate'            => $same ? ($pf->tax_exempt ? 0 : $pf->tax_rate) : ($base > 0 ? round($tax / $base * 100, 2) : 0),
+                'tax'                 => $tax,
+                'tax_label'           => $pf->tax_label ?: Setting::vatLabel(),
+                'tax_exempt'          => $pf->tax_exempt,
+                'total'               => $total,
+                'created_by'          => auth()->id(),
+                'lead_snapshot'       => $l->invoiceSnapshot($pf),
+            ]);
+        }));
+        $lead->log('proforma', "Normalisée invoice {$data['normalisee_number']} recorded for " . Setting::get('currency_symbol', '$') . number_format((float) $invoice->total, 2));
+
+        return redirect()->to(route('admin.leads.show', $lead) . '#lead-invoice')
+            ->with('success', "Normalisée invoice {$invoice->normalisee_number} recorded. The lead's stage is now locked." . $this->reusedNote($invoice->normalisee_number, $invoice->id));
     }
 
     /** Add a checked-out stay to its company's collation queue. */

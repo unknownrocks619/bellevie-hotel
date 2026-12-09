@@ -1,7 +1,8 @@
 {{--
     "Record payment" on the booking page: pick a method (cards), fill only that method's fields (BookingPayment::METHODS),
     attach the proof. Posts to admin.bookings.payments.store; errors come back in the "payment" bag and reopen the modal.
-    Vars: $booking, $balance, $currency.
+    Vars: $booking, $balance, $currency. On a lead page (no booking): $payAction (store route url), $payRef (its reference) and $payWhat
+    ("the proforma" / "the invoice") are given instead of $booking.
 --}}
 @php
     use App\Models\BookingPayment;
@@ -12,12 +13,12 @@
 @endphp
 <div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <form class="modal-content" method="POST" action="{{ route('admin.bookings.payments.store', $booking) }}" enctype="multipart/form-data" id="payForm">
+        <form class="modal-content" method="POST" action="{{ $payAction ?? route('admin.bookings.payments.store', $booking) }}" enctype="multipart/form-data" id="payForm">
             @csrf
             <div class="modal-header">
                 <div>
                     <h5 class="modal-title" id="paymentModalLabel">Record payment</h5>
-                    <div class="small text-muted">{{ $booking->booking_reference }} · balance due <b>{{ $currency }} {{ number_format($balance, 2) }}</b></div>
+                    <div class="small text-muted">{{ $payRef ?? $booking->booking_reference }} · balance due <b>{{ $currency }} {{ number_format($balance, 2) }}</b></div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -153,7 +154,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const v = parseFloat(amount.value || '0');
         if (!balance) { after.textContent = ''; return; }
         const rest = Math.max(0, balance - v);
-        after.textContent = v > balance + 0.005 ? 'More than the balance due' : (rest < 0.005 ? 'Pays the booking in full' : 'Leaves ' + cur + ' ' + rest.toFixed(2) + ' due');
+        after.textContent = v > balance + 0.005 ? 'More than the balance due' : (rest < 0.005 ? 'Pays ' + @json($payWhat ?? 'the booking') + ' in full' : 'Leaves ' + cur + ' ' + rest.toFixed(2) + ' due');
         after.style.color = v > balance + 0.005 ? '#B91C1C' : '';
     }
     form.querySelectorAll('input[name=method]').forEach(r => r.addEventListener('change', sync));

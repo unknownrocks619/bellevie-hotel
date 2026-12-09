@@ -140,6 +140,7 @@ class Invoice extends Model
         return match (true) {
             $this->type === 'collated'                   => route('admin.invoices.show', $this),
             $this->type === 'normalisee' && (bool) $this->booking_id => route('admin.bookings.show', $this->booking_id) . '#invoice',
+            $this->type === 'normalisee' && (bool) $this->lead_id    => route('admin.leads.show', $this->lead_id) . '#lead-invoice',
             (bool) $this->booking_id                     => route('admin.bookings.invoice.show', $this->booking_id),
             (bool) $this->lead_id                        => route('admin.leads.invoices.show', [$this->lead_id, $this->id]),
             default                                      => null,
