@@ -833,13 +833,10 @@ class LeadController extends Controller
             $data['tax_exempt_document'] = null;
             $data['tax_document_received'] = false;
         } else {
-            // Only companies are tax exempt, not people: the organization and its tax number are needed.
+            // Only companies are tax exempt, not people: the organization is needed (its tax number is optional).
             $errs = [];
             if (trim((string) ($data['organization'] ?? '')) === '') {
                 $errs['organization'] = 'Enter the organization: only companies can be tax exempt, not individuals.';
-            }
-            if (trim((string) ($data['tax_number'] ?? '')) === '') {
-                $errs['tax_number'] = "Enter the organization's tax number (NIF).";
             }
             if ($errs) {
                 throw \Illuminate\Validation\ValidationException::withMessages($errs);

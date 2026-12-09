@@ -54,8 +54,8 @@ class Company extends Model
         return $this->hasMany(Document::class)->latest();
     }
 
-    /** What must be filled in before the company can be tax exempt: only companies are exempt, so it must be identifiable. */
-    public const EXEMPT_DETAILS = ['legal_name' => 'legal name', 'tax_number' => 'tax number', 'address' => 'address'];
+    /** Details that must be filled in before the company can be tax exempt (none for now; kept so they can be required again). */
+    public const EXEMPT_DETAILS = []; // field => label. Nothing is compulsory for now (legal name, tax number and address are optional).
 
     /** Labels of the legal details still missing (empty = complete). */
     public function missingTaxDetails(): array

@@ -235,12 +235,11 @@ class Lead extends Model
             ->whereNotNull('current_version_id')->where('status', '!=', 'cancelled')->latest('id')->first();
     }
 
-    /** What a tax-exempt lead must have filled in: only companies are exempt, so the organization and its tax number. */
+    /** What a tax-exempt lead must have filled in: only companies are exempt, so the organization (its tax number is optional). */
     public function taxDetailsMissing(): array
     {
         return array_values(array_filter([
-            trim((string) $this->organization) === '' ? 'organization name' : null,
-            trim((string) $this->tax_number) === '' ? 'tax number' : null,
+            trim((string) $this->organization) === '' ? 'organization name' : null, // the tax number is optional for now
         ]));
     }
 
