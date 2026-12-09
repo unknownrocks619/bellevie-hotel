@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * One payment towards a booking (a booking can have several: partial payments add up). Each method has its own
+ * One payment towards a booking, or towards a lead that has no booking (lead_id; paid against its proforma). Several
+ * payments add up (partial payments). Each method has its own
  * fields (METHODS), all kept in `details`; the main number, bank and holder are copied to their own columns for search
  * and lists. The proof (PDF / image) is a private Cloudinary asset (App\Services\PaymentProofs).
  */
@@ -107,9 +108,18 @@ class BookingPayment extends Model
         return $this->belongsTo(User::class, 'deleted_by');
     }
 
+    public function lead(): BelongsTo
+    {
+        return $this->belongsTo(Lead::class);
+    }
+
     public function historyLink(): ?string
     {
-        return $this->booking_id ? route('admin.bookings.show', $this->booking_id) . '#payments' : null;
+        return match (true) {
+            (bool) $this->booking_id => route('admin.bookings.show', $this->booking_id) . '#payments',
+            (bool) $this->lead_id    => route('admin.leads.show', $this->lead_id) . '#lead-payments',
+            default                  => null,
+        };
     }
 
     public function methodLabel(): string
@@ -189,10 +199,11 @@ class BookingPayment extends Model
             if ($value === '') {
                 return;
             }
-            $taken = self::query()->with('booking:id,booking_reference')->where('method', $method)
+            $taken = self::query()->with(['booking:id,booking_reference', 'lead:id,reference'])->where('method', $method)
                 ->whereRaw('LOWER(TRIM(reference)) = ?', [mb_strtolower($value)])->first();
             if ($taken) {
-                $fail('Voucher number ' . $value . ' is already used' . ($taken->booking ? ' on booking ' . $taken->booking->booking_reference : '') . '.');
+                $on = $taken->booking ? ' on booking ' . $taken->booking->booking_reference : ($taken->lead ? ' on lead ' . $taken->lead->reference : '');
+                $fail('Voucher number ' . $value . ' is already used' . $on . '.');
             }
         };
     }

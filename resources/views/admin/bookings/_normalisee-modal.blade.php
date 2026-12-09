@@ -5,18 +5,25 @@
     Buttons with [data-open-dgi="key"] also open the DGI site in a new tab, the first time only: the key is then kept in
     localStorage (nrm-dgi:key) and the button becomes "Normalisée entry", which only opens the dialog (its link opens the
     site again). Errors come back in the "normalisee" bag.
-    Vars: $booking, $currency, $normaliseeUrl.
+    Vars: $booking, $currency, $normaliseeUrl. On a lead page (no booking) give $nrmAction (url), $nrmTotal (prefilled total) and
+    $nrmSubject ("lead") instead of $booking; $nrmKind ("lead") keeps its errors apart from the booking dialog.
 --}}
 @php
     $ne = $errors->normalisee;
     $which = old('_nrm');
-    $draft = \App\Models\Invoice::draftFor($booking);
-    $calc = \App\Models\Proforma::calculate([$draft['line']], (float) $draft['discount'], (float) $draft['service_charge_rate'], (float) $draft['tax_rate'], false, (float) $draft['tax_rate']);
+    $nrmKind = $nrmKind ?? 'booking';
+    $nrmSubject = $nrmSubject ?? 'booking';
+    if (isset($nrmTotal)) {
+        $calc = ['total' => $nrmTotal];
+    } else {
+        $draft = \App\Models\Invoice::draftFor($booking);
+        $calc = \App\Models\Proforma::calculate([$draft['line']], (float) $draft['discount'], (float) $draft['service_charge_rate'], (float) $draft['tax_rate'], false, (float) $draft['tax_rate']);
+    }
 @endphp
 <div class="modal fade" id="normaliseeModal" tabindex="-1" aria-labelledby="nrmLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content" method="POST" action="{{ route('admin.invoices.booking-normalisee', $booking) }}">
-            @csrf <input type="hidden" name="_nrm" value="booking">
+        <form class="modal-content" method="POST" action="{{ $nrmAction ?? route('admin.invoices.booking-normalisee', $booking) }}">
+            @csrf <input type="hidden" name="_nrm" value="{{ $nrmKind }}">
             <div class="modal-header"><h5 class="modal-title" id="nrmLabel"><i class="bi bi-send me-2" style="color:#15803D;"></i>Send to Normalisée</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body">
                 <ol class="nrm-steps">
@@ -25,17 +32,17 @@
                 </ol>
                 <div class="row g-3">
                     <div class="col-12"><label class="form-label small fw-semibold" for="nrmNo">Normalisée invoice number <span class="text-danger">*</span></label>
-                        <input id="nrmNo" name="normalisee_number" required maxlength="60" autocomplete="off" class="form-control form-control-lg {{ $which === 'booking' && $ne->has('normalisee_number') ? 'is-invalid' : '' }}" value="{{ $which === 'booking' ? old('normalisee_number') : '' }}" placeholder="e.g. 0012345678">
-                        @if($which === 'booking' && $ne->has('normalisee_number'))<div class="invalid-feedback">{{ $ne->first('normalisee_number') }}</div>@endif</div>
+                        <input id="nrmNo" name="normalisee_number" required maxlength="60" autocomplete="off" class="form-control form-control-lg {{ $which === $nrmKind && $ne->has('normalisee_number') ? 'is-invalid' : '' }}" value="{{ $which === $nrmKind ? old('normalisee_number') : '' }}" placeholder="e.g. 0012345678">
+                        @if($which === $nrmKind && $ne->has('normalisee_number'))<div class="invalid-feedback">{{ $ne->first('normalisee_number') }}</div>@endif</div>
                     <div class="col-6"><label class="form-label small fw-semibold" for="nrmDate">Invoice date <span class="text-danger">*</span></label>
-                        <input type="date" id="nrmDate" name="normalisee_date" required max="{{ now()->toDateString() }}" class="form-control {{ $which === 'booking' && $ne->has('normalisee_date') ? 'is-invalid' : '' }}" value="{{ $which === 'booking' ? old('normalisee_date', now()->toDateString()) : now()->toDateString() }}">
-                        @if($which === 'booking' && $ne->has('normalisee_date'))<div class="invalid-feedback">{{ $ne->first('normalisee_date') }}</div>@endif</div>
+                        <input type="date" id="nrmDate" name="normalisee_date" required max="{{ now()->toDateString() }}" class="form-control {{ $which === $nrmKind && $ne->has('normalisee_date') ? 'is-invalid' : '' }}" value="{{ $which === $nrmKind ? old('normalisee_date', now()->toDateString()) : now()->toDateString() }}">
+                        @if($which === $nrmKind && $ne->has('normalisee_date'))<div class="invalid-feedback">{{ $ne->first('normalisee_date') }}</div>@endif</div>
                     <div class="col-6"><label class="form-label small fw-semibold" for="nrmAmt">Total on it ({{ $currency }}) <span class="text-danger">*</span></label>
-                        <input type="number" id="nrmAmt" name="amount" required step="0.01" min="0" class="form-control {{ $which === 'booking' && $ne->has('amount') ? 'is-invalid' : '' }}" value="{{ $which === 'booking' ? old('amount', $calc['total']) : $calc['total'] }}">
-                        @if($which === 'booking' && $ne->has('amount'))<div class="invalid-feedback">{{ $ne->first('amount') }}</div>@endif
+                        <input type="number" id="nrmAmt" name="amount" required step="0.01" min="0" class="form-control {{ $which === $nrmKind && $ne->has('amount') ? 'is-invalid' : '' }}" value="{{ $which === $nrmKind ? old('amount', $calc['total']) : $calc['total'] }}">
+                        @if($which === $nrmKind && $ne->has('amount'))<div class="invalid-feedback">{{ $ne->first('amount') }}</div>@endif
                         <div class="form-text">Incl. {{ \App\Models\Setting::vatLabel() }}. Prefilled with what our invoice would say.</div></div>
                 </div>
-                <div class="alert alert-info small mt-3 mb-0"><i class="bi bi-lock me-1"></i>Recording it locks the booking, like an invoice. You can still generate our own invoice afterwards; it keeps this number.</div>
+                <div class="alert alert-info small mt-3 mb-0"><i class="bi bi-lock me-1"></i>Recording it locks the {{ $nrmSubject }}, like an invoice. You can still generate our own invoice afterwards; it keeps this number.</div>
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn text-white" style="background:#15803D;"><i class="bi bi-check2 me-1"></i>Save Normalisée number</button></div>
         </form>
@@ -108,7 +115,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setTimeout(() => document.getElementById('nrmEditNo').focus(), 300);
     }));
     document.getElementById('normaliseeModal')?.addEventListener('shown.bs.modal', () => document.getElementById('nrmNo').focus());
-    @if($ne->any() && $which === 'booking')
+    @if($ne->any() && $which === $nrmKind)
     bootstrap.Modal.getOrCreateInstance(document.getElementById('normaliseeModal')).show();
     @elseif($ne->any() && $which === 'edit')
     bootstrap.Modal.getOrCreateInstance(modal).show();

@@ -21,6 +21,24 @@
     $invoiceBlocker = $lead->invoiceBlocker();
     $canInvoice = !$invoiceBlocker && auth()->user()->canRoute('admin.leads.invoices.store');
     $latestProforma = $lead->proformas->first();
+    $me = auth()->user();
+    // Payments (a lead with no booking is paid against its proforma, then its invoice) and Normalisée
+    $leadPayments = $lead->payments()->with('creator:id,name')->get();
+    $payDue = $lead->amountDue();
+    $paidSum = $lead->amountPaid();
+    $payBalance = $lead->balance();
+    $paidPct = $payDue > 0 ? (int) min(100, round($paidSum / $payDue * 100)) : 0;
+    $payBlocker = $lead->paymentBlocker();
+    $showPayments = $lead->activeBookings()->doesntExist() && ($lead->proformas->isNotEmpty() || $leadPayments->isNotEmpty());
+    $canRecordPay = !$payBlocker && $payBalance > 0 && $me->canRoute('admin.leads.payments.store');
+    $canProof = $me->canRoute('admin.leads.payments.proof');
+    $canDelPay = $me->canRoute('admin.leads.payments.destroy') && (!$invoiced || $me->isSuperAdmin());
+    $normRecord = $leadInvoice && $leadInvoice->type === 'normalisee' ? $leadInvoice : null;
+    $canNrmSend = $canInvoice && !$leadInvoice && $me->canRoute('admin.invoices.lead-normalisee');
+    $canNrmRecord = $leadInvoice && !$leadInvoice->normalisee_number && $me->canRoute('admin.invoices.normalisee');
+    $canNrmAmend = $leadInvoice && $leadInvoice->normalisee_number && $me->canRoute('admin.invoices.normalisee') && ($me->isSuperAdmin() || $me->hasPermission('invoices', 'normalisee_amend'));
+    $canNrmField = $canInvoice && $me->canRoute('admin.invoices.lead-normalisee') && !$normRecord;
+    $normaliseeUrl = \App\Http\Controllers\Admin\InvoiceController::normaliseeUrl();
     $leadBookings = $lead->activeBookings()->with('room:id,name,room_number')->orderBy('id')->get();
     $wonInfo = [
         'name'     => $lead->contact_name,
@@ -37,7 +55,7 @@
     $roomItems = $lead->items->where('category', 'room');
     $roomCount = (float) $roomItems->sum('quantity');
     $waNumber = preg_replace('/\D+/', '', (string) $lead->phone);
-    $tlColors = ['proforma' => 'gold', 'stay' => 'green', 'review' => 'green', 'status' => 'grey', 'system' => 'grey', 'change' => 'grey'];
+    $tlColors = ['proforma' => 'gold', 'payment' => 'green', 'stay' => 'green', 'review' => 'green', 'status' => 'grey', 'system' => 'grey', 'change' => 'grey'];
     $fmtN = fn ($n) => rtrim(rtrim(number_format((float) $n, 2), '0'), '.');
 @endphp
 
@@ -228,6 +246,9 @@
                         @if($canInvoice)
                             <button type="button" class="ld-out win" data-bs-toggle="modal" data-bs-target="#leadInvoiceModal"><i class="bi bi-receipt"></i>Generate invoice</button>
                         @endif
+                        @if($canNrmSend)
+                            <button type="button" class="ld-out win" data-bs-toggle="modal" data-bs-target="#normaliseeModal" data-open-dgi="lead-{{ $lead->id }}"><i class="bi bi-send"></i><span>Send to Normalisée</span></button>
+                        @endif
                     @endif
                 @elseif($lead->status === 'lost')
                     <span class="ld-out is-lost"><i class="bi bi-x-circle"></i>Lost{{ $lead->lost_reason ? ' · ' . (Lead::LOST_REASONS[$lead->lost_reason] ?? '') : '' }}</span>
@@ -321,21 +342,34 @@
                             <div class="lx-muted lx-small">No proforma issued yet.@if($canProforma && $lead->items->isNotEmpty()) Use <b>Generate proforma</b> on the lines above.@endif</div>
                         @endif
                     </div>
+                    @if($showPayments)@include('admin.leads._payments-card')@endif
                     <div class="lx-sec" id="lead-invoice">
                         <div class="lx-sec-h"><div class="t">Invoice</div>
-                            @if($canInvoice)<button type="button" class="lx-btn dark sm" data-bs-toggle="modal" data-bs-target="#leadInvoiceModal"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
+                            <div class="d-flex gap-2">
+                                @if($canNrmSend)<button type="button" class="lx-btn sm" style="color:#15803D;border-color:#BBE5C8;" data-bs-toggle="modal" data-bs-target="#normaliseeModal" data-open-dgi="lead-{{ $lead->id }}"><i class="bi bi-send"></i><span>Send to Normalisée</span></button>@endif
+                                @if($canInvoice)<button type="button" class="lx-btn dark sm" data-bs-toggle="modal" data-bs-target="#leadInvoiceModal"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
+                            </div>
                         </div>
                         @if($leadInvoice)
-                            @php $canOpenInv = auth()->user()->canRoute('admin.leads.invoices.show'); @endphp
+                            @php $canOpenInv = auth()->user()->canRoute('admin.leads.invoices.show') && $leadInvoice->number; @endphp
                             <div class="ld-pf">
-                                <span class="ic" style="background:#0D1B2A;color:#fff;"><i class="bi bi-receipt"></i></span>
+                                <span class="ic" style="background:{{ $normRecord ? '#15803D' : '#0D1B2A' }};color:#fff;"><i class="bi {{ $normRecord ? 'bi-patch-check' : 'bi-receipt' }}"></i></span>
                                 <div style="flex:1;min-width:0;">
-                                    @if($canOpenInv)<a href="{{ route('admin.leads.invoices.show', [$lead, $leadInvoice]) }}" target="_blank" class="fw-semibold text-reset text-decoration-none">{{ $leadInvoice->number }}</a>@else<span class="fw-semibold">{{ $leadInvoice->number }}</span>@endif
+                                    @if($canOpenInv)<a href="{{ route('admin.leads.invoices.show', [$lead, $leadInvoice]) }}" target="_blank" class="fw-semibold text-reset text-decoration-none">{{ $leadInvoice->displayNumber() }}</a>@else<span class="fw-semibold">{{ $leadInvoice->displayNumber() }}</span>@endif
                                     <div class="lx-muted lx-small">{{ $leadInvoice->issue_date->format('d M Y') }} · from {{ $leadInvoice->lead_snapshot['proforma'] ?? 'proforma' }}@if($leadInvoice->creator) · by {{ $leadInvoice->creator->name }}@endif</div>
+                                    @if($leadInvoice->normalisee_number)
+                                        <div class="lx-small" style="color:#15803D;"><i class="bi bi-patch-check-fill"></i> Normalisée <b>{{ $leadInvoice->normalisee_number }}</b>@if($leadInvoice->normalisee_date) · {{ $leadInvoice->normalisee_date->format('d M Y') }}@endif
+                                            @if($canNrmAmend)<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" style="font-size:.76rem;" data-nrm-edit data-action="{{ route('admin.invoices.normalisee', $leadInvoice) }}" data-title="Amend Normalisée number" data-number="{{ $leadInvoice->normalisee_number }}" data-date="{{ $leadInvoice->normalisee_date?->toDateString() }}">Amend</button>@endif</div>
+                                    @elseif($canNrmRecord)
+                                        <button type="button" class="btn btn-link btn-sm p-0 align-baseline" style="font-size:.76rem;color:#15803D;" data-nrm-edit data-action="{{ route('admin.invoices.normalisee', $leadInvoice) }}" data-title="Record Normalisée number" data-number="" data-date="{{ today()->toDateString() }}"><i class="bi bi-patch-plus"></i> Record Normalisée number</button>
+                                    @endif
+                                    @if($normRecord)<div class="lx-muted lx-small">Only the Normalisée number is recorded: generate our invoice to print it. It keeps this number.</div>
+                                    @else
                                     <div class="ld-inv-pdf {{ $leadInvoice->pdf_public_id ? 'text-success' : 'text-danger' }}">
                                         @if($leadInvoice->pdf_public_id)<i class="bi bi-cloud-check"></i> PDF saved (private){{ $leadInvoice->pdf_stored_at ? ' · ' . $leadInvoice->pdf_stored_at->format('d M, H:i') : '' }}
                                         @else<i class="bi bi-cloud-slash"></i> PDF not saved yet{{ $leadInvoice->pdf_error ? ': ' . \Illuminate\Support\Str::limit($leadInvoice->pdf_error, 120) : '' }} — Download PDF tries again.@endif
                                     </div>
+                                    @endif
                                 </div>
                                 <div class="fw-semibold text-nowrap">{{ $money($leadInvoice->total) }}</div>
                                 @if($canOpenInv)
@@ -343,8 +377,8 @@
                                     <a href="{{ route('admin.leads.invoices.show', [$lead, $leadInvoice]) }}" target="_blank" class="lx-btn ghost icon sm" title="Open / print" aria-label="Open {{ $leadInvoice->number }}"><i class="bi bi-printer"></i></a>
                                 @endif
                                 @canroute('admin.leads.invoices.destroy')
-                                <form action="{{ route('admin.leads.invoices.destroy', [$lead, $leadInvoice]) }}" method="POST" data-confirm="Delete invoice {{ $leadInvoice->number }}? The number is not reused, and the lead's stage can be changed again.">@csrf @method('DELETE')
-                                    <button class="lx-btn ghost icon sm" title="Delete" aria-label="Delete {{ $leadInvoice->number }}" style="color:#DC2626;"><i class="bi bi-trash"></i></button></form>
+                                <form action="{{ route('admin.leads.invoices.destroy', [$lead, $leadInvoice]) }}" method="POST" data-confirm="Delete {{ $normRecord ? 'the Normalisée record ' . $leadInvoice->displayNumber() : 'invoice ' . $leadInvoice->number }}? {{ $normRecord ? 'The number can be used again.' : 'The number is not reused.' }} The lead's stage can be changed again.">@csrf @method('DELETE')
+                                    <button class="lx-btn ghost icon sm" title="Delete" aria-label="Delete {{ $leadInvoice->displayNumber() }}" style="color:#DC2626;"><i class="bi bi-trash"></i></button></form>
                                 @endcanroute
                             </div>
                         @elseif($leadBookings->isNotEmpty())
@@ -353,7 +387,7 @@
                             <div class="lx-muted lx-small">{{ $invoiceBlocker ?? 'No invoice yet.' }}</div>
                         @endif
                         @foreach($pastInvoices as $old)
-                            <div class="lx-muted lx-small mt-1"><i class="bi bi-trash3"></i> {{ $old->number }} ({{ $money($old->total) }}) deleted {{ $old->deleted_at->format('d M Y') }}@if($old->deleter) by {{ $old->deleter->name }}@endif</div>
+                            <div class="lx-muted lx-small mt-1"><i class="bi bi-trash3"></i> {{ $old->displayNumber() }} ({{ $money($old->total) }}) deleted {{ $old->deleted_at->format('d M Y') }}@if($old->deleter) by {{ $old->deleter->name }}@endif</div>
                         @endforeach
                     </div>
                 </div>
@@ -537,11 +571,30 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
             <p class="lx-muted lx-small">Lines, discount, service charge and {{ $vat }} are copied exactly from the latest proforma. A PDF copy is saved privately in Cloudinary.</p>
             <div class="mb-3"><label class="form-label" for="liDate">Invoice date</label><input type="date" name="issue_date" id="liDate" class="form-control" value="{{ today()->toDateString() }}" required></div>
             <div class="mb-3"><label class="form-label" for="liNotes">Notes <span class="lx-muted lx-small">(optional, printed)</span></label><textarea name="notes" id="liNotes" rows="2" class="form-control" maxlength="3000"></textarea></div>
-            <div class="mb-0"><label class="form-label" for="liTerms">Terms</label><textarea name="terms" id="liTerms" rows="3" class="form-control" maxlength="5000">{{ \App\Models\Setting::get('invoice_terms', $latestProforma->terms) }}</textarea></div>
+            <div class="mb-3"><label class="form-label" for="liTerms">Terms</label><textarea name="terms" id="liTerms" rows="3" class="form-control" maxlength="5000">{{ \App\Models\Setting::get('invoice_terms', $latestProforma->terms) }}</textarea></div>
+            @if($normRecord)
+                <div class="small" style="color:#15803D;"><i class="bi bi-patch-check-fill me-1"></i>Normalisée number <b>{{ $normRecord->normalisee_number }}</b> is kept on this invoice.</div>
+            @elseif($canNrmField)
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label" for="liNrm">Normalisée invoice number <span class="lx-muted lx-small">· optional</span></label>
+                        <input id="liNrm" name="normalisee_number" maxlength="60" autocomplete="off" class="form-control @error('normalisee_number') is-invalid @enderror" value="{{ old('normalisee_number') }}" placeholder="From the DGI site, if already issued">
+                        @error('normalisee_number')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
+                    <div class="col-md-3"><label class="form-label" for="liNrmDate">Normalisée date</label>
+                        <input type="date" id="liNrmDate" name="normalisee_date" class="form-control @error('normalisee_date') is-invalid @enderror" value="{{ old('normalisee_date', today()->toDateString()) }}" max="{{ today()->toDateString() }}"></div>
+                    <div class="col-md-3 d-flex align-items-end"><a href="{{ $normaliseeUrl }}" target="_blank" rel="noopener" class="lx-btn w-100"><i class="bi bi-box-arrow-up-right"></i>Open Normalisée</a></div>
+                </div>
+            @endif
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn text-white" style="background:#C9A227;"><i class="bi bi-receipt me-1"></i>Generate invoice</button></div>
     </form>
 </div></div></div>
+@endif
+
+@if($canRecordPay)
+    @include('admin.bookings._payment-modal', ['balance' => $payBalance, 'payAction' => route('admin.leads.payments.store', $lead), 'payRef' => $lead->reference, 'payWhat' => $leadInvoice ? 'the invoice' : 'the proforma'])
+@endif
+@if($canNrmSend || $canNrmRecord || $canNrmAmend)
+    @include('admin.bookings._normalisee-modal', ['normaliseeUrl' => $normaliseeUrl, 'nrmKind' => 'lead', 'nrmSubject' => 'lead', 'nrmAction' => route('admin.invoices.lead-normalisee', $lead), 'nrmTotal' => $latestProforma ? number_format((float) $latestProforma->total, 2, '.', '') : '0.00'])
 @endif
 
 @if($canDocs)@include('admin.leads._documents-tab', ['part' => 'modals'])@endif
