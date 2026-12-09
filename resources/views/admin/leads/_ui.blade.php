@@ -44,7 +44,9 @@
     .lx .lx-alert.danger { background:#FEF2F2; color:#991B1B; }
     .lx .lx-alert.info { background:#EFF4FF; color:#1E40AF; }
     .lx .lx-alert a { color:inherit; text-decoration:underline; }
-    .lx .lx-crumb { color:var(--lx-ink3); font-size:.78rem; margin-bottom:10px; }
+    .lx .lx-crumb { color:var(--lx-ink3); font-size:.78rem; margin-bottom:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .lx .lx-crumb .lx-back { display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 12px; border:1px solid var(--lx-line2); border-radius:8px; background:#fff; color:var(--lx-ink); font-weight:500; font-size:.8rem; }
+    .lx .lx-crumb .lx-back:hover { border-color:#cfd4da; background:#FAFAFB; }
     .lx .lx-crumb a { color:var(--lx-ink2); text-decoration:none; }
     .lx .lx-crumb a:hover { color:var(--lx-ink); }
 </style>

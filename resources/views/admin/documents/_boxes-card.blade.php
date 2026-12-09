@@ -1,7 +1,7 @@
 {{-- The current PDF with its signature boxes; staff who can edit add, move, resize and remove them. --}}
 @php
     $cur = $document->currentVersion;
-    $boxEditable = $cur && !$document->isLocked() && auth()->user()->canRoute('admin.documents.fields');
+    $boxEditable = $cur && !$document->isLocked() && !$document->isCompleted() && auth()->user()->canRoute('admin.documents.fields');
 @endphp
 @if($cur)
 <div class="dx-card dx-boxes" data-pdf="{{ route('admin.documents.versions.show', [$document, $cur]) }}"

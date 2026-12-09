@@ -37,6 +37,8 @@
     $canQueue = $me->canRoute('admin.bookings.queue');
     $canCompany = $me->canRoute('admin.bookings.company') && !$locked;
     $canPrice = $me->canRoute('admin.bookings.price') && !$locked;
+    $canTaxExempt = $me->canRoute('admin.bookings.tax-exempt') && !$locked;
+    $taxLabel = \App\Models\Setting::vatLabel();
     $canDates = $me->canRoute('admin.bookings.dates') && !$locked;
     $canInvoice = (!$locked || $upgradable) && $allowIndividual && $booking->isComplete() && $me->canRoute('admin.bookings.invoice.store');
     $canEmail = $me->canRoute('admin.bookings.send-confirmation-email') && $booking->guest_email;
@@ -520,6 +522,27 @@
                             <span>@if($company)@if($me->canRoute('admin.companies.edit'))<a href="{{ route('admin.companies.edit', $company) }}">{{ $company->name }}</a>@else{{ $company->name }}@endif<span class="d-block bk-small bk-muted">{{ $company->typeLabel() }}</span>@else<span class="bk-muted">None · billed to the guest</span>@endif</span>
                             @if($canCompany)<button type="button" class="btn btn-link btn-sm p-0 bk-small" data-bs-toggle="collapse" data-bs-target="#bkCompany" aria-expanded="false" aria-controls="bkCompany"><i class="bi bi-pencil"></i> {{ $company ? 'Change' : 'Add' }}</button>@endif
                         </dd>
+                        @if($booking->tax_exempt || ($canTaxExempt && $company))
+                        <dt>{{ $taxLabel }}</dt>
+                        <dd class="d-flex justify-content-between gap-2 align-items-start">
+                            @if($booking->tax_exempt)
+                                <span><span class="bk-pill" style="background:#DCFCE7;color:#15803D;"><i class="bi bi-patch-check-fill me-1"></i>Exempt</span>
+                                    @if($booking->exemptionProblem())<span class="d-block bk-small mt-1" style="color:#B45309;"><i class="bi bi-exclamation-triangle"></i> {{ $booking->exemptionProblem() }} Invoices and payments are blocked until then.</span>@endif</span>
+                                @if($canTaxExempt)
+                                <form method="POST" action="{{ route('admin.bookings.tax-exempt', $booking) }}" data-confirm="Remove the {{ $taxLabel }} exemption? The tax is added back to the total.">@csrf @method('PATCH')
+                                    <input type="hidden" name="tax_exempt" value="0"><button class="btn btn-link btn-sm p-0 bk-small"><i class="bi bi-x-circle"></i> Remove</button></form>
+                                @endif
+                            @else
+                                @php $__why = $company?->taxExemptionBlocker(); @endphp
+                                @if($__why)<span class="bk-small bk-muted">Not exempt · {{ $__why }}</span>
+                                @else
+                                <span class="bk-small bk-muted">Not exempt</span>
+                                <form method="POST" action="{{ route('admin.bookings.tax-exempt', $booking) }}" data-confirm="Mark this stay {{ $taxLabel }} exempt? The tax is taken off the total and the super admin is told about the change.">@csrf @method('PATCH')
+                                    <input type="hidden" name="tax_exempt" value="1"><button class="btn btn-link btn-sm p-0 bk-small"><i class="bi bi-patch-check"></i> Mark exempt</button></form>
+                                @endif
+                            @endif
+                        </dd>
+                        @endif
                     </dl>
                     @if($canCompany)
                         <div class="collapse {{ $errors->has('company_id') ? 'show' : '' }}" id="bkCompany">

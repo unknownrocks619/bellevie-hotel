@@ -122,7 +122,7 @@
                 @if(!empty($snap['organization']))Attn: {{ $snap['contact_name'] }}@if(!empty($snap['position'])), {{ $snap['position'] }}@endif<br>@endif
                 @if(!empty($snap['address'])){{ $snap['address'] }}<br>@endif
                 {{ collect([$snap['phone'] ?? null, $snap['email'] ?? null])->filter()->join(' · ') }}
-                @if($invoice->tax_exempt)<div style="margin-top:4px;"><span class="exempt">{{ strtoupper($taxLabel) }} EXEMPT</span>@if(!empty($snap['tax_exempt_document'])) <small>— {{ $snap['tax_exempt_document'] }}</small>@endif</div>@endif
+                @if($invoice->tax_exempt)<div style="margin-top:4px;">@if(!empty($snap['tax_number']))<div>{{ $taxLabel }} / tax No: <strong>{{ $snap['tax_number'] }}</strong></div>@endif<span class="exempt">{{ strtoupper($taxLabel) }} EXEMPT</span>@if(!empty($snap['tax_exempt_document'])) <small>— {{ $snap['tax_exempt_document'] }}</small>@endif</div>@endif
             </td>
             <td class="gap"></td>
             <td class="p">

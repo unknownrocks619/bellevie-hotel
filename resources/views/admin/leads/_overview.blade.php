@@ -78,7 +78,7 @@
             ['Rooms', $roomItems->isNotEmpty() ? new HtmlString($roomItems->map(fn ($r) => e($r->description) . ' <span class="lx-muted">× ' . $n($r->quantity) . '</span>')->join('<br>')) : null, null],
             ['Guests', collect([$lead->adults ? $lead->adults . ' ' . Str::plural('adult', $lead->adults) : null, $lead->children ? $lead->children . ' ' . Str::plural('child', $lead->children) : null])->filter()->join(', ') ?: null, 'adults'],
             ['Payment mode', Lead::PAYMENT_MODES[$lead->payment_mode] ?? null, 'payment_mode'],
-            [$vat . ' exempt', $lead->tax_exempt ? 'Yes' . ($lead->tax_exempt_document ? ' · ' . $lead->tax_exempt_document : '') . ($lead->tax_document_received ? ' · received' : ' · pending') : 'No', 'tax_exempt'],
+            [$vat . ' exempt', $lead->tax_exempt ? 'Yes' . ($lead->tax_exempt_document ? ' · ' . $lead->tax_exempt_document : '') . ($lead->tax_number ? ' · NIF ' . $lead->tax_number : '') . ($lead->taxDocument() ? ' · document uploaded' : ' · document NOT uploaded') : 'No', 'tax_exempt'],
         ]],
         'conference' => ['Conference / event', 'bi-easel', $lead->needs_conference ? [
             ['People', $lead->conference_pax, 'conference_pax'],
@@ -202,7 +202,7 @@
                         @case('contact')
                             <div class="col-md-6"><label class="form-label">Name *</label><input name="contact_name" class="form-control" value="{{ $lead->contact_name }}" required></div>
                             <div class="col-md-6"><label class="form-label">Position</label><input name="position" class="form-control" value="{{ $lead->position }}"></div>
-                            <div class="col-md-6"><label class="form-label">Organization</label><input name="organization" class="form-control" value="{{ $lead->organization }}"></div>
+                            <div class="col-md-6"><label class="form-label">Organization</label>@include('admin.leads._org-picker', ['orgId' => 'ovOrg', 'orgValue' => $lead->organization])</div>
                             <div class="col-md-6"><label class="form-label">Type</label><select name="organization_type" class="form-select"><option value="">—</option>@foreach(Lead::ORGANIZATION_TYPES as $k => $l)<option value="{{ $k }}" @selected($lead->organization_type === $k)>{{ $l }}</option>@endforeach</select></div>
                             <div class="col-md-4"><label class="form-label">Phone</label><input name="phone" class="form-control" value="{{ \App\Support\Contact::inputValue(null, $lead->phone) }}" placeholder="{{ \App\Support\Contact::placeholder($lead->phone) }}"></div>
                             <div class="col-md-4"><label class="form-label">Other phone</label><input name="alt_phone" class="form-control" value="{{ \App\Support\Contact::inputValue(null, $lead->alt_phone) }}" placeholder="{{ \App\Support\Contact::placeholder($lead->alt_phone) }}"></div>
@@ -222,8 +222,10 @@
                             </div>
                             <div class="col-12" id="ovTaxFields" @unless($lead->tax_exempt) hidden @endunless>
                                 <div class="row g-2 align-items-end">
-                                    <div class="col-md-8"><label class="form-label">Document needed</label><input name="tax_exempt_document" class="form-control" value="{{ $lead->tax_exempt_document }}" placeholder="e.g. {{ \App\Models\Setting::vatLabel() }} exemption letter"></div>
-                                    <div class="col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="tax_document_received" value="1" id="ovTaxRec" @checked($lead->tax_document_received)><label class="form-check-label" for="ovTaxRec">Document received</label></div></div>
+                                    <div class="col-md-6"><label class="form-label">Organization <span class="text-danger">*</span></label><input name="organization" class="form-control" value="{{ $lead->organization }}" maxlength="160"></div>
+                                    <div class="col-md-6"><label class="form-label">Tax number (NIF) <span class="text-danger">*</span></label><input name="tax_number" class="form-control" value="{{ $lead->tax_number }}" maxlength="60"></div>
+                                    <div class="col-12"><label class="form-label">Document needed</label><input name="tax_exempt_document" class="form-control" value="{{ $lead->tax_exempt_document }}" placeholder="e.g. {{ \App\Models\Setting::vatLabel() }} exemption letter">
+                                        <div class="lx-muted lx-small mt-1"><i class="bi bi-info-circle"></i> The file itself is uploaded in the <b>Documents</b> tab.</div></div>
                                 </div>
                             </div>
                             <div class="col-12"><div class="lx-hint mb-0 mt-1">Rooms and prices are edited under <a href="#ov-rates" data-ov-open="rates" style="color:var(--lx-gold700);">Requirements and rates</a>.</div></div>

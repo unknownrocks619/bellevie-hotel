@@ -78,8 +78,10 @@
 </style>
 
 <div class="lx">
-    <div class="lx-crumb"><a href="{{ route('admin.leads.index') }}">Leads</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i>
+    <div class="lx-crumb"><a href="{{ $isEdit ? route('admin.leads.show', $lead) : route('admin.leads.index', ['restore' => 1]) }}" class="lx-back"><i class="bi bi-arrow-left"></i>{{ $isEdit ? 'Back to lead' : 'Back to leads' }}</a>
+        <span><a href="{{ route('admin.leads.index', ['restore' => 1]) }}">Leads</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i>
         @if($isEdit)<a href="{{ route('admin.leads.show', $lead) }}">{{ $lead->reference }}</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i> Edit @else New lead @endif
+        </span>
     </div>
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div class="lx-sub">{{ $isEdit ? 'Update the enquiry details. Changes are logged on the lead’s timeline.' : 'Record an enquiry from a call, email, walk-in or agent.' }}</div>
@@ -116,7 +118,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="lfOrg">Organization</label>
-                        <input type="text" id="lfOrg" name="organization" class="form-control" value="{{ old('organization', $lead->organization) }}" placeholder="Ministry of Planning">
+                        @include('admin.leads._org-picker', ['orgId' => 'lfOrg', 'orgValue' => old('organization', $lead->organization), 'orgPlaceholder' => 'Type a name or pick a company, e.g. Ministry of Planning'])
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="lfOrgType">Organization type</label>
@@ -324,15 +326,16 @@
                     <span><b>{{ $vat }} exempt</b><span class="d-block lx-muted lx-small">The proforma shows {{ $vat }} as exempt.</span></span>
                 </label>
                 <div class="row g-3 mt-0 tax-fields" style="display:none;">
-                    <div class="col-md-8">
+                    <div class="col-md-6">
+                        <label class="form-label" for="lfTaxNo">Organization's tax number (NIF) <span class="text-danger">*</span></label>
+                        <input type="text" id="lfTaxNo" name="tax_number" maxlength="60" class="form-control @error('tax_number') is-invalid @enderror" value="{{ old('tax_number', $lead->tax_number) }}">
+                        @error('tax_number')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        <div class="lx-muted lx-small mt-1"><i class="bi bi-info-circle"></i> Only companies are exempt: the organization above must be filled in too.</div>
+                    </div>
+                    <div class="col-12">
                         <label class="form-label" for="lfTaxDoc">Exemption document they will provide</label>
                         <input type="text" id="lfTaxDoc" name="tax_exempt_document" class="form-control" value="{{ old('tax_exempt_document', $lead->tax_exempt_document) }}" placeholder="{{ $vat }} exemption letter from IRD, diplomatic ID…">
-                    </div>
-                    <div class="col-md-4 d-flex align-items-end">
-                        <div class="form-check mb-2">
-                            <input class="form-check-input" type="checkbox" name="tax_document_received" value="1" id="taxDoc" @checked(old('tax_document_received', $lead->tax_document_received))>
-                            <label class="form-check-label" for="taxDoc">Document received</label>
-                        </div>
+                        <div class="lx-muted lx-small mt-1"><i class="bi bi-info-circle"></i> After saving, upload the file in the lead's <b>Documents</b> tab. Until it is uploaded the lead can't be quoted, won, invoiced or paid.</div>
                     </div>
                 </div>
             </section>

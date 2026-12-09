@@ -87,6 +87,16 @@
                         </div>
                     </div>
                 </section>
+
+                <section class="fx-card">
+                    <div class="fx-h"><h2><i class="bi bi-patch-check"></i>{{ $taxLabel }} exemption</h2>
+                        <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" id="coExempt" name="tax_exempt" value="1" @checked(old('tax_exempt', $company->tax_exempt))><label class="form-check-label fx-small" for="coExempt">Exempt</label></div>
+                    </div>
+                    <div class="fx-b">
+                        <div class="fx-small fx-muted">Only companies can be exempt, not individuals. Switching it on needs the <b>legal name</b>, <b>tax number</b> and <b>address</b> above, and the exemption certificate uploaded (saved first, then added here). Stays billed to this company can then be marked {{ $taxLabel }} exempt: they are invoiced without tax.</div>
+                        @foreach(['legal_name', 'tax_number', 'address'] as $f)@error($f)<div class="text-danger small mt-1">{{ $message }}</div>@enderror @endforeach
+                    </div>
+                </section>
                 </fieldset>
 
                 <div class="d-flex gap-2 align-items-center mb-4">
@@ -104,6 +114,35 @@
 
         @if($editing && $i)
         <div style="min-width:0;">
+            @php
+                $certs = $company->documents()->reorder()->latest('id')->get();
+                $cert = $company->taxDocument();
+                $block = $company->tax_exempt ? $company->taxExemptionBlocker() : null;
+            @endphp
+            <section class="fx-card">
+                <div class="fx-h"><h2><i class="bi bi-patch-check"></i>{{ $taxLabel }} exemption certificate</h2>
+                    @if($company->tax_exempt && !$block)<span class="fx-small" style="color:#15803D;"><i class="bi bi-check-circle-fill"></i> In order</span>
+                    @elseif($company->tax_exempt)<span class="fx-small" style="color:#B45309;"><i class="bi bi-exclamation-triangle-fill"></i> Not yet usable</span>
+                    @else<span class="fx-small fx-muted">Not exempt</span>@endif
+                </div>
+                <div class="fx-b">
+                    @if($block)<div class="fx-small mb-2" style="color:#B45309;">{{ $block }}</div>@endif
+                    @forelse($certs as $d)
+                        @php [$dl, $df, $db] = $d->statusStyle(); @endphp
+                        <div class="d-flex align-items-center justify-content-between gap-2 py-1">
+                            @if($me->canRoute('admin.documents.show'))<a href="{{ route('admin.documents.show', $d) }}" class="text-decoration-none fw-semibold fx-small">{{ $d->title }}</a>@else<span class="fx-small fw-semibold">{{ $d->title }}</span>@endif
+                            <span class="fx-small" style="color:{{ $df }};background:{{ $db }};border-radius:20px;padding:1px 8px;">{{ $d->current_version_id ? $dl : 'No PDF yet' }}</span>
+                        </div>
+                    @empty
+                        <div class="fx-small fx-muted">No certificate yet.</div>
+                    @endforelse
+                    @if(!$cert && $me->canRoute('admin.companies.tax-document') && $me->canRoute('admin.documents.store'))
+                        <form method="POST" action="{{ route('admin.companies.tax-document', $company) }}" class="mt-2">@csrf
+                            <button class="fx-btn sm gold"><i class="bi bi-upload"></i>Add the certificate</button>
+                            <div class="fx-small fx-muted mt-1">Creates the document; then upload its PDF on the next page.</div></form>
+                    @endif
+                </div>
+            </section>
             @php $s = $i['status']; @endphp
             @if($s)
                 @php $map = ['ok' => ['ok', 'bi-check-circle', 'Collation up to date'], 'due' => ['due', 'bi-hourglass-split', 'Collated invoice due'], 'overdue' => ['overdue', 'bi-exclamation-octagon', 'Collated invoice overdue']][$s['state']]; @endphp

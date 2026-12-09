@@ -16,7 +16,7 @@
 <div class="modal fade" id="invoiceModal" tabindex="-1" aria-labelledby="invoiceModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" method="POST" action="{{ route('admin.bookings.invoice.store', $booking) }}" id="invoiceForm" style="border-radius:12px;"
-              data-amount="{{ (float) $draft['line']['amount'] }}" data-inclusive="{{ $draft['line']['vat_inclusive'] ? 1 : 0 }}" data-booked-discount="{{ (float) $booking->discount_amount }}" data-currency="{{ $currency }}">
+              data-amount="{{ (float) $draft['line']['amount'] }}" data-inclusive="{{ $draft['line']['vat_inclusive'] ? 1 : 0 }}" data-exempt="{{ $draft['tax_exempt'] ? 1 : 0 }}" data-exempt-rate="{{ (float) \App\Models\Setting::get('tax_rate', 10) }}" data-booked-discount="{{ (float) $booking->discount_amount }}" data-currency="{{ $currency }}">
             @csrf
             <div class="modal-header"><h5 class="modal-title" id="invoiceModalTitle"><i class="bi bi-receipt me-2"></i>Generate invoice</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body">
@@ -61,7 +61,7 @@
                     <div class="col-md-3"><label class="form-label small" for="invDate">Issue date</label><input type="date" id="invDate" name="issue_date" class="form-control" value="{{ now()->toDateString() }}" required></div>
                     <div class="col-md-3"><label class="form-label small" for="invDisc">Discount ({{ $currency }})</label><input type="number" id="invDisc" name="discount" step="0.01" min="0" class="form-control" value="{{ $draft['discount'] }}"></div>
                     <div class="col-md-3"><label class="form-label small" for="invSc">Service charge %</label><input type="number" id="invSc" name="service_charge_rate" step="0.01" min="0" max="100" class="form-control" value="{{ $draft['service_charge_rate'] }}"></div>
-                    <div class="col-md-3"><label class="form-label small" for="invTax">{{ $vatName }} %</label><input type="number" id="invTax" name="tax_rate" step="0.01" min="0" max="100" class="form-control" value="{{ $draft['tax_rate'] }}"></div>
+                    <div class="col-md-3"><label class="form-label small" for="invTax">{{ $vatName }} %</label><input type="number" id="invTax" name="tax_rate" step="0.01" min="0" max="100" class="form-control" value="{{ $draft['tax_exempt'] ? 0 : $draft['tax_rate'] }}" @readonly($draft['tax_exempt'])>@if($draft['tax_exempt'])<div class="form-text" style="color:#15803D;"><i class="bi bi-patch-check-fill"></i> {{ $vatName }} exempt</div>@endif</div>
                     <div class="col-md-6"><label class="form-label small" for="invNotes">Notes to guest</label><textarea id="invNotes" name="notes" rows="2" class="form-control">{{ $draft['notes'] }}</textarea></div>
                     <div class="col-md-6"><label class="form-label small" for="invTerms">Terms</label><textarea id="invTerms" name="terms" rows="2" class="form-control">{{ $draft['terms'] }}</textarea></div>
                     @if($booking->invoice?->type === 'normalisee')
@@ -104,7 +104,7 @@ document.addEventListener('DOMContentLoaded', function () {
             extras = r(extras + line);
         });
         var room = +f.dataset.amount, inc = f.dataset.inclusive === '1', disc = n('invDisc'), sc = n('invSc'), tax = n('invTax');
-        var factor = 1 + tax / 100, net = inc && factor > 1 ? r(room / factor) : room;
+        var ex = f.dataset.exempt === '1', factor = 1 + (ex ? +f.dataset.exemptRate : tax) / 100, net = inc && factor > 1 ? r(room / factor) : room;
         var base = Math.max(0, r(net + extras) - disc), s = r(base * sc / 100), t = tax > 0 ? r((base + s) * tax / 100) : 0;
         if (inc && tax > 0) t = r(t + r((room - net) - net * tax / 100)); // same cent adjustment as the server
         document.getElementById('invDisc').max = r(room + extras);

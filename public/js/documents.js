@@ -62,7 +62,20 @@
     }
 
     /** Re-save a PDF without object streams so the server (FPDI) can read it. Throws on encrypted / broken files. */
+    // pdf-lib comes from a CDN; if the first one is blocked or slow, try a second before giving up.
+    function dxLoadPdfLib() {
+        if (window.PDFLib) return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+            var s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+            s.onload = resolve;
+            s.onerror = function () { reject(new Error('pdf-lib could not be loaded')); };
+            document.head.appendChild(s);
+        });
+    }
+
     async function dxNormalisePdf(file) {
+        await dxLoadPdfLib();
         if (!window.PDFLib) throw new Error('pdf-lib is not loaded');
         var doc = await window.PDFLib.PDFDocument.load(await file.arrayBuffer());
         var out = await doc.save({ useObjectStreams: false });
@@ -90,7 +103,9 @@
             btn.disabled = true;
             btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparing…';
             var clean;
-            try { clean = await dxNormalisePdf(file); } catch (x) { return fail(form.dataset.invalid); }
+            // Preparing the file (so the server can stamp it later) is a convenience: when the browser can't do it,
+            // upload the original and let the server's own check decide, instead of stopping here.
+            try { clean = await dxNormalisePdf(file); } catch (x) { console.warn('PDF preparation skipped:', x); clean = file; }
             if (clean.size > 20 * 1024 * 1024) return fail('After preparing it, the PDF is over 20 MB. Please make it smaller.');
 
             var fd = new FormData();

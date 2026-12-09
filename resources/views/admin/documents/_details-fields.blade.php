@@ -29,6 +29,12 @@
         </select>
         @error('category')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
+    @if($doc && ($doc->isCopy() || $doc->copies()->exists()))
+    <div class="col-md-6">
+        <label class="form-label fw-semibold">Lead</label>
+        <div class="form-control-plaintext">{{ $doc->isCopy() ? ($chosenLead ? \App\Http\Controllers\Admin\Documents\DocumentLookupController::leadLabel($chosenLead) : '—') : 'Original: added to leads as separate copies' }}</div>
+    </div>
+    @else
     <div class="col-md-6">
         <label class="form-label fw-semibold">Lead <span class="text-muted fw-normal">(optional)</span></label>
         <select name="lead_id" class="form-select @error('lead_id') is-invalid @enderror" data-dx-picker data-dx-lead-picker
@@ -39,6 +45,7 @@
         <div class="form-text">The signer's name, company and email are filled in from the lead.</div>
         @error('lead_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
+    @endif
 </div>
 @if(!empty($withSigner))
 <h6 class="mt-4 mb-2">Signer</h6>

@@ -222,9 +222,49 @@ class Lead extends Model
             $this->status === 'lost'                 => 'This lead is lost. Reopen it to issue an invoice.',
             $this->activeBookings()->exists()        => 'This lead has a booking: issue the invoice from the booking after check-out.',
             !$this->proformas()->exists()            => 'Issue a proforma first: the invoice is built from the latest proforma.',
+            !$this->taxDocumentReady()               => $this->taxDocumentBlocker(),
             $this->invoices()->where('type', '!=', 'normalisee')->exists() => 'This lead already has an invoice. Delete it to issue a new one.',
             default                                  => null,
         };
+    }
+
+    /** The uploaded tax exemption document: a (not deleted) document in the "Tax exemption" category that has its PDF. */
+    public function taxDocument(): ?Document
+    {
+        return $this->documents()->reorder()->whereRaw('LOWER(category) = ?', [mb_strtolower(Document::TAX_CATEGORY)])
+            ->whereNotNull('current_version_id')->where('status', '!=', 'cancelled')->latest('id')->first();
+    }
+
+    /** What a tax-exempt lead must have filled in: only companies are exempt, so the organization and its tax number. */
+    public function taxDetailsMissing(): array
+    {
+        return array_values(array_filter([
+            trim((string) $this->organization) === '' ? 'organization name' : null,
+            trim((string) $this->tax_number) === '' ? 'tax number' : null,
+        ]));
+    }
+
+    /** True when the lead needs no exemption, or has the organization details filled in and the document uploaded. */
+    public function taxDocumentReady(): bool
+    {
+        return !$this->tax_exempt || (!$this->taxDetailsMissing() && $this->taxDocument() !== null);
+    }
+
+    /**
+     * Why a tax-exempt lead can't go on (quote, win, book, invoice, Normalisée number, payments) until its exemption
+     * document is uploaded in the Documents tab, or null.
+     */
+    public function taxDocumentBlocker(): ?string
+    {
+        if ($this->taxDocumentReady()) {
+            return null;
+        }
+        $vat = Setting::vatLabel();
+        if ($missing = $this->taxDetailsMissing()) {
+            return "This lead is {$vat} exempt: fill in the " . implode(' and ', $missing) . ' first (only companies can be exempt, not individuals), then upload the exemption document.';
+        }
+
+        return "This lead is {$vat} exempt: upload the exemption document first (Documents tab, category \"" . Document::TAX_CATEGORY . '", with its PDF).';
     }
 
     /** What an invoice keeps of the lead (and the proforma it came from) as it was when issued. */
@@ -239,6 +279,7 @@ class Lead extends Model
             'email'        => $this->email,
             'phone'        => $this->phone,
             'tax_exempt_document' => $this->tax_exempt_document,
+            'tax_number' => $this->tax_number,
             'proforma'     => $proforma->number,
         ];
     }
@@ -263,6 +304,7 @@ class Lead extends Model
             $this->status === 'lost'                 => 'This lead is lost. Reopen it to record a payment.',
             $this->activeBookings()->exists()        => 'This lead has a booking: payments are recorded on the booking.',
             !$this->proformas()->exists()            => 'Issue a proforma first: payments are recorded against it.',
+            !$this->taxDocumentReady()               => $this->taxDocumentBlocker(),
             default                                  => null,
         };
     }

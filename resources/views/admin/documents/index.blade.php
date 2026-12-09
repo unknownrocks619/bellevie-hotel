@@ -4,9 +4,9 @@
 @include('admin.documents._ui')
 @include('admin.documents._picker')
 @php
-    $filtered = collect(['search', 'category', 'status', 'lead', 'created_by'])->contains(fn ($k) => filled(request($k)));
+    $filtered = collect(['search', 'category', 'status', 'kind', 'lead', 'created_by'])->contains(fn ($k) => filled(request($k)));
     $isAdmin = auth()->user()->isSuperAdmin();
-    $statusOptions = ['draft' => 'Draft', 'sent' => 'Awaiting signature', 'expired' => 'Link expired', 'signed' => 'Signed', 'cancelled' => 'Cancelled'];
+    $statusOptions = ['draft' => 'Draft', 'sent' => 'Awaiting signature', 'expired' => 'Link expired', 'signed' => 'Signed', 'completed' => 'Completed', 'cancelled' => 'Cancelled'];
 @endphp
 <div class="dx">
     <div class="dx-head">
@@ -38,6 +38,11 @@
                 <option value="">Any status</option>
                 @foreach($statusOptions as $k => $l)<option value="{{ $k }}" @selected(request('status') === $k)>{{ $l }}</option>@endforeach
             </select>
+            <select name="kind" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Originals or lead copies">
+                <option value="">Originals and copies</option>
+                <option value="original" @selected(request('kind') === 'original')>Originals only</option>
+                <option value="copy" @selected(request('kind') === 'copy')>Lead copies only</option>
+            </select>
             <div class="dx-filter-lead">
                 <select name="lead" class="form-select form-select-sm" data-dx-picker data-dx-lead-picker data-submit
                     data-url="{{ route('admin.documents.lead-search') }}" data-placeholder="Lead: any">
@@ -68,7 +73,7 @@
                     @php [$label, $fg, $bg] = $d->statusStyle(); @endphp
                     <tr>
                         <td>
-                            <a class="dx-title" href="{{ route('admin.documents.show', $d) }}">{{ $d->title }}</a>
+                            <a class="dx-title" href="{{ route('admin.documents.show', $d) }}">{{ $d->title }}</a>@if($d->master_id) <span class="dx-chip" title="A copy of an original document, with its own status and signature">Copy</span>@endif
                             @if($d->description)<div class="dx-desc">{{ $d->description }}</div>@endif
                         </td>
                         @if($showDeleted)

@@ -109,6 +109,16 @@
                             @error('company_id')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                             <div class="form-text">Bill this stay to a company. Its invoice type decides what happens after check-out (individual invoice, collated invoice, or both).</div>
                         </div>
+                        @canroute('admin.bookings.tax-exempt')
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input @error('tax_exempt') is-invalid @enderror" type="checkbox" role="switch" name="tax_exempt" value="1" id="bkExempt" @checked(old('tax_exempt'))>
+                                <label class="form-check-label" for="bkExempt">{{ \App\Models\Setting::vatLabel() }} exempt</label>
+                                @error('tax_exempt')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="form-text">Only for a company that is marked exempt, with its legal details and exemption certificate on file (Companies). The stay then carries no tax.</div>
+                        </div>
+                        @endcanroute
                     </div>
                     @include('admin.documents._picker')
 

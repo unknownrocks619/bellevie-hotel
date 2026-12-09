@@ -127,6 +127,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::patch('/bookings/{booking}/payment', [BookingAdminController::class, 'updatePayment'])->name('bookings.payment');
         Route::patch('/bookings/{booking}/dates', [BookingAdminController::class, 'updateDates'])->name('bookings.dates');
         Route::patch('/bookings/{booking}/price', [BookingAdminController::class, 'updatePrice'])->name('bookings.price');
+        Route::patch('/bookings/{booking}/tax-exempt', [BookingAdminController::class, 'updateTaxExempt'])->name('bookings.tax-exempt');
         Route::post('/bookings/{booking}/invoice', [\App\Http\Controllers\Admin\BookingInvoiceController::class, 'store'])->name('bookings.invoice.store');
         Route::get('/bookings/{booking}/invoice', [\App\Http\Controllers\Admin\BookingInvoiceController::class, 'show'])->name('bookings.invoice.show');
         Route::delete('/bookings/{booking}/invoice', [\App\Http\Controllers\Admin\BookingInvoiceController::class, 'destroy'])->name('bookings.invoice.destroy');
@@ -149,6 +150,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Leads / enquiry pipeline
         Route::patch('/leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
         Route::post('/leads/{lead}/activity', [LeadController::class, 'addActivity'])->name('leads.activity');
+        Route::get('/leads/{lead}/activity-files/{file}', [LeadController::class, 'activityFile'])->name('leads.activity-files.show'); // signed link to a private file
         Route::patch('/leads/{lead}/quick', [LeadController::class, 'quickUpdate'])->name('leads.quick-update');
         Route::post('/leads/{lead}/emails', [LeadEmailController::class, 'store'])->name('leads.emails.store');
         Route::post('/leads/{lead}/emails/preview', [LeadEmailController::class, 'preview'])->name('leads.emails.preview');

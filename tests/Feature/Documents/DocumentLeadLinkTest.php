@@ -94,7 +94,11 @@ class DocumentLeadLinkTest extends DocumentTestCase
         $doc = $this->document();
         $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.attach']))
             ->patch(route('admin.documents.attach', $doc), ['lead_id' => $lead->id])->assertRedirect();
-        $this->assertSame($lead->id, $doc->fresh()->lead_id);
+        // The lead gets its own copy; the original stays unattached.
+        $this->assertNull($doc->fresh()->lead_id);
+        $copy = $doc->copies()->first();
+        $this->assertNotNull($copy);
+        $this->assertSame($lead->id, $copy->lead_id);
     }
 
     public function test_unlink_document_from_lead(): void
@@ -115,18 +119,15 @@ class DocumentLeadLinkTest extends DocumentTestCase
         $this->assertSame($lead->id, $doc->fresh()->lead_id);
     }
 
-    public function test_moving_a_document_from_another_lead_needs_detach_too(): void
+    public function test_another_leads_own_document_cannot_be_added_to_a_lead(): void
     {
         $from = $this->lead(['contact_name' => 'From Lead']);
         $to = $this->lead(['contact_name' => 'To Lead']);
         $doc = $this->document(['lead_id' => $from->id]);
-        $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.attach']))
-            ->patch(route('admin.documents.attach', $doc), ['lead_id' => $to->id])->assertForbidden();
-        $this->assertSame($from->id, $doc->fresh()->lead_id);
-
         $this->actingAs($this->user('staff', ['leads.view', 'documents.view', 'documents.attach', 'documents.detach']))
-            ->patch(route('admin.documents.attach', $doc), ['lead_id' => $to->id])->assertRedirect();
-        $this->assertSame($to->id, $doc->fresh()->lead_id);
+            ->patch(route('admin.documents.attach', $doc), ['lead_id' => $to->id])->assertRedirect()->assertSessionHas('error');
+        $this->assertSame($from->id, $doc->fresh()->lead_id);
+        $this->assertSame(0, $doc->copies()->count());
     }
 
     public function test_attach_needs_a_lead(): void

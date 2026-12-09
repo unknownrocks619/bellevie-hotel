@@ -30,6 +30,9 @@ class LeadBooking
             $this->fail(["This lead was invoiced directly ({$number}). Delete that invoice before creating a booking, so the stay isn't invoiced twice."]);
         }
 
+        if ($why = $lead->taxDocumentBlocker()) {
+            $this->fail([$why]);
+        }
         if ($lead->payments()->exists()) {
             $this->fail(['Payments were recorded on this lead. Remove them before creating a booking, so they are not left behind.']);
         }
@@ -95,6 +98,9 @@ class LeadBooking
                 'source'           => 'admin',
             ]);
             $booking->lead_id = $lead->id;
+            if ($lead->tax_exempt) {
+                $booking->fill($booking->exempted()); // an exempt lead's stay carries no tax (an inclusive room price has it taken out)
+            }
             $booking->save();
 
             return $booking;

@@ -520,6 +520,34 @@ class BookingAdminController extends Controller
         return back()->with('success', $booking->wasChanged() ? 'Room price updated.' : 'Room price unchanged.');
     }
 
+    /**
+     * Mark the stay tax exempt (or switch it off). Needs the extra bookings.tax_exempt. Only for a company with complete
+     * details and its exemption certificate uploaded; the tax is taken off the total (restored when switched off).
+     */
+    public function updateTaxExempt(Request $request, Booking $booking)
+    {
+        $data = $request->validate(['tax_exempt' => 'required|boolean']);
+        $booking->assertNotInvoiced();
+        $vat = \App\Models\Setting::vatLabel();
+
+        if ($data['tax_exempt']) {
+            if ($booking->tax_exempt) {
+                return back()->with('success', "Already {$vat} exempt.");
+            }
+            if ($why = $booking->exemptionBlocker()) {
+                return back()->with('error', $why);
+            }
+            $booking->update($booking->exempted());
+
+            return back()->with('success', "Marked {$vat} exempt: the tax was taken off the total.");
+        }
+        if ($booking->tax_exempt) {
+            $booking->update($booking->unexempted());
+        }
+
+        return back()->with('success', "{$vat} exemption removed.");
+    }
+
     /** Change check-in / check-out: the room must be free, nights and amounts are recalculated. */
     public function updateDates(Request $request, Booking $booking)
     {
@@ -602,9 +630,21 @@ class BookingAdminController extends Controller
             'children'         => 'nullable|integer|min:0',
             'status'           => 'required|in:pending,confirmed,checked_in',
             'company_id'       => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('companies', 'id')->whereNull('deleted_at')->where('is_active', true)],
+            'tax_exempt'       => 'nullable|boolean',
             'special_requests' => 'nullable|string',
             'internal_notes'   => 'nullable|string',
         ]);
+
+        // Tax exempt: needs the extra, and a company with complete details and its certificate uploaded.
+        $exempt = $request->boolean('tax_exempt');
+        if ($exempt) {
+            abort_unless($request->user()->canRoute('admin.bookings.tax-exempt'), 403, 'You cannot mark stays tax exempt.');
+            $company = $request->company_id ? \App\Models\Company::find($request->company_id) : null;
+            $why = $company ? $company->taxExemptionBlocker() : 'Choose the company first: only companies can be tax exempt.';
+            if ($why) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['tax_exempt' => $why]);
+            }
+        }
 
         $room   = \App\Models\Room::findOrFail($request->room_id);
         $nights = (int) \Carbon\Carbon::parse($request->check_in)->diffInDays($request->check_out);
@@ -620,7 +660,7 @@ class BookingAdminController extends Controller
             ]
         );
 
-        $booking = \App\Models\Booking::create([
+        $booking = new \App\Models\Booking([
             'room_id'          => $room->id,
             'guest_id'         => $guest->id,
             'guest_first_name' => $request->guest_first_name,
@@ -643,6 +683,10 @@ class BookingAdminController extends Controller
             'internal_notes'   => $request->internal_notes,
             'source'           => 'admin',
         ]);
+        if ($exempt) {
+            $booking->fill($booking->exempted()); // no tax (an inclusive room price has it taken out)
+        }
+        $booking->save();
 
         return redirect()->route('admin.bookings.show', $booking)->with('success', 'Booking created successfully.');
     }

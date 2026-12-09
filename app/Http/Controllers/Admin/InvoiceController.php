@@ -298,6 +298,9 @@ class InvoiceController extends Controller
         if ($booking->status !== 'checked_out') {
             return back()->with('error', 'Send to Normalisée once the guest is checked out.');
         }
+        if ($why = $booking->exemptionProblem()) {
+            return back()->with('error', $why);
+        }
         if (!$booking->invoiceModes()[0]) {
             return back()->with('error', $booking->company->name . ' is billed by collated invoice only: add the stay to the queue instead.');
         }

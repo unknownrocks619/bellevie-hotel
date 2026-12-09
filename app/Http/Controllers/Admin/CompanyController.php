@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Company;
+use App\Models\Document;
 use App\Models\Invoice;
 use App\Models\Setting;
 use App\Support\Contact;
@@ -69,6 +70,25 @@ class CompanyController extends Controller
         return back()->with('success', 'Company saved.');
     }
 
+    /** Create the company's exemption certificate document (category "Tax exemption"); the PDF is uploaded on the document page. */
+    public function taxDocument(Request $request, Company $company)
+    {
+        abort_unless($request->user()->canRoute('admin.documents.store'), 403, 'You cannot create documents.');
+        if ($company->taxDocument()) {
+            return back()->with('error', 'This company already has its exemption certificate.');
+        }
+        $draft = $company->documents()->reorder()->where('category', Document::TAX_CATEGORY)->whereNull('current_version_id')->where('status', 'draft')->latest('id')->first();
+        $doc = $draft ?? Document::create([
+            'title' => 'Tax exemption certificate – ' . ($company->legal_name ?: $company->name), 'category' => Document::TAX_CATEGORY,
+            'company_id' => $company->id, 'status' => 'draft', 'created_by' => $request->user()->id,
+            'signer_company' => $company->legal_name ?: $company->name, 'signer_name' => $company->contact_name, 'signer_email' => $company->email,
+        ]);
+
+        return $request->user()->canRoute('admin.documents.show')
+            ? redirect()->route('admin.documents.show', $doc)->with('success', 'Upload the certificate PDF here, then mark it completed.')
+            : back()->with('success', 'Certificate document created.');
+    }
+
     public function destroy(Company $company)
     {
         $company->forceFill(['deleted_by' => auth()->id()])->save();
@@ -84,7 +104,8 @@ class CompanyController extends Controller
     {
         $u = $request->user();
         abort_unless($u->canRoute('admin.bookings.create') || $u->canRoute('admin.bookings.company') || $u->canRoute('admin.companies.index')
-            || $u->canRoute('admin.invoices.collate') || $u->canRoute('admin.invoices.index'), 403);
+            || $u->canRoute('admin.invoices.collate') || $u->canRoute('admin.invoices.index')
+            || $u->canRoute('admin.leads.store') || $u->canRoute('admin.leads.quick-update') || $u->canRoute('admin.leads.update'), 403);
         $term = trim((string) $request->query('q', ''));
         $page = max(1, (int) $request->query('page', 1));
         $collating = $request->boolean('collating');
@@ -93,6 +114,14 @@ class CompanyController extends Controller
             ->when($collating, fn ($q) => $q->collating())
             ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%' . addcslashes($term, '%_\\') . '%')->orWhere('legal_name', 'like', '%' . addcslashes($term, '%_\\') . '%')))
             ->orderBy('name')->skip(($page - 1) * 20)->take(21)->get(['id', 'name', 'invoice_type']);
+
+        // ?names=1 (lead forms): the company's name is the value, so a typed name and a chosen one are saved the same way.
+        if ($request->boolean('names')) {
+            return response()->json([
+                'results' => $rows->take(20)->map(fn (Company $c) => ['id' => $c->name, 'text' => $c->name])->values(),
+                'more'    => $rows->count() > 20,
+            ]);
+        }
 
         return response()->json([
             'results' => $rows->take(20)->map(fn (Company $c) => ['id' => $c->id, 'text' => $c->name . ' · ' . $c->typeLabel(), 'mode' => $c->defaultCollateMode(), 'type' => $c->invoice_type])->values(),
@@ -123,12 +152,26 @@ class CompanyController extends Controller
             'collate_day'  => 'nullable|integer|min:1|max:28',
             'last_collated_until' => 'nullable|date|before_or_equal:' . today()->endOfMonth()->toDateString(),
             'is_active'    => 'nullable|boolean',
+            'tax_exempt'   => 'nullable|boolean',
         ], [
             'name.unique' => 'A company with this name already exists.',
             'collate_day.max' => 'Pick a day between 1 and 28 (every month has it).',
         ], ['last_collated_until' => 'last collated up to']);
 
         $data['is_active'] = $request->boolean('is_active');
+        $data['tax_exempt'] = $request->boolean('tax_exempt');
+        if ($data['tax_exempt']) {
+            // Only companies are exempt, so they must be identifiable on the invoice.
+            $errs = [];
+            foreach (Company::EXEMPT_DETAILS as $field => $label) {
+                if (trim((string) ($data[$field] ?? '')) === '') {
+                    $errs[$field] = 'A tax exempt company needs its ' . $label . '.';
+                }
+            }
+            if ($errs) {
+                throw \Illuminate\Validation\ValidationException::withMessages($errs);
+            }
+        }
         $collates = $data['invoice_type'] !== 'individual';
         $data['collate_day'] = $collates ? ($data['collate_day'] ?? Company::DEFAULT_COLLATE_DAY) : ($data['collate_day'] ?? null);
         // The system keeps "last collated up to" once the company has a collated invoice; before that it can be set by hand

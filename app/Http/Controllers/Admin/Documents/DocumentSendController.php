@@ -74,6 +74,9 @@ class DocumentSendController extends Controller
         if ($document->status === 'cancelled') {
             return back()->with('error', 'This document is cancelled. Reopen it before sending.');
         }
+        if ($document->isCompleted()) {
+            return back()->with('error', 'This document is marked completed. Reopen it before sending it for signing.');
+        }
         if (!$document->currentVersion) {
             return back()->with('error', 'Upload the PDF first.');
         }
