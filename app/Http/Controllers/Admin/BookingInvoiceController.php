@@ -62,20 +62,25 @@ class BookingInvoiceController extends Controller
                 return 'This booking already has an invoice.';
             }
 
+            if ($why = $booking->exemptionProblem()) {
+                return $why;
+            }
             $draft = Invoice::draftFor($booking);
+            $exempt = (bool) $draft['tax_exempt'];
             $lines = [$draft['line'], ...$extras];
             if ((float) ($data['discount'] ?? 0) > round(array_sum(array_column($lines, 'amount')), 2)) {
                 throw ValidationException::withMessages(['discount' => 'The discount is more than the invoice lines add up to.']);
             }
-            $taxRate = (float) ($data['tax_rate'] ?? 0);
+            // An exempt stay is invoiced without tax (a room price that includes VAT has it taken out); otherwise the typed rate.
+            $taxRate = $exempt ? 0.0 : (float) ($data['tax_rate'] ?? 0);
             $totals = Proforma::calculate(
                 $lines,
                 (float) ($data['discount'] ?? 0),
                 (float) ($data['service_charge_rate'] ?? 0),
                 $taxRate,
-                false,
-                // With VAT set to 0 an inclusive room price must stay as it is, not have VAT taken out.
-                $taxRate,
+                $exempt,
+                // With VAT set to 0 an inclusive room price must stay as it is, not have VAT taken out (unless exempt).
+                $exempt ? (float) Setting::get('tax_rate', 10) : $taxRate,
             );
             $items = $totals['items'];
             unset($totals['items']);
@@ -86,6 +91,7 @@ class BookingInvoiceController extends Controller
                 'items'               => $items,
                 'service_charge_rate' => $data['service_charge_rate'] ?? 0,
                 'tax_rate'            => $taxRate,
+                'tax_exempt'          => $exempt,
                 'tax_label'           => Setting::vatLabel(),
                 'notes'               => $data['notes'] ?? null,
                 'terms'               => $data['terms'] ?? null,
@@ -104,6 +110,9 @@ class BookingInvoiceController extends Controller
                     'payment_method' => $booking->payment_method,
                     'booking_total'  => $booking->total_amount,
                     'company'        => $booking->company?->name,
+                    'company_legal'  => $booking->company?->legal_name,
+                    'company_tax_number' => $booking->company?->tax_number,
+                    'tax_exempt'     => $exempt,
                 ],
             ];
             if ($normalisee !== '' && !$upgrade) { // a Normalisée record keeps its number (changing it is "Amend")

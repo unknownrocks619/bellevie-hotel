@@ -5,6 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Guest;
 use App\Models\Lead;
 use App\Models\LeadActivity;
+use App\Models\LeadActivityFile;
 use App\Models\LeadItem;
 use App\Models\Proforma;
 use App\Models\Room;
@@ -12,6 +13,7 @@ use App\Models\RoomType;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\LeadBooking;
+use App\Services\LeadFiles;
 use App\Services\LeadAlertService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -121,6 +123,11 @@ class LeadController extends Controller
     {
         $data = $this->validated($request);
 
+        // A new lead has no documents yet, so a tax-exempt one can't start as Won.
+        if (($data['status'] ?? null) === 'won' && !empty($data['tax_exempt'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['status' => 'A ' . \App\Models\Setting::vatLabel() . ' exempt lead can\'t be won yet: save it, upload the exemption document in its Documents tab, then mark it Won.']);
+        }
+
         $booked = collect();
         $lead = DB::transaction(function () use ($data, $request, &$booked) {
             $lead = Lead::create(Arr::except($data, ['items']) + ['created_by' => auth()->id()]);
@@ -144,7 +151,7 @@ class LeadController extends Controller
 
     public function show(Lead $lead)
     {
-        $lead->load(['items.roomType', 'items.room', 'activities.user', 'proformas', 'assignee', 'creator', 'guest', 'booking', 'visitorSession.pageViews']);
+        $lead->load(['items.roomType', 'items.room', 'activities.user', 'activities.files', 'proformas', 'assignee', 'creator', 'guest', 'booking', 'visitorSession.pageViews']);
 
         $mailer = app(\App\Services\LeadMailer::class);
         $user = auth()->user();
@@ -267,7 +274,7 @@ class LeadController extends Controller
             'conference_end_time' => $lead->conference_end_time ? substr($lead->conference_end_time, 0, 5) : null,
             'seating_arrangement' => $lead->seating_arrangement, 'conference_equipment' => $lead->conference_equipment,
             'special_requirements' => $lead->special_requirements, 'payment_mode' => $lead->payment_mode,
-            'tax_exempt' => $lead->tax_exempt ? 1 : 0, 'tax_exempt_document' => $lead->tax_exempt_document,
+            'tax_exempt' => $lead->tax_exempt ? 1 : 0, 'tax_exempt_document' => $lead->tax_exempt_document, 'tax_number' => $lead->tax_number,
             'tax_document_received' => $lead->tax_document_received ? 1 : 0,
             'status' => $lead->status, 'lost_reason' => $lead->lost_reason, 'priority' => $lead->priority,
             'assigned_to' => $lead->assigned_to, 'expected_decision_date' => $date($lead->expected_decision_date),
@@ -328,16 +335,50 @@ class LeadController extends Controller
         return $bookings->isEmpty() ? '' : ' Booking ' . $bookings->pluck('booking_reference')->join(', ') . ' created.';
     }
 
-    public function addActivity(Request $request, Lead $lead)
+    public function addActivity(Request $request, Lead $lead, LeadFiles $leadFiles)
     {
         $data = $request->validate([
             'type'              => ['required', Rule::in(LeadActivity::LOGGABLE)],
-            'body'              => 'required|string|max:5000',
+            'body'              => 'nullable|string|max:5000',
             'next_follow_up_at' => 'nullable|date',
             'clear_follow_up'   => 'nullable|boolean',
+            'files'             => 'nullable|array|max:' . LeadFiles::MAX_FILES,
+            'files.*'           => 'file|mimes:' . LeadFiles::MIMES . '|max:' . LeadFiles::MAX_KB,
+        ], [
+            'files.max'     => 'Attach up to ' . LeadFiles::MAX_FILES . ' files at a time.',
+            'files.*.mimes' => 'Files must be photos (JPG, PNG, WebP, HEIC) or PDFs.',
+            'files.*.max'   => 'Each file can be up to ' . (LeadFiles::MAX_KB / 1024) . ' MB.',
+            'files.*.file'  => 'One of the files could not be uploaded. Please try again.',
         ]);
+        $uploads = array_values(array_filter($request->file('files', []) ?? []));
+        $body = trim((string) ($data['body'] ?? ''));
+        if ($body === '' && !$uploads) {
+            return back()->withInput()->withErrors(['body' => 'Write what happened, or attach a file.']);
+        }
 
-        $lead->log($data['type'], $data['body']);
+        // Upload first: if Cloudinary refuses, nothing is logged and what was typed stays in the box.
+        $stored = [];
+        try {
+            foreach ($uploads as $f) {
+                $stored[] = $leadFiles->store($f);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+            $leadFiles->forget($stored);
+
+            return back()->withInput()->with('error', "A file couldn't be saved to storage ({$e->getMessage()}). Nothing was logged; please try again.");
+        }
+        try {
+            DB::transaction(function () use ($lead, $data, $body, $stored, $request) {
+                $activity = $lead->log($data['type'], $body !== '' ? $body : null);
+                foreach ($stored as $s) {
+                    $activity->files()->create($s + ['uploaded_by' => $request->user()->id]);
+                }
+            });
+        } catch (\Throwable $e) {
+            $leadFiles->forget($stored);
+            throw $e;
+        }
 
         $updates = [];
         if ($data['type'] !== 'note') {
@@ -356,7 +397,15 @@ class LeadController extends Controller
             $lead->update($updates);
         }
 
-        return back()->with('success', 'Activity logged.');
+        return back()->with('success', $stored ? 'Activity logged with ' . count($stored) . ($stored && count($stored) === 1 ? ' file.' : ' files.') : 'Activity logged.');
+    }
+
+    /** Open a file attached to an activity: a 5-minute signed link to the private Cloudinary asset. */
+    public function activityFile(Lead $lead, LeadActivityFile $file, LeadFiles $leadFiles)
+    {
+        abort_unless($file->activity && (int) $file->activity->lead_id === (int) $lead->id, 404);
+
+        return redirect()->away($leadFiles->signedUrl($file));
     }
 
     /** Change the owner. Route needs the "Assign to staff" permission (leads.assign). */
@@ -450,6 +499,10 @@ class LeadController extends Controller
             return back()->withErrors(['proforma' => 'These requirements already have a proforma. Start a new requirement version before generating another one.']);
         }
 
+        if ($why = $lead->taxDocumentBlocker()) {
+            return back()->withErrors(['proforma' => $why]);
+        }
+
         $lead->load('items.roomType');
         if ($lead->items->isEmpty()) {
             return back()->withErrors(['proforma' => 'Add at least one room / hall / food item to the lead before issuing a proforma.']);
@@ -534,6 +587,10 @@ class LeadController extends Controller
                     . ($lead->invoicedStatusChoices() ? 'it can only be marked Won or Lost.' : 'its stage is locked.')
                     . ' Delete the invoice to change it.',
             ]);
+        }
+        // A tax-exempt lead can't be won before its exemption document is uploaded.
+        if ($status === 'won' && $status !== $lead->status && ($why = $lead->taxDocumentBlocker())) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['status' => $why]);
         }
         $from = $lead->status_label;
         $updates = ['status' => $status];
@@ -723,6 +780,7 @@ class LeadController extends Controller
             'payment_mode'          => ['nullable', Rule::in(array_keys(Lead::PAYMENT_MODES))],
             'tax_exempt'            => 'nullable|boolean',
             'tax_exempt_document'   => 'nullable|string|max:255',
+            'tax_number'            => 'nullable|string|max:60',
             'tax_document_received' => 'nullable|boolean',
             'status'                => ['nullable', Rule::in(array_keys(Lead::STATUSES))],
             'lost_reason'           => ['nullable', 'required_if:status,lost', Rule::in(array_keys(Lead::LOST_REASONS))],
@@ -750,7 +808,7 @@ class LeadController extends Controller
             'check_out.required'     => 'Enter the check-out date for a room enquiry.',
         ]);
 
-        foreach (['needs_conference', 'tax_exempt', 'tax_document_received'] as $bool) {
+        foreach (['needs_conference', 'tax_exempt'] as $bool) {
             $data[$bool] = $request->boolean($bool);
         }
 
@@ -774,6 +832,18 @@ class LeadController extends Controller
         if (!$data['tax_exempt']) {
             $data['tax_exempt_document'] = null;
             $data['tax_document_received'] = false;
+        } else {
+            // Only companies are tax exempt, not people: the organization and its tax number are needed.
+            $errs = [];
+            if (trim((string) ($data['organization'] ?? '')) === '') {
+                $errs['organization'] = 'Enter the organization: only companies can be tax exempt, not individuals.';
+            }
+            if (trim((string) ($data['tax_number'] ?? '')) === '') {
+                $errs['tax_number'] = "Enter the organization's tax number (NIF).";
+            }
+            if ($errs) {
+                throw \Illuminate\Validation\ValidationException::withMessages($errs);
+            }
         }
         if ($lead && $lead->next_follow_up_at?->ne($data['next_follow_up_at'] ?? null)) {
             $data['reminder_sent_at'] = null;

@@ -128,6 +128,14 @@
     .ld-composer .bar input[type=datetime-local] { height:28px; font-size:.76rem; border:1px solid var(--lx-line2); border-radius:6px; padding:0 6px; min-width:0; }
     .ld-tl { position:relative; padding-left:28px; margin-top:18px; }
     .ld-tl:before { content:''; position:absolute; left:10px; top:6px; bottom:6px; width:1px; background:var(--lx-line2); }
+    .ld-composer .ld-files { display:flex; flex-wrap:wrap; gap:6px; padding:0 12px 8px; }
+    .ld-composer .ld-files .f { display:inline-flex; align-items:center; gap:6px; font-size:.76rem; background:#F6F7F9; border:1px solid var(--lx-line2); border-radius:6px; padding:3px 4px 3px 8px; max-width:100%; }
+    .ld-composer .ld-files .f span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px; }
+    .ld-composer .ld-files .f button { border:0; background:none; color:var(--lx-ink3, #94A3B8); padding:0 4px; line-height:1; }
+    .ld-att { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+    .ld-att a { display:inline-flex; align-items:center; gap:6px; font-size:.76rem; background:#F6F7F9; border:1px solid var(--lx-line2); border-radius:6px; padding:3px 8px; color:var(--lx-ink2); text-decoration:none; max-width:100%; }
+    .ld-att a:hover { background:var(--lx-gold50); border-color:var(--lx-gold100); color:var(--lx-gold700); }
+    .ld-att a em { font-style:normal; color:#94A3B8; }
     .ld-ti { position:relative; margin-bottom:16px; }
     .ld-ti .dot { position:absolute; left:-28px; top:0; width:21px; height:21px; border-radius:50%; background:#fff; border:1px solid var(--lx-line2); display:flex; align-items:center; justify-content:center; font-size:.62rem; color:var(--lx-ink2); }
     .ld-ti .dot.gold { background:var(--lx-gold50); border-color:var(--lx-gold100); color:var(--lx-gold700); }
@@ -159,7 +167,7 @@
 </style>
 
 <div class="lx">
-    <div class="lx-crumb"><a href="{{ route('admin.leads.index') }}">Leads</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i> {{ $lead->reference }}</div>
+    <div class="lx-crumb"><a href="{{ route('admin.leads.index', ['restore' => 1]) }}" class="lx-back"><i class="bi bi-arrow-left"></i>Back to leads</a><span><a href="{{ route('admin.leads.index', ['restore' => 1]) }}">Leads</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i> {{ $lead->reference }}</span></div>
 
     {{-- Header --}}
     <div class="ld-head">
@@ -288,8 +296,15 @@
     @elseif($lead->is_follow_up_overdue)
         <div class="lx-alert warn"><i class="bi bi-alarm"></i><div>Follow-up was due <b>{{ $lead->next_follow_up_at->format('d M Y, g:i A') }}</b> ({{ $lead->next_follow_up_at->diffForHumans() }}).@if(auth()->user()->canRoute('admin.leads.activity')) <a href="#" data-log="call">Log activity</a>@endif</div></div>
     @endif
-    @if($lead->tax_exempt && !$lead->tax_document_received && $lead->isOpen())
-        <div class="lx-alert info"><i class="bi bi-file-earmark-text"></i><div>{{ $vat }} exemption claimed. Waiting for: <b>{{ $lead->tax_exempt_document ?: 'document not specified' }}</b>.</div></div>
+    @if($lead->tax_exempt && !$lead->taxDocumentReady())
+        @if($lead->taxDetailsMissing())
+        <div class="lx-alert warn"><i class="bi bi-buildings"></i><div><b>{{ $vat }} exempt: fill in the {{ implode(' and ', $lead->taxDetailsMissing()) }}.</b>
+            Only companies are exempt, not individuals. Until it is filled in and the exemption document is uploaded, this lead can't be quoted, won, booked, invoiced or paid.</div></div>
+        @else
+        <div class="lx-alert warn"><i class="bi bi-file-earmark-lock"></i><div><b>{{ $vat }} exempt: the exemption document isn't uploaded.</b>
+            {{ $lead->tax_exempt_document ? 'Needed: ' . $lead->tax_exempt_document . '. ' : '' }}Until it is, this lead can't be quoted, won, booked, invoiced or paid.
+            @if($canDocs)<a href="#documents" data-open-tab="documents">Upload it in the Documents tab</a>.@else Ask someone with Documents access to upload it.@endif</div></div>
+        @endif
     @endif
     @error('proforma')<div class="lx-alert danger"><i class="bi bi-exclamation-circle"></i><div>{{ $message }}</div></div>@enderror
 
@@ -484,7 +499,7 @@
             <div class="lx-card">
                 <div class="lx-sec" style="padding:16px 18px;">
                     @canroute('admin.leads.activity')
-                    <form action="{{ route('admin.leads.activity', $lead) }}" method="POST" class="ld-composer" id="ldComposer">
+                    <form action="{{ route('admin.leads.activity', $lead) }}" method="POST" class="ld-composer" id="ldComposer" enctype="multipart/form-data">
                         @csrf
                         <div class="types" role="radiogroup" aria-label="Activity type">
                             @foreach(LeadActivity::LOGGABLE as $t)
@@ -492,8 +507,11 @@
                                 <label for="act_{{ $t }}"><i class="bi {{ LeadActivity::TYPES[$t]['icon'] }}"></i>{{ \Illuminate\Support\Str::before(LeadActivity::TYPES[$t]['label'], ' /') }}</label>
                             @endforeach
                         </div>
-                        <textarea name="body" id="ldBody" placeholder="What was discussed? What did they decide?" required aria-label="Activity notes"></textarea>
+                        <textarea name="body" id="ldBody" placeholder="What was discussed? What did they decide?" required aria-label="Activity notes">{{ old('body') }}</textarea>
+                        <div class="ld-files" id="ldFiles" hidden></div>
                         <div class="bar">
+                            <input type="file" name="files[]" id="ldFileInput" multiple accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/*,application/pdf" hidden>
+                            <button type="button" class="lx-btn sm" id="ldAttach" title="Photos or PDFs, up to {{ \App\Services\LeadFiles::MAX_FILES }} files of {{ \App\Services\LeadFiles::MAX_KB / 1024 }} MB. Kept private."><i class="bi bi-paperclip"></i>Attach files</button>
                             @if($lead->isOpen())
                                 <span class="lx-muted lx-small">Follow up</span>
                                 @foreach(['Tomorrow' => now()->addDay()->setTime(10, 0), '3 days' => now()->addDays(3)->setTime(10, 0), '1 week' => now()->addWeek()->setTime(10, 0)] as $label => $when)
@@ -519,6 +537,13 @@
                                     <div class="body">{{ \App\Support\Contact::text(\Illuminate\Support\Str::limit($a->body, 280)) }}</div>
                                 @elseif($a->body)
                                     <div class="body">{{ \App\Support\Contact::text($a->body) }}</div>
+                                @endif
+                                @if($a->files->isNotEmpty())
+                                <div class="ld-att">
+                                    @foreach($a->files as $f)
+                                        <a href="{{ route('admin.leads.activity-files.show', [$lead, $f]) }}" target="_blank" rel="noopener" class="lx-chip" title="{{ $f->name }} · opens a private link that expires in 5 minutes"><i class="bi {{ $f->isPdf() ? 'bi-file-earmark-pdf' : 'bi-file-earmark-image' }}"></i><span>{{ \Illuminate\Support\Str::limit($f->name, 32) }}</span><em>{{ $f->sizeLabel() }}</em></a>
+                                    @endforeach
+                                </div>
                                 @endif
                                 @if($sentEmail || ($lead->email && $replyable($a) && auth()->user()->canRoute('admin.leads.emails.store')))
                                 <div class="acts">
@@ -742,6 +767,41 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
         const body = document.getElementById('ldBody');
         if (body) { body.scrollIntoView({ behavior: 'smooth', block: 'center' }); body.focus({ preventScroll: true }); }
     }));
+
+    // Activity composer: attach photos / PDFs (kept private). Text is only required when no file is attached.
+    (function () {
+        const input = document.getElementById('ldFileInput'), btn = document.getElementById('ldAttach'), list = document.getElementById('ldFiles'), body = document.getElementById('ldBody');
+        if (!input || !btn) return;
+        const MAX = {{ \App\Services\LeadFiles::MAX_FILES }}, MAX_BYTES = {{ \App\Services\LeadFiles::MAX_KB }} * 1024;
+        let files = [];
+        const size = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+        const sync = () => {
+            const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); input.files = dt.files;
+            list.hidden = !files.length; list.innerHTML = '';
+            files.forEach((f, i) => {
+                const chip = document.createElement('span'); chip.className = 'f';
+                const icon = document.createElement('i'); icon.className = 'bi ' + (f.type === 'application/pdf' ? 'bi-file-earmark-pdf' : 'bi-file-earmark-image');
+                const name = document.createElement('span'); name.textContent = f.name; name.title = f.name;
+                const sz = document.createElement('small'); sz.className = 'text-muted'; sz.textContent = size(f.size);
+                const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + f.name); x.innerHTML = '&times;';
+                x.addEventListener('click', () => { files.splice(i, 1); sync(); });
+                chip.append(icon, name, sz, x); list.append(chip);
+            });
+            if (body) body.required = !files.length;
+            btn.innerHTML = '<i class="bi bi-paperclip"></i>' + (files.length ? 'Attach more (' + files.length + ')' : 'Attach files');
+        };
+        btn.addEventListener('click', () => input.click());
+        input.addEventListener('change', async () => {
+            const picked = Array.from(input.files); let note = '';
+            for (const f of picked) {
+                if (f.size > MAX_BYTES) { note = '“' + f.name + '” is over {{ \App\Services\LeadFiles::MAX_KB / 1024 }} MB and was skipped.'; continue; }
+                if (files.length >= MAX) { note = 'Up to ' + MAX + ' files at a time.'; break; }
+                files.push(f);
+            }
+            sync();
+            if (note && window.appAlert) appAlert(note);
+        });
+    })();
 
     const all = document.getElementById('ldShowAll');
     if (all) all.addEventListener('click', () => { document.getElementById('ldTimeline').classList.remove('collapsed'); all.remove(); });

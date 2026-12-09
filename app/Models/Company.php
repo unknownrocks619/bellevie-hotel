@@ -38,6 +38,7 @@ class Company extends Model
         return [
             'last_collated_until' => 'date',
             'is_active'           => 'boolean',
+            'tax_exempt'          => 'boolean',
             'collate_day'         => 'integer',
         ];
     }
@@ -45,6 +46,48 @@ class Company extends Model
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);
+    }
+
+    /** Documents filed against this company (its tax exemption certificate…). */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(Document::class)->latest();
+    }
+
+    /** What must be filled in before the company can be tax exempt: only companies are exempt, so it must be identifiable. */
+    public const EXEMPT_DETAILS = ['legal_name' => 'legal name', 'tax_number' => 'tax number', 'address' => 'address'];
+
+    /** Labels of the legal details still missing (empty = complete). */
+    public function missingTaxDetails(): array
+    {
+        return collect(self::EXEMPT_DETAILS)->filter(fn ($label, $field) => trim((string) $this->{$field}) === '')->values()->all();
+    }
+
+    /** The uploaded exemption certificate: a (not deleted, not cancelled) document in the "Tax exemption" category with its PDF. */
+    public function taxDocument(): ?Document
+    {
+        return $this->documents()->reorder()->whereRaw('LOWER(category) = ?', [mb_strtolower(Document::TAX_CATEGORY)])
+            ->whereNotNull('current_version_id')->where('status', '!=', 'cancelled')->latest('id')->first();
+    }
+
+    /** Marked exempt, details complete and the certificate uploaded: its bookings can be tax exempt. */
+    public function taxExemptionReady(): bool
+    {
+        return $this->tax_exempt && !$this->missingTaxDetails() && $this->taxDocument() !== null;
+    }
+
+    /** Why this company's exemption can't be used yet, or null. */
+    public function taxExemptionBlocker(): ?string
+    {
+        $vat = Setting::vatLabel();
+        if (!$this->tax_exempt) {
+            return "{$this->name} is not marked {$vat} exempt (Companies → {$this->name}).";
+        }
+        if ($missing = $this->missingTaxDetails()) {
+            return "Fill in {$this->name}'s " . implode(', ', $missing) . ' first (Companies): only companies with complete details can be exempt.';
+        }
+
+        return $this->taxDocument() ? null : "Upload {$this->name}'s {$vat} exemption certificate first (Companies → Tax exemption).";
     }
 
     public function invoices(): HasMany

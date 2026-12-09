@@ -58,6 +58,8 @@ class DocumentVersionTest extends DocumentTestCase
         $this->actingAs($this->user())->post(route('admin.documents.versions.store', $doc), ['file' => $bad])
             ->assertSessionHasErrors('file');
         $this->assertNull($doc->fresh()->current_version_id);
+        // The real reason is added in brackets so a refusal can be diagnosed.
+        $this->assertStringContainsString('[', session('errors')->first('file'));
     }
 
     public function test_upload_refused_when_signed(): void

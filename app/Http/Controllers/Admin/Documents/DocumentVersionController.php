@@ -42,7 +42,10 @@ class DocumentVersionController extends Controller
         try {
             $sizes = $this->inspector->pageSizes($bytes);
         } catch (InvalidPdf $e) {
-            throw ValidationException::withMessages(['file' => $e->getMessage()]);
+            // The staff-facing text stays friendly; the real reason is logged and added in brackets so it can be fixed.
+            $why = $e->getPrevious()?->getMessage();
+            \Log::warning('Document PDF refused: ' . ($why ?: 'no pages') . ' (' . ($request->input('original_filename') ?: $file->getClientOriginalName()) . ', ' . strlen($bytes) . ' bytes)');
+            throw ValidationException::withMessages(['file' => $e->getMessage() . ($why ? ' [' . \Illuminate\Support\Str::limit($why, 140) . ']' : '')]);
         }
 
         $name = $request->input('original_filename') ?: $file->getClientOriginalName();
@@ -63,13 +66,22 @@ class DocumentVersionController extends Controller
                 'sha256' => hash('sha256', $bytes), 'page_sizes' => $sizes, 'fields' => $fields, 'uploaded_by' => $request->user()->id,
             ]);
             $document->closeActiveRequests('replaced');
-            $document->update(['current_version_id' => $version->id] + ($document->status === 'sent' ? ['status' => 'draft'] : []));
+            $document->update(['current_version_id' => $version->id] + ($document->status === 'sent' ? ['status' => 'draft'] : [])
+                + ($document->isCopy() ? ['follows_master' => false] : []));  // a copy with its own file stops following the original
             return $version;
         });
+        // A new file on an original reaches the copies that still follow it and haven't been sent.
+        $copiesUpdated = $document->isCopy() ? 0 : $document->syncFollowingCopies();
 
         $msg = "Version {$version->version} uploaded.";
         if ($version->version > 1) {
             $msg .= $version->boxes() ? ' The signature boxes were copied from the previous version; check them.' : ' Mark where the signature goes.';
+        }
+        if ($copiesUpdated) {
+            $msg .= " Also used by {$copiesUpdated} draft " . ($copiesUpdated === 1 ? 'copy' : 'copies') . " on leads.";
+        }
+        if ($document->isCopy()) {
+            $msg .= ' This copy now has its own file; the original and other leads are not affected.';
         }
         return $this->done($request, 'success', $msg);
     }
@@ -135,7 +147,15 @@ class DocumentVersionController extends Controller
                 'w' => round((float) $f['w'], 5), 'h' => round((float) $f['h'], 5),
             ];
         }
+        $before = $version->fields ?? [];
         $version->update(['fields' => $out]);
+        if ($document->isCopy()) {
+            if ($before !== $out && $document->follows_master) {
+                $document->update(['follows_master' => false]); // customised boxes: this copy no longer follows the original
+            }
+        } else {
+            $document->syncFollowingCopies();
+        }
 
         return response()->json(['ok' => true, 'fields' => $out, 'message' => count($out) === 1 ? '1 signature box saved.' : count($out) . ' signature boxes saved.']);
     }

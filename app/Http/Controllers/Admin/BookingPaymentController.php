@@ -29,6 +29,9 @@ class BookingPaymentController extends Controller
         if ($booking->payment_status === 'refunded') {
             throw ValidationException::withMessages(['amount' => 'This booking is marked refunded. Clear "Refunded" first to record a payment.'])->errorBag('payment');
         }
+        if ($why = $booking->exemptionProblem()) {
+            throw ValidationException::withMessages(['amount' => $why])->errorBag('payment');
+        }
         [$attrs, $stored] = $this->paymentInput($request, $booking->balance());
         $amount = $attrs['amount'];
 
@@ -85,6 +88,9 @@ class BookingPaymentController extends Controller
             'company_id' => ['nullable', 'integer', Rule::exists('companies', 'id')->whereNull('deleted_at')->where('is_active', true)],
         ], ['company_id.exists' => 'Pick an active company.']);
         $booking->assertNotInvoiced();
+        if ($booking->tax_exempt && (int) $booking->company_id !== (int) ($data['company_id'] ?? 0)) {
+            return back()->with('error', 'This stay is tax exempt through its company. Turn the exemption off before changing the company.');
+        }
 
         $id = $data['company_id'] ?? null;
         if ((int) $booking->company_id === (int) $id) {

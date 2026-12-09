@@ -31,6 +31,7 @@ class Permissions
             'cancel' => ['label' => 'Cancel bookings',     'hint' => 'Mark a booking as Cancelled. Without it, staff can still mark a no-show (with a reason).'],
             'dates'          => ['label' => 'Change stay dates',     'hint' => 'Change check-in and check-out on a booking. The room must be free; the super admin is told about every change.'],
             'price'          => ['label' => 'Change room price',     'hint' => 'Change the nightly rate on a booking. The super admin is told about every change.'],
+            'tax_exempt'     => ['label' => 'Mark stays tax exempt',  'hint' => 'Take the tax off a stay billed to a company that has its exemption certificate on file. The super admin is told about the change in amount.'],
             'invoice_create' => ['label' => 'Generate invoices',    'hint' => 'Issue the invoice after check-out. The booking is then locked.'],
             'invoice_print'  => ['label' => 'Open / print invoices', 'hint' => 'Open an issued invoice, to print or save it as PDF.'],
             'invoice_delete' => ['label' => 'Delete invoices',       'hint' => 'Delete an issued invoice, which unlocks the booking for changes.'],
@@ -201,6 +202,7 @@ class Permissions
         'admin.bookings.export'        => 'export', // needs "Export CSV"
         'admin.bookings.emails.show'   => 'view',
         'admin.bookings.dates'           => 'dates',          // needs "Change stay dates"
+        'admin.bookings.tax-exempt'      => 'tax_exempt',     // needs "Mark stays tax exempt"
         'admin.bookings.price'           => 'price',          // needs "Change room price"
         'admin.bookings.invoice.store'   => 'invoice_create', // needs "Generate invoices"
         'admin.bookings.invoice.show'    => 'invoice_print',  // needs "Open / print invoices"

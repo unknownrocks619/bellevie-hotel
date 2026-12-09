@@ -42,16 +42,16 @@ class DocumentLookupController extends Controller
 
         $rows = Document::query()
             ->when($term !== '', fn ($q) => $q->where('title', 'like', '%' . addcslashes($term, '%_\\') . '%'))
-            ->when($lead, fn ($q) => $q->where(fn ($w) => $w->whereNull('lead_id')->orWhere('lead_id', '!=', $lead)))
-            // Documents on another lead can only be moved by someone who may also remove them from leads.
-            ->when(!$request->user()->canRoute('admin.documents.detach'), fn ($q) => $q->whereNull('lead_id'))
-            ->with('lead:id,reference')->latest('id')
+            // Originals only (not on a lead, not a copy); one the lead already has a copy of is left out.
+            ->whereNull('lead_id')->whereNull('master_id')
+            ->when($lead, fn ($q) => $q->whereDoesntHave('copies', fn ($c) => $c->where('lead_id', $lead)))
+            ->latest('id')
             ->skip(($page - 1) * self::PER_PAGE)->take(self::PER_PAGE + 1)
             ->get(['id', 'title', 'category', 'status', 'lead_id']);
 
         return $this->page($rows, fn (Document $d) => [
             'id' => $d->id,
-            'text' => $d->title . ' · ' . $d->category . ($d->lead ? ' · on ' . $d->lead->reference : ''),
+            'text' => $d->title . ' · ' . $d->category,
         ]);
     }
 

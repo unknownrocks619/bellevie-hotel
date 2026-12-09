@@ -6,7 +6,7 @@
     $canRecord = $me->canRoute('admin.documents.record');
     $hasBoxes = $cur && $cur->boxes();
 @endphp
-@if(!$document->isLocked() && ($canSend || $canRecord))
+@if(!$document->isLocked() && !$document->isCompleted() && ($canSend || $canRecord))
 <div class="dx-card">
     <div class="dx-card-h"><h2><i class="bi bi-pen me-1"></i>Get it signed</h2></div>
     <div class="dx-card-b">

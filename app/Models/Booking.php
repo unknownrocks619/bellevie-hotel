@@ -17,7 +17,7 @@ class Booking extends Model
         'internal_notes', 'cancellation_token', 'cancelled_at', 'cancellation_reason', 'source',
         'review_token', 'completed_at', 'thank_you_sent_at',
         'no_show_reason', 'no_show_at', 'no_show_by',
-        'company_id', 'collate_queued_at', 'collate_queued_by',
+        'company_id', 'collate_queued_at', 'collate_queued_by', 'tax_exempt', 'tax_amount_prev',
     ];
 
     /** Stays that count as revenue: confirmed, in house or checked out (not pending, cancelled or no-show). */
@@ -89,6 +89,8 @@ class Booking extends Model
             'price_per_night' => 'decimal:2',
             'subtotal' => 'decimal:2',
             'tax_amount' => 'decimal:2',
+            'tax_exempt' => 'boolean',
+            'tax_amount_prev' => 'decimal:2',
             'discount_amount' => 'decimal:2',
             'total_amount' => 'decimal:2',
         ];
@@ -348,6 +350,57 @@ class Booking extends Model
     public function isComplete(): bool
     {
         return $this->status === 'checked_out';
+    }
+
+    /** Attributes that make the stay tax exempt: tax removed from the total (kept in tax_amount_prev so it can be restored). */
+    public function exempted(): array
+    {
+        $rate = (float) Setting::get('tax_rate', 10);
+        // A room price that already contains the tax (nothing added on top) has it taken out for an exempt stay.
+        $inclusive = (float) $this->tax_amount <= 0 && $rate > 0 && (bool) ($this->room->price_includes_vat ?? false);
+        $net = $inclusive ? round((float) $this->subtotal / (1 + $rate / 100), 2) : (float) $this->subtotal;
+
+        return [
+            'tax_exempt'      => true,
+            'tax_amount_prev' => (float) $this->tax_amount > 0 ? (float) $this->tax_amount : $this->tax_amount_prev,
+            'tax_amount'      => 0,
+            'total_amount'    => round($net - (float) $this->discount_amount, 2),
+        ];
+    }
+
+    /** Attributes that switch the exemption off again, restoring the tax that was removed. */
+    public function unexempted(): array
+    {
+        $tax = (float) $this->tax_amount_prev;
+
+        return [
+            'tax_exempt'      => false,
+            'tax_amount_prev' => null,
+            'tax_amount'      => $tax,
+            'total_amount'    => round((float) $this->subtotal - (float) $this->discount_amount + $tax, 2),
+        ];
+    }
+
+    /**
+     * Why this stay can't be marked tax exempt, or null: only companies are exempt, so it must be billed to a company
+     * whose details are complete and whose exemption certificate is uploaded (a stay from an exempt lead uses the lead's).
+     */
+    public function exemptionBlocker(): ?string
+    {
+        if ($this->company_id && ($company = Company::find($this->company_id))) {
+            return $company->taxExemptionBlocker();
+        }
+        if (($lead = $this->sourceLead()) && $lead->tax_exempt) {
+            return $lead->taxDocumentBlocker();
+        }
+
+        return 'Choose the company this stay is billed to first: only companies can be tax exempt.';
+    }
+
+    /** An exempt stay whose exemption papers have gone missing (e.g. the certificate was cancelled): can't be invoiced or paid. */
+    public function exemptionProblem(): ?string
+    {
+        return $this->tax_exempt ? $this->exemptionBlocker() : null;
     }
 
     /** The lead this booking was made from (on winning it), or the website enquiry it is linked to. */

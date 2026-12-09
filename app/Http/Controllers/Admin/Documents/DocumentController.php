@@ -26,6 +26,11 @@ class DocumentController extends Controller
         if ($c = $request->input('category')) {
             $q->where('category', $c);
         }
+        if ($request->input('kind') === 'original') {
+            $q->whereNull('master_id');
+        } elseif ($request->input('kind') === 'copy') {
+            $q->whereNotNull('master_id');
+        }
         if ($st = $request->input('status')) {
             if ($st === 'expired') {
                 $q->where('status', 'sent')->whereHas('requests', fn ($r) => $r->where('method', 'link')->where('status', 'active')->where('expires_at', '<', now()));
@@ -62,7 +67,7 @@ class DocumentController extends Controller
     public function create(Request $request)
     {
         $lead = $request->integer('lead') ? Lead::visibleTo($request->user())->find($request->integer('lead')) : null;
-        return view('admin.documents.create', ['categories' => Document::categories(), 'lead' => $lead]);
+        return view('admin.documents.create', ['categories' => Document::categoriesForUse(), 'lead' => $lead]);
     }
 
     public function store(Request $request)
@@ -86,7 +91,7 @@ class DocumentController extends Controller
 
         return view('admin.documents.show', [
             'document'   => $document,
-            'categories' => Document::categories(),
+            'categories' => Document::categoriesForUse(),
         ]);
     }
 
@@ -104,19 +109,45 @@ class DocumentController extends Controller
     /** cancel: withdraw it (active links stop working) · reopen: back to draft. */
     public function status(Request $request, Document $document)
     {
-        $request->validate(['action' => 'required|in:cancel,reopen']);
+        $request->validate(['action' => 'required|in:cancel,reopen,complete']);
         if ($document->isLocked()) {
             return back()->with('error', "This document is signed and can't be changed.");
+        }
+        if ($request->input('action') === 'complete') {
+            return $this->complete($request, $document);
         }
         if ($request->input('action') === 'cancel') {
             $document->closeActiveRequests('cancelled');
             $document->update(['status' => 'cancelled']);
             return back()->with('success', 'Document cancelled. Any signing link sent for it no longer works.');
         }
-        if ($document->status === 'cancelled') {
-            $document->update(['status' => 'draft']);
+        if (in_array($document->status, ['cancelled', 'completed'], true)) {
+            $document->update(['status' => 'draft', 'completed_at' => null, 'completed_by' => null]);
         }
         return back()->with('success', 'Document reopened as a draft.');
+    }
+
+    /**
+     * "Mark as completed": for a document that only needs its file on record (a tax exemption certificate, an ID copy…)
+     * and no signature. Needs the PDF; any signing link already sent is cancelled.
+     */
+    private function complete(Request $request, Document $document)
+    {
+        if (!$document->canBeCompleted()) {
+            return back()->with('error', $document->current_version_id
+                ? 'This document can\'t be marked completed from its current status.'
+                : 'Upload the PDF first, then mark the document completed.');
+        }
+        $document->closeActiveRequests('cancelled');
+        $document->update(['status' => 'completed', 'completed_at' => now(), 'completed_by' => $request->user()->id]);
+        $document->lead?->log('system', "“{$document->title}” was marked completed by {$request->user()->name} (no signature needed).", ['document_id' => $document->id]);
+
+        $msg = '“' . $document->title . '” marked completed.';
+        if ($request->boolean('back_to_lead') && $document->lead_id && ($lead = Lead::find($document->lead_id))) {
+            return redirect(route('admin.leads.show', $lead) . '#documents')->with('success', $msg);
+        }
+
+        return back()->with('success', $msg);
     }
 
     public function destroy(Request $request, Document $document)
@@ -145,28 +176,66 @@ class DocumentController extends Controller
         $user = $request->user();
         $lead = Lead::visibleTo($user)->find($data['lead_id']);
         abort_unless($lead, 403, 'You cannot link a lead you are not allowed to see.');
-        abort_if($document->lead_id && $document->lead_id !== $lead->id && !$user->canRoute('admin.documents.detach'), 403,
-            'This document is on another lead. Moving it needs the "Remove from leads" permission.');
 
-        $document->update(['lead_id' => $lead->id]);
+        // Only an original (not a copy, not another lead's own document) can be added; each lead gets its own copy.
+        if ($document->isCopy() || $document->lead_id) {
+            return $this->backToLead($request, $lead, null, 'error', 'Only documents that are not on a lead can be added to another lead.');
+        }
+        if ($document->copies()->where('lead_id', $lead->id)->exists()) {
+            return $this->backToLead($request, $lead, null, 'error', "“{$document->title}” is already on {$lead->reference}.");
+        }
 
-        return $this->backToLead($request, $lead, "“{$document->title}” added to {$lead->reference}.");
+        $copy = $document->copyForLead($lead, $user->id);
+        $lead->log('system', "“{$copy->title}” was added to this lead as its own copy (draft).", ['document_id' => $copy->id]);
+
+        return $this->backToLead($request, $lead, "“{$document->title}” added to {$lead->reference} as its own copy: sending, signing and completing it here doesn't affect other leads.");
     }
 
     /** Remove the document from its lead (lead page → ×; documents.detach). The document itself is kept. */
     public function detachLead(Request $request, Document $document)
     {
         $lead = $document->lead_id ? Lead::find($document->lead_id) : null;
+
+        if ($document->isCopy()) {
+            // This lead's copy is deleted (kept in History like any deleted document); the original and other copies are untouched.
+            if ($document->isLocked() && !$request->user()->isSuperAdmin()) {
+                return $this->backToLead($request, $lead, null, 'error', 'A signed copy can only be removed by a super admin.');
+            }
+            $document->closeActiveRequests('cancelled');
+            $document->forceFill(['deleted_by' => $request->user()->id])->save();
+            $document->delete();
+            $lead?->log('system', "“{$document->title}” was removed from this lead (its copy was deleted).", ['document_id' => $document->id]);
+
+            return $this->backToLead($request, $lead, "“{$document->title}” removed from this lead. Its copy was deleted; the original is kept.");
+        }
+
         $document->update(['lead_id' => null]);
 
         return $this->backToLead($request, $lead, "“{$document->title}” removed from this lead.");
     }
 
-    private function backToLead(Request $request, ?Lead $lead, string $msg)
+    /** A copy goes back to following the original: its file and boxes become the original's current ones. */
+    public function useMaster(Request $request, Document $document)
     {
+        if (!$document->isCopy() || !$document->master || $document->isLocked()) {
+            return back()->with('error', "This document can't be updated from an original.");
+        }
+        if (!$document->master->currentVersion) {
+            return back()->with('error', 'The original has no PDF yet.');
+        }
+        $document->forceFill(['follows_master' => true])->save();
+        $document->adoptMasterVersion();
+
+        return back()->with('success', "Now using the original's current file and signature boxes." . ($document->status === 'draft' ? '' : ' Any signing link already sent stopped working.'));
+    }
+
+    private function backToLead(Request $request, ?Lead $lead, ?string $msg, string $type = 'success', ?string $text = null)
+    {
+        $text ??= $msg;
+
         return $lead && $request->user()->canRoute('admin.leads.show')
-            ? redirect(route('admin.leads.show', $lead) . '#documents')->with('success', $msg)
-            : back()->with('success', $msg);
+            ? redirect(route('admin.leads.show', $lead) . '#documents')->with($type, $text)
+            : back()->with($type, $text);
     }
 
     /** Super admins only: bring a deleted document back. Its signing link was cancelled on delete, so a sent one returns as draft. */
@@ -187,6 +256,9 @@ class DocumentController extends Controller
     {
         if ($document->isLocked()) {
             return back()->with('error', 'This document is already signed.');
+        }
+        if ($document->isCompleted()) {
+            return back()->with('error', 'This document is marked completed. Reopen it before recording a signed copy.');
         }
         if (!$document->currentVersion) {
             return back()->with('error', 'Upload the PDF first.');
@@ -258,7 +330,7 @@ class DocumentController extends Controller
 
     private function validated(Request $request, ?Document $doc = null): array
     {
-        $categories = Document::categories();
+        $categories = Document::categoriesForUse();
         if ($doc && !in_array($doc->category, $categories, true)) {
             $categories[] = $doc->category; // a category removed from Settings stays valid on documents that use it
         }
@@ -274,6 +346,9 @@ class DocumentController extends Controller
         ], ['category.in' => 'Pick one of the categories.']);
 
         // Keeping the lead it already has is fine even if this user can't see that lead; choosing one needs it to be visible.
+        if ($doc && ($doc->isCopy() || $doc->copies()->exists())) {
+            $data['lead_id'] = $doc->lead_id; // a copy stays on its lead; an original with copies stays unattached
+        }
         $changed = (int) ($data['lead_id'] ?? 0) !== (int) ($doc?->lead_id ?? 0);
         if ($changed && !empty($data['lead_id']) && !Lead::visibleTo($request->user())->whereKey($data['lead_id'])->exists()) {
             abort(403, 'You cannot link a lead you are not allowed to see.');

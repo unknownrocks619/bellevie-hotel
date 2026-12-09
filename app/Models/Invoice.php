@@ -210,6 +210,7 @@ class Invoice extends Model
             'extras'              => [],
             'from'                => null,
             'lead'                => null,
+            'tax_exempt'          => (bool) $booking->tax_exempt,
         ];
 
         if (!$last && ($lead = $booking->sourceLead())) {
@@ -227,6 +228,10 @@ class Invoice extends Model
             ]);
         }
 
+        if ($draft['tax_exempt']) {
+            $draft['tax_rate'] = 0.0; // exempt: no tax on the invoice, whatever an earlier invoice had
+        }
+
         return $draft;
     }
 
@@ -242,6 +247,9 @@ class Invoice extends Model
         if ($proforma) {
             $draft['service_charge_rate'] = (float) $proforma->service_charge_rate;
             $draft['tax_rate'] = $proforma->tax_exempt ? 0.0 : (float) $proforma->tax_rate;
+        }
+        if ($lead->tax_exempt || $proforma?->tax_exempt) {
+            $draft['tax_exempt'] = true; // an exempt lead's stay is invoiced without tax, with or without a proforma
         }
         if ($first) {
             $draft['extras'] = $lead->items()->where('category', '!=', 'room')->get()

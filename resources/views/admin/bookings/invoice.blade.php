@@ -87,8 +87,10 @@
     <div class="parties">
         <div class="party">
             <div class="lbl">Bill To</div>
-            <strong>{{ $snap['name'] }}</strong><br>
+            @if($invoice->tax_exempt && !empty($snap['company']))<strong>{{ $snap['company_legal'] ?: $snap['company'] }}</strong><br>@if(!empty($snap['company_tax_number'])){{ $taxLabel }} / tax No: <strong>{{ $snap['company_tax_number'] }}</strong><br>@endif Guest: {{ $snap['name'] }}<br>
+            @else<strong>{{ $snap['name'] }}</strong><br>@endif
             {{ collect([$snap['phone'] ?? null, $snap['email'] ?? null])->filter()->join(' · ') }}
+            @if($invoice->tax_exempt)<div style="margin-top:4px;"><span class="exempt">{{ strtoupper($taxLabel) }} EXEMPT</span></div>@endif
         </div>
         <div class="party">
             <div class="lbl">Stay</div>
@@ -117,7 +119,8 @@
         <tr><td>Subtotal{{ $invoice->tax > 0 ? ' (excl. ' . $taxLabel . ')' : '' }}</td><td>{{ $currency }} {{ $money($invoice->subtotal) }}</td></tr>
         @if($invoice->discount > 0)<tr><td>Discount</td><td>− {{ $currency }} {{ $money($invoice->discount) }}</td></tr>@endif
         @if($invoice->service_charge_rate > 0)<tr><td>Service Charge ({{ (float) $invoice->service_charge_rate }}%)</td><td>{{ $currency }} {{ $money($invoice->service_charge) }}</td></tr>@endif
-        @if($invoice->tax_rate > 0)<tr><td>{{ $taxLabel }} ({{ (float) $invoice->tax_rate }}%)</td><td>{{ $currency }} {{ $money($invoice->tax) }}</td></tr>@endif
+        @if($invoice->tax_exempt)<tr><td>{{ $taxLabel }}</td><td>Exempt</td></tr>
+        @elseif($invoice->tax_rate > 0)<tr><td>{{ $taxLabel }} ({{ (float) $invoice->tax_rate }}%)</td><td>{{ $currency }} {{ $money($invoice->tax) }}</td></tr>@endif
         <tr class="grand"><td>Gross Total</td><td>{{ $currency }} {{ $money($invoice->total) }}</td></tr>
     </table>
     @if($words)<div class="words">In words: {{ $words }} only.</div>@endif
