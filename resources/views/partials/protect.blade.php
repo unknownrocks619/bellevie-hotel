@@ -141,7 +141,10 @@
     var styleEl = document.querySelector('style[data-pg-style]'), shieldEl = document.querySelector('[data-pg-shield]');
     var ours = function (n) { return n === styleEl || n === shieldEl || (n && n.nodeType === 1 && n.closest && n.closest('[data-pg-shield]')); };
     var blurred = function () { return blur && document.body.classList.contains('pg-blur'); };
-    new MutationObserver(function (list) {
+    // Watch only once the page has finished loading: while a long page is still arriving, the browser adds the next
+    // piece of text to a text node it already started (a big inline script, a long paragraph), and that is reported
+    // exactly like a text node edited in place. Watching from the start made every long staff page reload itself.
+    var watch = function () { new MutationObserver(function (list) {
         for (var i = 0; i < list.length; i++) {
             var m = list[i], t = m.target;
             if (m.type === 'characterData') {
@@ -157,7 +160,8 @@
                 return reloadPage();
             }
         }
-    }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'disabled', 'media'] });
+    }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'disabled', 'media'] }); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
 })();
 </script>
 @endif
