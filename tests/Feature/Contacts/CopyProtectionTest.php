@@ -35,6 +35,19 @@ class CopyProtectionTest extends TestCase
             ->assertSee('pg-nocopy', false)->assertSee('Printing admin pages is turned off', false);
     }
 
+    /**
+     * The tamper watch must start only once the page has loaded: while a long page is still arriving, the browser
+     * appends text to text nodes it already started, which looks exactly like an in-place edit and made every long
+     * staff page reload itself until it showed "This page was changed in the browser".
+     */
+    public function test_tamper_watch_starts_after_the_page_has_loaded(): void
+    {
+        $html = $this->actingAs($this->user('staff', ['leads.view']))->get(route('admin.leads.index'))->assertOk()->getContent();
+        $script = substr($html, strpos($html, 'var watch = function () { new MutationObserver'));
+        $this->assertStringContainsString("if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();", $script);
+        $this->assertSame(1, substr_count($html, 'new MutationObserver(function (list)'), 'the observer is only created inside watch()');
+    }
+
     public function test_copy_permission_lifts_the_block(): void
     {
         $this->actingAs($this->user('staff', ['leads.view', 'guests.copy_text']))->get(route('admin.leads.index'))->assertOk()
