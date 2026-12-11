@@ -31,6 +31,7 @@ class BookingInvoiceController extends Controller
             'items.*.unit_price'  => 'required|numeric|min:0|max:99999999',
             'normalisee_number'   => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9][A-Za-z0-9\-\/\.\s]*$/'],
             'normalisee_date'     => 'nullable|date|before_or_equal:today|required_with:normalisee_number',
+            'email_after'         => 'nullable|boolean',
         ], ['normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.'], [
             'items.*.category'    => 'item type',
             'items.*.description' => 'item description',
@@ -42,6 +43,9 @@ class BookingInvoiceController extends Controller
         $normalisee = trim((string) ($data['normalisee_number'] ?? ''));
         if ($normalisee !== '') {
             abort_unless($request->user()->isSuperAdmin() || $request->user()->hasPermission('invoices', 'normalisee'), 403);
+            if ($why = $booking->normaliseeBlocker()) {
+                throw ValidationException::withMessages(['normalisee_number' => $why]);
+            }
             if ($other = Invoice::where('normalisee_number', $normalisee)->where('booking_id', '!=', $booking->id)->first()) {
                 throw ValidationException::withMessages(['normalisee_number' => "Normalisée number {$normalisee} is already on invoice {$other->displayNumber()}."]);
             }
@@ -135,8 +139,14 @@ class BookingInvoiceController extends Controller
         }
         $booking->logToLeads('stay', "Invoice {$invoice->number} issued for " . Setting::get('currency_symbol', '$') . number_format((float) $invoice->total, 2));
 
-        return redirect()->route('admin.bookings.show', $booking)
+        $redirect = redirect()->route('admin.bookings.show', $booking)
             ->with('success', "Invoice {$invoice->number} generated. The booking is now locked.");
+        // "Email it after generating": the booking page opens the composer with the PDF; nothing is sent until the user presses Send.
+        if (!empty($data['email_after']) && $request->user()->canRoute('admin.invoices.email-composer') && $booking->guest_email) {
+            $redirect->with('open_invoice_email', $invoice->id);
+        }
+
+        return $redirect;
     }
 
     public function show(Booking $booking)

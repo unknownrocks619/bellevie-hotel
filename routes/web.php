@@ -157,6 +157,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/leads/{lead}/emails/{email}', [LeadEmailController::class, 'show'])->name('leads.emails.show');
         Route::post('/leads/{lead}/assign', [LeadController::class, 'assign'])->name('leads.assign');
         Route::post('/leads/{lead}/claim', [LeadController::class, 'claim'])->name('leads.claim');
+        Route::delete('/leads/spam/purge', [LeadController::class, 'purgeSpam'])->name('leads.spam.purge'); // delete every lead in the Spam tab
+        Route::post('/leads/{lead}/spam', [LeadController::class, 'markSpam'])->name('leads.spam');
+        Route::delete('/leads/{lead}/spam', [LeadController::class, 'notSpam'])->name('leads.spam.restore');
         Route::post('/leads/{lead}/requirements/amend', [LeadController::class, 'amendRequirements'])->name('leads.requirements.amend');
         Route::post('/leads/{lead}/proformas', [LeadController::class, 'storeProforma'])->name('leads.proformas.store');
         Route::get('/leads/{lead}/proformas/{proforma}', [LeadController::class, 'showProforma'])->name('leads.proformas.show');

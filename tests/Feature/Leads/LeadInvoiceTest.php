@@ -192,10 +192,10 @@ class LeadInvoiceTest extends TestCase
         $number = $lead->invoices()->value('number');
 
         $this->get(route('admin.leads.show', $lead))->assertOk()->assertSee('Invoiced · ' . $number)->assertSee('data-won', false);
-        $this->get(route('admin.leads.edit', $lead))->assertOk()->assertSee('only Won or Lost can be chosen');
+        $this->get(route('admin.leads.edit', $lead))->assertOk()->assertSee('only Confirmed or Lost can be chosen');
 
-        // Other stages are refused; Won is allowed, then everything is locked.
-        $this->patchJson(route('admin.leads.status', $lead), ['status' => 'contacted'])->assertStatus(422)->assertJsonPath('errors.status.0', fn ($m) => str_contains($m, 'only be marked Won or Lost'));
+        // Other stages are refused; Confirmed is allowed, then everything is locked.
+        $this->patchJson(route('admin.leads.status', $lead), ['status' => 'contacted'])->assertStatus(422)->assertJsonPath('errors.status.0', fn ($m) => str_contains($m, 'only be marked Confirmed or Lost'));
         $this->patchJson(route('admin.leads.status', $lead), ['status' => 'won', 'create_booking' => 0])->assertOk();
         $this->assertSame('won', $lead->fresh()->status);
         $this->patchJson(route('admin.leads.status', $lead), ['status' => 'lost', 'lost_reason' => array_key_first(Lead::LOST_REASONS)])->assertStatus(422);

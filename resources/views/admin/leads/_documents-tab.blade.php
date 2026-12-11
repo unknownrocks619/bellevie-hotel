@@ -25,7 +25,7 @@
     @if($__taxMissing)
         <div class="lx-alert warn mb-3"><i class="bi bi-file-earmark-lock"></i><div><b>{{ \App\Models\Setting::vatLabel() }} exemption document needed.</b>
             @if($lead->taxDetailsMissing())Fill in the {{ implode(' and ', $lead->taxDetailsMissing()) }} on the lead first (only companies are exempt). @endif
-            Add a document in the <b>{{ $__taxCat }}</b> category and upload its PDF: until then the lead can't be quoted, won, booked, invoiced or paid.</div></div>
+            Add a document in the <b>{{ $__taxCat }}</b> category and upload its PDF: until then the lead can't be quoted, confirmed, booked, invoiced or paid.</div></div>
     @elseif($lead->tax_exempt)
         <div class="lx-alert info mb-3"><i class="bi bi-patch-check"></i><div>{{ \App\Models\Setting::vatLabel() }} exemption document on file: <a href="{{ route('admin.documents.show', $lead->taxDocument()) }}">{{ $lead->taxDocument()->title }}</a>.</div></div>
     @endif

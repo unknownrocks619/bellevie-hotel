@@ -30,7 +30,8 @@ class LeadController extends Controller
         $me = auth()->user();
         $stages = array_values(array_intersect((array) $request->input('stage', []), array_keys(Lead::STATUSES)));
 
-        $query = Lead::visibleTo($me)->with(['assignee', 'creator:id,name', 'booking:id,booking_reference', 'createdBookings:id,lead_id,booking_reference'])
+        $spamTab = $request->status === 'spam';
+        $query = Lead::visibleTo($me, $spamTab)->when($spamTab, fn ($q) => $q->spam())->with(['assignee', 'creator:id,name', 'booking:id,booking_reference', 'createdBookings:id,lead_id,booking_reference'])
             ->when($request->status === 'open', fn ($q) => $q->open())
             ->when($request->status === 'mine', fn ($q) => $q->open()->where('assigned_to', auth()->id()))
             ->when($request->status === 'attention', fn ($q) => $q->needsAttention())
@@ -52,7 +53,7 @@ class LeadController extends Controller
                 });
             });
 
-        $view = $request->get('view', 'list') === 'board' ? 'board' : 'list';
+        $view = $request->get('view', 'list') === 'board' && !$spamTab ? 'board' : 'list';
 
         $query->withSum(['items as room_qty' => fn ($q) => $q->where('category', 'room')], 'quantity');
 
@@ -91,6 +92,7 @@ class LeadController extends Controller
             'won'        => Lead::visibleTo($me)->where('status', 'won')->count(),
             'lost'       => Lead::visibleTo($me)->where('status', 'lost')->count(),
             'all'        => Lead::visibleTo($me)->count(),
+            'spam'       => Lead::visibleTo($me, true)->spam()->count(),
         ];
 
         return view('admin.leads.index', [
@@ -123,9 +125,9 @@ class LeadController extends Controller
     {
         $data = $this->validated($request);
 
-        // A new lead has no documents yet, so a tax-exempt one can't start as Won.
+        // A new lead has no documents yet, so a tax-exempt one can't start as Confirmed.
         if (($data['status'] ?? null) === 'won' && !empty($data['tax_exempt'])) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['status' => 'A ' . \App\Models\Setting::vatLabel() . ' exempt lead can\'t be won yet: save it, upload the exemption document in its Documents tab, then mark it Won.']);
+            throw \Illuminate\Validation\ValidationException::withMessages(['status' => 'A ' . \App\Models\Setting::vatLabel() . ' exempt lead can\'t be confirmed yet: save it, upload the exemption document in its Documents tab, then mark it Confirmed.']);
         }
 
         $booked = collect();
@@ -161,12 +163,9 @@ class LeadController extends Controller
             'rooms'    => Room::with('roomType:id,name')->orderBy('name')->get(['id', 'name', 'room_number', 'room_type_id', 'price_per_night', 'price_includes_vat', 'is_active']),
             'mailAccounts'   => $mailer->accountsFor($user),
             'mailAccount'    => $mailer->resolveAccount($user, null),
-            'emailTemplates' => \App\Models\EmailTemplate::forLeads()->get()->map(fn ($t) => [
-                'id'      => $t->id,
-                'name'    => $t->name,
-                'subject' => \App\Models\EmailTemplate::replaceShortcodes($t->subject, $data = \App\Models\EmailTemplate::dataForLead($lead, $user)),
-                'body'    => \App\Models\EmailTemplate::replaceShortcodes($t->body, $data),
-            ]),
+            'emailTemplates' => $mailer->templateOptions($lead, $user),
+            'attachableDocs' => $docs = $mailer->attachableDocs($lead, $user),
+            'docMessages'    => $mailer->documentMessages($lead, $user, $docs),
             'replySubject'   => fn ($activity = null) => $mailer->suggestedSubject($lead, $activity),
             'replyable'      => fn ($activity) => $mailer->replyable($activity),
             'stays'    => $lead->relatedBookings()->with(['room', 'review'])->latest('check_in')->limit(10)->get(),
@@ -431,6 +430,45 @@ class LeadController extends Controller
             : back()->with('success', 'Lead assigned to you.');
     }
 
+    // ── Spam ────────────────────────────────────────────────────
+
+    /** File a lead as spam: out of the pipeline, counts, reports and reminders, but kept in the Spam tab. */
+    public function markSpam(Request $request, Lead $lead)
+    {
+        if ($blocker = $lead->spamBlocker()) {
+            return back()->with('error', $blocker);
+        }
+        if ($lead->isSpam()) {
+            return back();
+        }
+        $user = $request->user();
+        $lead->markSpam('Marked as spam by ' . $user->name . '.', $user->id);
+        $lead->log('system', $user->name . ' marked this lead as spam.');
+        return redirect()->route('admin.leads.index', ['restore' => 1])->with('success', "Lead {$lead->reference} moved to Spam.");
+    }
+
+    public function notSpam(Request $request, Lead $lead)
+    {
+        if (!$lead->isSpam()) {
+            return back();
+        }
+        $lead->restoreFromSpam();
+        $lead->update(['next_follow_up_at' => $lead->next_follow_up_at ?? now()->addHours(4)]);
+        $lead->log('system', $request->user()->name . ' restored this lead: not spam.');
+        return back()->with('success', "Lead {$lead->reference} restored to the pipeline.");
+    }
+
+    /** Delete every lead in the Spam tab the user can see (soft delete, like any lead). */
+    public function purgeSpam(Request $request)
+    {
+        $n = 0;
+        Lead::visibleTo($request->user(), true)->spam()->get()->each(function (Lead $lead) use (&$n) {
+            $lead->delete();
+            $n++;
+        });
+        return redirect()->route('admin.leads.index', ['restore' => 1])->with('success', $n . ' spam ' . \Illuminate\Support\Str::plural('lead', $n) . ' deleted.');
+    }
+
     // ── Proforma invoices ───────────────────────────────────────
 
     /**
@@ -552,6 +590,11 @@ class LeadController extends Controller
             $this->changeStatus($lead, 'quoted');
         }
 
+        // "Email it after generating": back to the lead page with the email window open, PDF attached.
+        if ($request->boolean('email_after') && $lead->email && $request->user()->canRoute('admin.leads.emails.store')) {
+            return redirect()->to(route('admin.leads.show', $lead) . '#quote')->with('open_email', "proforma:{$proforma->id}");
+        }
+
         return redirect()->route('admin.leads.proformas.show', [$lead, $proforma]);
     }
 
@@ -579,12 +622,12 @@ class LeadController extends Controller
 
     private function changeStatus(Lead $lead, string $status, ?string $lostReason = null, ?string $note = null): void
     {
-        // An invoiced lead: while open it can only be marked Won or Lost; once closed its stage is locked.
+        // An invoiced lead: while open it can only be marked Confirmed or Lost; once closed its stage is locked.
         if ($status !== $lead->status && ($numbers = $lead->invoiceNumbers())->isNotEmpty()
             && !in_array($status, $lead->invoicedStatusChoices(), true)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'status' => 'This lead is invoiced (' . $numbers->join(', ') . '), so '
-                    . ($lead->invoicedStatusChoices() ? 'it can only be marked Won or Lost.' : 'its stage is locked.')
+                    . ($lead->invoicedStatusChoices() ? 'it can only be marked Confirmed or Lost.' : 'its stage is locked.')
                     . ' Delete the invoice to change it.',
             ]);
         }
@@ -604,7 +647,7 @@ class LeadController extends Controller
             $updates['lost_reason'] = null;
         }
 
-        // Won leads become guests in the CRM
+        // Confirmed leads become guests in the CRM
         if ($status === 'won' && !$lead->guest_id && $lead->email) {
             $parts = preg_split('/\s+/', trim($lead->contact_name), 2);
             $guest = Guest::firstOrCreate(['email' => $lead->email], [

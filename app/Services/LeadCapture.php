@@ -18,16 +18,31 @@ class LeadCapture
         try {
             $session = $this->tracker->currentSession($request);
 
+            $verdict = SpamDetector::check([
+                'name'         => $attributes['contact_name'] ?? null,
+                'email'        => $attributes['email'] ?? null,
+                'phone'        => $attributes['phone'] ?? null,
+                'organization' => $attributes['organization'] ?? null,
+                'message'      => $summary,
+            ], $request);
+
             $lead = Lead::create(array_merge([
                 'status'             => 'new',
                 'priority'           => 'warm',
                 'visitor_session_id' => $session?->id,
-                'next_follow_up_at'  => now()->addHours(4),
+                'next_follow_up_at'  => $verdict['spam'] ? null : now()->addHours(4),
             ], $attributes));
 
             $channel = $session ? " via {$session->source_label}" . ($session->channel_detail !== '—' ? " ({$session->channel_detail})" : '') : '';
             $lead->log('system', "Enquiry submitted on the website{$channel}.");
             $lead->log('note', $summary);
+
+            if ($verdict['spam']) {
+                // Filed apart: no alert, no conversion in analytics, not in the pipeline. It can be restored from the Spam tab.
+                $lead->markSpam(implode(' ', $verdict['reasons']));
+                $lead->log('system', 'Filed as spam automatically (score ' . $verdict['score'] . '): ' . implode(' ', $verdict['reasons']));
+                return $lead;
+            }
 
             if ($session && !$session->lead_id) {
                 $session->update(['lead_id' => $lead->id]);

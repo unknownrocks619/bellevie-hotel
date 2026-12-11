@@ -95,7 +95,7 @@ class InvoiceController extends Controller
                 ->with(['company:id,name,invoice_type', 'room:id,name'])->orderByDesc('check_out')->paginate(25)->withQueryString();
         } else {
             $invoices = $this->filtered($request)
-                ->with(['booking:id,booking_reference,guest_first_name,guest_last_name,company_id', 'booking.company:id,name', 'lead:id,reference,organization,contact_name',
+                ->with(['booking:id,booking_reference,guest_first_name,guest_last_name,company_id', 'booking.company:id,name', 'booking.payments:id,booking_id', 'lead.payments:id,lead_id', 'bookings.payments:id,booking_id', 'lead:id,reference,organization,contact_name',
                     'company:id,name', 'creator:id,name', 'normaliseeUser:id,name'])
                 ->withCount('bookings')
                 ->orderByDesc('issue_date')->orderByDesc('id')
@@ -268,6 +268,9 @@ class InvoiceController extends Controller
     {
         $data = $this->validateNormalisee($request);
         $user = $request->user();
+        if (!$invoice->normalisee_number && ($why = $invoice->normaliseeBlocker())) {
+            return back()->with('error', $why);
+        }
         if ($invoice->normalisee_number && $invoice->normalisee_number !== $data['normalisee_number']
             && !$user->isSuperAdmin() && !$user->hasPermission('invoices', 'normalisee_amend')) {
             return back()->with('error', 'This invoice already has Normalisée number ' . $invoice->normalisee_number . '. Changing it needs "Amend Normalisée numbers".');
@@ -306,6 +309,9 @@ class InvoiceController extends Controller
         }
         if ($own = $booking->invoice) {
             return $this->normalisee($request, $own);
+        }
+        if ($why = $booking->normaliseeBlocker()) {
+            return back()->with('error', $why);
         }
         if ($locking = $booking->lockingInvoice()) {
             return back()->with('error', "This stay is billed on collated invoice {$locking->number}: record the Normalisée number on that invoice.");
@@ -366,7 +372,7 @@ class InvoiceController extends Controller
         if ($own = $lead->invoices()->first()) {
             return $this->normalisee($request, $own);
         }
-        if ($why = $lead->invoiceBlocker()) {
+        if ($why = $lead->invoiceBlocker() ?? $lead->normaliseeBlocker()) {
             return back()->with('error', $why);
         }
         $this->assertUniqueNormalisee($data['normalisee_number']);
@@ -473,9 +479,13 @@ class InvoiceController extends Controller
             'terms'         => 'nullable|string|max:5000',
             'normalisee_number' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9][A-Za-z0-9\-\/\.\s]*$/'],
             'normalisee_date'   => 'nullable|date|required_with:normalisee_number',
+            'email_after'       => 'nullable|boolean',
         ], ['booking_ids.required' => 'Tick at least one stay.', 'normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.']);
         if (!empty($data['normalisee_number'])) {
             abort_unless($request->user()->isSuperAdmin() || $request->user()->hasPermission('invoices', 'normalisee'), 403);
+            if (!\App\Models\BookingPayment::whereIn('booking_id', array_map('intval', $data['booking_ids']))->exists()) {
+                throw ValidationException::withMessages(['normalisee_number' => 'None of the stays has a recorded payment yet. Leave the Normalisée number empty and add it from the Invoices list once a payment is recorded.']);
+            }
             $data['normalisee_number'] = trim($data['normalisee_number']);
             $this->assertUniqueNormalisee($data['normalisee_number']);
         }
@@ -483,10 +493,13 @@ class InvoiceController extends Controller
         $invoice = $this->saveNormalisee(fn () => $this->collated->create($company, $from, $to, $mode, array_map('intval', $data['booking_ids']), $data));
         $stored = $this->pdf->store($invoice);
 
-        return redirect()->route('admin.invoices.show', $invoice)->with(
-            $stored ? 'success' : 'error',
-            "Collated invoice {$invoice->number} issued for {$company->name} ({$invoice->bookings()->count()} stays)." . ($stored ? '' : ' Its PDF copy couldn\'t be saved: ' . $invoice->pdf_error)
-        );
+        $message = "Collated invoice {$invoice->number} issued for {$company->name} ({$invoice->bookings()->count()} stays)." . ($stored ? '' : ' Its PDF copy couldn\'t be saved: ' . $invoice->pdf_error);
+        // "Email it after generating": the Invoices list opens the composer (to the company's billing contact); nothing is sent until Send.
+        if (!empty($data['email_after']) && $request->user()->canRoute('admin.invoices.email-composer')) {
+            return redirect()->route('admin.invoices.index', ['view' => 'collated'])->with($stored ? 'success' : 'error', $message)->with('open_invoice_email', $invoice->id);
+        }
+
+        return redirect()->route('admin.invoices.show', $invoice)->with($stored ? 'success' : 'error', $message);
     }
 
     /** [company, from (start of month), to (end of month), mode] from the collate form / preview query. */

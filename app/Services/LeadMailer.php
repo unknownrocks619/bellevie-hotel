@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\LeadActivity;
 use App\Models\LeadEmail;
 use App\Models\MailAccount;
+use App\Models\Proforma;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -45,7 +47,113 @@ class LeadMailer
         return in_array($a->type, ['note', 'email'], true) && trim((string) $a->body) !== '';
     }
 
-    public function render(Lead $lead, string $subject, string $body, User $sender, ?MailAccount $account, ?LeadActivity $quote = null): string
+    /**
+     * Proformas and the lead's invoice that can travel with an email as a PDF, keyed "proforma:12" / "invoice:7".
+     * Each: kind, model, number, label, filename, template (email template key), print (page that shows it).
+     * A user only gets what they may open / print; a Normalisée-only record has no printable invoice.
+     */
+    public function attachableDocs(Lead $lead, User $user): array
+    {
+        $docs = [];
+        if ($user->canRoute('admin.leads.proformas.show')) {
+            foreach ($lead->proformas()->get() as $pf) {
+                $docs["proforma:{$pf->id}"] = [
+                    'kind' => 'proforma', 'model' => $pf, 'number' => $pf->number, 'label' => "Proforma {$pf->number}",
+                    'filename' => "Proforma-{$pf->number}.pdf", 'template' => 'lead_proforma',
+                    'print' => route('admin.leads.proformas.show', [$lead, $pf]),
+                ];
+            }
+        }
+        if ($user->canRoute('admin.leads.invoices.show')) {
+            $inv = $lead->invoices()->first();
+            if ($inv && $inv->number && $inv->type !== 'normalisee') {
+                $docs["invoice:{$inv->id}"] = [
+                    'kind' => 'invoice', 'model' => $inv, 'number' => $inv->number, 'label' => "Invoice {$inv->number}",
+                    'filename' => "Invoice-{$inv->number}.pdf", 'template' => 'lead_invoice',
+                    'print' => route('admin.leads.invoices.show', [$lead, $inv]),
+                ];
+            }
+        }
+
+        return $docs;
+    }
+
+    /** The document an email asks to attach, or null when none was asked for. Anything not allowed is a validation error. */
+    public function resolveAttachment(Lead $lead, User $user, ?string $ref): ?array
+    {
+        if (!filled($ref)) {
+            return null;
+        }
+        $doc = $this->attachableDocs($lead, $user)[$ref] ?? null;
+        if (!$doc) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['attach' => 'That document can\'t be attached: it no longer exists, or you may not open it.']);
+        }
+
+        return $doc;
+    }
+
+    /** The PDF bytes of an attachable document. */
+    public function attachmentBytes(array $doc): string
+    {
+        $pdf = app(InvoicePdf::class);
+
+        return $doc['kind'] === 'proforma' ? $pdf->renderProforma($doc['model']) : $pdf->render($doc['model']);
+    }
+
+    /** Subject, body and suggested attachment of each lead_* email template, with shortcodes filled in for this lead. */
+    public function templateOptions(Lead $lead, User $user): \Illuminate\Support\Collection
+    {
+        $docs = collect($this->attachableDocs($lead, $user));
+
+        return \App\Models\EmailTemplate::forLeads()->get()->map(function ($t) use ($lead, $user, $docs) {
+            // Proforma template → latest proforma; invoice template → the invoice.
+            $ref = $docs->filter(fn ($d) => $d['template'] === $t->key)->keys()->first();
+            $data = \App\Models\EmailTemplate::dataForLead($lead, $user, $ref ? $docs[$ref] : null);
+
+            return [
+                'id'      => $t->id,
+                'key'     => $t->key,
+                'name'    => $t->name,
+                'subject' => \App\Models\EmailTemplate::replaceShortcodes($t->subject, $data),
+                'body'    => \App\Models\EmailTemplate::replaceShortcodes($t->body, $data),
+                'attach'  => $ref,
+            ];
+        });
+    }
+
+    /** Name / title / phone / email block under the message (shared by every letter-style email sent by staff). */
+    public function signatureFor(User $sender, ?MailAccount $account): array
+    {
+        return [
+            'name'    => $sender->name,
+            'title'   => $sender->job_title,
+            'phone'   => $sender->phone ?: Setting::get('hotel_phone'),
+            'email'   => $account?->reply_to ?: $account?->from_address ?: config('mail.from.address'),
+            'website' => config('app.url'),
+            'address' => trim(implode(', ', array_filter([Setting::get('hotel_address'), Setting::get('hotel_city')])), ', '),
+        ];
+    }
+
+    /** The standard text for each attachable document (its template with that document's numbers filled in). */
+    public function documentMessages(Lead $lead, User $user, array $docs): array
+    {
+        $templates = \App\Models\EmailTemplate::forLeads()->get()->keyBy('key');
+        $out = [];
+        foreach ($docs as $ref => $doc) {
+            $t = $templates[$doc['template']] ?? null;
+            $data = \App\Models\EmailTemplate::dataForLead($lead, $user, $doc);
+            $out[$ref] = [
+                'label'   => $doc['label'],
+                'print'   => $doc['print'],
+                'subject' => $t ? \App\Models\EmailTemplate::replaceShortcodes($t->subject, $data) : $doc['label'] . ' — ' . Setting::get('hotel_name', 'Bellevie Hotel'),
+                'body'    => $t ? \App\Models\EmailTemplate::replaceShortcodes($t->body, $data) : '',
+            ];
+        }
+
+        return $out;
+    }
+
+    public function render(Lead $lead, string $subject, string $body, User $sender, ?MailAccount $account, ?LeadActivity $quote = null, ?array $attachment = null): string
     {
         $hotel = Setting::get('hotel_name', 'Bellevie Hotel');
 
@@ -54,14 +162,8 @@ class LeadMailer
             'bodyText'  => $body,
             'hotelName' => $hotel,
             'reference' => $lead->reference,
-            'signature' => [
-                'name'    => $sender->name,
-                'title'   => $sender->job_title,
-                'phone'   => $sender->phone ?: Setting::get('hotel_phone'),
-                'email'   => $account?->reply_to ?: $account?->from_address ?: config('mail.from.address'),
-                'website' => config('app.url'),
-                'address' => trim(implode(', ', array_filter([Setting::get('hotel_address'), Setting::get('hotel_city')])), ', '),
-            ],
+            'attachment' => $attachment ? ['name' => $attachment['filename'], 'label' => $attachment['label']] : null,
+            'signature' => $this->signatureFor($sender, $account),
             'quote'     => $quote ? [
                 'who'  => $quote->type === 'email' ? ($quote->user->name ?? $hotel) : $lead->contact_name,
                 'date' => $quote->created_at->format('d M Y, g:i A'),
@@ -74,17 +176,21 @@ class LeadMailer
      * Send the email and record it (LeadEmail + an "email" activity on the timeline).
      * Throws on SMTP failure — nothing is recorded then.
      */
-    public function send(Lead $lead, User $sender, ?MailAccount $account, array $data, ?LeadActivity $quote = null): LeadEmail
+    public function send(Lead $lead, User $sender, ?MailAccount $account, array $data, ?LeadActivity $quote = null, ?array $attachment = null): LeadEmail
     {
-        $html = $this->render($lead, $data['subject'], $data['body'], $sender, $account, $quote);
+        $html = $this->render($lead, $data['subject'], $data['body'], $sender, $account, $quote, $attachment);
+        $pdf = $attachment ? $this->attachmentBytes($attachment) : null;
         $fromAddress = $account?->from_address ?: config('mail.from.address');
         $fromName = $account?->from_name ?: config('mail.from.name');
         // Cc is not editable: it is the system-wide "CC every outgoing email" setting (Settings → Email / SMTP).
         $cc = \App\Support\MailCc::current($data['to']);
 
         $mailer = $account ? $account->mailer() : Mail::mailer();
-        $mailer->html($html, function ($m) use ($data, $fromAddress, $fromName, $cc, $account) {
+        $mailer->html($html, function ($m) use ($data, $fromAddress, $fromName, $cc, $account, $pdf, $attachment) {
             $m->to($data['to'])->from($fromAddress, $fromName)->subject($data['subject']);
+            if ($pdf !== null) {
+                $m->attachData($pdf, $attachment['filename'], ['mime' => 'application/pdf']);
+            }
             if ($cc) {
                 $m->cc($cc);
             }
@@ -105,6 +211,8 @@ class LeadMailer
             'subject'              => $data['subject'],
             'body'                 => $data['body'],
             'html'                 => $html,
+            'attachment_ref'       => $attachment ? $attachment['kind'] . ':' . $attachment['model']->id : null,
+            'attachment_name'      => $attachment['filename'] ?? null,
         ]);
 
         $activity = $lead->log('email', $data['body'], [
@@ -114,6 +222,7 @@ class LeadMailer
             'cc'       => $email->cc,
             'from'     => $email->from_label,
             'sent'     => true,
+            'attachment' => $attachment['filename'] ?? null,
         ]);
         $email->update(['lead_activity_id' => $activity->id]);
 

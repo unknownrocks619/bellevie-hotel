@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Frontend;
 use App\Http\Controllers\Controller;
 use App\Models\ConferenceInquiry;
 use App\Models\ConferencePage;
+use App\Rules\Recaptcha;
 use App\Services\LeadCapture;
 use Illuminate\Http\Request;
 
@@ -29,20 +30,10 @@ class ConferenceController extends Controller
             'event_date'   => 'nullable|date',
             'guests_count' => 'nullable|integer|min:1',
             'message'      => 'required|string|min:10',
+            'g-recaptcha-response' => [new Recaptcha()],
         ]);
 
-        ConferenceInquiry::create([
-            'name'         => $request->name,
-            'email'        => $request->email,
-            'phone'        => $request->phone,
-            'company'      => $request->company,
-            'event_date'   => $request->event_date,
-            'guests_count' => $request->guests_count,
-            'message'      => $request->message,
-            'status'       => 'new',
-        ]);
-
-        $capture->fromWebsite($request, [
+        $lead = $capture->fromWebsite($request, [
             'contact_name'          => $request->name,
             'email'                 => $request->email,
             'phone'                 => $request->phone,
@@ -54,6 +45,20 @@ class ConferenceController extends Controller
             'conference_start_date' => $request->event_date,
             'priority'              => 'hot',
         ], $request->message);
+
+        // Spam stays on its lead (Spam tab) and is not added to the conference inquiries list.
+        if (!$lead?->isSpam()) {
+            ConferenceInquiry::create([
+                'name'         => $request->name,
+                'email'        => $request->email,
+                'phone'        => $request->phone,
+                'company'      => $request->company,
+                'event_date'   => $request->event_date,
+                'guests_count' => $request->guests_count,
+                'message'      => $request->message,
+                'status'       => 'new',
+            ]);
+        }
 
         return back()->with('conference_success', 'Thank you for your inquiry. Our events team will contact you shortly.');
     }

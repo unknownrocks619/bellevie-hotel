@@ -37,6 +37,7 @@
 
                         <form action="{{ route('contact.send') }}" method="POST" novalidate>
                             @csrf
+                            <x-spam-guard />
 
                             <div class="row g-3 mb-3">
                                 <div class="col-sm-6">

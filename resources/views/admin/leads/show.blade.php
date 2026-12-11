@@ -12,10 +12,10 @@
     $prio = Lead::PRIORITIES[$lead->priority] ?? null;
     $vat = \App\Models\Setting::vatLabel();
     $invoiceNumbers = $lead->invoiceNumbers();
-    $invoiced = $invoiceNumbers->isNotEmpty(); // invoiced → steps locked; an open lead can still be marked Won / Lost
+    $invoiced = $invoiceNumbers->isNotEmpty(); // invoiced → steps locked; an open lead can still be marked Confirmed / Lost
     $canStatusRoute = auth()->user()->canRoute('admin.leads.status');
     $canStatus = $canStatusRoute && !$invoiced;                                             // the stage steps
-    $canOutcome = $canStatusRoute && (!$invoiced || $lead->invoicedStatusChoices());        // Won / Lost buttons
+    $canOutcome = $canStatusRoute && (!$invoiced || $lead->invoicedStatusChoices());        // Confirmed / Lost buttons
     $leadInvoice = $lead->invoices()->with('creator:id,name')->first();
     $pastInvoices = $lead->invoices()->onlyTrashed()->with('deleter:id,name')->get();
     $invoiceBlocker = $lead->invoiceBlocker();
@@ -34,10 +34,11 @@
     $canProof = $me->canRoute('admin.leads.payments.proof');
     $canDelPay = $me->canRoute('admin.leads.payments.destroy') && (!$invoiced || $me->isSuperAdmin());
     $normRecord = $leadInvoice && $leadInvoice->type === 'normalisee' ? $leadInvoice : null;
-    $canNrmSend = $canInvoice && !$leadInvoice && $me->canRoute('admin.invoices.lead-normalisee');
-    $canNrmRecord = $leadInvoice && !$leadInvoice->normalisee_number && $me->canRoute('admin.invoices.normalisee');
+    $nrmPaid = $lead->payments()->exists();   // Send to Normalisée only after a payment is recorded
+    $canNrmSend = $canInvoice && !$leadInvoice && $nrmPaid && $me->canRoute('admin.invoices.lead-normalisee');
+    $canNrmRecord = $leadInvoice && !$leadInvoice->normalisee_number && $nrmPaid && $me->canRoute('admin.invoices.normalisee');
     $canNrmAmend = $leadInvoice && $leadInvoice->normalisee_number && $me->canRoute('admin.invoices.normalisee') && ($me->isSuperAdmin() || $me->hasPermission('invoices', 'normalisee_amend'));
-    $canNrmField = $canInvoice && $me->canRoute('admin.invoices.lead-normalisee') && !$normRecord;
+    $canNrmField = $canInvoice && $nrmPaid && $me->canRoute('admin.invoices.lead-normalisee') && !$normRecord;
     $normaliseeUrl = \App\Http\Controllers\Admin\InvoiceController::normaliseeUrl();
     $leadBookings = $lead->activeBookings()->with('room:id,name,room_number')->orderBy('id')->get();
     $wonInfo = [
@@ -205,17 +206,28 @@
             @if($canProforma)
             <button type="button" class="lx-btn dark" id="newProformaBtn"><i class="bi bi-receipt"></i>New proforma</button>
             @endif
-            @canroute('admin.leads.destroy')
+            @if(auth()->user()->canRoute('admin.leads.destroy') || (auth()->user()->canRoute('admin.leads.spam') && !$lead->isSpam() && !$lead->spamBlocker()))
             <div class="dropdown">
                 <button type="button" class="lx-btn ghost icon" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots"></i></button>
                 <ul class="dropdown-menu dropdown-menu-end" style="border-radius:10px;font-size:.85rem;">
+                    @if(auth()->user()->canRoute('admin.leads.spam') && !$lead->isSpam() && !$lead->spamBlocker())
+                    <li><form action="{{ route('admin.leads.spam', $lead) }}" method="POST" data-confirm="Move lead {{ $lead->reference }} to Spam? It leaves the pipeline, counts and reports.">@csrf
+                        <button class="dropdown-item"><i class="bi bi-shield-exclamation me-2"></i>Mark as spam</button></form></li>
+                    @endif
+                    @canroute('admin.leads.destroy')
                     <li><form action="{{ route('admin.leads.destroy', $lead) }}" method="POST" data-confirm="Delete lead {{ $lead->reference }}? This cannot be undone.">@csrf @method('DELETE')
                         <button class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete lead</button></form></li>
+                    @endcanroute
                 </ul>
             </div>
-            @endcanroute
+            @endif
         </div>
     </div>
+
+    @if($lead->isSpam())
+        <div class="lx-alert warn"><i class="bi bi-shield-exclamation"></i><div><b>This lead is filed as spam{{ $lead->spam_by ? '' : ' automatically' }}.</b> {{ $lead->spam_reason }} It sends no alerts and is left out of the pipeline, counts and reports.
+            @canroute('admin.leads.spam.restore')<form action="{{ route('admin.leads.spam.restore', $lead) }}" method="POST" class="d-inline">@csrf @method('DELETE')<button class="btn btn-link p-0 align-baseline" style="font-size:inherit;">Not spam: restore it</button></form>@endcanroute</div></div>
+    @endif
 
     {{-- Stage bar: the steps of working the enquiry, then the outcome (won or lost) kept apart --}}
     @php
@@ -233,7 +245,7 @@
                     <form action="{{ route('admin.leads.status', $lead) }}" method="POST">
                         @csrf @method('PATCH')
                         <input type="hidden" name="status" value="{{ $s }}">
-                        <button type="submit" class="ld-st {{ $cls }}" @if($invoiced) title="Invoiced: these steps are locked{{ $lead->invoicedStatusChoices() ? ' (Won or Lost can still be chosen)' : '' }}" @endif @if($closed && !$invoiced) data-confirm="Reopen this lead at “{{ Lead::STATUSES[$s]['label'] }}”?{{ $leadBookings->isNotEmpty() ? ' Booking ' . $wonInfo['booked'] . ' stays: cancel it on the booking page if the deal is off.' : '' }}" @endif @if($closed && !$invoiced) title="Reopen at this step" @endif @disabled(!$canStatus || $lead->status === $s)>
+                        <button type="submit" class="ld-st {{ $cls }}" @if($invoiced) title="Invoiced: these steps are locked{{ $lead->invoicedStatusChoices() ? ' (Confirmed or Lost can still be chosen)' : '' }}" @endif @if($closed && !$invoiced) data-confirm="Reopen this lead at “{{ Lead::STATUSES[$s]['label'] }}”?{{ $leadBookings->isNotEmpty() ? ' Booking ' . $wonInfo['booked'] . ' stays: cancel it on the booking page if the deal is off.' : '' }}" @endif @if($closed && !$invoiced) title="Reopen at this step" @endif @disabled(!$canStatus || $lead->status === $s)>
                             @if($cls === 'done')<i class="bi bi-check2"></i>@elseif($cls === '')<i class="bi bi-circle"></i><i class="bi bi-arrow-right-short go"></i>@endif{{ Lead::STATUSES[$s]['label'] }}
                         </button>
                     </form>
@@ -244,7 +256,7 @@
             <div class="ld-cap" style="padding-left:14px;"><i class="bi bi-flag"></i>Outcome</div>
             <div class="ld-outcome">
                 @if($lead->status === 'won')
-                    <span class="ld-out is-won"><i class="bi bi-trophy"></i>Won{{ $lead->closed_at ? ' · ' . $lead->closed_at->format('d M Y') : '' }}</span>
+                    <span class="ld-out is-won"><i class="bi bi-trophy"></i>Confirmed{{ $lead->closed_at ? ' · ' . $lead->closed_at->format('d M Y') : '' }}</span>
                     @if($invoiced)
                         <span class="ld-out is-inv" title="Invoiced: the stage is locked. Delete the invoice to change it."><i class="bi bi-lock-fill"></i>Invoiced · {{ $invoiceNumbers->join(', ') }}</span>
                     @else
@@ -263,12 +275,12 @@
                     @if($invoiced)<span class="ld-out is-inv" title="Invoiced: the stage is locked. Delete the invoice to change it."><i class="bi bi-lock-fill"></i>Invoiced · {{ $invoiceNumbers->join(', ') }}</span>@endif
                 @else
                     @if($canOutcome)
-                        <button type="button" class="ld-out win" data-won><i class="bi bi-check2-circle"></i>Won</button>
+                        <button type="button" class="ld-out win" data-won><i class="bi bi-check2-circle"></i>Confirmed</button>
                         <button type="button" class="ld-out lose" data-bs-toggle="modal" data-bs-target="#lostModal"><i class="bi bi-x-circle"></i>Lost</button>
                     @else
                         <span class="ld-out" style="color:var(--lx-ink3);">Open</span>
                     @endif
-                    @if($invoiced)<span class="ld-out is-inv" title="Invoiced: only Won or Lost can be chosen now. Delete the invoice to change the stage."><i class="bi bi-receipt"></i>Invoiced · {{ $invoiceNumbers->join(', ') }}</span>@endif
+                    @if($invoiced)<span class="ld-out is-inv" title="Invoiced: only Confirmed or Lost can be chosen now. Delete the invoice to change the stage."><i class="bi bi-receipt"></i>Invoiced · {{ $invoiceNumbers->join(', ') }}</span>@endif
                 @endif
             </div>
         </div>
@@ -292,17 +304,17 @@
 
     {{-- Alerts --}}
     @if($lead->is_decision_overdue)
-        <div class="lx-alert danger"><i class="bi bi-exclamation-triangle"></i><div><b>Decision was due {{ $lead->expected_decision_date->format('d M Y') }}.</b> Call {{ \Illuminate\Support\Str::before($lead->contact_name, ' ') }}, then mark this lead won or lost. @if(auth()->user()->canRoute('admin.leads.activity')) <a href="#" data-log="call">Log call</a>@endif</div></div>
+        <div class="lx-alert danger"><i class="bi bi-exclamation-triangle"></i><div><b>Decision was due {{ $lead->expected_decision_date->format('d M Y') }}.</b> Call {{ \Illuminate\Support\Str::before($lead->contact_name, ' ') }}, then mark this lead confirmed or lost. @if(auth()->user()->canRoute('admin.leads.activity')) <a href="#" data-log="call">Log call</a>@endif</div></div>
     @elseif($lead->is_follow_up_overdue)
         <div class="lx-alert warn"><i class="bi bi-alarm"></i><div>Follow-up was due <b>{{ $lead->next_follow_up_at->format('d M Y, g:i A') }}</b> ({{ $lead->next_follow_up_at->diffForHumans() }}).@if(auth()->user()->canRoute('admin.leads.activity')) <a href="#" data-log="call">Log activity</a>@endif</div></div>
     @endif
     @if($lead->tax_exempt && !$lead->taxDocumentReady())
         @if($lead->taxDetailsMissing())
         <div class="lx-alert warn"><i class="bi bi-buildings"></i><div><b>{{ $vat }} exempt: fill in the {{ implode(' and ', $lead->taxDetailsMissing()) }}.</b>
-            Only companies are exempt, not individuals. Until it is filled in and the exemption document is uploaded, this lead can't be quoted, won, booked, invoiced or paid.</div></div>
+            Only companies are exempt, not individuals. Until it is filled in and the exemption document is uploaded, this lead can't be quoted, confirmed, booked, invoiced or paid.</div></div>
         @else
         <div class="lx-alert warn"><i class="bi bi-file-earmark-lock"></i><div><b>{{ $vat }} exempt: the exemption document isn't uploaded.</b>
-            {{ $lead->tax_exempt_document ? 'Needed: ' . $lead->tax_exempt_document . '. ' : '' }}Until it is, this lead can't be quoted, won, booked, invoiced or paid.
+            {{ $lead->tax_exempt_document ? 'Needed: ' . $lead->tax_exempt_document . '. ' : '' }}Until it is, this lead can't be quoted, confirmed, booked, invoiced or paid.
             @if($canDocs)<a href="#documents" data-open-tab="documents">Upload it in the Documents tab</a>.@else Ask someone with Documents access to upload it.@endif</div></div>
         @endif
     @endif
@@ -344,6 +356,7 @@
                                             </div>
                                             <div class="fw-semibold text-nowrap">{{ $money0($pf->total) }}</div>
                                             @if($canPrint)<a href="{{ route('admin.leads.proformas.show', [$lead, $pf]) }}" target="_blank" class="lx-btn ghost icon sm" title="Print" aria-label="Print {{ $pf->number }}"><i class="bi bi-printer"></i></a>@endif
+                                            @if(isset($attachableDocs['proforma:' . $pf->id]) && $lead->email && auth()->user()->canRoute('admin.leads.emails.store'))<button type="button" class="lx-btn ghost icon sm" data-email-doc="proforma:{{ $pf->id }}" title="Send {{ $pf->number }} by email" aria-label="Send {{ $pf->number }} by email" style="color:#8A6D12;"><i class="bi bi-envelope-paper"></i></button>@endif @if(isset($attachableDocs['proforma:' . $pf->id]) && !$lead->email && auth()->user()->canRoute('admin.leads.emails.store'))<span class="d-inline-block" title="This lead has no email address. Add one under Contact to send {{ $pf->number }} by email."><button type="button" class="lx-btn ghost icon sm" disabled style="opacity:.45;pointer-events:none;"><i class="bi bi-envelope-paper"></i></button></span>@endif
                                             @if($loop->first && $canInvoice)<button type="button" class="lx-btn ghost icon sm" data-bs-toggle="modal" data-bs-target="#leadInvoiceModal" title="Generate invoice from {{ $pf->number }}" aria-label="Generate invoice from {{ $pf->number }}" style="color:#8A6D12;"><i class="bi bi-receipt"></i></button>@endif
                                             @canroute('admin.leads.proformas.destroy')
                                             <form action="{{ route('admin.leads.proformas.destroy', [$lead, $pf]) }}" method="POST" data-confirm="{{ 'Delete proforma ' . $pf->number . '?' . ($onlyOfCurrent ? ' The requirements it locks become editable again.' : '') }}">@csrf @method('DELETE')
@@ -391,6 +404,7 @@
                                     <a href="{{ route('admin.leads.invoices.pdf', [$lead, $leadInvoice]) }}" class="lx-btn ghost icon sm" title="Download PDF" aria-label="Download {{ $leadInvoice->number }} as PDF"><i class="bi bi-file-earmark-pdf"></i></a>
                                     <a href="{{ route('admin.leads.invoices.show', [$lead, $leadInvoice]) }}" target="_blank" class="lx-btn ghost icon sm" title="Open / print" aria-label="Open {{ $leadInvoice->number }}"><i class="bi bi-printer"></i></a>
                                 @endif
+                                @if(isset($attachableDocs['invoice:' . $leadInvoice->id]) && $lead->email && auth()->user()->canRoute('admin.leads.emails.store'))<button type="button" class="lx-btn ghost icon sm" data-email-doc="invoice:{{ $leadInvoice->id }}" title="Send {{ $leadInvoice->number }} by email" aria-label="Send {{ $leadInvoice->number }} by email" style="color:#8A6D12;"><i class="bi bi-envelope-paper"></i></button>@endif @if(isset($attachableDocs['invoice:' . $leadInvoice->id]) && !$lead->email && auth()->user()->canRoute('admin.leads.emails.store'))<span class="d-inline-block" title="This lead has no email address. Add one under Contact to send {{ $leadInvoice->number }} by email."><button type="button" class="lx-btn ghost icon sm" disabled style="opacity:.45;pointer-events:none;"><i class="bi bi-envelope-paper"></i></button></span>@endif
                                 @canroute('admin.leads.invoices.destroy')
                                 <form action="{{ route('admin.leads.invoices.destroy', [$lead, $leadInvoice]) }}" method="POST" data-confirm="Delete {{ $normRecord ? 'the Normalisée record ' . $leadInvoice->displayNumber() : 'invoice ' . $leadInvoice->number }}? {{ $normRecord ? 'The number can be used again.' : 'The number is not reused.' }} The lead's stage can be changed again.">@csrf @method('DELETE')
                                     <button class="lx-btn ghost icon sm" title="Delete" aria-label="Delete {{ $leadInvoice->displayNumber() }}" style="color:#DC2626;"><i class="bi bi-trash"></i></button></form>
@@ -582,7 +596,7 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
 @if($canInvoice && $latestProforma)
 {{-- Generate the lead's invoice from its latest proforma (won, no booking) --}}
 <div class="modal fade" id="leadInvoiceModal" tabindex="-1" aria-labelledby="leadInvoiceTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:12px;">
-    <form method="POST" action="{{ route('admin.leads.invoices.store', $lead) }}" data-confirm="Issue the invoice for {{ $money($latestProforma->total) }}? {{ in_array($lead->status, ['won', 'lost'], true) ? 'The lead\'s stage is locked while it exists.' : 'After this the lead can only be marked Won or Lost.' }}">
+    <form method="POST" action="{{ route('admin.leads.invoices.store', $lead) }}" data-confirm="Issue the invoice for {{ $money($latestProforma->total) }}? {{ in_array($lead->status, ['won', 'lost'], true) ? 'The lead\'s stage is locked while it exists.' : 'After this the lead can only be marked Confirmed or Lost.' }}">
         @csrf
         <input type="hidden" name="proforma_id" value="{{ $latestProforma->id }}">
         <div class="modal-header"><h5 class="modal-title" id="leadInvoiceTitle"><i class="bi bi-receipt me-2"></i>Generate invoice</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
@@ -610,6 +624,9 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
                 </div>
             @endif
         </div>
+        @if($lead->email && auth()->user()->canRoute('admin.leads.emails.store') && auth()->user()->canRoute('admin.leads.invoices.show'))
+        <div class="px-3 pb-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="email_after" value="1" id="liEmail"><label class="form-check-label" for="liEmail">Email the invoice to {{ \Illuminate\Support\Str::before($lead->contact_name, ' ') ?: $lead->contact_name }} after generating <span class="lx-muted lx-small">(opens the email with the PDF attached, nothing is sent until you press Send)</span></label></div></div>
+        @endif
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn text-white" style="background:#C9A227;"><i class="bi bi-receipt me-1"></i>Generate invoice</button></div>
     </form>
 </div></div></div>
@@ -645,8 +662,9 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
 @php
     $emOld = old('_composer') ? true : false;
     $emReopen = $emOld || session('email_error');
+    $emOpenDoc = session('open_email');   // "proforma:12" / "invoice:7": set after generating with "email it"
 @endphp
-<div class="modal fade em-modal lx" id="emailModal" tabindex="-1" aria-labelledby="emailModalTitle" aria-hidden="true" data-reopen="{{ $emReopen ? 1 : 0 }}">
+<div class="modal fade em-modal lx" id="emailModal" tabindex="-1" aria-labelledby="emailModalTitle" aria-hidden="true" data-reopen="{{ $emReopen ? 1 : 0 }}" data-open-doc="{{ $emOpenDoc }}">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" method="POST" action="{{ route('admin.leads.emails.store', $lead) }}" id="emailForm" data-preview="{{ route('admin.leads.emails.preview', $lead) }}" data-default-subject="{{ $replySubject() }}">
             @csrf
@@ -688,6 +706,17 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
                             </select>
                         </div>
                         @endif
+                        @if(!empty($attachableDocs))
+                        <div class="em-field"><label for="emAttach">Attach PDF</label>
+                            <div class="d-flex align-items-center gap-2">
+                                <select name="attach" id="emAttach" class="form-select form-select-sm" data-em-preview>
+                                    <option value="">No attachment</option>
+                                    @foreach($attachableDocs as $ref => $d)<option value="{{ $ref }}" @selected(old('attach') === $ref)>{{ $d['label'] }}</option>@endforeach
+                                </select>
+                                <a href="#" target="_blank" rel="noopener" id="emAttachView" class="lx-small text-nowrap" hidden><i class="bi bi-box-arrow-up-right"></i> View</a>
+                            </div>
+                        </div>
+                        @endif
                         <div class="em-field"><label for="emSubject">Subject</label><input name="subject" id="emSubject" class="form-control form-control-sm" value="{{ old('subject') }}" required maxlength="255" data-em-preview></div>
                         <textarea name="body" id="emBody" class="form-control" required placeholder="Write your message…" data-em-preview>{{ old('body') }}</textarea>
                         <div class="d-flex flex-wrap align-items-center gap-2" id="emQuoteWrap" hidden>
@@ -718,6 +747,7 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
     </div>
 </div>
 <script type="application/json" id="emTemplates">@json($emailTemplates)</script>
+<script type="application/json" id="emDocs">@json($docMessages ?? [])</script>
 @endcanroute
 @endif
 
@@ -1012,6 +1042,10 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
         const replyTo = document.getElementById('emReplyTo'), quoteWrap = document.getElementById('emQuoteWrap');
         const frame = document.getElementById('emPreview'), state = document.getElementById('emPreviewState');
         const templates = JSON.parse(document.getElementById('emTemplates').textContent || '[]');
+        const docs = JSON.parse(document.getElementById('emDocs')?.textContent || '{}');
+        const attach = document.getElementById('emAttach'), attachView = document.getElementById('emAttachView');
+        const syncAttach = () => { const d = attach && docs[attach.value]; if (attachView) { attachView.hidden = !d; if (d) attachView.href = d.print; } };
+        if (attach) attach.addEventListener('change', syncAttach);
         let timer = null, seq = 0;
 
         const preview = async () => {
@@ -1034,6 +1068,7 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
             if (body.value.trim() && body.dataset.dirty && !(await appConfirm('Replace your message with this template?'))) { tplSel.value = ''; return; }
             if (!replyTo.value || !subject.value) subject.value = t.subject;
             body.value = t.body; body.dataset.dirty = '';
+            if (attach && t.attach) { attach.value = t.attach; syncAttach(); }   // "Send proforma" brings the latest proforma along
             queuePreview(); body.focus(); body.setSelectionRange(0, 0);
         });
         body.addEventListener('input', () => { body.dataset.dirty = 1; });
@@ -1049,13 +1084,25 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
             emModal.show();
             preview();
         };
+        // Open with a proforma / invoice attached and its standard text (after generating it, or from its "Send by email" button).
+        const openForDoc = ref => {
+            const d = docs[ref];
+            if (!d) { openComposer(); return; }
+            openComposer();
+            subject.value = d.subject; body.value = d.body; body.dataset.dirty = '';
+            if (attach) { attach.value = ref; syncAttach(); }
+            if (tplSel) tplSel.value = '';
+            preview();
+        };
+        document.querySelectorAll('[data-email-doc]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); openForDoc(b.dataset.emailDoc); }));
+        if (emEl.dataset.openDoc) openForDoc(emEl.dataset.openDoc);
         emEl.addEventListener('shown.bs.modal', () => { body.focus(); });
         document.querySelectorAll('[data-email-compose]').forEach(b => b.addEventListener('click', e => {
             e.preventDefault();
             openComposer({ replyTo: b.dataset.replyTo, subject: b.dataset.subject });
         }));
         form.addEventListener('submit', () => { const s = document.getElementById('emSend'); s.disabled = true; s.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Sending…'; });
-        if (emEl.dataset.reopen === '1') { body.dataset.dirty = 1; openComposer({ keep: true }); }
+        if (emEl.dataset.reopen === '1') { body.dataset.dirty = 1; syncAttach(); openComposer({ keep: true }); }
     }
 
     // ── Sent email viewer ───────────────────────────────────────────

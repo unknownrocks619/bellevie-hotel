@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Invoice;
+use App\Models\InvoiceEmail;
+use App\Models\MailAccount;
+use App\Services\InvoiceMailer;
+use App\Support\Contact;
+use Illuminate\Http\Request;
+
+/** Emailing a booking invoice (to the guest) or a collated invoice (to the company) as a PDF: composer, live preview, send, and the copy as sent. */
+class InvoiceEmailController extends Controller
+{
+    public function __construct(private InvoiceMailer $mailer) {}
+
+    /** The composer modal (fetched by the page, like the booking email composer). */
+    public function composer(Request $request, Invoice $invoice)
+    {
+        $blocker = $this->mailer->blocker($invoice);
+        abort_if($blocker, 422, $blocker);
+        $user = $request->user();
+        $invoice->loadMissing('booking');
+        $r = $this->mailer->recipient($invoice);
+
+        return view('admin.invoices._email-composer', [
+            'invoice'      => $invoice,
+            'kind'         => $this->mailer->kind($invoice),
+            'recipient'    => $r,
+            'toVisible'    => Contact::visible(),
+            'defaults'     => $this->mailer->defaults($invoice, $user),
+            'filename'     => $this->mailer->filename($invoice),
+            'printUrl'     => $invoice->adminUrl(),
+            'mailAccounts' => MailAccount::choicesFor($user),
+            'mailAccount'  => MailAccount::resolveFor($user),
+        ]);
+    }
+
+    /** Rendered HTML for the preview pane (nothing is sent or saved). */
+    public function preview(Request $request, Invoice $invoice)
+    {
+        abort_if($this->mailer->blocker($invoice), 422);
+        $data = $request->validate(['subject' => 'nullable|string|max:255', 'body' => 'nullable|string|max:20000', 'mail_account_id' => 'nullable|integer']);
+        $account = MailAccount::resolveFor($request->user(), $data['mail_account_id'] ?? null);
+
+        return response($this->mailer->render($invoice, $data['subject'] ?: '(no subject)', $data['body'] ?? '', $request->user(), $account));
+    }
+
+    public function send(Request $request, Invoice $invoice)
+    {
+        if ($blocker = $this->mailer->blocker($invoice)) {
+            return back()->with('error', $blocker);
+        }
+        // Without "See emails & phone numbers" the address is never shown or chosen: it goes to the one on file.
+        $stored = $this->mailer->recipient($invoice)['email'];
+        if (!Contact::visible()) {
+            $request->merge(['to' => $stored]);
+        }
+        $data = $request->validate([
+            'to'              => 'required|email|max:255',
+            'subject'         => 'required|string|max:255',
+            'body'            => 'required|string|max:20000',
+            'mail_account_id' => 'nullable|integer',
+        ]);
+        $account = MailAccount::resolveFor($request->user(), $data['mail_account_id'] ?? null);
+
+        try {
+            $this->mailer->send($invoice, $request->user(), $account, $data['to'], $data['subject'], $data['body']);
+        } catch (\Throwable $e) {
+            report($e);
+            return back()->with('error', 'The email could not be sent: ' . $e->getMessage());
+        }
+
+        return back()->with('success', "Invoice {$invoice->number} emailed to " . Contact::email($data['to']) . '.');
+    }
+
+    /** The email exactly as it was sent (shown in an iframe). */
+    public function show(Invoice $invoice, InvoiceEmail $email)
+    {
+        abort_unless($email->invoice_id === $invoice->id, 404);
+
+        return response($email->html)->header('Content-Security-Policy', "default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'");
+    }
+}

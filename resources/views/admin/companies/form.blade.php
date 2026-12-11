@@ -73,6 +73,13 @@
                             @endforeach
                         </div>
                         @error('invoice_type')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-5"><label class="form-label fw-semibold" for="coContract">Contractual amount</label>
+                                <div class="input-group"><span class="input-group-text">{{ \App\Models\Setting::get('currency_symbol', '$') }}</span>
+                                    <input id="coContract" type="number" step="0.01" min="0" name="contract_amount" class="form-control @error('contract_amount') is-invalid @enderror" value="{{ old('contract_amount', $company->contract_amount) }}" placeholder="0.00"></div>
+                                @error('contract_amount')<div class="text-danger small">{{ $message }}</div>@enderror
+                                <div class="form-text">The amount agreed in this company's contract. Leave empty if there is none.</div></div>
+                        </div>
                         <div class="row g-3" id="coCollate">
                             <div class="col-md-5"><label class="form-label fw-semibold" for="coDay">Collated invoice due by</label>
                                 <div class="input-group"><span class="input-group-text">day</span>

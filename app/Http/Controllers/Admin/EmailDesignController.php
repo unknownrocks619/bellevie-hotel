@@ -31,7 +31,7 @@ class EmailDesignController extends Controller
         'thank_you'       => ['Thank you & review', 'Guest · after check-out', 'bi-envelope-heart'],
         'no_show'         => ['No-show apology', 'Guest · marked as a no-show', 'bi-envelope-exclamation'],
         'lead_reply'      => ['Reply to an enquiry', 'Client · sent from a lead', 'bi-reply'],
-        'lead_alert'      => ['Lead alert', 'Staff · new, won, lost, daily reminder', 'bi-bell'],
+        'lead_alert'      => ['Lead alert', 'Staff · new, confirmed, lost, daily reminder', 'bi-bell'],
         'booking_enquiry' => ['Website booking enquiry', 'Staff · a guest booked on the website', 'bi-globe'],
         'doc_sign_link'   => ['Document signing link', 'Signer · sent from a document', 'bi-pen'],
         'doc_sign_code'   => ['Document signing code', 'Signer · sent with the signing link', 'bi-key'],

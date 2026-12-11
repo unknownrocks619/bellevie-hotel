@@ -234,6 +234,12 @@ class Booking extends Model
         return round((float) ($inv ? $inv->pivot->amount : $this->total_amount), 2);
     }
 
+    /** Normalisée (DGI) is only done once money has come in: why a number can't be recorded yet, or null. */
+    public function normaliseeBlocker(): ?string
+    {
+        return $this->payments()->exists() ? null : 'Record a payment on this booking first: a stay is sent to Normalisée only after a payment is recorded.';
+    }
+
     public function amountPaid(): float
     {
         return round((float) $this->payments()->sum('amount'), 2);

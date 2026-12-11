@@ -9,7 +9,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
 
 /**
- * Staff alert for lead events: new enquiry, deal won, deal lost, and the daily
+ * Staff alert for lead events: new enquiry, deal confirmed, deal lost, and the daily
  * follow-up / decision-date reminder digest.
  */
 class LeadAlertMail extends Mailable

@@ -109,6 +109,7 @@
 
                         <form action="{{ route('conference.inquiry') }}" method="POST" novalidate>
                             @csrf
+                            <x-spam-guard />
 
                             <div class="row g-3 mb-3">
                                 <div class="col-sm-6">
@@ -157,6 +158,8 @@
                                           placeholder="Tell us about your event — purpose, preferred layout, catering needs…" required>{{ old('message') }}</textarea>
                                 @error('message')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
+
+                            <x-recaptcha />
 
                             <button type="submit" class="btn w-100 py-3 fw-semibold"
                                     style="background:#C9A227;color:#fff;border:none;border-radius:6px;font-size:1rem;letter-spacing:.04em;">

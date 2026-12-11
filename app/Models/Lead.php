@@ -24,6 +24,7 @@ class Lead extends Model
             'last_contacted_at'      => 'datetime',
             'closed_at'              => 'datetime',
             'reminder_sent_at'       => 'datetime',
+            'spam_at'                => 'datetime',
             'needs_conference'       => 'boolean',
             'tax_exempt'             => 'boolean',
             'tax_document_received'  => 'boolean',
@@ -37,7 +38,7 @@ class Lead extends Model
         'contacted'   => ['label' => 'Contacted',         'color' => '#0dcaf0', 'probability' => 25],
         'quoted'      => ['label' => 'Proforma Sent',     'color' => '#6f42c1', 'probability' => 50],
         'negotiation' => ['label' => 'Negotiation',       'color' => '#fd7e14', 'probability' => 75],
-        'won'         => ['label' => 'Won / Confirmed',   'color' => '#198754', 'probability' => 100],
+        'won'         => ['label' => 'Confirmed',   'color' => '#198754', 'probability' => 100],
         'lost'        => ['label' => 'Lost',              'color' => '#dc3545', 'probability' => 0],
     ];
 
@@ -81,10 +82,13 @@ class Lead extends Model
     public const ORGANIZATION_TYPES = [
         'government'   => 'Government / Ministry',
         'ngo'          => 'NGO',
-        'ingo'         => 'INGO / UN Agency',
+        'ingo'         => 'INGO',
+        'un_agency'    => 'UN Agency',
         'corporate'    => 'Corporate',
-        'embassy'      => 'Embassy / Diplomatic',
-        'travel_agent' => 'Travel Agent / Tour Operator',
+        'embassy'      => 'Embassy',
+        'diplomatic'   => 'Diplomatic',
+        'travel_agent' => 'Travel Agent',
+        'tour_operator'=> 'Tour Operator',
         'education'    => 'Education',
         'individual'   => 'Individual',
         'other'        => 'Other',
@@ -188,7 +192,7 @@ class Lead extends Model
     }
 
     /**
-     * Stages an invoiced lead may still move to: Won or Lost while it is open, nothing once it is closed.
+     * Stages an invoiced lead may still move to: Confirmed or Lost while it is open, nothing once it is closed.
      * (A lead without an invoice can move anywhere.)
      */
     public function invoicedStatusChoices(): array
@@ -214,7 +218,7 @@ class Lead extends Model
     /**
      * Why an invoice can't be issued from this lead right now (null = it can): it must not be lost, have no
      * booking (bookings are invoiced from the booking page), have a proforma and no active invoice.
-     * It doesn't have to be won yet: an invoiced open lead can then only be marked Won or Lost.
+     * It doesn't have to be confirmed yet: an invoiced open lead can then only be marked Confirmed or Lost.
      */
     public function invoiceBlocker(): ?string
     {
@@ -334,6 +338,12 @@ class Lead extends Model
         return round((float) $total, 2);
     }
 
+    /** Normalisée (DGI) is only done once money has come in: why a number can't be recorded yet, or null. */
+    public function normaliseeBlocker(): ?string
+    {
+        return $this->payments()->exists() ? null : 'Record a payment on this lead first: it is sent to Normalisée only after a payment is recorded.';
+    }
+
     public function amountPaid(): float
     {
         return round((float) $this->payments()->sum('amount'), 2);
@@ -448,7 +458,7 @@ class Lead extends Model
     /** Open leads whose follow-up is due, or whose decision date has passed. */
     public function scopeNeedsAttention(Builder $q): Builder
     {
-        return $q->open()->where(function ($q) {
+        return $q->open()->whereNull('leads.spam_at')->where(function ($q) {
             $q->where('next_follow_up_at', '<=', now())
               ->orWhereDate('expected_decision_date', '<', today());
         });
@@ -458,12 +468,53 @@ class Lead extends Model
      * Leads a user may see: everything with the "See all leads" permission (and super admins),
      * otherwise only the leads assigned to them plus unassigned ones they can pick up.
      */
-    public function scopeVisibleTo(Builder $q, ?User $user): Builder
+    public function scopeVisibleTo(Builder $q, ?User $user, bool $withSpam = false): Builder
     {
+        // Spam is filed apart: it never shows in lists, counts, reports or reminders unless asked for.
+        if (!$withSpam) {
+            $q->whereNull('leads.spam_at');
+        }
         if (!$user || $user->hasPermission('leads', 'view_all')) {
             return $q;
         }
         return $q->where(fn ($q) => $q->where('leads.assigned_to', $user->id)->orWhereNull('leads.assigned_to'));
+    }
+
+    public function scopeSpam(Builder $q): Builder
+    {
+        return $q->whereNotNull('leads.spam_at');
+    }
+
+    // ── Spam ────────────────────────────────────────────────────
+    public function isSpam(): bool
+    {
+        return $this->spam_at !== null;
+    }
+
+    /** Why this lead can't be filed as spam (it is real work: confirmed, quoted, booked, invoiced, paid), or null. */
+    public function spamBlocker(): ?string
+    {
+        if ($this->isSpam()) {
+            return null;
+        }
+        if ($this->status === 'won' || $this->booking_id || $this->activeBookings()->exists()) {
+            return 'A lead that was confirmed or has a booking is not spam.';
+        }
+        if ($this->proformas()->exists() || $this->payments()->exists() || $this->invoices()->exists()) {
+            return 'A lead with a proforma, invoice or payment is not spam.';
+        }
+        return null;
+    }
+
+    /** File the lead as spam. $by = the staff member, null when detected automatically. */
+    public function markSpam(string $reason, ?int $by = null): void
+    {
+        $this->forceFill(['spam_at' => now(), 'spam_reason' => mb_substr($reason, 0, 500), 'spam_by' => $by])->save();
+    }
+
+    public function restoreFromSpam(): void
+    {
+        $this->forceFill(['spam_at' => null, 'spam_reason' => null, 'spam_by' => null])->save();
     }
 
     // ── Helpers ─────────────────────────────────────────────────
@@ -508,7 +559,7 @@ class Lead extends Model
         return self::STATUSES[$this->status]['color'] ?? '#6c757d';
     }
 
-    /** What the "Won" pop-up needs: the rooms that become bookings and whether the lead's dates are still needed. */
+    /** What the "Confirmed" pop-up needs: the rooms that become bookings and whether the lead's dates are still needed. */
     public function wonDates(): array
     {
         $rooms = $this->items->where('category', 'room');
@@ -549,9 +600,9 @@ class Lead extends Model
             'pct'   => (int) round($step / $of * 100),
             'lost'  => $lost,
             'won'   => $this->status === 'won',
-            // Won is the outcome, not a step: open leads count the 4 working steps.
+            // Confirmed is the outcome, not a step: open leads count the 4 working steps.
             'label' => $lost ? ($stage ? 'Lost at ' . self::STATUSES[$stage]['label'] : 'Lost')
-                : ($this->status === 'won' ? 'Won' : 'Step ' . $step . ' of ' . ($of - 1) . ' · outcome open'),
+                : ($this->status === 'won' ? 'Confirmed' : 'Step ' . $step . ' of ' . ($of - 1) . ' · outcome open'),
         ];
     }
 

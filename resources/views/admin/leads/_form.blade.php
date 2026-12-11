@@ -356,7 +356,7 @@
                     <label class="form-label" for="leadStatus">Stage</label>
                     @php
                         $__invoiced = ($lead->exists ?? false) && $lead->isInvoiced();
-                        // Invoiced: an open lead may only become Won or Lost; a closed one is locked.
+                        // Invoiced: an open lead may only become Confirmed or Lost; a closed one is locked.
                         $__allowed = $__invoiced ? array_merge([$lead->status], $lead->invoicedStatusChoices()) : array_keys(Lead::STATUSES);
                         $__locked = $__invoiced && count($__allowed) === 1;
                     @endphp
@@ -367,7 +367,7 @@
                             @endif
                         @endforeach
                     </select>
-                    @if($__invoiced)<div class="small text-muted mt-1"><i class="bi bi-lock-fill"></i> Invoiced ({{ $lead->invoiceNumbers()->join(', ') }}): {{ $__locked ? 'the stage is locked.' : 'only Won or Lost can be chosen.' }}</div>@endif
+                    @if($__invoiced)<div class="small text-muted mt-1"><i class="bi bi-lock-fill"></i> Invoiced ({{ $lead->invoiceNumbers()->join(', ') }}): {{ $__locked ? 'the stage is locked.' : 'only Confirmed or Lost can be chosen.' }}</div>@endif
                     <div class="mt-3" id="lostReasonWrap" style="display:none;">
                         <label class="form-label" for="lfLost">Lost reason</label>
                         <select name="lost_reason" id="lfLost" class="form-select @error('lost_reason') is-invalid @enderror">
@@ -607,7 +607,7 @@
 
     const st = document.getElementById('leadStatus');
 
-    // Saving with the stage set to Won asks about the booking, like the Won button does.
+    // Saving with the stage set to Confirmed asks about the booking, like the Confirmed button does.
     const leadForm = st.form;
     const wasWon = {{ $lead->exists && $lead->status === 'won' ? 'true' : 'false' }};
     let asked = false;

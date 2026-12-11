@@ -78,6 +78,14 @@ class PaymentsInvoicesTest extends TestCase
         ]);
     }
 
+    /** Normalisée only after a payment is recorded: a minimal payment on the booking. */
+    private function paid(Booking $b, float $amount = 10): Booking
+    {
+        BookingPayment::create(['booking_id' => $b->id, 'amount' => $amount, 'paid_at' => today(), 'method' => 'cash', 'reference' => uniqid('PV-')]);
+
+        return $b;
+    }
+
     private function pay(User $u, Booking $b, array $data)
     {
         return $this->actingAs($u)->post(route('admin.bookings.payments.store', $b), $data + ['paid_at' => today()->toDateString()]);
@@ -202,7 +210,7 @@ class PaymentsInvoicesTest extends TestCase
     public function test_send_to_normalisee_records_unique_number_and_locks(): void
     {
         $admin = $this->admin();
-        $b = $this->booking();
+        $b = $this->paid($this->booking());
         $this->actingAs($admin)->post(route('admin.invoices.booking-normalisee', $b), ['normalisee_number' => 'DGI-001', 'normalisee_date' => today()->toDateString(), 'amount' => 232])
             ->assertRedirect()->assertSessionHas('success');
         $inv = $b->fresh()->invoice;
@@ -214,7 +222,7 @@ class PaymentsInvoicesTest extends TestCase
         $this->assertEquals(232, $b->fresh()->amountDue());
 
         // The same number can't go on another booking.
-        $other = $this->booking();
+        $other = $this->paid($this->booking());
         $this->actingAs($admin)->post(route('admin.invoices.booking-normalisee', $other), ['normalisee_number' => 'DGI-001', 'normalisee_date' => today()->toDateString(), 'amount' => 200])
             ->assertSessionHasErrorsIn('normalisee', ['normalisee_number']);
         $this->assertFalse($other->fresh()->isInvoiced());
@@ -228,9 +236,53 @@ class PaymentsInvoicesTest extends TestCase
         $this->assertSame('DGI-001', $inv->normalisee_number);
     }
 
+    public function test_normalisee_needs_a_recorded_payment(): void
+    {
+        $admin = $this->admin();
+        $b = $this->booking();
+        $send = ['normalisee_number' => 'NP-1', 'normalisee_date' => today()->toDateString(), 'amount' => 200];
+
+        // No payment: the page hides the button and every way of recording a number refuses.
+        $this->actingAs($admin)->get(route('admin.bookings.show', $b))->assertOk()->assertDontSee('data-open-dgi="booking-' . $b->id . '"', false)->assertSee('record a payment first');
+        $this->actingAs($admin)->post(route('admin.invoices.booking-normalisee', $b), $send)->assertSessionHas('error', fn ($m) => str_contains($m, 'payment'));
+        $this->assertNull($b->fresh()->invoice);
+        $this->actingAs($admin)->post(route('admin.bookings.invoice.store', $b), ['issue_date' => today()->toDateString(), 'tax_rate' => 0, 'normalisee_number' => 'NP-1', 'normalisee_date' => today()->toDateString()])
+            ->assertSessionHasErrors('normalisee_number');
+        $this->assertNull($b->fresh()->invoice);
+
+        // An invoice without a number can't get one either, until a payment is recorded.
+        $this->actingAs($admin)->post(route('admin.bookings.invoice.store', $b), ['issue_date' => today()->toDateString(), 'tax_rate' => 0])->assertSessionHas('success');
+        $inv = $b->fresh()->invoice;
+        $this->actingAs($admin)->patch(route('admin.invoices.normalisee', $inv), ['normalisee_number' => 'NP-1', 'normalisee_date' => today()->toDateString()])->assertSessionHas('error');
+        $this->assertNull($inv->fresh()->normalisee_number);
+
+        $this->paid($b);
+        $this->actingAs($admin)->get(route('admin.bookings.show', $b))->assertSee('data-open-dgi="invoice-' . $inv->id . '"', false);
+        $this->actingAs($admin)->patch(route('admin.invoices.normalisee', $inv), ['normalisee_number' => 'NP-1', 'normalisee_date' => today()->toDateString()])->assertSessionHas('success');
+        $this->assertSame('NP-1', $inv->fresh()->normalisee_number);
+    }
+
+    public function test_collated_normalisee_needs_a_paid_stay(): void
+    {
+        $admin = $this->admin();
+        $co = $this->company('collate');
+        $month = today()->subMonthNoOverflow();
+        $b = $this->booking(['company_id' => $co->id, 'check_in' => $month->copy()->day(3), 'check_out' => $month->copy()->day(5), 'collate_queued_at' => now()]);
+        $params = ['company_id' => $co->id, 'from' => $month->format('Y-m'), 'to' => $month->format('Y-m'), 'mode' => 'B', 'booking_ids' => [$b->id], 'issue_date' => today()->toDateString()];
+
+        $this->actingAs($admin)->post(route('admin.invoices.collate'), $params + ['normalisee_number' => 'COL-9', 'normalisee_date' => today()->toDateString()])->assertSessionHasErrors('normalisee_number');
+        $this->assertSame(0, Invoice::where('company_id', $co->id)->count());
+
+        $this->actingAs($admin)->post(route('admin.invoices.collate'), $params)->assertSessionHas('success');
+        $inv = Invoice::where('company_id', $co->id)->firstOrFail();
+        $this->actingAs($admin)->patch(route('admin.invoices.normalisee', $inv), ['normalisee_number' => 'COL-9', 'normalisee_date' => today()->toDateString()])->assertSessionHas('error');
+        $this->paid($b);
+        $this->actingAs($admin)->patch(route('admin.invoices.normalisee', $inv->fresh()), ['normalisee_number' => 'COL-9', 'normalisee_date' => today()->toDateString()])->assertSessionHas('success');
+    }
+
     public function test_amending_a_number_needs_permission(): void
     {
-        $b = $this->booking();
+        $b = $this->paid($this->booking());
         $this->actingAs($this->admin())->post(route('admin.bookings.invoice.store', $b), ['issue_date' => today()->toDateString(), 'tax_rate' => 0]);
         $inv = $b->fresh()->invoice;
 
@@ -250,7 +302,7 @@ class PaymentsInvoicesTest extends TestCase
     public function test_deleted_invoice_number_can_be_reused(): void
     {
         $admin = $this->admin();
-        $b = $this->booking();
+        $b = $this->paid($this->booking());
         $this->actingAs($admin)->post(route('admin.invoices.booking-normalisee', $b), ['normalisee_number' => 'R-1', 'normalisee_date' => today()->toDateString(), 'amount' => 200]);
         $this->actingAs($admin)->delete(route('admin.bookings.invoice.destroy', $b))->assertSessionHas('success');
         $this->assertFalse($b->fresh()->isInvoiced());
@@ -279,7 +331,7 @@ class PaymentsInvoicesTest extends TestCase
         $admin = $this->admin();
         $co = $this->company('collate');
         $month = today()->subMonthNoOverflow();
-        $q1 = $this->booking(['company_id' => $co->id, 'check_in' => $month->copy()->day(3), 'check_out' => $month->copy()->day(5), 'collate_queued_at' => now()]);
+        $q1 = $this->paid($this->booking(['company_id' => $co->id, 'check_in' => $month->copy()->day(3), 'check_out' => $month->copy()->day(5), 'collate_queued_at' => now()]));
         $q2 = $this->booking(['company_id' => $co->id, 'check_in' => $month->copy()->day(10), 'check_out' => $month->copy()->day(12), 'collate_queued_at' => now(), 'discount_amount' => 20, 'total_amount' => 180]);
         $notQueued = $this->booking(['company_id' => $co->id, 'check_in' => $month->copy()->day(14), 'check_out' => $month->copy()->day(16)]);
 

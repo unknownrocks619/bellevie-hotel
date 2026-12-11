@@ -60,7 +60,7 @@
                             <div class="row g-3">
                                 <div class="col-sm-6"><label class="form-label small fw-semibold" for="clIssue">Issue date <span class="text-danger">*</span></label><input type="date" id="clIssue" name="issue_date" class="form-control" value="{{ now()->toDateString() }}" required></div>
                                 @if($canNrm)
-                                <div class="col-sm-6"><label class="form-label small fw-semibold" for="clNrm">Normalisée number <span class="text-muted fw-normal">· optional</span></label><input id="clNrm" name="normalisee_number" maxlength="60" class="form-control" placeholder="Add now or later"><input type="hidden" name="normalisee_date" id="clNrmDate" value="{{ now()->toDateString() }}"></div>
+                                <div class="col-sm-6"><label class="form-label small fw-semibold" for="clNrm">Normalisée number <span class="text-muted fw-normal">· optional, needs a payment on one of the stays</span></label><input id="clNrm" name="normalisee_number" maxlength="60" class="form-control" placeholder="Add now or later"><input type="hidden" name="normalisee_date" id="clNrmDate" value="{{ now()->toDateString() }}"></div>
                                 @endif
                                 <div class="col-sm-6"><label class="form-label small fw-semibold" for="clNotes">Notes</label><textarea id="clNotes" name="notes" rows="2" class="form-control" maxlength="3000" placeholder="PO number, contact…"></textarea></div>
                                 <div class="col-sm-6"><label class="form-label small fw-semibold" for="clTerms">Terms</label><textarea id="clTerms" name="terms" rows="2" class="form-control" maxlength="5000">{{ \App\Models\Setting::get('invoice_terms', 'Thank you for your business.') }}</textarea></div>
@@ -81,7 +81,8 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <span class="me-auto small text-muted"><i class="bi bi-lock me-1"></i>The stays are locked once the collated invoice is issued.</span>
+                <span class="me-auto small text-muted"><i class="bi bi-lock me-1"></i>The stays are locked once the collated invoice is issued.
+                    @canroute('admin.invoices.email-composer')<label class="d-block mt-1 text-dark"><input class="form-check-input me-1" type="checkbox" name="email_after" value="1"> Email it to the company after generating</label>@endcanroute</span>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button class="btn text-white" style="background:#C9A227;" id="clSubmit" disabled><i class="bi bi-receipt me-1"></i>Generate collated invoice</button>
             </div>

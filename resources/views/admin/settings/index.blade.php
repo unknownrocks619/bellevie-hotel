@@ -675,7 +675,7 @@
                                 value="{{ old('lead_alert_email', $settings['lead_alert_email'] ?? '') }}"
                                 placeholder="sales@yourhotel.com — falls back to the Booking Enquiry Email">
                             @error('lead_alert_email')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                            <small class="text-muted">Receives new-enquiry alerts, deal won / lost alerts and the daily 9:00 follow-up reminder.
+                            <small class="text-muted">Receives new-enquiry alerts, deal confirmed / lost alerts and the daily 9:00 follow-up reminder.
                                 The reminder needs the Laravel scheduler running (<code>* * * * * php artisan schedule:run</code> in cron).</small>
                         </div>
 
