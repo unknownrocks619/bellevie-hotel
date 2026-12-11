@@ -697,7 +697,11 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
                         <div class="em-field"><label for="emTo">To</label><input type="text" id="emTo" class="form-control form-control-sm" value="@contactEmail($lead->email)" readonly disabled title="Sent to the lead's email address"></div>
                         @endcontacts
                         @php $__sysCc = \App\Support\MailCc::current($lead->email); @endphp
+                        @if(auth()->user()->isSuperAdmin())
+                        <div class="em-field"><label for="emCc">Cc</label><input type="text" name="cc" id="emCc" class="form-control form-control-sm" value="{{ old('cc', implode(', ', $__sysCc)) }}" placeholder="Add addresses, separated by commas" autocomplete="off" title="Only you (super admin) can change the Cc: the system Cc is prefilled and can be removed for this email."></div>
+                        @else
                         <div class="em-field"><label for="emCc">Cc</label><input type="text" id="emCc" class="form-control form-control-sm" value="{{ implode(', ', $__sysCc) }}" placeholder="None — set “CC every outgoing email” in Settings → Email / SMTP" readonly disabled title="Set in Settings → Email / SMTP"></div>
+                        @endif
                         @if($emailTemplates->isNotEmpty())
                         <div class="em-field"><label for="emTpl">Template</label>
                             <select id="emTpl" class="form-select form-select-sm">

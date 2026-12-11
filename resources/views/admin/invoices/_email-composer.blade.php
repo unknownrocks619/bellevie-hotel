@@ -34,7 +34,11 @@
                                 @if($toVisible)<input type="email" name="to" id="{{ $id }}To" class="form-control form-control-sm" value="{{ old('to', $recipient['email']) }}" required>
                                 @else<input type="text" id="{{ $id }}To" class="form-control form-control-sm" value="{{ \App\Support\Contact::email($recipient['email']) }}" readonly disabled title="Sent to the address on file">@endif
                             </div>
+                            @if(auth()->user()->isSuperAdmin())
+                            <div class="bm-field"><label for="{{ $id }}Cc">Cc</label><input type="text" name="cc" id="{{ $id }}Cc" class="form-control form-control-sm" value="{{ old('cc', implode(', ', $__cc)) }}" placeholder="Add addresses, separated by commas" autocomplete="off" title="Only you (super admin) can change the Cc: the system Cc is prefilled and can be removed for this email."></div>
+                            @else
                             <div class="bm-field"><label>Cc</label><input type="text" class="form-control form-control-sm" value="{{ implode(', ', $__cc) }}" placeholder="None — set “CC every outgoing email” in Settings → Email / SMTP" readonly disabled title="Set in Settings → Email / SMTP"></div>
+                            @endif
                             <div class="bm-field"><label>PDF</label>
                                 <div class="d-flex align-items-center gap-2 small"><i class="bi bi-file-earmark-pdf text-danger"></i><span>{{ $filename }}</span>
                                     @if($printUrl)<a href="{{ $printUrl }}" target="_blank" rel="noopener" class="text-nowrap"><i class="bi bi-box-arrow-up-right"></i> View</a>@endif</div>

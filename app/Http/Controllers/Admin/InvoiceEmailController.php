@@ -62,11 +62,16 @@ class InvoiceEmailController extends Controller
             'subject'         => 'required|string|max:255',
             'body'            => 'required|string|max:20000',
             'mail_account_id' => 'nullable|integer',
+            'cc'              => ['nullable', 'string', 'max:500', function ($attr, $value, $fail) {
+                foreach (preg_split('/[\s,;]+/', (string) $value, -1, PREG_SPLIT_NO_EMPTY) as $addr) {
+                    if (!filter_var($addr, FILTER_VALIDATE_EMAIL)) { $fail("\"{$addr}\" is not a valid email address."); }
+                }
+            }],
         ]);
         $account = MailAccount::resolveFor($request->user(), $data['mail_account_id'] ?? null);
 
         try {
-            $this->mailer->send($invoice, $request->user(), $account, $data['to'], $data['subject'], $data['body']);
+            $this->mailer->send($invoice, $request->user(), $account, $data['to'], $data['subject'], $data['body'], $request->has('cc') ? (string) ($data['cc'] ?? '') : null);
         } catch (\Throwable $e) {
             report($e);
             return back()->with('error', 'The email could not be sent: ' . $e->getMessage());

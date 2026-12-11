@@ -135,16 +135,16 @@ class InvoiceMailer
     }
 
     /** Send it (To / Cc / From as the lead emails) and record it. Throws when the mail can't be sent: nothing is recorded then. */
-    public function send(Invoice $invoice, User $sender, ?MailAccount $account, string $to, string $subject, string $body): InvoiceEmail
+    public function send(Invoice $invoice, User $sender, ?MailAccount $account, string $to, string $subject, string $body, ?string $postedCc = null): InvoiceEmail
     {
         $html = $this->render($invoice, $subject, $body, $sender, $account);
         $bytes = $this->pdf->render($invoice);
         $fromAddress = $account?->from_address ?: config('mail.from.address');
         $fromName = $account?->from_name ?: config('mail.from.name');
-        $cc = \App\Support\MailCc::current($to);
+        $cc = \App\Support\MailCc::forSender($sender, $postedCc, $to);   // a super admin may have changed it in the composer
         $name = $this->filename($invoice);
 
-        ($account ? $account->mailer() : Mail::mailer())->html($html, function ($m) use ($to, $fromAddress, $fromName, $subject, $cc, $account, $bytes, $name) {
+        \App\Support\MailCc::sendingOwn(fn () => ($account ? $account->mailer() : Mail::mailer())->html($html, function ($m) use ($to, $fromAddress, $fromName, $subject, $cc, $account, $bytes, $name) {
             $m->to($to)->from($fromAddress, $fromName)->subject($subject)->attachData($bytes, $name, ['mime' => 'application/pdf']);
             if ($cc) {
                 $m->cc($cc);
@@ -152,7 +152,7 @@ class InvoiceMailer
             if ($account?->reply_to) {
                 $m->replyTo($account->reply_to, $fromName);
             }
-        });
+        }));
 
         $email = InvoiceEmail::create([
             'invoice_id' => $invoice->id, 'user_id' => $sender->id, 'mail_account_id' => $account?->id,

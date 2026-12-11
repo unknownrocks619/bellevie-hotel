@@ -121,15 +121,15 @@ class EmailTemplate extends Model
     /**
      * Build the shortcode replacement values for a given booking.
      */
-    public static function dataForBooking(Booking $booking): array
+    public static function dataForBooking(Booking $booking, ?\App\Models\BookingPerson $person = null): array
     {
         return [
             'booking_reference' => $booking->booking_reference,
-            'first_name'        => $booking->guest_first_name,
-            'last_name'         => $booking->guest_last_name,
+            'first_name'        => $person ? $person->first_name : $booking->guest_first_name,
+            'last_name'         => $person ? $person->last_name : $booking->guest_last_name,
             'booking_date'      => optional($booking->check_in)->format('F d, Y'),
             'total_guest'       => $booking->adults + $booking->children,
-            'room_name'         => $booking->room->name ?? '',
+            'room_name'         => $booking->stayLines()->pluck('room')->unique()->join(', '),
             'user'              => auth()->user()->name ?? 'Bellevie Hotel Team',
             'check_out_date'    => optional($booking->check_out)->format('F d, Y'),
             'review_link'       => $booking->reviewUrl('link'),
@@ -155,9 +155,9 @@ class EmailTemplate extends Model
      * Render this template's subject/body against a booking, returning
      * ['subject' => ..., 'body' => ...] with shortcodes replaced.
      */
-    public function renderForBooking(Booking $booking): array
+    public function renderForBooking(Booking $booking, ?\App\Models\BookingPerson $person = null): array
     {
-        $data = self::dataForBooking($booking);
+        $data = self::dataForBooking($booking, $person);
 
         return [
             'subject' => self::replaceShortcodes($this->subject, $data),

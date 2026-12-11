@@ -182,11 +182,11 @@ class LeadMailer
         $pdf = $attachment ? $this->attachmentBytes($attachment) : null;
         $fromAddress = $account?->from_address ?: config('mail.from.address');
         $fromName = $account?->from_name ?: config('mail.from.name');
-        // Cc is not editable: it is the system-wide "CC every outgoing email" setting (Settings → Email / SMTP).
-        $cc = \App\Support\MailCc::current($data['to']);
+        // Cc is the system-wide "CC every outgoing email" setting (Settings → Email / SMTP); only a super admin may change it here.
+        $cc = \App\Support\MailCc::forSender($sender, array_key_exists('cc', $data) ? (string) ($data['cc'] ?? '') : null, $data['to']);
 
         $mailer = $account ? $account->mailer() : Mail::mailer();
-        $mailer->html($html, function ($m) use ($data, $fromAddress, $fromName, $cc, $account, $pdf, $attachment) {
+        \App\Support\MailCc::sendingOwn(fn () => $mailer->html($html, function ($m) use ($data, $fromAddress, $fromName, $cc, $account, $pdf, $attachment) {
             $m->to($data['to'])->from($fromAddress, $fromName)->subject($data['subject']);
             if ($pdf !== null) {
                 $m->attachData($pdf, $attachment['filename'], ['mime' => 'application/pdf']);
@@ -197,7 +197,7 @@ class LeadMailer
             if ($account?->reply_to) {
                 $m->replyTo($account->reply_to, $fromName);
             }
-        });
+        }));
 
         $email = LeadEmail::create([
             'lead_id'              => $lead->id,

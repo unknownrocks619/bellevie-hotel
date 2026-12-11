@@ -38,8 +38,8 @@
             'phone' => \App\Support\Contact::phone($b->guest_phone),
             'mailto' => $seeContacts ? $b->guest_email : null,
             'tel' => $seeContacts ? $b->guest_phone : null,
-            'room' => $b->room->name ?? '—',
-            'roomNo' => $b->room->room_number ?? null,
+            'room' => $b->hasSeveralPeople() ? $b->people->map(fn ($p) => $p->full_name . ': ' . ($p->room->name ?? '—') . ' (' . $p->check_in->format('d M') . ' – ' . $p->check_out->format('d M') . ')')->join('; ') : ($b->room->name ?? '—'),
+            'roomNo' => $b->hasSeveralPeople() ? null : ($b->room->room_number ?? null),
             'in' => $b->check_in->format('D, d M Y'),
             'out' => $b->check_out->format('D, d M Y'),
             'nights' => (int) $b->nights,
@@ -302,21 +302,20 @@
                             @php
                                 // Lay the stays out in lanes; a second lane only happens when stays overlap (double booking).
                                 $lanes = []; $bars = []; $clash = false;
-                                foreach ($bookings->where('room_id', $room->id) as $b) {
-                                    $s = $from->diffInDays($b->check_in, false);
-                                    $e = $from->diffInDays($b->check_out, false);
+                                foreach ($stays->where('room_id', $room->id) as $p) {
+                                    $b = $p->booking;
+                                    $s = $from->diffInDays($p->check_in, false);
+                                    $e = $from->diffInDays($p->check_out, false);
                                     $lane = 0;
                                     while (isset($lanes[$lane]) && $lanes[$lane] > $s) { $lane++; }
                                     $lanes[$lane] = max($e, $lanes[$lane] ?? $e);
                                     $isLive = $live($b);
-                                    if ($lane > 0 && $isLive) { $clash = true; }
-                                    $bars[] = compact('b', 's', 'e', 'lane', 'isLive');
+                                    $bars[] = compact('p', 'b', 's', 'e', 'lane', 'isLive');
                                 }
-                                if ($clash) {
-                                    // Mark every live stay that shares a night with another one.
-                                    foreach ($bars as $i => $x) {
-                                        $bars[$i]['clash'] = $x['isLive'] && collect($bars)->contains(fn ($y) => $y['b']->id !== $x['b']->id && $y['isLive'] && $y['s'] < $x['e'] && $x['s'] < $y['e']);
-                                    }
+                                // Mark every live stay that shares a night with a stay of another booking (people of one booking may share a room).
+                                foreach ($bars as $i => $x) {
+                                    $bars[$i]['clash'] = $x['isLive'] && collect($bars)->contains(fn ($y) => $y['b']->id !== $x['b']->id && $y['isLive'] && $y['s'] < $x['e'] && $x['s'] < $y['e']);
+                                    $clash = $clash || $bars[$i]['clash'];
                                 }
                                 $laneCount = max(1, count($lanes));
                             @endphp
@@ -336,17 +335,17 @@
                                     @endforeach
                                     @foreach($bars as $x)
                                         @php
-                                            $b = $x['b'];
+                                            $b = $x['b']; $p = $x['p'];
                                             $st = Booking::STATUS_STYLES[$b->status] ?? ['bg' => '#F3F4F6', 'fg' => '#4B5563'];
                                             $left = max($x['s'] + 0.5, 0);
                                             $right = min($x['e'] + 0.5, $n);
-                                            $name = trim($b->guest_first_name . ' ' . $b->guest_last_name);
+                                            $name = $p->full_name;
                                             $cls = trim(($b->status === 'pending' ? 'pend ' : '') . (!$x['isLive'] ? 'dead ' : '') . ($x['s'] + 0.5 < 0 ? 'cl ' : '') . ($x['e'] + 0.5 > $n ? 'cr ' : '') . (!empty($x['clash']) ? 'clash' : ''));
                                         @endphp
                                         <button type="button" class="bc-bk {{ $cls }}" data-b="{{ $idx[$b->id] }}"
                                             style="--bg:{{ $st['bg'] }};--fg:{{ $st['fg'] }};left:calc(var(--dw) * {{ $left }} + 2px);width:calc(var(--dw) * {{ $right - $left }} - 4px);top:{{ 6 + $x['lane'] * 30 }}px;"
-                                            aria-label="{{ $name }}, {{ $b->check_in->format('d M') }} to {{ $b->check_out->format('d M') }}, {{ Booking::STATUSES[$b->status] ?? $b->status }}">
-                                            <span class="nm">{{ $name }}</span>@if($right - $left >= 3)<span class="ni">{{ $b->nights }}n</span>@endif
+                                            aria-label="{{ $name }}, {{ $p->check_in->format('d M') }} to {{ $p->check_out->format('d M') }}, {{ Booking::STATUSES[$b->status] ?? $b->status }}">
+                                            <span class="nm">{{ $name }}</span>@if($right - $left >= 3)<span class="ni">{{ $p->nights }}n</span>@endif
                                         </button>
                                     @endforeach
                                     @if($todayIdx !== null && $todayIdx >= 0 && $todayIdx < $n)<span class="bc-now" style="left:calc(var(--dw) * {{ $todayIdx + 0.5 }} - 1px);"></span>@endif
@@ -376,15 +375,15 @@
                 @foreach($days as $d)
                     @php
                         $ds = $d->toDateString();
-                        $arr = $bookings->filter(fn ($b) => $b->check_in->toDateString() === $ds);
-                        $dep = $bookings->filter(fn ($b) => $b->check_out->toDateString() === $ds);
+                        $arr = $stays->filter(fn ($p) => $p->check_in->toDateString() === $ds);
+                        $dep = $stays->filter(fn ($p) => $p->check_out->toDateString() === $ds);
                         $o = $occupied[$ds] ?? 0;
                         $dayData = [
                             'label' => $d->format('l, d F Y'),
                             'date' => $ds,
-                            'arr' => $arr->map(fn ($b) => $idx[$b->id])->values(),
-                            'dep' => $dep->map(fn ($b) => $idx[$b->id])->values(),
-                            'stay' => $bookings->filter(fn ($b) => $b->check_in->lt($d) && $b->check_out->gt($d))->map(fn ($b) => $idx[$b->id])->values(),
+                            'arr' => $arr->map(fn ($p) => $idx[$p->booking_id])->unique()->values(),
+                            'dep' => $dep->map(fn ($p) => $idx[$p->booking_id])->unique()->values(),
+                            'stay' => $stays->filter(fn ($p) => $p->check_in->lt($d) && $p->check_out->gt($d))->map(fn ($p) => $idx[$p->booking_id])->unique()->values(),
                             'occ' => $o,
                         ];
                     @endphp
@@ -392,9 +391,9 @@
                         aria-label="{{ $d->format('l d F') }}: {{ $arr->count() }} arrivals, {{ $dep->count() }} departures, {{ $o }} rooms occupied">
                         <div class="bc-dtop"><span class="bc-dn">{{ $d->format('j') }}</span>@if($o)<span class="bc-docc">{{ $o }}/{{ $activeRooms }}</span>@endif</div>
                         <div class="bc-dbar"><b style="width:{{ min(100, round($o / $activeRooms * 100)) }}%;"></b></div>
-                        @foreach($arr->take(3) as $b)
-                            @php $st = Booking::STATUS_STYLES[$b->status] ?? ['bg' => '#F3F4F6', 'fg' => '#4B5563']; @endphp
-                            <span class="bc-ev" style="--bg:{{ $st['bg'] }};--fg:{{ $st['fg'] }};{{ $live($b) ? '' : 'text-decoration:line-through;' }}"><i class="bi bi-box-arrow-in-right"></i><span>{{ trim($b->guest_first_name . ' ' . $b->guest_last_name) }}</span></span>
+                        @foreach($arr->take(3) as $p)
+                            @php $b = $p->booking; $st = Booking::STATUS_STYLES[$b->status] ?? ['bg' => '#F3F4F6', 'fg' => '#4B5563']; @endphp
+                            <span class="bc-ev" style="--bg:{{ $st['bg'] }};--fg:{{ $st['fg'] }};{{ $live($b) ? '' : 'text-decoration:line-through;' }}"><i class="bi bi-box-arrow-in-right"></i><span>{{ $p->full_name }}</span></span>
                         @endforeach
                         @if($arr->count() > 3)<span class="bc-more">+{{ $arr->count() - 3 }} more</span>@endif
                         @if($dep->isNotEmpty())<div class="bc-dfoot"><span><i class="bi bi-box-arrow-right me-1"></i>{{ $dep->count() }} {{ Str::plural('departure', $dep->count()) }}</span></div>@endif

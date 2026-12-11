@@ -16,7 +16,7 @@
 <div class="modal fade" id="invoiceModal" tabindex="-1" aria-labelledby="invoiceModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" method="POST" action="{{ route('admin.bookings.invoice.store', $booking) }}" id="invoiceForm" style="border-radius:12px;"
-              data-amount="{{ (float) $draft['line']['amount'] }}" data-inclusive="{{ $draft['line']['vat_inclusive'] ? 1 : 0 }}" data-exempt="{{ $draft['tax_exempt'] ? 1 : 0 }}" data-exempt-rate="{{ (float) \App\Models\Setting::get('tax_rate', 10) }}" data-booked-discount="{{ (float) $booking->discount_amount }}" data-currency="{{ $currency }}">
+              data-amount="{{ round(array_sum(array_column($draft['lines'], 'amount')), 2) }}" data-lines="{{ json_encode(array_map(fn ($l) => ['a' => (float) $l['amount'], 'i' => (bool) $l['vat_inclusive']], $draft['lines'])) }}" data-exempt="{{ $draft['tax_exempt'] ? 1 : 0 }}" data-exempt-rate="{{ (float) \App\Models\Setting::get('tax_rate', 10) }}" data-booked-discount="{{ (float) $booking->discount_amount }}" data-currency="{{ $currency }}">
             @csrf
             <div class="modal-header"><h5 class="modal-title" id="invoiceModalTitle"><i class="bi bi-receipt me-2"></i>Generate invoice</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body">
@@ -29,15 +29,17 @@
                     <table class="w-100 inv-items small" style="min-width:720px;">
                         <thead><tr><th style="width:170px;">Type</th><th>Description</th><th style="width:90px;">Qty</th><th style="width:90px;">Days</th><th style="width:130px;">Rate ({{ $currency }})</th><th class="amt" style="width:130px;">Amount</th><th style="width:36px;"></th></tr></thead>
                         <tbody>
+                            @foreach($draft['lines'] as $rl)
                             <tr>
                                 <td><span class="text-muted">{{ $cats['room']['label'] }}</span></td>
-                                <td>{{ $draft['line']['description'] }}@if($draft['line']['vat_inclusive']) <span class="text-muted">(price includes {{ $vatName }})</span>@endif</td>
+                                <td>{{ $rl['description'] }}@if($rl['vat_inclusive']) <span class="text-muted">(price includes {{ $vatName }})</span>@endif @if(count($draft['lines']) > 1)<div class="text-muted" style="font-size:.72rem;">{{ \Carbon\Carbon::parse($rl['check_in'])->format('d M') }} – {{ \Carbon\Carbon::parse($rl['check_out'])->format('d M Y') }}</div>@endif</td>
                                 <td>1</td>
-                                <td>{{ $num($draft['line']['duration']) }}</td>
-                                <td>{{ number_format((float) $draft['line']['unit_price'], 2) }}</td>
-                                <td class="amt">{{ $currency }} {{ number_format((float) $draft['line']['amount'], 2) }}</td>
+                                <td>{{ $num($rl['duration']) }}</td>
+                                <td>{{ number_format((float) $rl['unit_price'], 2) }}</td>
+                                <td class="amt">{{ $currency }} {{ number_format((float) $rl['amount'], 2) }}</td>
                                 <td><i class="bi bi-lock text-muted" title="The room charge comes from the booking. Change the price on the Payment card."></i></td>
                             </tr>
+                            @endforeach
                         </tbody>
                         <tbody id="invRows">
                             @foreach($draft['extras'] as $i => $x)
@@ -109,10 +111,16 @@ document.addEventListener('DOMContentLoaded', function () {
             tr.querySelector('.amt').textContent = money(line);
             extras = r(extras + line);
         });
-        var room = +f.dataset.amount, inc = f.dataset.inclusive === '1', disc = n('invDisc'), sc = n('invSc'), tax = n('invTax');
-        var ex = f.dataset.exempt === '1', factor = 1 + (ex ? +f.dataset.exemptRate : tax) / 100, net = inc && factor > 1 ? r(room / factor) : room;
+        var room = +f.dataset.amount, disc = n('invDisc'), sc = n('invSc'), tax = n('invTax');
+        var ex = f.dataset.exempt === '1', factor = 1 + (ex ? +f.dataset.exemptRate : tax) / 100;
+        // One room line per person; lines whose price includes VAT have it taken out line by line, like the server does.
+        var net = 0, incGross = 0, incNet = 0;
+        JSON.parse(f.dataset.lines).forEach(function (l) {
+            if (l.i && factor > 1) { var nn = r(l.a / factor); incGross += l.a; incNet += nn; net += nn; } else { net += l.a; }
+        });
+        net = r(net);
         var base = Math.max(0, r(net + extras) - disc), s = r(base * sc / 100), t = tax > 0 ? r((base + s) * tax / 100) : 0;
-        if (inc && tax > 0) t = r(t + r((room - net) - net * tax / 100)); // same cent adjustment as the server
+        if (incGross > 0 && tax > 0) t = r(t + r((incGross - incNet) - incNet * tax / 100)); // same cent adjustment as the server
         document.getElementById('invDisc').max = r(room + extras);
         document.getElementById('invTotal').textContent = money(r(base + s + t));
         document.getElementById('invDiff').hidden = disc - +f.dataset.bookedDiscount < 0.01;

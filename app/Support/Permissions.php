@@ -30,6 +30,7 @@ class Permissions
             'export' => ['label' => 'Export CSV',          'hint' => 'Download the bookings list (with guest contact details) as a spreadsheet.'],
             'cancel' => ['label' => 'Cancel bookings',     'hint' => 'Mark a booking as Cancelled. Without it, staff can still mark a no-show (with a reason).'],
             'dates'          => ['label' => 'Change stay dates',     'hint' => 'Change check-in and check-out on a booking. The room must be free; the super admin is told about every change.'],
+            'room'           => ['label' => 'Change a person\'s room', 'hint' => 'Move a person on a booking to another room. The room must be free; the rate follows the new room and the super admin is told about every change.'],
             'price'          => ['label' => 'Change room price',     'hint' => 'Change the nightly rate on a booking. The super admin is told about every change.'],
             'tax_exempt'     => ['label' => 'Mark stays tax exempt',  'hint' => 'Take the tax off a stay billed to a company that has its exemption certificate on file. The super admin is told about the change in amount.'],
             'invoice_create' => ['label' => 'Generate invoices',    'hint' => 'Issue the invoice after check-out. The booking is then locked.'],
@@ -204,6 +205,12 @@ class Permissions
         'admin.bookings.emails.show'   => 'view',
         'admin.bookings.dates'           => 'dates',          // needs "Change stay dates"
         'admin.bookings.tax-exempt'      => 'tax_exempt',     // needs "Mark stays tax exempt"
+        'admin.bookings.people.dates'    => 'dates',          // each person's own dates (same permission)
+        'admin.bookings.people.room'     => 'room',           // needs "Change a person's room"
+        'admin.bookings.people.price'    => 'price',
+        'admin.bookings.people.stay'     => 'view',           // inline editor: the controller checks room / dates / rate permissions itself
+        'admin.bookings.people.store'    => 'edit',           // add / edit / remove people, make one primary
+        'admin.bookings.people.destroy'  => 'edit',
         'admin.bookings.price'           => 'price',          // needs "Change room price"
         'admin.bookings.invoice.store'   => 'invoice_create', // needs "Generate invoices"
         'admin.bookings.invoice.show'    => 'invoice_print',  // needs "Open / print invoices"

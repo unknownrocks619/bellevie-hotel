@@ -203,32 +203,40 @@ class Invoice extends Model
     /** The invoice line and the starting values of the "Generate invoice" form (same logic as proformas). */
     public static function draftFor(Booking $booking): array
     {
-        $booking->loadMissing('room.roomType');
-        $nights = (int) $booking->nights;
+        $booking->loadMissing('room.roomType', 'people.room');
         $subtotal = (float) $booking->subtotal;
         $setting = (float) Setting::get('tax_rate', 10);
 
-        // Tax already added on top at booking time (website) → same rate again; otherwise the room price
+        // Tax already added on top at booking time (website) → same rate again; otherwise each room price
         // either contains VAT (room flag) or VAT is added from Settings.
         $taxedAtBooking = (float) $booking->tax_amount > 0 && $subtotal > 0;
-        $inclusive = !$taxedAtBooking && (bool) ($booking->room->price_includes_vat ?? false);
+
+        // One room line per person (own room, dates and nights); the invoice itself is one for the whole booking.
+        $people = $booking->people->isNotEmpty() ? $booking->people : collect([$booking->primaryPerson()])->filter();
+        $several = $people->count() > 1;
+        $lines = $people->map(function (\App\Models\BookingPerson $p) use ($taxedAtBooking, $several) {
+            $nights = (int) $p->nights;
+
+            return [
+                'category'    => 'room',
+                'description' => ($p->room->name ?? 'Room') . ($several ? ' · ' . $p->full_name : ''),
+                'qty_label'   => $nights . ' ' . \Illuminate\Support\Str::plural('night', $nights),
+                'quantity'    => 1.0,
+                'duration'    => (float) $nights,
+                'unit_price'  => (float) $p->price_per_night,
+                'amount'      => (float) $p->subtotal,
+                'vat_inclusive' => !$taxedAtBooking && (bool) ($p->room->price_includes_vat ?? false),
+                'check_in'    => $p->check_in?->toDateString(),
+                'check_out'   => $p->check_out?->toDateString(),
+            ];
+        })->values()->all();
 
         // Re-issuing after a delete: start from what the deleted invoice had, so extras aren't retyped.
         $last = static::onlyTrashed()->where('booking_id', $booking->id)->latest('id')->first();
 
         $draft = [
-            'line' => [
-                'category'    => 'room',
-                'description' => $booking->room->name ?? 'Room',
-                'qty_label'   => $nights . ' ' . \Illuminate\Support\Str::plural('night', $nights),
-                'quantity'    => 1.0,
-                'duration'    => (float) $nights,
-                'unit_price'  => (float) $booking->price_per_night,
-                'amount'      => $subtotal,
-                'vat_inclusive' => $inclusive,
-                'check_in'    => $booking->check_in?->toDateString(),
-                'check_out'   => $booking->check_out?->toDateString(),
-            ],
+            'line'  => $lines[0],   // the first room line (single-person bookings have only this one)
+            'lines' => $lines,      // every person's room line
             'discount'            => (float) $booking->discount_amount,
             'service_charge_rate' => (float) Setting::get('service_charge_rate', 0),
             'tax_rate'            => $taxedAtBooking ? round((float) $booking->tax_amount / $subtotal * 100, 2) : $setting,

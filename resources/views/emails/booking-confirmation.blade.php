@@ -9,7 +9,7 @@
     $b = \App\Support\MailBrand::data();
     $kind = $kind ?? 'confirmation';
     $variant = 'banner';
-    $first = $booking->guest_first_name ?: 'there';
+    $first = ($recipient->first_name ?? null) ?: ($booking->guest_first_name ?: 'there');
     $pageTitle = ($heading ?? 'Booking Confirmed') . ' — ' . $booking->booking_reference;
     $isThanks = $kind === 'thank_you';
     $isNoShow = $kind === 'no_show';
@@ -51,7 +51,7 @@
                     <td style="padding:14px 22px;{{ $label }}">BOOKING</td>
                     <td align="right" style="padding:14px 22px;font-size:13.5px;color:#3A3A3A;">
                         <span style="font-family:{{ $b['serif'] }};font-size:18px;font-weight:600;color:{{ $b['navy'] }};letter-spacing:.04em;">{{ $booking->booking_reference }}</span><br>
-                        {{ $booking->check_in?->format('d M') }} – {{ $booking->check_out?->format('d M Y') }}@if($booking->room) · {{ $booking->room->name }}@endif
+                        {{ $booking->check_in?->format('d M') }} – {{ $booking->check_out?->format('d M Y') }}@if($booking->room) · {{ $booking->stayLines()->pluck('room')->unique()->join(', ') }}@endif
                     </td>
                 </tr>
             </table>
@@ -94,7 +94,7 @@
                     </td>
                 </tr>
                 <tr>
-                    <td class="em-col" width="34%" valign="top" style="padding:16px 22px;border-top:1px solid #E6DFD0;"><div style="{{ $label }}">ROOM</div><div style="font-size:14px;padding-top:4px;font-weight:500;">{{ $booking->room->name ?? '—' }}</div></td>
+                    <td class="em-col" width="34%" valign="top" style="padding:16px 22px;border-top:1px solid #E6DFD0;"><div style="{{ $label }}">{{ $booking->stayLines()->count() > 1 ? 'ROOMS' : 'ROOM' }}</div><div style="font-size:14px;padding-top:4px;font-weight:500;">@if($booking->stayLines()->count() > 1)@foreach($booking->stayLines() as $sl){{ $sl['name'] }}: {{ $sl['room'] }}<span style="font-weight:400;color:#5A5A5A;"> · {{ $sl['check_in']?->format('d M') }} – {{ $sl['check_out']?->format('d M') }}</span><br>@endforeach @else{{ $booking->room->name ?? '—' }}@endif</div></td>
                     <td class="em-col" width="22%" valign="top" style="padding:16px 22px;border-top:1px solid #E6DFD0;"><div style="{{ $label }}">NIGHTS</div><div style="font-size:14px;padding-top:4px;font-weight:500;">{{ $booking->nights }}</div></td>
                     <td class="em-col" valign="top" style="padding:16px 22px;border-top:1px solid #E6DFD0;"><div style="{{ $label }}">GUESTS</div><div style="font-size:14px;padding-top:4px;font-weight:500;">{{ $guests }}</div></td>
                 </tr>
@@ -108,10 +108,12 @@
         <td class="em-pad" style="padding:28px 48px 0;">
             <div style="{{ $label }}padding-bottom:6px;">PAYMENT SUMMARY</div>
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
+                @foreach($booking->stayLines() as $sl)
                 <tr>
-                    <td style="padding:9px 0;border-bottom:1px solid #EFEAE0;">{{ $booking->room->name ?? 'Room' }} · {{ $booking->nights }} night{{ $booking->nights == 1 ? '' : 's' }}@if($booking->price_per_night) × {{ $money($booking->price_per_night) }}@endif</td>
-                    <td align="right" style="padding:9px 0;border-bottom:1px solid #EFEAE0;white-space:nowrap;">{{ $money($booking->subtotal ?: $booking->price_per_night * $booking->nights) }}</td>
+                    <td style="padding:9px 0;border-bottom:1px solid #EFEAE0;">{{ $sl['room'] }}@if($booking->stayLines()->count() > 1) ({{ $sl['name'] }})@endif · {{ $sl['nights'] }} night{{ $sl['nights'] == 1 ? '' : 's' }}@if($sl['price']) × {{ $money($sl['price']) }}@endif</td>
+                    <td align="right" style="padding:9px 0;border-bottom:1px solid #EFEAE0;white-space:nowrap;">{{ $money($sl['subtotal'] ?: $sl['price'] * $sl['nights']) }}</td>
                 </tr>
+                @endforeach
                 @if((float) $booking->discount_amount > 0)
                 <tr>
                     <td style="padding:9px 0;border-bottom:1px solid #EFEAE0;color:#5A5A5A;">Discount</td>

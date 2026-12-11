@@ -142,12 +142,12 @@ class LeadBooking
 
             // Locked so two people can't book the same room at the same moment.
             $rooms = $candidates->active()->lockForUpdate()->get()->whereNotIn('id', $busy);
-            $clashes = Booking::overlapping($in, $out)->whereIn('room_id', $rooms->modelKeys())->get()->groupBy('room_id');
+            $clashes = \App\Models\BookingPerson::clashing($in, $out, $rooms->modelKeys())->with('booking')->get()->groupBy('room_id');
             $free = $rooms->reject(fn (Room $r) => $clashes->has($r->id))->take($wanted);
 
             if ($free->count() < $wanted) {
                 if ($line->room_id) {
-                    $why = $clashes->flatten()->map(fn (Booking $b) => "{$b->booking_reference}, {$b->check_in->format('d M')} – {$b->check_out->format('d M')}")->join('; ');
+                    $why = $clashes->flatten()->map(fn (\App\Models\BookingPerson $p) => "{$p->booking->booking_reference}, {$p->check_in->format('d M')} – {$p->check_out->format('d M')}")->join('; ');
                     $problems[] = "{$name} is not available {$range}" . ($why ? " (booked: {$why})." : (in_array($line->room_id, $busy) ? ' (listed twice).' : ' (room is inactive).'));
                 } else {
                     $problems[] = "{$name}: {$free->count()} of {$wanted} " . ($wanted === 1 ? 'room' : 'rooms') . " free {$range}.";

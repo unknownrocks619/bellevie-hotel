@@ -199,7 +199,7 @@ class RoomAdminController extends Controller
 
     public function destroy(Room $room)
     {
-        if ($room->bookings()->whereIn('status', ['confirmed', 'checked_in'])->exists()) {
+        if ($room->people()->whereHas('booking', fn ($b) => $b->whereIn('status', ['confirmed', 'checked_in']))->exists()) {
             return back()->withErrors('Cannot delete room with active bookings');
         }
 

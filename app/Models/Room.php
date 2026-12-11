@@ -46,6 +46,12 @@ class Room extends Model
         return $this->hasMany(Booking::class);
     }
 
+    /** People staying in this room (one row per person on a booking). */
+    public function people(): HasMany
+    {
+        return $this->hasMany(BookingPerson::class);
+    }
+
     public function reviews(): HasMany
     {
         return $this->hasMany(Review::class);
@@ -53,8 +59,8 @@ class Room extends Model
 
     public function isAvailable($checkIn, $checkOut): bool
     {
-        return !$this->bookings()
-            ->whereIn('status', ['confirmed', 'checked_in'])
+        return !$this->people()
+            ->whereHas('booking', fn ($b) => $b->whereIn('status', ['confirmed', 'checked_in']))
             ->where(function ($query) use ($checkIn, $checkOut) {
                 $query->whereBetween('check_in', [$checkIn, $checkOut])
                     ->orWhereBetween('check_out', [$checkIn, $checkOut])
