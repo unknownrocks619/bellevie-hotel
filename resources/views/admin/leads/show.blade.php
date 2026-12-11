@@ -290,7 +290,7 @@
             <span class="lx-muted"><i class="bi bi-calendar-check me-1"></i>{{ \Illuminate\Support\Str::plural('Booking', $leadBookings->count()) }}</span>
             @foreach($leadBookings as $bk)
                 @if(auth()->user()->canRoute('admin.bookings.show'))<a href="{{ route('admin.bookings.show', $bk) }}" class="lx-btn sm">@else<span class="lx-btn sm">@endif
-                    <b>{{ $bk->booking_reference }}</b> · {{ $bk->room->name ?? 'Room' }}@if($bk->room?->room_number) #{{ $bk->room->room_number }}@endif · {{ $bk->check_in->format('d M') }} – {{ $bk->check_out->format('d M') }}
+                    <b>{{ $bk->booking_reference }}</b> · {{ $bk->room->name ?? 'Room' }} · {{ $bk->check_in->format('d M') }} – {{ $bk->check_out->format('d M') }}
                 @if(auth()->user()->canRoute('admin.bookings.show'))</a>@else</span>@endif
             @endforeach
         </div>

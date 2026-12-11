@@ -256,11 +256,11 @@ class Booking extends Model
             'nights' => (int) $p->nights, 'price' => (float) $p->price_per_night, 'subtotal' => (float) $p->subtotal, 'primary' => (bool) $p->is_primary]);
     }
 
-    /** Rooms of everyone on the booking, e.g. "Deluxe #101, Suite #201" (names only for printed documents; falls back to the booking's room). */
+    /** Rooms of everyone on the booking, e.g. "Deluxe, Suite" (names only: room numbers are internal; $numbers is kept for old callers). */
     public function roomsLabel(bool $numbers = true): string
     {
         $people = $this->relationLoaded('people') ? $this->people : $this->people()->with('room')->get();
-        $names = $people->map(fn (BookingPerson $p) => $numbers ? $p->roomLabel() : ($p->room->name ?? 'Room removed'))->unique()->values();
+        $names = $people->map(fn (BookingPerson $p) => $p->room->name ?? 'Room removed')->unique()->values();
 
         return $names->isEmpty() ? ($this->room->name ?? 'room') : $names->join(', ');
     }

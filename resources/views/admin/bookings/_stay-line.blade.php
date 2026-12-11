@@ -22,7 +22,7 @@
                 <label class="form-label bk-small bk-muted mb-1">Room</label>
                 <select data-f="room_id" class="form-select form-select-sm" @disabled(!$canR)>
                     @unless($rooms->contains('id', (int) $person->room_id))<option value="{{ $person->room_id }}" data-price="{{ $person->price_per_night }}" selected>{{ $person->roomLabel() }}</option>@endunless
-                    @foreach($rooms as $r)<option value="{{ $r->id }}" data-price="{{ $r->price_per_night }}" @selected($r->id === (int) $person->room_id)>{{ $r->name }}{{ $r->room_number ? ' #' . $r->room_number : '' }} — {{ $money($r->price_per_night) }}</option>@endforeach
+                    @foreach($rooms as $r)<option value="{{ $r->id }}" data-price="{{ $r->price_per_night }}" @selected($r->id === (int) $person->room_id)>{{ $r->name }}{{ $rooms->where('name', $r->name)->count() > 1 && $r->room_number ? ' (' . $r->room_number . ')' : '' }} — {{ $money($r->price_per_night) }}</option>@endforeach
                 </select>
             </div>
             <div class="col-6 col-md-2">

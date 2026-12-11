@@ -1,5 +1,5 @@
 {{-- Dialogs for the people on a booking (add, edit contact details) and the date-tile pickers. --}}
-@php $roomOptions = fn ($sel = null) => $rooms->map(fn ($r) => '<option value="' . $r->id . '" data-price="' . $r->price_per_night . '"' . ($sel == $r->id ? ' selected' : '') . '>' . e($r->name . ($r->room_number ? ' #' . $r->room_number : '') . ' — ' . $currency . ' ' . number_format((float) $r->price_per_night, 2) . '/night') . '</option>')->join(''); @endphp
+@php $roomOptions = fn ($sel = null) => $rooms->map(fn ($r) => '<option value="' . $r->id . '" data-price="' . $r->price_per_night . '"' . ($sel == $r->id ? ' selected' : '') . '>' . e($r->name . ($rooms->where('name', $r->name)->count() > 1 && $r->room_number ? ' (' . $r->room_number . ')' : '') . ' — ' . $currency . ' ' . number_format((float) $r->price_per_night, 2) . '/night') . '</option>')->join(''); @endphp
 
 @if($canPeople)
 <div class="modal fade" id="addPersonModal" tabindex="-1" aria-labelledby="addPersonTitle" aria-hidden="true">
