@@ -54,7 +54,7 @@
                     @if($pr?->featured_image)<img src="{{ $pr->featured_image }}" alt="{{ $pr->name }}">@else<span class="ph"><i class="bi bi-door-closed"></i></span>@endif
                     <div style="min-width:0;flex:1;">
                         <div class="fw-semibold" style="font-size:.95rem;">{{ $pr->name ?? 'Room removed' }}</div>
-                        @if($pr)<div class="bk-small bk-muted">{{ collect([$pr->room_number ? '#' . $pr->room_number : null, $pr->roomType->name ?? null, $pr->bed_type ? $pr->bed_type . ' bed' : null, $pr->view_type ? $pr->view_type . ' view' : null])->filter()->join(' · ') }}</div>@endif
+                        @if($pr)<div class="bk-small bk-muted">{{ collect([$pr->roomType->name ?? null, $pr->bed_type ? $pr->bed_type . ' bed' : null, $pr->view_type ? $pr->view_type . ' view' : null])->filter()->join(' · ') }}</div>@endif
                     </div>
                     <div class="d-flex flex-column gap-1 align-items-stretch">
                         @if($canStayEdit)<button type="button" class="bk-btn sm" data-stay-edit="{{ $person->id }}" title="Edit this stay in the Payment card" aria-label="Change room, dates or rate for {{ $person->full_name }}"><i class="bi bi-pencil"></i>Change room</button>@endif

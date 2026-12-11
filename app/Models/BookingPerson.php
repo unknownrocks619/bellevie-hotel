@@ -86,10 +86,10 @@ class BookingPerson extends Model
         return trim($this->first_name . ' ' . $this->last_name);
     }
 
-    /** "Room name" with its number when it has one. */
+    /** The room's name. Room numbers are internal and are never shown on the booking page, emails or invoices. */
     public function roomLabel(): string
     {
-        return $this->room ? $this->room->name . ($this->room->room_number ? ' #' . $this->room->room_number : '') : 'Room removed';
+        return $this->room ? $this->room->name : 'Room removed';
     }
 
     /**

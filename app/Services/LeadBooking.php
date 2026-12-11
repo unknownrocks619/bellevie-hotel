@@ -108,7 +108,7 @@ class LeadBooking
 
         $lead->update(['guest_id' => $guest->id, 'booking_id' => $lead->booking_id ?? $bookings->first()->id]);
         $lead->log('system', 'Booked: ' . $bookings->map(fn (Booking $b) => "{$b->booking_reference} ({$b->room->name}"
-            . ($b->room->room_number ? " #{$b->room->room_number}" : '') . ', ' . LeadItem::stayText($b->check_in, $b->check_out) . ')')->join(', '));
+            . ', ' . LeadItem::stayText($b->check_in, $b->check_out) . ')')->join(', '));
 
         return $bookings;
     }
