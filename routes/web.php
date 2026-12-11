@@ -126,6 +126,18 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/bookings/{booking}/emails/{email}', [BookingAdminController::class, 'showEmail'])->name('bookings.emails.show');
         Route::patch('/bookings/{booking}/payment', [BookingAdminController::class, 'updatePayment'])->name('bookings.payment');
         Route::patch('/bookings/{booking}/dates', [BookingAdminController::class, 'updateDates'])->name('bookings.dates');
+        Route::post('/bookings/{booking}/people', [BookingAdminController::class, 'personStore'])->name('bookings.people.store');
+        Route::patch('/bookings/{booking}/people/{person}', [BookingAdminController::class, 'personUpdate'])->name('bookings.people.update');
+        Route::patch('/bookings/{booking}/people/{person}/dates', [BookingAdminController::class, 'personDates'])->name('bookings.people.dates');
+        Route::patch('/bookings/{booking}/people/{person}/stay', [BookingAdminController::class, 'personStay'])->name('bookings.people.stay');
+        Route::patch('/bookings/{booking}/people/{person}/room', [BookingAdminController::class, 'personRoom'])->name('bookings.people.room');
+        Route::patch('/bookings/{booking}/people/{person}/price', [BookingAdminController::class, 'personPrice'])->name('bookings.people.price');
+        Route::patch('/bookings/{booking}/people/{person}/primary', [BookingAdminController::class, 'personPrimary'])->name('bookings.people.primary');
+        Route::patch('/bookings/{booking}/people/{person}/check-in', [BookingAdminController::class, 'personCheckIn'])->name('bookings.people.check-in');
+        Route::patch('/bookings/{booking}/people/{person}/check-out', [BookingAdminController::class, 'personCheckOut'])->name('bookings.people.check-out');
+        Route::patch('/bookings/{booking}/check-in-all', [BookingAdminController::class, 'checkInAll'])->name('bookings.check-in-all');
+        Route::patch('/bookings/{booking}/check-out-all', [BookingAdminController::class, 'checkOutAll'])->name('bookings.check-out-all');
+        Route::delete('/bookings/{booking}/people/{person}', [BookingAdminController::class, 'personDestroy'])->name('bookings.people.destroy');
         Route::patch('/bookings/{booking}/price', [BookingAdminController::class, 'updatePrice'])->name('bookings.price');
         Route::patch('/bookings/{booking}/tax-exempt', [BookingAdminController::class, 'updateTaxExempt'])->name('bookings.tax-exempt');
         Route::post('/bookings/{booking}/invoice', [\App\Http\Controllers\Admin\BookingInvoiceController::class, 'store'])->name('bookings.invoice.store');

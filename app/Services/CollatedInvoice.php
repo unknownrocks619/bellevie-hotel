@@ -32,7 +32,7 @@ class CollatedInvoice
                 'tax' => (float) $own->tax, 'total' => (float) $own->total];
         } else {
             $draft = Invoice::draftFor($b);
-            $calc = Proforma::calculate([$draft['line']], (float) $draft['discount'], (float) $draft['service_charge_rate'], (float) $draft['tax_rate'], false, (float) $draft['tax_rate']);
+            $calc = Proforma::calculate($draft['lines'], (float) $draft['discount'], (float) $draft['service_charge_rate'], (float) $draft['tax_rate'], false, (float) $draft['tax_rate']);
             $money = array_intersect_key($calc, array_flip(['subtotal', 'discount', 'service_charge', 'tax', 'total']));
         }
         $nights = (int) $b->nights;
@@ -42,7 +42,7 @@ class CollatedInvoice
             'booking_ref' => $b->booking_reference,
             'guest'       => $b->guest_name,
             'category'    => 'room',
-            'description' => trim(($b->room->name ?? 'Room') . ' · ' . $b->guest_name),
+            'description' => trim($b->roomsLabel(false) . ' · ' . $b->guest_name . ($b->hasSeveralPeople() ? ' +' . ($b->people()->count() - 1) : '')),
             'qty_label'   => $nights . ' ' . \Illuminate\Support\Str::plural('night', $nights),
             'quantity'    => 1.0,
             'duration'    => (float) $nights,
@@ -60,7 +60,7 @@ class CollatedInvoice
     {
         $bookings = $company->collatableBookings($from, $to, $mode)
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
-            ->with(['room:id,name', 'invoice'])->withMoney()->orderBy('check_out')->get();
+            ->with(['room:id,name', 'people.room:id,name', 'invoice'])->withMoney()->orderBy('check_out')->get();
         $lines = $bookings->map(fn (Booking $b) => $this->lineFor($b) + ['paid' => round((float) $b->paid_amount, 2), 'queued' => (bool) $b->collate_queued_at])->values()->all();
 
         return ['bookings' => $bookings, 'lines' => $lines, 'totals' => $this->totals($lines)];

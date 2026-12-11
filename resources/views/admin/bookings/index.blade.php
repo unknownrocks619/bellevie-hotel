@@ -180,7 +180,7 @@
                         <div class="d-flex align-items-center gap-2">
                             {!! $avatar($name, 'b' . $b->id) !!}
                             <div style="min-width:0;">
-                                <a href="{{ route('admin.bookings.show', $b) }}" class="bx-name">{{ $name }}</a>@if($b->invoice) <i class="bi bi-lock-fill bx-muted" style="font-size:.7rem;" title="Locked by invoice {{ $b->invoice->number }}"></i>@endif
+                                <a href="{{ route('admin.bookings.show', $b) }}" class="bx-name">{{ $name }}</a>@if($b->people->count() > 1) <span class="bx-muted bx-small" title="{{ $b->people->pluck('full_name')->join(', ') }}">+{{ $b->people->count() - 1 }}</span>@endif @if($b->invoice) <i class="bi bi-lock-fill bx-muted" style="font-size:.7rem;" title="Locked by invoice {{ $b->invoice->number }}"></i>@endif
                                 <div class="bx-muted bx-small text-truncate" style="max-width:240px;">{{ $b->booking_reference }} · @contactEmail($b->guest_email)</div>
                             </div>
                         </div>
@@ -192,8 +192,14 @@
                         @else<span class="bx-muted">—</span>@endif
                     </td>
                     <td>
+                        @if($b->people->count() > 1)
+                            @php $extraRooms = $b->people->pluck('room_id')->unique()->count() - 1; @endphp
+                            <div style="white-space:nowrap;" title="{{ $b->roomsLabel() }}">{{ $b->room->name ?? '—' }}@if($extraRooms > 0) <span class="bx-muted">+{{ $extraRooms }} {{ \Illuminate\Support\Str::plural('room', $extraRooms) }}</span>@endif</div>
+                            <div class="bx-muted bx-small">{{ $b->people->count() }} people · {{ $guests }} {{ \Illuminate\Support\Str::plural('guest', $guests) }}</div>
+                        @else
                         <div style="white-space:nowrap;">{{ $b->room->name ?? '—' }}</div>
                         <div class="bx-muted bx-small">@if($b->room?->room_number)#{{ $b->room->room_number }} · @endif{{ $guests }} {{ \Illuminate\Support\Str::plural('guest', $guests) }}</div>
+                        @endif
                     </td>
                     <td style="white-space:nowrap;">
                         <div>{{ $b->check_in?->format('d M') }} – {{ $b->check_out?->format('d M Y') }}</div>

@@ -17,7 +17,7 @@
         $calc = ['total' => $nrmTotal];
     } else {
         $draft = \App\Models\Invoice::draftFor($booking);
-        $calc = \App\Models\Proforma::calculate([$draft['line']], (float) $draft['discount'], (float) $draft['service_charge_rate'], (float) $draft['tax_rate'], false, (float) $draft['tax_rate']);
+        $calc = \App\Models\Proforma::calculate($draft['lines'], (float) $draft['discount'], (float) $draft['service_charge_rate'], (float) $draft['tax_rate'], false, (float) $draft['tax_rate']);
     }
 @endphp
 <div class="modal fade" id="normaliseeModal" tabindex="-1" aria-labelledby="nrmLabel" aria-hidden="true">

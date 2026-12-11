@@ -34,11 +34,16 @@ class Guest extends Model
      */
     public function recalculateStats(): void
     {
-        $done = $this->bookings()->where('status', 'checked_out')->with('invoice')->get();
+        // Stays where this guest is the primary contact or one of the other people on the booking; spend only counts
+        // for the primary contact (the booking's invoice is against them).
+        $done = Booking::where('status', 'checked_out')
+            ->where(fn ($q) => $q->where('guest_id', $this->id)->orWhereHas('people', fn ($p) => $p->where('guest_id', $this->id)))
+            ->with('invoice')->get();
+        $own = $done->where('guest_id', $this->id);
 
         $this->update([
             'total_stays'  => $done->count(),
-            'total_spent'  => round($done->sum(fn (Booking $b) => (float) ($b->invoice->total ?? $b->total_amount)), 2),
+            'total_spent'  => round($own->sum(fn (Booking $b) => (float) ($b->invoice->total ?? $b->total_amount)), 2),
             'last_stay_at' => $done->map(fn (Booking $b) => $b->completed_at ?? $b->check_out)->max(),
         ]);
     }

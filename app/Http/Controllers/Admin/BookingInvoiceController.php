@@ -71,7 +71,7 @@ class BookingInvoiceController extends Controller
             }
             $draft = Invoice::draftFor($booking);
             $exempt = (bool) $draft['tax_exempt'];
-            $lines = [$draft['line'], ...$extras];
+            $lines = [...$draft['lines'], ...$extras];
             if ((float) ($data['discount'] ?? 0) > round(array_sum(array_column($lines, 'amount')), 2)) {
                 throw ValidationException::withMessages(['discount' => 'The discount is more than the invoice lines add up to.']);
             }
@@ -108,6 +108,11 @@ class BookingInvoiceController extends Controller
                     'check_in'  => $booking->check_in->toDateString(),
                     'check_out' => $booking->check_out->toDateString(),
                     'nights'    => $booking->nights,
+                    // Everyone on the booking: the invoice is one for the booking, in the primary contact's name (or the company's).
+                    'people'    => $booking->people->map(fn ($p) => [
+                        'name' => $p->full_name, 'primary' => (bool) $p->is_primary, 'room' => $p->room->name ?? 'Room',
+                        'check_in' => $p->check_in->toDateString(), 'check_out' => $p->check_out->toDateString(), 'nights' => (int) $p->nights,
+                    ])->all(),
                     'adults'    => $booking->adults,
                     'children'  => $booking->children,
                     'payment_status' => $booking->payment_status,

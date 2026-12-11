@@ -18,11 +18,11 @@
                 <form action="{{ route('admin.bookings.store') }}" method="POST">
                     @csrf
 
-                    <h6 class="mb-3 pb-2 border-bottom" style="color:#C9A227;">Room & Dates</h6>
+                    <h6 class="mb-1 pb-2 border-bottom" style="color:#C9A227;">Room & Dates <span class="text-muted fw-normal small">· primary contact</span></h6>
                     <div class="row g-3 mb-4">
                         <div class="col-md-12">
                             <label class="form-label fw-semibold">Room <span class="text-danger">*</span></label>
-                            <select name="room_id" class="form-select @error('room_id') is-invalid @enderror" required onchange="updatePrice(this)">
+                            <select name="room_id" class="form-select @error('room_id') is-invalid @enderror" required >
                                 <option value="">— Select a Room —</option>
                                 @foreach($rooms as $room)
                                 <option value="{{ $room->id }}"
@@ -99,6 +99,18 @@
                         </div>
                     </div>
 
+
+                    <h6 class="mb-1 pb-2 border-bottom d-flex justify-content-between align-items-center" style="color:#C9A227;">
+                        <span>Other people on this booking <span class="text-muted fw-normal small">· optional</span></span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="addPersonRow"><i class="bi bi-person-plus me-1"></i>Add a person</button>
+                    </h6>
+                    <div class="form-text mb-2">Each person has their own contact details, room and dates. The person above is the primary contact: emails go to them and the invoice is made out to them (or to the company). It stays one invoice for the whole booking.</div>
+                    <div id="peopleRows" class="mb-4">
+                        @foreach((array) old('people', []) as $i => $op)
+                            @include('admin.bookings._person-row', ['i' => $i, 'op' => $op, 'rooms' => $rooms])
+                        @endforeach
+                    </div>
+
                     <h6 class="mb-1 pb-2 border-bottom" style="color:#C9A227;">Company <span class="text-muted fw-normal small">· optional</span></h6>
                     <div class="row g-3 mb-4 mt-0">
                         <div class="col-md-8">
@@ -163,18 +175,7 @@
                 <i class="bi bi-receipt me-2"></i>Booking Summary
             </div>
             <div class="card-body">
-                <div class="d-flex justify-content-between mb-2">
-                    <span class="text-muted">Room</span>
-                    <span id="sumRoom" class="fw-semibold">—</span>
-                </div>
-                <div class="d-flex justify-content-between mb-2">
-                    <span class="text-muted">Rate/night</span>
-                    <span id="sumRate">—</span>
-                </div>
-                <div class="d-flex justify-content-between mb-2">
-                    <span class="text-muted">Nights</span>
-                    <span id="sumNights">—</span>
-                </div>
+                <div id="sumLines"></div>
                 <hr>
                 <div class="d-flex justify-content-between">
                     <span class="fw-bold">Total</span>
@@ -186,37 +187,66 @@
     </div>
 </div>
 
+<template id="personRowTpl">@include('admin.bookings._person-row', ['i' => '__i__', 'op' => [], 'rooms' => $rooms])</template>
 <script>
-let currentRate = 0;
-
-function updatePrice(sel) {
-    const opt = sel.options[sel.selectedIndex];
-    currentRate = parseFloat(opt.dataset.price || 0);
-    document.getElementById('displayRate').value = currentRate ? '$' + currentRate.toFixed(0) : '—';
-    document.getElementById('sumRoom').textContent = opt.value ? opt.text.split(' — ')[0] : '—';
-    document.getElementById('sumRate').textContent = currentRate ? '$' + currentRate.toFixed(0) + '/night' : '—';
-    calcTotal();
+function nightsBetween(a, b) {
+    if (!a || !b) return 0;
+    const n = Math.round((new Date(b) - new Date(a)) / 86400000);
+    return n > 0 ? n : 0;
 }
 
+// Summary: one line per person (room, nights, amount) and the booking total.
 function calcTotal() {
-    const ci = document.getElementById('check_in').value;
-    const co = document.getElementById('check_out').value;
-    if (ci && co && currentRate) {
-        const nights = Math.round((new Date(co) - new Date(ci)) / 86400000);
-        if (nights > 0) {
-            document.getElementById('sumNights').textContent = nights + ' night' + (nights > 1 ? 's' : '');
-            document.getElementById('sumTotal').textContent = '$' + (nights * currentRate).toLocaleString();
-            return;
-        }
-    }
-    document.getElementById('sumNights').textContent = '—';
-    document.getElementById('sumTotal').textContent = '—';
+    const lines = [];
+    const prim = document.querySelector('select[name=room_id]');
+    const po = prim.options[prim.selectedIndex];
+    const pRate = parseFloat(po && po.dataset.price || 0);
+    document.getElementById('displayRate').value = pRate ? '$' + pRate.toFixed(0) : '—';
+    lines.push({ who: 'Primary', room: po && po.value ? po.text.split(' — ')[0] : '—', nights: nightsBetween(document.getElementById('check_in').value, document.getElementById('check_out').value), rate: pRate });
+    document.querySelectorAll('#peopleRows .person-row').forEach(function (row) {
+        const sel = row.querySelector('select[name$="[room_id]"]'), o = sel.options[sel.selectedIndex];
+        const typed = parseFloat(row.querySelector('input[name$="[price_per_night]"]').value);
+        lines.push({ who: row.querySelector('input[name$="[first_name]"]').value || 'Person', room: o && o.value ? o.text.split(' — ')[0] : '—',
+            nights: nightsBetween(row.querySelector('input[name$="[check_in]"]').value, row.querySelector('input[name$="[check_out]"]').value),
+            rate: isNaN(typed) ? parseFloat(o && o.dataset.price || 0) : typed });
+    });
+    let total = 0, html = '';
+    lines.forEach(function (l) {
+        const amt = l.nights * l.rate; total += amt;
+        html += '<div class="d-flex justify-content-between mb-2"><span class="text-muted">' + l.who + ' · ' + l.room + '<br><small>' + (l.nights ? l.nights + ' night' + (l.nights > 1 ? 's' : '') + ' × $' + l.rate.toFixed(0) : '—') + '</small></span><span>' + (amt ? '$' + amt.toLocaleString() : '—') + '</span></div>';
+    });
+    document.getElementById('sumLines').innerHTML = html;
+    document.getElementById('sumTotal').textContent = total ? '$' + total.toLocaleString() : '—';
+}
+
+function initRow(row) {
+    row.querySelectorAll('.js-fp').forEach(function (el) { flatpickr(el, { dateFormat: 'Y-m-d', onChange: calcTotal }); });
+    row.querySelectorAll('select, input').forEach(function (el) { el.addEventListener('input', calcTotal); el.addEventListener('change', calcTotal); });
+    row.querySelector('select[name$="[room_id]"]').addEventListener('change', function () {
+        const o = this.options[this.selectedIndex], r = row.querySelector('input[name$="[price_per_night]"]');
+        r.placeholder = o && o.dataset.price ? 'Room price ' + o.dataset.price : 'Room price';
+    });
+    row.querySelector('.remove-person').addEventListener('click', function () { row.remove(); calcTotal(); });
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    // Re-init flatpickr with onChange to update summary
     flatpickr('#check_in', { dateFormat: 'Y-m-d', onChange: calcTotal });
     flatpickr('#check_out', { dateFormat: 'Y-m-d', onChange: calcTotal });
+    document.querySelector('select[name=room_id]').addEventListener('change', calcTotal);
+    document.querySelectorAll('#peopleRows .person-row').forEach(initRow);
+
+    let next = document.querySelectorAll('#peopleRows .person-row').length + 100;
+    document.getElementById('addPersonRow').addEventListener('click', function () {
+        const html = document.getElementById('personRowTpl').innerHTML.replaceAll('__i__', next++);
+        const box = document.createElement('div'); box.innerHTML = html.trim();
+        const row = box.firstElementChild;
+        // a new person starts on the primary contact's dates
+        row.querySelector('input[name$="[check_in]"]').value = document.getElementById('check_in').value;
+        row.querySelector('input[name$="[check_out]"]').value = document.getElementById('check_out').value;
+        document.getElementById('peopleRows').appendChild(row);
+        initRow(row); calcTotal();
+    });
+    calcTotal();
 });
 </script>
 @endsection

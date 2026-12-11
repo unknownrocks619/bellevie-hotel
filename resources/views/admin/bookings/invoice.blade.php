@@ -95,7 +95,9 @@
     <table class="parties"><tr>
         <td class="party">
             <div class="lbl">Bill To</div>
-            @if($invoice->tax_exempt && !empty($snap['company']))<strong>{{ $snap['company_legal'] ?: $snap['company'] }}</strong><br>@if(!empty($snap['company_tax_number'])){{ $taxLabel }} / tax No: <strong>{{ $snap['company_tax_number'] }}</strong><br>@endif Guest: {{ $snap['name'] }}<br>
+            {{-- One invoice for the whole booking: made out to the company when there is one, else to the primary contact. --}}
+            @if(!empty($snap['company']))<strong>{{ $snap['company_legal'] ?: $snap['company'] }}</strong><br>@if(!empty($snap['company_tax_number'])){{ $taxLabel }} / tax No: <strong>{{ $snap['company_tax_number'] }}</strong><br>@endif
+            Attn: {{ $snap['name'] }}<br>
             @else<strong>{{ $snap['name'] }}</strong><br>@endif
             {{ collect([$snap['phone'] ?? null, $snap['email'] ?? null])->filter()->join(' · ') }}
             @if($invoice->tax_exempt)<div style="margin-top:4px;"><span class="exempt">{{ strtoupper($taxLabel) }} EXEMPT</span></div>@endif
@@ -103,7 +105,10 @@
         <td class="gap"></td>
         <td class="party">
             <div class="lbl">Stay</div>
-            <strong>{{ \Carbon\Carbon::parse($snap['check_in'])->format('d M Y') }}</strong> to <strong>{{ \Carbon\Carbon::parse($snap['check_out'])->format('d M Y') }}</strong> ({{ $snap['nights'] }} nights)<br>
+            <strong>{{ \Carbon\Carbon::parse($snap['check_in'])->format('d M Y') }}</strong> to <strong>{{ \Carbon\Carbon::parse($snap['check_out'])->format('d M Y') }}</strong> ({{ $snap['nights'] }} {{ \Illuminate\Support\Str::plural('night', (int) $snap['nights']) }}{{ count($snap['people'] ?? []) > 1 ? ' in total' : '' }})<br>
+            @if(count($snap['people'] ?? []) > 1)
+                @foreach($snap['people'] as $pp)<span style="color:#555;">{{ $pp['name'] }}: {{ $pp['room'] }}, {{ \Carbon\Carbon::parse($pp['check_in'])->format('d M') }} – {{ \Carbon\Carbon::parse($pp['check_out'])->format('d M Y') }} ({{ $pp['nights'] }} {{ \Illuminate\Support\Str::plural('night', $pp['nights']) }})</span><br>@endforeach
+            @endif
             Guests: {{ $snap['adults'] }} adults{{ !empty($snap['children']) ? ', ' . $snap['children'] . ' children' : '' }}<br>
             Payment: {{ \App\Models\Booking::PAYMENT_STYLES[$snap['payment_status']]['label'] ?? ucfirst($snap['payment_status']) }}@if(!empty($snap['payment_method'])) · {{ \App\Models\Booking::PAYMENT_METHODS[$snap['payment_method']] ?? \Illuminate\Support\Str::headline($snap['payment_method']) }}@endif
         </td>

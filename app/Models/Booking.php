@@ -5,6 +5,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Booking extends Model
@@ -76,6 +77,25 @@ class Booking extends Model
     /** Payments can still be recorded on an invoiced booking (they don't change its amounts), so its payment status follows. */
     private const EDITABLE_WHEN_INVOICED = ['thank_you_sent_at', 'review_token', 'updated_at', 'payment_status', 'payment_method', 'collate_queued_at', 'collate_queued_by'];
 
+    /** Money changes made on a person (room, dates, rate), reported together with the booking's own change. */
+    public array $personChanges = [];
+
+    /** Don't report amount changes (a booking being built from its people for the first time). */
+    public bool $skipAlert = false;
+
+    /** Skip the automatic primary person after create (the caller adds the people itself). */
+    public bool $skipDefaultPerson = false;
+
+    /** True while the booking's status is being set from its people (so it isn't pushed back onto them). */
+    private static bool $statusFromPeople = false;
+
+    /** True while the booking's summary columns are being rewritten from its people (so they aren't mirrored back). */
+    private static bool $summarising = false;
+
+    /** Booking columns copied onto the only person of a single-person booking, when something sets them directly. */
+    private const MIRRORED = ['room_id', 'check_in', 'check_out', 'nights', 'price_per_night', 'subtotal', 'adults', 'children',
+        'guest_id', 'guest_first_name', 'guest_last_name', 'guest_email', 'guest_phone'];
+
     protected function casts(): array
     {
         return [
@@ -134,11 +154,41 @@ class Booking extends Model
                     $changes[$label] = [$from, $to];
                 }
             }
-            if ($changes) {
+            if ($changes && !$b->skipAlert) {
+                $changes += $b->personChanges;   // room / date / rate changes of individual people travel with it
+                $b->personChanges = [];
                 BookingAlert::raise($b, 'amount', $changes);
             }
-            if ($b->guest && array_intersect(['status', 'total_amount', 'guest_id'], array_keys($b->getChanges()))) {
-                $b->guest->recalculateStats();
+            if (array_intersect(['status', 'total_amount', 'guest_id'], array_keys($b->getChanges()))) {
+                $b->recalculateGuestStats();
+            }
+        });
+
+        // Every booking has at least one person: the primary contact, copied from the booking's own columns.
+        static::created(function (Booking $b) {
+            if (!$b->skipDefaultPerson && !$b->people()->exists()) {
+                $b->people()->save(self::personFromColumns($b));
+            }
+        });
+
+        // Status changed on the booking itself (status bar, older code): check everyone in / out, or reset them, to match.
+        static::updated(function (Booking $b) {
+            if (!self::$statusFromPeople && $b->wasChanged('status')) {
+                $b->applyStatusToPeople($b->status);
+            }
+        });
+
+        // A single-person booking changed through its own columns (older code paths) keeps its person in step.
+        static::updated(function (Booking $b) {
+            if (self::$summarising || !array_intersect(self::MIRRORED, array_keys($b->getChanges()))) {
+                return;
+            }
+            $people = $b->people()->get();
+            if ($people->count() === 1) {
+                $p = $people->first();
+                $p->keepAmounts = true;
+                $p->forceFill(array_intersect_key(self::personAttributes($b), array_flip(['guest_id', 'first_name', 'last_name', 'email', 'phone',
+                    'room_id', 'check_in', 'check_out', 'nights', 'price_per_night', 'subtotal', 'adults', 'children'])))->saveQuietly();
             }
         });
 
@@ -146,6 +196,203 @@ class Booking extends Model
             BookingAlert::raise($b, 'booking_deleted', ['Total' => [$b->total_amount, null]]);
             $b->guest?->recalculateStats();
         });
+    }
+
+    /** Person attributes taken from the booking's own columns. */
+    private static function personAttributes(Booking $b): array
+    {
+        return [
+            'guest_id' => $b->guest_id, 'first_name' => $b->guest_first_name, 'last_name' => (string) $b->guest_last_name,
+            'email' => $b->guest_email, 'phone' => $b->guest_phone, 'is_primary' => true,
+            'room_id' => $b->room_id, 'check_in' => $b->check_in, 'check_out' => $b->check_out,
+            'nights' => $b->nights, 'price_per_night' => $b->price_per_night, 'subtotal' => $b->subtotal,
+            'adults' => max(1, (int) $b->adults), 'children' => (int) $b->children, 'sort_order' => 0,
+        ];
+    }
+
+    private static function personFromColumns(Booking $b): BookingPerson
+    {
+        $p = new BookingPerson(self::personAttributes($b));
+        $p->keepAmounts = true;
+        if (in_array($b->status, ['checked_in', 'checked_out'], true)) {
+            $p->checked_in_at = now();
+            $p->checked_out_at = $b->status === 'checked_out' ? now() : null;
+        }
+
+        return $p;
+    }
+
+    /** Everyone on the booking, primary contact first. */
+    public function people(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(BookingPerson::class)->orderByDesc('is_primary')->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function primaryPerson(): ?BookingPerson
+    {
+        $people = $this->relationLoaded('people') ? $this->people : $this->people()->get();
+
+        return $people->firstWhere('is_primary', true) ?? $people->first();
+    }
+
+    public function hasSeveralPeople(): bool
+    {
+        return ($this->relationLoaded('people') ? $this->people->count() : $this->people()->count()) > 1;
+    }
+
+    /**
+     * One row per person for documents and emails: [name, room (name only), check_in, check_out, nights, price, subtotal].
+     * A booking that isn't saved (sample data) or has no people yet gives one row from its own columns.
+     */
+    public function stayLines(): \Illuminate\Support\Collection
+    {
+        $people = $this->exists ? ($this->relationLoaded('people') ? $this->people : $this->people()->with('room')->get()) : collect();
+        if ($people->isEmpty()) {
+            return collect([['name' => $this->guest_name, 'room' => $this->room->name ?? 'Room', 'check_in' => $this->check_in, 'check_out' => $this->check_out,
+                'nights' => (int) $this->nights, 'price' => (float) $this->price_per_night, 'subtotal' => (float) $this->subtotal, 'primary' => true]]);
+        }
+
+        return $people->map(fn (BookingPerson $p) => ['name' => $p->full_name, 'room' => $p->room->name ?? 'Room', 'check_in' => $p->check_in, 'check_out' => $p->check_out,
+            'nights' => (int) $p->nights, 'price' => (float) $p->price_per_night, 'subtotal' => (float) $p->subtotal, 'primary' => (bool) $p->is_primary]);
+    }
+
+    /** Rooms of everyone on the booking, e.g. "Deluxe #101, Suite #201" (names only for printed documents; falls back to the booking's room). */
+    public function roomsLabel(bool $numbers = true): string
+    {
+        $people = $this->relationLoaded('people') ? $this->people : $this->people()->with('room')->get();
+        $names = $people->map(fn (BookingPerson $p) => $numbers ? $p->roomLabel() : ($p->room->name ?? 'Room removed'))->unique()->values();
+
+        return $names->isEmpty() ? ($this->room->name ?? 'room') : $names->join(', ');
+    }
+
+    /**
+     * Rewrite the booking's summary from its people: contact = primary, room = primary's room, earliest check-in,
+     * latest check-out, nights / subtotal / adults / children summed. Tax keeps the same share of the subtotal as
+     * before and the discount is capped at the subtotal. $personChanges ("Room — Ana" => [from, to]) go into the
+     * amount alert sent to the super admin together with whatever else changed.
+     */
+    public function syncFromPeople(array $personChanges = []): void
+    {
+        $people = $this->people()->get();
+        if ($people->isEmpty()) {
+            return;
+        }
+        $primary = $people->firstWhere('is_primary', true) ?? $people->first();
+        $subtotal = round((float) $people->sum('subtotal'), 2);
+        $nights = (int) $people->sum('nights');
+        $oldSubtotal = (float) $this->subtotal;
+        $ratio = $oldSubtotal > 0 ? (float) $this->tax_amount / $oldSubtotal : 0.0;
+        $tax = round($subtotal * $ratio, 2);
+        $discount = min((float) $this->discount_amount, $subtotal);
+
+        $attrs = [
+            'guest_id' => $primary->guest_id ?? $this->guest_id,
+            'guest_first_name' => $primary->first_name, 'guest_last_name' => $primary->last_name,
+            'guest_email' => $primary->email ?: $this->guest_email, 'guest_phone' => $primary->phone,
+            'room_id' => $primary->room_id ?? $this->room_id,
+            'check_in' => $people->min('check_in'), 'check_out' => $people->max('check_out'),
+            'nights' => $nights,
+            'price_per_night' => $people->count() === 1 ? (float) $primary->price_per_night : ($nights > 0 ? round($subtotal / $nights, 2) : (float) $primary->price_per_night),
+            'subtotal' => $subtotal, 'tax_amount' => $tax, 'discount_amount' => $discount,
+            'total_amount' => round($subtotal - $discount + $tax, 2),
+            'adults' => max(1, (int) $people->sum('adults')), 'children' => (int) $people->sum('children'),
+        ];
+        if ($this->tax_exempt && (float) $this->tax_amount_prev > 0 && $oldSubtotal > 0) {
+            $attrs['tax_amount_prev'] = round((float) $this->tax_amount_prev * $subtotal / $oldSubtotal, 2); // the tax to restore follows the new subtotal
+        }
+
+        $this->personChanges = $personChanges;
+        self::$summarising = true;
+        try {
+            $this->fill($attrs)->save();
+        } finally {
+            self::$summarising = false;
+        }
+        if ($this->personChanges && !$this->skipAlert) { // the booking's own columns didn't change, so the alert hook didn't run
+            BookingAlert::raise($this, 'amount', $this->personChanges);
+            $this->personChanges = [];
+        }
+    }
+
+    /**
+     * The booking's status was set as a whole: moving forward checks everyone in (and out for "checked out"), moving
+     * back to pending / confirmed clears every check-in, and leaving "checked out" for "checked in" reopens everyone.
+     * Cancelled and no-show keep the people's history.
+     */
+    public function applyStatusToPeople(string $status): void
+    {
+        $userId = auth()->id();
+        foreach ($this->people()->get() as $p) {
+            $before = [$p->checked_in_at, $p->checked_out_at];
+            if (in_array($status, ['checked_in', 'checked_out'], true)) {
+                if (!$p->checked_in_at) {
+                    $p->forceFill(['checked_in_at' => now(), 'checked_in_by' => $userId]);
+                }
+                if ($status === 'checked_out' && !$p->checked_out_at) {
+                    $p->forceFill(['checked_out_at' => now(), 'checked_out_by' => $userId]);
+                } elseif ($status === 'checked_in') {
+                    $p->forceFill(['checked_out_at' => null, 'checked_out_by' => null]);
+                }
+            } elseif (in_array($status, ['pending', 'confirmed'], true)) {
+                $p->forceFill(['checked_in_at' => null, 'checked_in_by' => null, 'checked_out_at' => null, 'checked_out_by' => null]);
+            }
+            if ($p->isDirty()) {
+                $p->saveQuietly();
+            }
+        }
+        $this->unsetRelation('people');
+    }
+
+    /** Set the status because of what happened to its people (no push back onto them). */
+    public function setStatusFromPeople(string $status): void
+    {
+        self::$statusFromPeople = true;
+        try {
+            $this->update(['status' => $status]);
+        } finally {
+            self::$statusFromPeople = false;
+        }
+    }
+
+    /** "2 of 3 in house" style summary of who is where. */
+    public function stayProgress(): array
+    {
+        $people = $this->relationLoaded('people') ? $this->people : $this->people()->get();
+
+        return [
+            'total'   => $people->count(),
+            'waiting' => $people->filter(fn ($p) => $p->stayState() === 'waiting')->count(),
+            'in'      => $people->filter(fn ($p) => $p->stayState() === 'in')->count(),
+            'out'     => $people->filter(fn ($p) => $p->stayState() === 'out')->count(),
+        ];
+    }
+
+    /** The stay is over: stamp completion, recount guest stays and note it on related leads. */
+    public function onCheckedOut(): void
+    {
+        $this->update(['completed_at' => now()]);
+        $this->recalculateGuestStats();
+        $this->logToLeads('stay', 'Stay completed — ' . $this->booking_reference . ' (' . $this->roomsLabel(false) . ', '
+            . $this->check_in?->format('d M') . ' – ' . $this->check_out?->format('d M Y') . ')');
+    }
+
+    /** Make one person the primary contact (invoice, emails and the booking's guest columns follow them). */
+    public function makePrimary(BookingPerson $person): void
+    {
+        $this->assertNotInvoiced();
+        DB::transaction(function () use ($person) {
+            $this->people()->where('id', '!=', $person->id)->update(['is_primary' => false]);
+            $person->forceFill(['is_primary' => true])->saveQuietly();
+            $this->unsetRelation('people');
+            $this->syncFromPeople();
+        });
+    }
+
+    /** Past-stay figures for the primary contact and everyone else on the booking. */
+    public function recalculateGuestStats(): void
+    {
+        $ids = $this->people()->pluck('guest_id')->push($this->guest_id)->filter()->unique();
+        Guest::whereIn('id', $ids)->get()->each->recalculateStats();
     }
 
     /**
@@ -460,12 +707,15 @@ class Booking extends Model
         };
     }
 
-    /** Bookings that hold a room for any night between the two dates (a check-out day is free again). */
-    public function scopeOverlapping(Builder $query, $checkIn, $checkOut): Builder
+    /**
+     * Bookings in which someone holds a room for any night between the two dates (a check-out day is free again).
+     * $roomIds limits it to those rooms (a person's room, not the booking's summary room).
+     */
+    public function scopeOverlapping(Builder $query, $checkIn, $checkOut, $roomIds = null): Builder
     {
         return $query->whereIn('status', ['pending', 'confirmed', 'checked_in'])
-            ->whereDate('check_in', '<', $checkOut)
-            ->whereDate('check_out', '>', $checkIn);
+            ->whereHas('people', fn ($p) => $p->whereDate('check_in', '<', $checkOut)->whereDate('check_out', '>', $checkIn)
+                ->when($roomIds !== null, fn ($p) => $p->whereIn('room_id', (array) $roomIds)));
     }
 
     public function scopeActive(Builder $query): Builder

@@ -29,8 +29,39 @@ class MailCc
         return array_values(array_filter($list, fn ($a) => filter_var($a, FILTER_VALIDATE_EMAIL) && strcasecmp($a, (string) $to) !== 0));
     }
 
+    /** True while a super admin's own Cc list is being sent: the system list is not added on top of it. */
+    private static bool $own = false;
+
+    /**
+     * The Cc list for an email a user sends from the composer. Super admins may change it on the spot
+     * (`$posted` is what they typed, null = field not on the form → system list); everyone else always gets the system list.
+     * Invalid addresses are dropped and the recipient is never put on Cc.
+     */
+    public static function forSender(?\App\Models\User $user, ?string $posted, ?string $to = null): array
+    {
+        if ($posted === null || !$user || !$user->isSuperAdmin()) {
+            return self::current($to);
+        }
+
+        return array_values(array_filter(self::parse($posted), fn ($a) => filter_var($a, FILTER_VALIDATE_EMAIL) && strcasecmp($a, (string) $to) !== 0));
+    }
+
+    /** Run a send with exactly this Cc list (the system list is not added again). */
+    public static function sendingOwn(callable $send)
+    {
+        self::$own = true;
+        try {
+            return $send();
+        } finally {
+            self::$own = false;
+        }
+    }
+
     public static function apply(MessageSending $event): void
     {
+        if (self::$own) {
+            return;
+        }
         try {
             $extra = self::parse(Setting::get('mail_cc_all'));
         } catch (\Throwable) {

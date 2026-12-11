@@ -339,7 +339,7 @@ class InvoiceController extends Controller
                 'normalisee_date'     => $data['normalisee_date'],
                 'normalisee_by'       => auth()->id(),
                 'normalisee_at'       => now(),
-                'items'               => [$draft['line']],
+                'items'               => $draft['lines'],
                 'subtotal'            => $subtotal,
                 'discount'            => $discount,
                 'service_charge_rate' => 0,

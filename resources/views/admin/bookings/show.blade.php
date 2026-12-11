@@ -41,6 +41,13 @@
     $canTaxExempt = $me->canRoute('admin.bookings.tax-exempt') && !$locked;
     $taxLabel = \App\Models\Setting::vatLabel();
     $canDates = $me->canRoute('admin.bookings.dates') && !$locked;
+    $canRoom = $me->canRoute('admin.bookings.people.room') && !$locked;
+    $canPeople = $me->canRoute('admin.bookings.people.store') && !$locked;
+    $canStayEdit = ($canDates || $canRoom || $canPrice) && $me->canRoute('admin.bookings.people.stay');
+    $canCheck = $me->canRoute('admin.bookings.people.check-in') && !$locked;
+    $people = $booking->people;   // everyone on the booking, primary contact first
+    $multi = $people->count() > 1;
+    $progress = $booking->stayProgress();   // who is waiting / in house / out
     $canInvoice = (!$locked || $upgradable) && $allowIndividual && $booking->isComplete() && $me->canRoute('admin.bookings.invoice.store');
     $canEmail = $me->canRoute('admin.bookings.send-confirmation-email') && $booking->guest_email;
     $canCancel = $canStatus && $me->hasPermission('bookings', 'cancel');
@@ -49,12 +56,12 @@
     $steps = ['pending' => 'Pending', 'confirmed' => 'Confirmed', 'checked_in' => 'Checked in', 'checked_out' => 'Checked out'];
     $at = array_search($booking->status, array_keys($steps), true); // false when cancelled / no show
     $closedOff = in_array($booking->status, ['cancelled', 'no_show'], true);
-    $next = ['pending' => ['confirmed', 'Confirm booking', 'bi-check2-circle'], 'confirmed' => ['checked_in', 'Check in', 'bi-box-arrow-in-right'], 'checked_in' => ['checked_out', 'Check out', 'bi-box-arrow-right']][$booking->status] ?? null;
+    $next = ['pending' => ['confirmed', 'Confirm booking', 'bi-check2-circle'], 'confirmed' => ['checked_in', $multi ? 'Check in all' : 'Check in', 'bi-box-arrow-in-right'], 'checked_in' => ['checked_out', $multi ? 'Check out all' : 'Check out', 'bi-box-arrow-right']][$booking->status] ?? null;
 
     // What the browser asks before changing status (null = no question).
-    $ask = function (string $to) use ($booking, $steps, $at, $closedOff) {
+    $ask = function (string $to) use ($booking, $steps, $at, $closedOff, $multi, $people) {
         $i = array_search($to, array_keys($steps), true);
-        if ($to === 'checked_out') return 'Check out ' . $booking->guest_first_name . ' and complete this stay?';
+        if ($to === 'checked_out') return $multi ? 'Check out everyone (' . $people->count() . ' people) and complete this stay?' : 'Check out ' . $booking->guest_first_name . ' and complete this stay?';
         if ($to === 'cancelled') return 'Cancel booking ' . $booking->booking_reference . '?';
         if ($to === 'no_show') return 'Mark ' . $booking->guest_first_name . ' as a no-show?';
         if ($closedOff) return 'Reopen this booking as ' . $steps[$to] . '?';
@@ -81,7 +88,8 @@
 @endphp
 
 <style>
-    .bk { --line:#ECEEF1; --line2:#E3E6EA; --ink2:#4B5563; --ink3:#9CA3AF; --gold:#C9A227; --gold7:#8A6D12; font-size:.86rem; }
+    .bk, .modal { --line:#ECEEF1; --line2:#E3E6EA; --ink2:#4B5563; --ink3:#9CA3AF; --gold:#C9A227; --gold7:#8A6D12; }  /* modals sit outside .bk */
+    .bk { font-size:.86rem; }
     .bk-card { background:#fff; border:1px solid var(--line); border-radius:12px; margin-bottom:16px; }
     .bk-h { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:13px 18px; border-bottom:1px solid var(--line); }
     .bk-h h2 { font-family:'Inter',sans-serif; font-size:.74rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--gold7); margin:0; display:flex; align-items:center; gap:8px; }
@@ -217,7 +225,7 @@
     {{-- Status: the stay's steps, and the two ways it can fall through --}}
     <div class="bk-flow">
         <div>
-            <div class="bk-cap">Stay status</div>
+            <div class="bk-cap">Stay status @if($multi && $at !== false && $at >= 2) <span style="text-transform:none;letter-spacing:0;font-weight:500;"> · {{ $progress['in'] }} of {{ $progress['total'] }} in house{{ $progress['out'] ? ', ' . $progress['out'] . ' checked out' : '' }}{{ $progress['waiting'] ? ', ' . $progress['waiting'] . ' not arrived' : '' }}</span>@endif</div>
             <div class="bk-steps">
                 @foreach($steps as $k => $label)
                     @php $i = array_search($k, array_keys($steps), true); $cls = $booking->status === $k ? 'cur' : ($at !== false && $i < $at ? 'done' : ''); @endphp
@@ -261,37 +269,7 @@
     <div class="bk-grid">
         <div style="min-width:0;">
             {{-- Stay --}}
-            <section class="bk-card">
-                <div class="bk-h"><h2><i class="bi bi-moon-stars"></i>Stay</h2><div class="d-flex align-items-center gap-3"><span class="bk-small bk-muted">{{ $booking->adults }} {{ \Illuminate\Support\Str::plural('adult', (int) $booking->adults) }}@if($booking->children), {{ $booking->children }} {{ \Illuminate\Support\Str::plural('child', (int) $booking->children) }}@endif</span>@if($canDates)<button type="button" class="bk-btn sm" data-bs-toggle="collapse" data-bs-target="#bkStayEdit" aria-expanded="false" aria-controls="bkStayEdit"><i class="bi bi-pencil"></i>Edit dates</button>@endif</div></div>
-                <div class="bk-b">
-                    <div class="bk-dates">
-                        <div><div class="k">Check-in</div><div class="v">{{ $booking->check_in->format('d M') }}</div><div class="bk-small bk-sub">{{ $booking->check_in->format('l, Y') }}</div></div>
-                        <div class="bk-nights"><b>{{ $nights }}</b><span class="bk-small bk-sub">{{ \Illuminate\Support\Str::plural('night', $nights) }}</span><div class="bk-line"></div></div>
-                        <div class="text-end"><div class="k">Check-out</div><div class="v">{{ $booking->check_out->format('d M') }}</div><div class="bk-small bk-sub">{{ $booking->check_out->format('l, Y') }}</div></div>
-                    </div>
-                    @if($canDates)
-                        <div class="collapse {{ $errors->hasAny(['check_in', 'check_out']) ? 'show' : '' }}" id="bkStayEdit">
-                            <form method="POST" action="{{ route('admin.bookings.dates', $booking) }}" class="row g-2 align-items-end mt-1">
-                                @csrf @method('PATCH')
-                                <div class="col-sm-4"><label class="form-label bk-small" for="bkIn">Check-in</label><input type="date" id="bkIn" name="check_in" required class="form-control form-control-sm" value="{{ old('check_in', $booking->check_in->toDateString()) }}"></div>
-                                <div class="col-sm-4"><label class="form-label bk-small" for="bkOut">Check-out</label><input type="date" id="bkOut" name="check_out" required class="form-control form-control-sm" value="{{ old('check_out', $booking->check_out->toDateString()) }}"></div>
-                                <div class="col-sm-4"><button class="bk-btn sm w-100"><i class="bi bi-check2"></i>Save dates</button></div>
-                                <div class="col-12 bk-small bk-muted">Nights and the total are recalculated at {{ $money($booking->price_per_night) }} a night, after checking the room is free. The super admin is told.</div>
-                            </form>
-                        </div>
-                    @endif
-                    <div class="bk-room">
-                        @if($room?->featured_image)<img src="{{ $room->featured_image }}" alt="{{ $room->name }}">@else<span class="ph"><i class="bi bi-door-closed"></i></span>@endif
-                        <div style="min-width:0;flex:1;">
-                            <div class="fw-semibold" style="font-size:.95rem;">{{ $room->name ?? 'Room removed' }}</div>
-                            @if($room)<div class="bk-small bk-muted">{{ collect([$room->room_number ? '#' . $room->room_number : null, $room->roomType->name ?? null, $room->bed_type ? $room->bed_type . ' bed' : null, $room->view_type ? $room->view_type . ' view' : null])->filter()->join(' · ') }}</div>@endif
-                        </div>
-                        @if($room && $me->canRoute('admin.rooms.show'))<a href="{{ route('admin.rooms.show', $room) }}" class="bk-btn sm">View room</a>@endif
-                    </div>
-                    @if($booking->special_requests)<div class="bk-note"><span class="k"><i class="bi bi-chat-left-text me-1"></i>Special requests</span>{{ $booking->special_requests }}</div>@endif
-                    @if($booking->internal_notes)<div class="bk-note staff"><span class="k"><i class="bi bi-lock me-1"></i>Staff notes (guest can't see these)</span>{{ $booking->internal_notes }}</div>@endif
-                </div>
-            </section>
+            @include('admin.bookings._stay-card')
 
             {{-- Payment --}}
             <section class="bk-card" id="payments">
@@ -303,24 +281,13 @@
                 </div>
                 <div class="bk-b">
                     <table class="bk-rows">
-                        <tr><td>{{ $nights }} {{ \Illuminate\Support\Str::plural('night', $nights) }} × {{ $money($booking->price_per_night) }}@if($canPrice) <button type="button" class="bk-btn sm ms-2" data-bs-toggle="collapse" data-bs-target="#bkPrice" aria-expanded="false" aria-controls="bkPrice"><i class="bi bi-pencil"></i>Change price</button>@endif</td><td>{{ $money($booking->subtotal) }}</td></tr>
+                        @foreach($people as $person)
+                            @include('admin.bookings._stay-line')
+                        @endforeach
                         @if((float) $booking->discount_amount > 0)<tr><td class="bk-sub">Discount</td><td>− {{ $money($booking->discount_amount) }}</td></tr>@endif
                         <tr><td class="bk-sub">{{ \App\Models\Setting::vatLabel() }}</td><td>{{ $money($booking->tax_amount) }}</td></tr>
                         <tr class="total"><td>Total</td><td>{{ $money($booking->total_amount) }}</td></tr>
                     </table>
-                    @if($canPrice)
-                        <div class="collapse {{ $errors->has('price_per_night') ? 'show' : '' }}" id="bkPrice">
-                            <form method="POST" action="{{ route('admin.bookings.price', $booking) }}" class="row g-2 align-items-end mt-2 pt-3" style="border-top:1px dashed var(--line2);">
-                                @csrf @method('PATCH')
-                                <div class="col-sm-4">
-                                    <label class="form-label bk-small bk-muted mb-1" for="bkPriceInput">Price per night ({{ $currency }})</label>
-                                    <input type="number" id="bkPriceInput" name="price_per_night" step="0.01" min="0" required class="form-control form-control-sm" value="{{ old('price_per_night', $booking->price_per_night) }}">
-                                </div>
-                                <div class="col-sm-5 bk-small bk-muted">Subtotal and total are recalculated. The super admin is told.</div>
-                                <div class="col-sm-3"><button class="bk-btn sm w-100"><i class="bi bi-check2"></i>Save price</button></div>
-                            </form>
-                        </div>
-                    @endif
                     {{-- Paid so far --}}
                     <div class="bk-paybar">
                         <div class="d-flex justify-content-between flex-wrap gap-2 align-items-end">
@@ -491,7 +458,7 @@
                         <a href="{{ route('admin.reviews.index', ['search' => $booking->booking_reference]) }}" class="bk-btn w-100 mb-2"><i class="bi bi-box-arrow-up-right"></i>Manage review</a>
                         @endcanroute
                     @else
-                        <p class="bk-small bk-sub">Ask {{ $booking->guest_first_name }} to rate the {{ $room->name ?? 'room' }}: show the QR code at the desk or email a link.</p>
+                        <p class="bk-small bk-sub">Ask {{ $booking->guest_first_name }} to rate the {{ $booking->roomsLabel() }}: show the QR code at the desk or email a link.</p>
                     @endif
                     <div class="d-grid gap-2">
                         <button type="button" class="bk-btn dark" data-bs-toggle="modal" data-bs-target="#reviewQrModal"><i class="bi bi-qr-code"></i>Show review QR to guest</button>
@@ -506,23 +473,14 @@
             @endif
 
             {{-- Guest --}}
-            <section class="bk-card">
+            <section class="bk-card" id="guests">
                 <div class="bk-h">
-                    <h2><i class="bi bi-person"></i>Guest</h2>
-                    @if($guest && $me->canRoute('admin.guests.show'))<a href="{{ route('admin.guests.show', $guest) }}" class="bk-btn sm">Profile</a>@endif
+                    <h2><i class="bi bi-person"></i>{{ $multi ? 'Guests' : 'Guest' }}</h2>
+                    @if($canPeople)<button type="button" class="bk-btn sm" data-bs-toggle="modal" data-bs-target="#addPersonModal"><i class="bi bi-person-plus"></i>Add person</button>@endif
                 </div>
                 <div class="bk-b">
-                    @if($guest && (($guest->vip_status ?? 'regular') !== 'regular' || $guest->is_blacklisted))
-                        <div class="d-flex gap-2 mb-2">
-                            @if(($guest->vip_status ?? 'regular') !== 'regular')<span class="bk-pill" style="background:#FBF6E6;color:var(--gold7);"><i class="bi bi-gem"></i>{{ ucfirst($guest->vip_status) }} guest</span>@endif
-                            @if($guest->is_blacklisted)<span class="bk-pill" style="background:#FEF2F2;color:#B91C1C;"><i class="bi bi-slash-circle"></i>Blacklisted</span>@endif
-                        </div>
-                    @endif
-                    <dl class="bk-dl">
-                        <dt>Name</dt><dd>{{ $name }}</dd>
-                        <dt>Email</dt><dd>@if($booking->guest_email && $seeContacts)<a href="mailto:{{ $booking->guest_email }}">{{ $booking->guest_email }}</a>@elseif($booking->guest_email) @contactEmail($booking->guest_email) @else—@endif</dd>
-                        <dt>Phone</dt><dd>@if($booking->guest_phone && $seeContacts)<a href="tel:{{ $booking->guest_phone }}">{{ $booking->guest_phone }}</a>@elseif($booking->guest_phone) @contactPhone($booking->guest_phone) @else—@endif</dd>
-                        @if($guest)<dt>Past stays</dt><dd>{{ (int) $guest->total_stays }}@if((float) $guest->total_spent > 0) <span class="bk-muted">· {{ $money($guest->total_spent) }} spent</span>@endif</dd>@endif
+                    @include('admin.bookings._people-list')
+                    <dl class="bk-dl mt-2 pt-2" style="border-top:1px solid var(--line);">
                         <dt>Company</dt>
                         <dd class="d-flex justify-content-between gap-2 align-items-start">
                             <span>@if($company)@if($me->canRoute('admin.companies.edit'))<a href="{{ route('admin.companies.edit', $company) }}">{{ $company->name }}</a>@else{{ $company->name }}@endif<span class="d-block bk-small bk-muted">{{ $company->typeLabel() }}</span>@else<span class="bk-muted">None · billed to the guest</span>@endif</span>
@@ -592,7 +550,10 @@
                             [$booking->review?->created_at, 'Review received'],
                             [$booking->updated_at->gt($booking->created_at->copy()->addMinute()) ? $booking->updated_at : null, 'Last updated'],
                             [$booking->collate_queued_at, 'Added to the collation queue' . ($booking->queuedBy ? ' by ' . $booking->queuedBy->name : '')],
-                        ])->merge($invoices->flatMap(fn ($i) => [
+                        ])->merge($multi ? $people->flatMap(fn ($pp) => [
+                            [$pp->checked_in_at, $pp->full_name . ' checked in' . ($pp->checkedInBy ? ' by ' . $pp->checkedInBy->name : '')],
+                            [$pp->checked_out_at, $pp->full_name . ' checked out' . ($pp->checkedOutBy ? ' by ' . $pp->checkedOutBy->name : '')],
+                        ]) : collect())->merge($invoices->flatMap(fn ($i) => [
                             [$i->created_at, ($i->type === 'collated' ? 'Collated invoice ' : ($i->type === 'normalisee' ? 'Normalisée invoice ' : 'Invoice ')) . ($i->number ?? $i->normalisee_number) . ' ' . ($i->type === 'normalisee' ? 'recorded' : 'generated') . ($i->creator ? ' by ' . $i->creator->name : '')],
                             [$i->number && $i->normalisee_at ? $i->normalisee_at : null, 'Normalisée number ' . $i->normalisee_number . ' recorded' . ($i->normaliseeUser ? ' by ' . $i->normaliseeUser->name : '')],
                             [$i->deleted_at, 'Invoice ' . $i->displayNumber() . ' deleted' . ($i->deleter ? ' by ' . $i->deleter->name : '')],
@@ -640,7 +601,7 @@
             <div class="modal-body p-4 text-center">
                 <div class="mb-2" style="font-size:2.4rem;color:#16a34a;"><i class="bi bi-check-circle"></i></div>
                 <h5 class="mb-1" id="completeModalLabel">Stay complete</h5>
-                <p class="text-muted small mb-4">{{ $booking->guest_name }} has checked out of {{ $booking->room->name ?? 'their room' }}. Ask them to rate their stay:</p>
+                <p class="text-muted small mb-4">{{ $booking->guest_name }} has checked out of {{ $booking->roomsLabel() }}. Ask them to rate their stay:</p>
                 <div class="d-grid gap-2">
                     <button type="button" class="btn text-white py-2" style="background:#0D1B2A;" data-next="#reviewQrModal">
                         <i class="bi bi-qr-code me-1"></i> Show QR code on screen
@@ -669,7 +630,7 @@
                 <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-4" data-bs-dismiss="modal" aria-label="Close"></button>
                 <div class="text-uppercase fw-bold small mb-2" style="letter-spacing:.25em;color:#C9A227;">{{ \App\Models\Setting::get('hotel_name', 'Bellevie Hotel') }}</div>
                 <h2 class="text-white mb-1" id="reviewQrLabel" style="font-family:Georgia,serif;">Thank you, {{ $booking->guest_first_name }}!</h2>
-                <p class="mb-4" style="color:#ffffffb3;">Scan with your phone camera to rate your stay in the {{ $booking->room->name ?? 'room' }}</p>
+                <p class="mb-4" style="color:#ffffffb3;">Scan with your phone camera to rate your stay in the {{ $booking->roomsLabel() }}</p>
                 <div class="bg-white p-3 rounded-4 shadow" style="width:min(70vmin,420px);">
                     <div class="review-qr">{!! \App\Services\QrCode::svg($deskUrl) !!}</div>
                 </div>
@@ -740,9 +701,11 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
 </div>
 
+@include('admin.bookings._people-modals')
 @include('admin.bookings._email-composer-js')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-person-email]').forEach(function (b) { b.addEventListener('click', function () { bmOpenComposer(b.dataset.personEmail, b); }); });
     document.querySelectorAll('[data-invoice-email]').forEach(function (b) { b.addEventListener('click', function () { bmOpenComposer(b.dataset.invoiceEmail, b); }); });
     @if(session('open_invoice_email'))
     bmOpenComposer(@json(route('admin.invoices.email-composer', session('open_invoice_email'))));   // "Email it after generating" was ticked

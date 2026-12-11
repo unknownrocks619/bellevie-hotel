@@ -3,13 +3,17 @@
     $modalId, $kind (confirmation|thank_you), $action, $title, $icon, $subject, $body, $note (HTML), $footerNote (optional),
     $mailAccounts (accounts the user may send from), $mailAccount (the one used by default)
 --}}
-@php $__cc = \App\Support\MailCc::current($booking->guest_email); @endphp
+@php
+    $__to = !empty($recipient) ? $recipient->email : $booking->guest_email;   // another person on the booking, or the primary contact
+    $__cc = \App\Support\MailCc::current($__to);
+@endphp
 <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-labelledby="{{ $modalId }}Label" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <form action="{{ $action }}" method="POST" class="d-flex flex-column h-100 bm-form" data-preview="{{ route('admin.bookings.email-preview', $booking) }}" data-kind="{{ $kind }}" style="min-height:0;">
                 @csrf
                 @if(!empty($backAfterSend))<input type="hidden" name="_back" value="1">@endif
+                @if(!empty($recipient))<input type="hidden" name="person_id" value="{{ $recipient->id }}">@endif
                 <div class="modal-header">
                     <h5 class="modal-title" id="{{ $modalId }}Label"><i class="bi {{ $icon }} me-2"></i>{{ $title }}</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -28,8 +32,12 @@
                                     @if(!empty($mailAccount))<input type="hidden" name="mail_account_id" value="{{ $mailAccount->id }}">@endif
                                 @endif
                             </div>
-                            <div class="bm-field"><label>To</label><input type="text" class="form-control form-control-sm" value="{{ \App\Support\Contact::email($booking->guest_email) }}" readonly disabled></div>
+                            <div class="bm-field"><label>To</label><input type="text" class="form-control form-control-sm" value="{{ !empty($recipient) ? $recipient->full_name . ' · ' : '' }}{{ \App\Support\Contact::email($__to) }}" readonly disabled></div>
+                            @if(auth()->user()->isSuperAdmin())
+                            <div class="bm-field"><label for="{{ $modalId }}Cc">Cc</label><input type="text" name="cc" id="{{ $modalId }}Cc" class="form-control form-control-sm" value="{{ old('cc', implode(', ', $__cc)) }}" placeholder="Add addresses, separated by commas" autocomplete="off" title="Only you (super admin) can change the Cc: the system Cc from Settings is prefilled and can be removed for this email."></div>
+                            @else
                             <div class="bm-field"><label>Cc</label><input type="text" class="form-control form-control-sm" value="{{ implode(', ', $__cc) }}" placeholder="None — set “CC every outgoing email” in Settings → Email / SMTP" readonly disabled title="Set in Settings → Email / SMTP"></div>
+                            @endif
                             <div class="mb-3 mt-3">
                                 <label class="form-label" for="{{ $modalId }}Subject">Subject</label>
                                 <input type="text" name="subject" id="{{ $modalId }}Subject" class="form-control" value="{{ old('subject', $subject) }}" required data-bm-preview>
