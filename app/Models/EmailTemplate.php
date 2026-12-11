@@ -29,6 +29,13 @@ class EmailTemplate extends Model
         'lead_reference'    => 'Lead: enquiry reference (e.g. LD-2026-0001)',
         'stay_dates'        => 'Lead: stay or event dates',
         'hotel_name'        => 'Hotel name',
+        // Proforma / invoice emails (templates "Lead: Send proforma" / "Lead: Send invoice")
+        'document_number'   => 'Proforma / invoice: its number (e.g. PF-2026-0001)',
+        'document_total'    => 'Proforma / invoice: total with currency',
+        'valid_until'       => 'Proforma: date the quotation stops being valid',
+        'balance_due'       => 'Invoice: what is still to pay after payments received',
+        'company_name'      => 'Collated invoice: the company\'s name',
+        'invoice_period'    => 'Collated invoice: the period it covers (e.g. Nov 2026)',
         // Document emails (templates whose key starts with "document_")
         'signer_name'       => 'Document: signer\'s name',
         'signer_company'    => 'Document: signer\'s company',
@@ -46,7 +53,7 @@ class EmailTemplate extends Model
     }
 
     /** Shortcode values for a lead. */
-    public static function dataForLead(Lead $lead, ?User $user = null): array
+    public static function dataForLead(Lead $lead, ?User $user = null, ?array $doc = null): array
     {
         $first = trim(strtok((string) $lead->contact_name, ' ') ?: '');
         $a = $lead->check_in ?? $lead->conference_start_date;
@@ -65,6 +72,24 @@ class EmailTemplate extends Model
             'total_guest'    => ($lead->adults + $lead->children) ?: $lead->conference_pax,
             'hotel_name'     => Setting::get('hotel_name', 'Bellevie Hotel'),
             'user'           => ($user ?? auth()->user())->name ?? 'Bellevie Hotel Team',
+        ] + self::documentData($lead, $doc);
+    }
+
+    /** Proforma / invoice shortcodes ($doc comes from LeadMailer::attachableDocs; blank when nothing is attached). */
+    public static function documentData(Lead $lead, ?array $doc): array
+    {
+        $cur = Setting::get('currency_symbol', '$');
+        $model = $doc['model'] ?? null;
+        $blank = ['document_number' => '', 'document_total' => '', 'valid_until' => '', 'balance_due' => ''];
+        if (!$model) {
+            return $blank;
+        }
+
+        return [
+            'document_number' => $doc['number'],
+            'document_total'  => $cur . ' ' . number_format((float) $model->total, 2),
+            'valid_until'     => $doc['kind'] === 'proforma' ? ($model->valid_until?->format('d F Y') ?? '') : '',
+            'balance_due'     => $doc['kind'] === 'invoice' ? $cur . ' ' . number_format(max(0, round((float) $model->total - $lead->amountPaid(), 2)), 2) : '',
         ];
     }
 

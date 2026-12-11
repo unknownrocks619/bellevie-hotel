@@ -34,8 +34,8 @@ class LeadAlertService
     {
         $won = $lead->status === 'won';
         $this->send($this->recipients($lead), new LeadAlertMail(
-            ($won ? 'Deal WON' : 'Deal LOST') . " — {$lead->reference} {$lead->contact_name}",
-            $won ? 'Deal Closed — Won' : 'Deal Closed — Lost',
+            ($won ? 'Deal CONFIRMED' : 'Deal LOST') . " — {$lead->reference} {$lead->contact_name}",
+            $won ? 'Deal Closed — Confirmed' : 'Deal Closed — Lost',
             $won
                 ? 'Great news — this enquiry has been confirmed. Please prepare the booking and any conference / F&B arrangements.'
                 : 'This enquiry has been marked as lost' . ($lead->lost_reason ? ' (reason: ' . (Lead::LOST_REASONS[$lead->lost_reason] ?? $lead->lost_reason) . ')' : '') . '.',
@@ -58,7 +58,7 @@ class LeadAlertService
         $this->send($this->recipients(), new LeadAlertMail(
             "{$leads->count()} enquir" . ($leads->count() === 1 ? 'y needs' : 'ies need') . ' follow-up today',
             'Follow-up Reminder',
-            'These open enquiries have a follow-up due or have passed the date the client said they would confirm. Contact them and update the stage (Won / Lost) so the pipeline stays accurate.',
+            'These open enquiries have a follow-up due or have passed the date the client said they would confirm. Contact them and update the stage (Confirmed / Lost) so the pipeline stays accurate.',
             $leads,
             '#fd7e14',
         ));

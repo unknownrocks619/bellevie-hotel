@@ -19,8 +19,9 @@
         'mine'       => ['My leads', $counts['mine'], 'bi-person'],
         'attention'  => ['Follow-up due', $counts['attention'], 'bi-alarm'],
         'conference' => ['Conferences', $counts['conference'], 'bi-easel'],
-        'won'        => ['Won', $counts['won'], null],
+        'won'        => ['Confirmed', $counts['won'], null],
         'lost'       => ['Lost', $counts['lost'], null],
+        'spam'       => ['Spam', $counts['spam'], 'bi-shield-exclamation'],
     ];
     $without = fn (...$keys) => route('admin.leads.index', request()->except(array_merge($keys, ['page'])));
     $wonDelta = $stats['won_last_value'] > 0 ? round(($stats['won_value'] - $stats['won_last_value']) / $stats['won_last_value'] * 100) : null;
@@ -153,12 +154,12 @@
         <div class="v" style="{{ $stats['attention'] ? 'color:#DC2626' : '' }}">{{ $stats['attention'] }}</div>
         <div class="t">overdue or past decision date</div></a>
     <div class="lx-kpi"><div class="l">Pipeline value</div><div class="v">{{ $fmt($stats['pipeline']) }}</div><div class="t">weighted {{ $fmt($stats['weighted']) }}</div></div>
-    <div class="lx-kpi"><div class="l">Won this month</div>
+    <div class="lx-kpi"><div class="l">Confirmed this month</div>
         <div class="v">{{ $stats['won_count'] }} <span class="lx-sub" style="font-size:.8rem;font-weight:500;">· {{ $fmt($stats['won_value']) }}</span></div>
         <div class="t">@if($wonDelta !== null)<span class="{{ $wonDelta >= 0 ? 'text-success' : 'text-danger' }}"><i class="bi bi-arrow-{{ $wonDelta >= 0 ? 'up' : 'down' }}-short"></i>{{ abs($wonDelta) }}%</span> vs last month @else no wins last month to compare @endif</div></div>
-    <div class="lx-kpi"><div class="l">Win rate this month</div><div class="v">{{ $stats['win_rate'] !== null ? $stats['win_rate'] . '%' : '—' }}</div>
+    <div class="lx-kpi"><div class="l">Confirmation rate this month</div><div class="v">{{ $stats['win_rate'] !== null ? $stats['win_rate'] . '%' : '—' }}</div>
         @if($stats['won_count'] + $stats['lost_count'] > 0)
-            <div class="lx-bar" title="{{ $stats['won_count'] }} won, {{ $stats['lost_count'] }} lost"><span style="flex:{{ $stats['won_count'] }};background:#16A34A;"></span><span style="flex:{{ $stats['lost_count'] }};background:#E5E7EB;"></span></div>
+            <div class="lx-bar" title="{{ $stats['won_count'] }} confirmed, {{ $stats['lost_count'] }} lost"><span style="flex:{{ $stats['won_count'] }};background:#16A34A;"></span><span style="flex:{{ $stats['lost_count'] }};background:#E5E7EB;"></span></div>
         @else <div class="t">no leads closed yet</div> @endif
     </div>
 </div>
@@ -170,6 +171,18 @@
         </a>
     @endforeach
 </nav>
+
+@if($status === 'spam')
+    <div class="lx-card d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3" style="padding:12px 16px;border-color:#F3D9A4;background:#FFFBF0;">
+        <div class="lx-sub"><i class="bi bi-shield-exclamation me-1" style="color:#B45309;"></i>Junk enquiries are filed here automatically (random names, bot sign-ups, spam links). They send no alerts and are left out of the pipeline, counts and reports. Use <b>Not spam</b> on any real one.</div>
+        @if($counts['spam'])
+            @canroute('admin.leads.spam.purge')
+            <form action="{{ route('admin.leads.spam.purge') }}" method="POST" data-confirm="Delete all {{ $counts['spam'] }} spam leads?">@csrf @method('DELETE')
+                <button class="lx-btn" style="color:#dc3545;"><i class="bi bi-trash"></i>Delete all spam</button></form>
+            @endcanroute
+        @endif
+    </div>
+@endif
 
 <form method="GET" id="lxFilters" class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <input type="hidden" name="view" value="{{ $view }}">
@@ -256,7 +269,7 @@
                 $fu = $lead->next_follow_up_at;
                 // Next step: the most urgent thing to do with this lead.
                 if ($lead->status === 'won') {
-                    $next = ['ok', 'bi-check2-circle', $lead->booking ? 'Booked · ' . $lead->booking->booking_reference : 'Won ' . ($lead->closed_at?->format('d M Y') ?? '')];
+                    $next = ['ok', 'bi-check2-circle', $lead->booking ? 'Booked · ' . $lead->booking->booking_reference : 'Confirmed ' . ($lead->closed_at?->format('d M Y') ?? '')];
                 } elseif ($lead->status === 'lost') {
                     $next = ['', 'bi-x-circle', Lead::LOST_REASONS[$lead->lost_reason] ?? 'Lost'];
                 } elseif ($lead->is_decision_overdue) {
@@ -303,8 +316,9 @@
                 <td class="num {{ $lead->estimated_value > 0 ? 'fw-semibold' : 'lx-muted' }}">{{ $lead->estimated_value > 0 ? $fmt($lead->estimated_value) : '—' }}</td>
                 @php $pg = $lead->progress; @endphp
                 <td>
-                    <span class="lx-pill" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"><i class="d"></i>{{ $lead->status_label }}</span>
-                    @if(in_array($lead->id, $invoicedIds ?? [], true))<span class="lx-pill" style="background:#0D1B2A;color:#fff;" title="Invoiced: the stage is locked (an open lead can still be marked Won or Lost)"><i class="bi bi-lock-fill"></i>Invoiced</span>@endif
+                    @if($lead->isSpam())<span class="lx-pill" style="background:#FEF5E7;color:#B45309;" title="{{ $lead->spam_reason }}"><i class="bi bi-shield-exclamation"></i>Spam</span>
+                    @else<span class="lx-pill" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"><i class="d"></i>{{ $lead->status_label }}</span>@endif
+                    @if(in_array($lead->id, $invoicedIds ?? [], true))<span class="lx-pill" style="background:#0D1B2A;color:#fff;" title="Invoiced: the stage is locked (an open lead can still be marked Confirmed or Lost)"><i class="bi bi-lock-fill"></i>Invoiced</span>@endif
                     <div class="lx-prog {{ $pg['lost'] ? 'is-lost' : ($pg['won'] ? 'is-won' : '') }}" title="{{ $pg['label'] }}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $pg['pct'] }}" aria-label="Progress">
                         <span class="track"><span class="fill" style="width:{{ $pg['pct'] }}%;"></span></span><span class="pct">{{ $pg['lost'] ? '—' : $pg['pct'] . '%' }}</span>
                     </div>
@@ -323,6 +337,17 @@
                             @canroute('admin.leads.edit')
                             <li><a class="dropdown-item rounded" href="{{ route('admin.leads.edit', $lead) }}"><i class="bi bi-pencil me-2"></i>Edit</a></li>
                             @endcanroute
+                            @if($lead->isSpam())
+                                @canroute('admin.leads.spam.restore')
+                                <li><form action="{{ route('admin.leads.spam.restore', $lead) }}" method="POST">@csrf @method('DELETE')
+                                    <button class="dropdown-item rounded"><i class="bi bi-check2-circle me-2"></i>Not spam</button></form></li>
+                                @endcanroute
+                            @elseif(!$lead->spamBlocker())
+                                @canroute('admin.leads.spam')
+                                <li><form action="{{ route('admin.leads.spam', $lead) }}" method="POST" data-confirm="Move lead {{ $lead->reference }} to Spam?">@csrf
+                                    <button class="dropdown-item rounded"><i class="bi bi-shield-exclamation me-2"></i>Mark as spam</button></form></li>
+                                @endcanroute
+                            @endif
                             @canroute('admin.leads.destroy')
                             <li><hr class="dropdown-divider"></li>
                             <li><form action="{{ route('admin.leads.destroy', $lead) }}" method="POST" data-confirm="Delete lead {{ $lead->reference }}?">@csrf @method('DELETE')
@@ -335,7 +360,10 @@
         @empty
             <tr><td colspan="8" class="text-center py-5" style="cursor:default;">
                 <i class="bi bi-inbox fs-2 d-block mb-2" style="color:#C9A22780;"></i>
-                @if(request()->hasAny(['search', 'stage', 'source', 'priority', 'assigned', 'from', 'to', 'status']))
+                @if($status === 'spam' && !request()->hasAny(['search', 'source', 'priority', 'assigned', 'from', 'to']))
+                    <div class="fw-semibold">No spam</div>
+                    <div class="lx-sub lx-small">Junk enquiries from the website forms will appear here.</div>
+                @elseif(request()->hasAny(['search', 'stage', 'source', 'priority', 'assigned', 'from', 'to', 'status']))
                     <div class="fw-semibold">No leads match these filters</div>
                     <div class="lx-sub lx-small mb-2">Try another view or clear the filters.</div>
                     <a href="{{ route('admin.leads.index', ['view' => 'list']) }}" class="lx-btn">Show all leads</a>
@@ -362,7 +390,7 @@
     $barTotal = $openSum + $stageSums->get('won', 0);
 @endphp
 <div class="lx-card lb-bar">
-    <div class="h"><span>Open pipeline <b>{{ $fmt($openSum) }}</b></span><span>Won <b style="color:#15803D;">{{ $fmt($stageSums->get('won', 0)) }}</b></span></div>
+    <div class="h"><span>Open pipeline <b>{{ $fmt($openSum) }}</b></span><span>Confirmed <b style="color:#15803D;">{{ $fmt($stageSums->get('won', 0)) }}</b></span></div>
     <div class="lb-track" role="img" aria-label="Pipeline value by stage">
         @if($barTotal > 0)
             @foreach(array_merge($openKeys, ['won']) as $k)
@@ -418,7 +446,7 @@
                         @endif
                         <div class="foot">
                             <span>
-                                @if($key === 'won')<i class="bi bi-check2-circle" style="color:#16A34A;"></i> {{ $lead->booking?->booking_reference ?? ($lead->closed_at ? 'Won ' . $lead->closed_at->format('d M') : 'Won') }}
+                                @if($key === 'won')<i class="bi bi-check2-circle" style="color:#16A34A;"></i> {{ $lead->booking?->booking_reference ?? ($lead->closed_at ? 'Confirmed ' . $lead->closed_at->format('d M') : 'Confirmed') }}
                                 @elseif($key === 'lost'){{ Lead::LOST_REASONS[$lead->lost_reason] ?? 'Lost' }}
                                 @elseif($lead->is_decision_overdue)<span class="due-over"><i class="bi bi-exclamation-circle"></i> Decision overdue</span>
                                 @elseif($fu && $fu->isPast())<span class="due-over"><i class="bi bi-alarm"></i> Follow-up {{ $fu->isToday() ? 'today' : $fu->diffForHumans(['parts' => 1, 'short' => true]) }}</span>
@@ -463,7 +491,7 @@
         c.addEventListener('dragend', () => { c.classList.remove('dragging'); });
     });
 
-    // Won asks about the booking first; the card goes back if it is cancelled or the room isn't free.
+    // Confirmed asks about the booking first; the card goes back if it is cancelled or the room isn't free.
     async function win(card, from) {
         const choice = await leadWonAsk(JSON.parse(card.dataset.won));
         if (!choice || !(await leadWonSend(card.dataset.url, choice))) from.appendChild(card);

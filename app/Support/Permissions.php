@@ -46,6 +46,7 @@ class Permissions
             'normalisee'       => ['label' => 'Send to Normalisée', 'hint' => 'Open the DGI Normalisée site and record the official invoice number on a booking or an invoice that has none.'],
             'normalisee_amend' => ['label' => 'Amend Normalisée numbers', 'hint' => 'Change a Normalisée number that was already recorded. Every change is kept in History.'],
             'export'           => ['label' => 'Export CSV', 'hint' => 'Download the filtered invoices list as a spreadsheet.'],
+            'email'            => ['label' => 'Email invoices', 'hint' => 'Send a booking invoice to the guest, or a collated invoice to the company, as a PDF attachment.'],
         ],
         'guests' => [
             'copy_text' => ['label' => 'Copy, print & screenshot', 'hint' => 'Select, copy, right-click and print admin pages, and use screenshot shortcuts, other tabs and developer tools without the page blurring. Without it (per Settings → Security) text can\'t be selected or copied outside form fields, admin pages can\'t be printed (proformas and invoices still can) and the page blurs on screenshot shortcuts, when it is not the active tab and while developer tools are open.'],
@@ -64,7 +65,7 @@ class Permissions
             'proforma_create' => ['label' => 'Generate proformas', 'hint' => 'Issue a proforma from the lead\'s requirements (this locks that requirement version).'],
             'proforma_print'  => ['label' => 'Open / print proformas', 'hint' => 'Open a proforma that was issued, to print or save it as PDF.'],
             'proforma_delete' => ['label' => 'Delete proformas', 'hint' => 'Delete an issued proforma. Deleting the last one of a requirement version unlocks it again.'],
-            'invoice_create'  => ['label' => 'Generate invoices', 'hint' => 'Issue the invoice of a won lead that has no booking, from its latest proforma.'],
+            'invoice_create'  => ['label' => 'Generate invoices', 'hint' => 'Issue the invoice of a confirmed lead that has no booking, from its latest proforma.'],
             'invoice_print'   => ['label' => 'Open / download invoices', 'hint' => 'Open a lead invoice, print it or download its PDF.'],
             'invoice_delete'  => ['label' => 'Delete invoices', 'hint' => 'Delete a lead invoice so a new one can be issued. The number is not reused.'],
             'payment_record'  => ['label' => 'Record payments', 'hint' => 'Record a payment (amount, method, its details and the proof) against a lead\'s proforma or invoice, also after it is invoiced.'],
@@ -172,7 +173,7 @@ class Permissions
     ];
 
     /** Routes only a super admin may use. */
-    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.documents.requests.code', 'admin.documents.signing-record', 'admin.documents.restore', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse'];
+    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.documents.requests.code', 'admin.documents.signing-record', 'admin.documents.restore', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse', 'admin.leads.spam'];
 
     /** Exact route-name → action overrides (where the last segment is misleading). */
     private const ACTION_OVERRIDES = [
@@ -220,11 +221,15 @@ class Permissions
         'admin.invoices.export'            => 'export',
         'admin.invoices.collate'           => 'collate',
         'admin.invoices.collate-preview'   => 'collate',
+        'admin.invoices.email-composer'    => 'email',
+        'admin.invoices.email-preview'     => 'email',
+        'admin.invoices.email-send'        => 'email',
         'admin.invoices.normalisee'        => 'normalisee', // amending an existing number is checked in the controller
         'admin.invoices.booking-normalisee'=> 'normalisee',
         'admin.invoices.lead-normalisee'   => 'normalisee', // also needs leads.invoice_create (checked in the controller)
         'admin.leads.assign'           => 'assign', // change the owner (needs "Assign to staff")
         'admin.leads.claim'            => 'view',   // take an unassigned lead: anyone who can see leads
+        'admin.leads.spam.purge'       => 'delete', // delete all spam at once
         'admin.email-design.preview'   => 'view',
         // Documents
         'admin.documents.composer'         => 'send',

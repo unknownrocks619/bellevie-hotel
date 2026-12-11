@@ -40,6 +40,7 @@ class Company extends Model
             'is_active'           => 'boolean',
             'tax_exempt'          => 'boolean',
             'collate_day'         => 'integer',
+            'contract_amount'     => 'decimal:2',
         ];
     }
 

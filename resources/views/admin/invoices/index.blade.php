@@ -2,6 +2,7 @@
 @section('page-title', 'Invoices')
 @section('content')
 @include('admin.invoices._ui')
+@include('admin.bookings._email-composer-js')
 @include('admin.documents._picker')
 @php
     use App\Models\Invoice;
@@ -181,7 +182,7 @@
                                 @if($inv->normalisee_number)
                                     <span class="fw-semibold" style="color:#15803D;"><i class="bi bi-patch-check-fill me-1"></i>{{ $inv->normalisee_number }}</span>
                                     <div class="fx-small fx-muted">{{ $inv->normalisee_date?->format('d M Y') }}</div>
-                                @elseif($canNrm && !$inv->trashed())
+                                @elseif($canNrm && !$inv->trashed() && !$inv->normaliseeBlocker())
                                     <button type="button" class="fx-missing" data-nrm data-action="{{ route('admin.invoices.normalisee', $inv) }}" data-title="Normalisée number for {{ $inv->displayNumber() }}"><i class="bi bi-plus-lg"></i>Missing · add</button>
                                 @else
                                     <span class="fx-missing">Missing</span>
@@ -210,7 +211,10 @@
                                     <ul class="dropdown-menu dropdown-menu-end fx-drop">
                                         @if($url)<li><a class="dropdown-item" href="{{ $url }}"><i class="bi bi-box-arrow-up-right me-2"></i>Open</a></li>@endif
                                         @if($inv->type === 'collated' && $me->canRoute('admin.invoices.pdf'))<li><a class="dropdown-item" href="{{ route('admin.invoices.pdf', $inv) }}"><i class="bi bi-file-earmark-pdf me-2"></i>Download PDF</a></li>@endif
-                                        @if($canNrm && !$inv->trashed() && (!$inv->normalisee_number || $canAmend))
+                                        @if(!$inv->trashed() && in_array($inv->type, ['collated', 'internal'], true) && $inv->number && $me->canRoute('admin.invoices.email-composer') && ($inv->type === 'collated' || $inv->booking_id))
+                                            <li><button type="button" class="dropdown-item" data-invoice-email="{{ route('admin.invoices.email-composer', $inv) }}"><i class="bi bi-envelope-paper me-2"></i>Email invoice</button></li>
+                                        @endif
+                                        @if($canNrm && !$inv->trashed() && ($inv->normalisee_number ? $canAmend : !$inv->normaliseeBlocker()))
                                             <li><button type="button" class="dropdown-item" data-nrm data-action="{{ route('admin.invoices.normalisee', $inv) }}" data-number="{{ $inv->normalisee_number }}" data-date="{{ $inv->normalisee_date?->toDateString() }}" data-title="{{ $inv->normalisee_number ? 'Amend Normalisée number' : 'Normalisée number for ' . $inv->displayNumber() }}"><i class="bi bi-patch-check me-2"></i>{{ $inv->normalisee_number ? 'Amend Normalisée number' : 'Add Normalisée number' }}</button></li>
                                         @endif
                                         @if(!$inv->trashed() && in_array($inv->type, ['collated', 'normalisee'], true) && $me->canRoute('admin.invoices.destroy'))
@@ -274,6 +278,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }));
     // Filters apply as soon as they change.
     document.querySelectorAll('#ivFilters [data-auto]').forEach(el => el.addEventListener('change', () => el.form.requestSubmit()));
+
+    document.querySelectorAll('[data-invoice-email]').forEach(b => b.addEventListener('click', () => bmOpenComposer(b.dataset.invoiceEmail, b)));
+    @if(session('open_invoice_email'))
+    bmOpenComposer(@json(route('admin.invoices.email-composer', session('open_invoice_email'))));
+    @endif
 
     const nm = document.getElementById('ivNrmModal');
     document.querySelectorAll('[data-nrm]').forEach(b => b.addEventListener('click', () => {

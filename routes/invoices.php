@@ -9,6 +9,7 @@
 use App\Http\Controllers\Admin\BookingPaymentController;
 use App\Http\Controllers\Admin\CompanyController;
 use App\Http\Controllers\Admin\InvoiceController;
+use App\Http\Controllers\Admin\InvoiceEmailController;
 use App\Http\Controllers\Admin\LeadPaymentController;
 use Illuminate\Support\Facades\Route;
 
@@ -33,6 +34,11 @@ Route::post('/invoices/normalisee/lead/{lead}', [InvoiceController::class, 'lead
 Route::post('/invoices/normalisee/booking/{booking}', [InvoiceController::class, 'bookingNormalisee'])->name('invoices.booking-normalisee');
 Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show')->withTrashed();
 Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])->name('invoices.pdf')->withTrashed();
+// Emailing a booking / collated invoice as a PDF (lead invoices are emailed from the lead page)
+Route::get('/invoices/{invoice}/email', [InvoiceEmailController::class, 'composer'])->name('invoices.email-composer');
+Route::post('/invoices/{invoice}/email/preview', [InvoiceEmailController::class, 'preview'])->name('invoices.email-preview');
+Route::post('/invoices/{invoice}/email', [InvoiceEmailController::class, 'send'])->name('invoices.email-send');
+Route::get('/invoices/{invoice}/emails/{email}', [InvoiceEmailController::class, 'show'])->name('invoices.emails.show');
 Route::patch('/invoices/{invoice}/normalisee', [InvoiceController::class, 'normalisee'])->name('invoices.normalisee');
 Route::delete('/invoices/{invoice}', [InvoiceController::class, 'destroy'])->name('invoices.destroy');
 

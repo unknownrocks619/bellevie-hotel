@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Turns the room requirements of a won lead into confirmed bookings. All or nothing: if any room
+ * Turns the room requirements of a confirmed lead into confirmed bookings. All or nothing: if any room
  * is missing or taken, a ValidationException lists why and nothing is created. Call it inside a
  * transaction, so the lead is not marked won either.
  */

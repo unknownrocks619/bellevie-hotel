@@ -13,12 +13,12 @@
     var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
 
     window.leadWonAsk = async function (info) {
-        var title = info.already ? 'Create the booking?' : 'Mark “' + info.name + '” as won?';
+        var title = info.already ? 'Create the booking?' : 'Mark “' + info.name + '” as confirmed?';
 
         if (!info.room || info.booked || !canBook) {
             var note = info.booked ? 'This lead already has booking ' + info.booked + '.'
                 : (info.room ? 'You don\'t have permission to create bookings, so none will be created.' : '');
-            var yes = await appConfirm((note ? note + ' ' : '') + 'Staff will be alerted.', { title: title, confirmButtonText: 'Mark as won' });
+            var yes = await appConfirm((note ? note + ' ' : '') + 'Staff will be alerted.', { title: title, confirmButtonText: 'Mark as confirmed' });
             return yes ? { create_booking: 0 } : null;
         }
 
@@ -45,8 +45,8 @@
                     + '<div class="col-6"><label class="form-label small" for="wonOut">Check-out</label><input type="date" id="wonOut" class="form-control" value="' + esc(info.checkOut || '') + '"></div>'
                     + '</div>' : '')
                 + '</div>',
-            confirmButtonText: info.already ? 'Check and create ' + many : 'Create ' + many + ' & mark won',
-            showDenyButton: !info.already, denyButtonText: 'Won without booking', denyButtonColor: '#0D1B2A',
+            confirmButtonText: info.already ? 'Check and create ' + many : 'Create ' + many + ' & mark confirmed',
+            showDenyButton: !info.already, denyButtonText: 'Confirmed without booking', denyButtonColor: '#0D1B2A',
             showCancelButton: true,
             preConfirm: function () {
                 if (!needs) return { create_booking: 1 };

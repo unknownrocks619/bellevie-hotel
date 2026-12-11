@@ -149,12 +149,14 @@ class CompanyController extends Controller
             'phone'        => 'nullable|string|max:60',
             'notes'        => 'nullable|string|max:3000',
             'invoice_type' => ['required', Rule::in(array_keys(Company::INVOICE_TYPES))],
+            'contract_amount' => 'nullable|numeric|min:0|max:99999999999',
             'collate_day'  => 'nullable|integer|min:1|max:28',
             'last_collated_until' => 'nullable|date|before_or_equal:' . today()->endOfMonth()->toDateString(),
             'is_active'    => 'nullable|boolean',
             'tax_exempt'   => 'nullable|boolean',
         ], [
             'name.unique' => 'A company with this name already exists.',
+            'contract_amount.numeric' => 'The contractual amount must be a number.',
             'collate_day.max' => 'Pick a day between 1 and 28 (every month has it).',
         ], ['last_collated_until' => 'last collated up to']);
 

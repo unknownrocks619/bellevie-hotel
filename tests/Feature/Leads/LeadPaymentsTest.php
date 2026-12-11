@@ -65,6 +65,14 @@ class LeadPaymentsTest extends TestCase
         return $lead;
     }
 
+    /** Normalisée only after a payment is recorded: a minimal payment on the lead. */
+    private function paidLead(Lead $lead): Lead
+    {
+        BookingPayment::create(['lead_id' => $lead->id, 'amount' => 10, 'paid_at' => today(), 'method' => 'cash', 'reference' => uniqid('PV-')]);
+
+        return $lead;
+    }
+
     private function cash(User $u, Lead $lead, float $amount, string $voucher = 'V-1')
     {
         return $this->actingAs($u)->post(route('admin.leads.payments.store', $lead), [
@@ -127,7 +135,7 @@ class LeadPaymentsTest extends TestCase
     public function test_invoice_takes_optional_normalisee_number(): void
     {
         $admin = $this->user('super_admin');
-        $lead = $this->lead();
+        $lead = $this->paidLead($this->lead());
         $this->actingAs($admin)->post(route('admin.leads.invoices.store', $lead), ['issue_date' => today()->toDateString(), 'normalisee_number' => 'N-77', 'normalisee_date' => today()->toDateString()])
             ->assertSessionHas('success');
         $inv = $lead->invoices()->first();
@@ -135,21 +143,38 @@ class LeadPaymentsTest extends TestCase
         $this->assertSame('internal', $inv->type);
 
         // Another lead can't reuse it.
-        $other = $this->lead();
+        $other = $this->paidLead($this->lead());
         $this->actingAs($admin)->post(route('admin.leads.invoices.store', $other), ['issue_date' => today()->toDateString(), 'normalisee_number' => 'N-77', 'normalisee_date' => today()->toDateString()])
             ->assertSessionHasErrors('normalisee_number');
         $this->assertSame(0, $other->invoices()->count());
 
         // Without the permission the field is refused.
         $staff = $this->user('staff', ['leads.view', 'leads.invoice_create']);
-        $third = $this->lead();
+        $third = $this->paidLead($this->lead());
         $this->actingAs($staff)->post(route('admin.leads.invoices.store', $third), ['issue_date' => today()->toDateString(), 'normalisee_number' => 'N-78', 'normalisee_date' => today()->toDateString()])->assertForbidden();
+    }
+
+    public function test_send_to_normalisee_needs_a_recorded_payment(): void
+    {
+        $admin = $this->user('super_admin');
+        $lead = $this->lead();
+        $data = ['normalisee_number' => 'DGI-0', 'normalisee_date' => today()->toDateString(), 'amount' => 1160];
+
+        $this->actingAs($admin)->get(route('admin.leads.show', $lead))->assertOk()->assertDontSee('data-open-dgi="lead-' . $lead->id . '"', false);
+        $this->actingAs($admin)->post(route('admin.invoices.lead-normalisee', $lead), $data)->assertSessionHas('error', fn ($m) => str_contains($m, 'payment'));
+        $this->actingAs($admin)->post(route('admin.leads.invoices.store', $lead), ['issue_date' => today()->toDateString(), 'normalisee_number' => 'DGI-0', 'normalisee_date' => today()->toDateString()])
+            ->assertSessionHasErrors('normalisee_number');
+        $this->assertSame(0, $lead->invoices()->count());
+
+        $this->paidLead($lead);
+        $this->actingAs($admin)->get(route('admin.leads.show', $lead))->assertSee('data-open-dgi="lead-' . $lead->id . '"', false);
+        $this->actingAs($admin)->post(route('admin.invoices.lead-normalisee', $lead), $data)->assertSessionHas('success');
     }
 
     public function test_send_to_normalisee_records_then_invoice_upgrades_it(): void
     {
         $admin = $this->user('super_admin');
-        $lead = $this->lead();
+        $lead = $this->paidLead($this->lead());
         $this->actingAs($admin)->post(route('admin.invoices.lead-normalisee', $lead), ['normalisee_number' => 'DGI-5', 'normalisee_date' => today()->toDateString(), 'amount' => 1160])
             ->assertRedirect()->assertSessionHas('success');
         $rec = $lead->invoices()->first();
@@ -161,7 +186,7 @@ class LeadPaymentsTest extends TestCase
         // The stage is locked, like an invoice.
         $this->actingAs($admin)->patch(route('admin.leads.status', $lead), ['status' => 'negotiation'])->assertSessionHasErrors();
         // Payments run against the record's amount.
-        $this->cash($admin, $lead, 1160)->assertSessionHas('success');
+        $this->cash($admin, $lead, 1150)->assertSessionHas('success');   // 10 was already recorded
         // Nothing to print yet.
         $this->actingAs($admin)->get(route('admin.leads.invoices.show', [$lead, $rec]))->assertRedirect()->assertSessionHas('error');
         // A second number can't be sent; recording again goes to the existing record (same number → unchanged).
@@ -180,13 +205,13 @@ class LeadPaymentsTest extends TestCase
 
     public function test_send_to_normalisee_needs_both_permissions_and_a_unique_number(): void
     {
-        $lead = $this->lead();
+        $lead = $this->paidLead($this->lead());
         $data = ['normalisee_number' => 'DGI-9', 'normalisee_date' => today()->toDateString(), 'amount' => 1160];
         $this->actingAs($this->user('staff', ['leads.view', 'leads.invoice_create']))->post(route('admin.invoices.lead-normalisee', $lead), $data)->assertForbidden();
         $this->actingAs($this->user('staff', ['leads.view', 'invoices.normalisee']))->post(route('admin.invoices.lead-normalisee', $lead), $data)->assertForbidden();
         $ok = $this->user('staff', ['leads.view', 'leads.invoice_create', 'invoices.normalisee']);
         $this->actingAs($ok)->post(route('admin.invoices.lead-normalisee', $lead), $data)->assertSessionHas('success');
-        $other = $this->lead();
+        $other = $this->paidLead($this->lead());
         $this->actingAs($ok)->post(route('admin.invoices.lead-normalisee', $other), $data)->assertSessionHasErrorsIn('normalisee', ['normalisee_number']);
         $this->assertSame(0, $other->invoices()->count());
     }
@@ -194,7 +219,7 @@ class LeadPaymentsTest extends TestCase
     public function test_deleting_the_record_unlocks_the_lead(): void
     {
         $admin = $this->user('super_admin');
-        $lead = $this->lead();
+        $lead = $this->paidLead($this->lead());
         $this->actingAs($admin)->post(route('admin.invoices.lead-normalisee', $lead), ['normalisee_number' => 'DGI-3', 'normalisee_date' => today()->toDateString(), 'amount' => 1160]);
         $rec = $lead->invoices()->first();
         $this->actingAs($admin)->delete(route('admin.leads.invoices.destroy', [$lead, $rec]))->assertSessionHas('success');

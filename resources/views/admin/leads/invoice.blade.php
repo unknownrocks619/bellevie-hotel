@@ -1,5 +1,5 @@
 {{--
-    Invoice of a won lead (no booking), built from its latest proforma.
+    Invoice of a confirmed lead (no booking), built from its latest proforma.
     One template for the screen (print / Download PDF toolbar) and the PDF ($pdf = true, rendered by dompdf):
     layout uses tables and plain CSS only, because dompdf has no flexbox or grid.
     Vars: $invoice, $lead, $currency, $hotel (Setting::hotelProfile, logo may be a data URI), $pdf.

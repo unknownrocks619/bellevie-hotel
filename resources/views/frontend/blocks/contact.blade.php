@@ -51,6 +51,7 @@
                 @if($config['showForm'] ?? false)
                 <form action="{{ route('contact.send') }}" method="POST" class="mt-4">
                     @csrf
+                            <x-spam-guard />
                     <div class="mb-3">
                         <input type="text" name="name" class="form-control" placeholder="Your Name" required>
                     </div>

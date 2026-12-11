@@ -66,7 +66,7 @@
                     <div class="col-md-6"><label class="form-label small" for="invTerms">Terms</label><textarea id="invTerms" name="terms" rows="2" class="form-control">{{ $draft['terms'] }}</textarea></div>
                     @if($booking->invoice?->type === 'normalisee')
                         <div class="col-12"><div class="small" style="color:#15803D;"><i class="bi bi-patch-check-fill me-1"></i>Normalisée number <b>{{ $booking->invoice->normalisee_number }}</b> is kept on this invoice.</div></div>
-                    @elseif(auth()->user()->canRoute('admin.invoices.booking-normalisee'))
+                    @elseif(auth()->user()->canRoute('admin.invoices.booking-normalisee') && !$booking->normaliseeBlocker())
                         <div class="col-md-6"><label class="form-label small" for="invNrm">Normalisée invoice number <span class="text-muted">· optional</span></label>
                             <input id="invNrm" name="normalisee_number" maxlength="60" class="form-control @error('normalisee_number') is-invalid @enderror" value="{{ old('normalisee_number') }}" placeholder="From the DGI site, if already issued">
                             @error('normalisee_number')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
@@ -75,6 +75,12 @@
                         <div class="col-md-3 d-flex align-items-end"><a href="{{ \App\Http\Controllers\Admin\InvoiceController::normaliseeUrl() }}" target="_blank" rel="noopener" class="btn btn-outline-secondary w-100"><i class="bi bi-box-arrow-up-right me-1"></i>Open Normalisée</a></div>
                     @endif
                 </div>
+                @if($booking->guest_email && auth()->user()->canRoute('admin.invoices.email-composer'))
+                    <div class="form-check mt-3">
+                        <input class="form-check-input" type="checkbox" name="email_after" value="1" id="invEmailAfter" @checked(old('email_after'))>
+                        <label class="form-check-label small" for="invEmailAfter">Email it to the guest after generating <span class="text-muted">· opens the email with the PDF attached; nothing is sent until you press Send</span></label>
+                    </div>
+                @endif
                 <div class="alert alert-warning small mt-3 mb-0">Payment is recorded as <b>{{ \App\Models\Booking::PAYMENT_STYLES[$booking->payment_status]['label'] ?? $booking->payment_status }}</b>. After generating, the booking can't change until the invoice is deleted (payments can still be recorded).</div>
             </div>
             <div class="modal-footer">

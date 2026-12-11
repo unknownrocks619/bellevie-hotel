@@ -7,7 +7,7 @@
     $b = \App\Support\MailBrand::data();
     $variant = 'letter';
     $pageTitle = $subject ?? $hotelName;
-    $headerRight = !empty($reference) ? ['ENQUIRY', $reference] : null;
+    $headerRight = !empty($reference) ? [$referenceLabel ?? 'ENQUIRY', $reference] : null;
     $initials = collect(preg_split('/\s+/', trim((string) $signature['name'])))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
     $site = !empty($signature['website']) ? preg_replace('#^https?://(www\.)?#', '', rtrim($signature['website'], '/')) : null;
 @endphp
@@ -18,6 +18,19 @@
             {!! nl2br(e($bodyText)) !!}
         </td>
     </tr>
+
+    @if(!empty($attachment))
+    <tr>
+        <td class="em-pad" style="padding:22px 48px 0;">
+            <table role="presentation" cellpadding="0" cellspacing="0" style="border:1px solid #E6DFD0;border-radius:8px;background:#FBF8F1;"><tr>
+                <td style="padding:10px 14px;font-size:13px;line-height:1.4;color:#2E2E2E;">
+                    <span style="color:{{ $b['goldText'] ?? $b['gold'] }};font-weight:bold;">PDF</span>&nbsp;&nbsp;<b>{{ $attachment['name'] }}</b>
+                    <div style="font-size:11.5px;color:#8A8576;">{{ $attachment['label'] }} · attached to this email</div>
+                </td>
+            </tr></table>
+        </td>
+    </tr>
+    @endif
 
     {{-- Signature --}}
     <tr>

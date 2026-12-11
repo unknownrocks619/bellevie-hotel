@@ -163,6 +163,33 @@ class Invoice extends Model
     }
 
     /** File name of the PDF copy, e.g. INV-2026-0007.pdf */
+    /**
+     * Recording a Normalisée number (sending it to the DGI) needs a recorded payment: on the booking, the lead, or
+     * (collated invoice) at least one of its stays. Why not, or null. Amending an existing number isn't blocked.
+     */
+    public function normaliseeBlocker(): ?string
+    {
+        if ($this->type === 'collated') {
+            $paid = $this->relationLoaded('bookings')
+                ? $this->bookings->contains(fn ($b) => $b->relationLoaded('payments') ? $b->payments->isNotEmpty() : $b->payments()->exists())
+                : BookingPayment::whereIn('booking_id', $this->bookings()->pluck('bookings.id'))->exists();
+
+            return $paid ? null : 'Record a payment on one of its stays first: an invoice is sent to Normalisée only after a payment is recorded.';
+        }
+        if ($this->booking_id) {
+            $b = $this->booking ?? Booking::find($this->booking_id);
+
+            return $b ? $b->normaliseeBlocker() : null;
+        }
+
+        return $this->lead_id ? ($this->lead ?? Lead::find($this->lead_id))?->normaliseeBlocker() : null;
+    }
+
+    public function emails(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(InvoiceEmail::class)->latest('id');
+    }
+
     public function pdfFilename(): string
     {
         return $this->number . '.pdf';

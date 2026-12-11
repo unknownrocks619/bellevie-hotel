@@ -87,7 +87,7 @@
 
         @if($canPf && $lead->items->isNotEmpty())
         <div class="collapse" id="{{ $ctx }}-pf">
-            <form action="{{ route('admin.leads.proformas.store', $lead) }}" method="POST" class="ov-pf" style="background:#F7F8FA;border:1px solid var(--lx-line);border-radius:10px;padding:14px;margin-top:14px;" target="_blank" onsubmit="setTimeout(() => { sessionStorage.setItem('ldReturn', JSON.stringify({ y: scrollY, card: '{{ $ctx }}-rates', tab: '{{ $ctx === 'qt' ? 'quote' : 'overview' }}' })); location.reload(); }, 800)">
+            <form action="{{ route('admin.leads.proformas.store', $lead) }}" method="POST" class="ov-pf" style="background:#F7F8FA;border:1px solid var(--lx-line);border-radius:10px;padding:14px;margin-top:14px;" target="_blank" onsubmit="if (this.email_after && this.email_after.checked) { this.target = '_self'; return; } setTimeout(() => { sessionStorage.setItem('ldReturn', JSON.stringify({ y: scrollY, card: '{{ $ctx }}-rates', tab: '{{ $ctx === 'qt' ? 'quote' : 'overview' }}' })); location.reload(); }, 800)">
                 @csrf
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <div class="fw-semibold" style="font-size:.86rem;"><i class="bi bi-receipt me-1" style="color:var(--lx-gold700);"></i>New proforma from these lines</div>
@@ -102,6 +102,9 @@
                     <div class="col-md-6"><label class="form-label" for="{{ $ctx }}PfNotes">Notes to client</label><textarea id="{{ $ctx }}PfNotes" name="notes" rows="3" class="form-control" placeholder="Rates include breakfast"></textarea></div>
                     <div class="col-md-6"><label class="form-label" for="{{ $ctx }}PfTerms">Terms and conditions</label><textarea id="{{ $ctx }}PfTerms" name="terms" rows="3" class="form-control">{{ $defaults['terms'] }}</textarea></div>
                 </div>
+                @if($lead->email && auth()->user()->canRoute('admin.leads.emails.store') && auth()->user()->canRoute('admin.leads.proformas.show'))
+                <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="email_after" value="1" id="{{ $ctx }}PfEmail"><label class="form-check-label" for="{{ $ctx }}PfEmail" style="font-size:.84rem;">Email it to {{ \Illuminate\Support\Str::before($lead->contact_name, ' ') ?: $lead->contact_name }} after creating <span class="lx-muted lx-small">(opens the email with the PDF attached instead of the print page; nothing is sent until you press Send)</span></label></div>
+                @endif
                 <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
                     <button class="lx-btn dark"><i class="bi bi-file-earmark-pdf"></i>Create and open</button>
                     <span class="lx-muted lx-small">Opens the printable proforma in a new tab. The lead moves to “{{ \App\Models\Lead::STATUSES['quoted']['label'] }}”.</span>

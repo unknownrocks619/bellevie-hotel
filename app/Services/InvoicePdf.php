@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Invoice;
+use App\Models\Proforma;
 use App\Models\Setting;
 use Cloudinary\Cloudinary;
 use Illuminate\Support\Facades\Http;
@@ -38,6 +39,15 @@ class InvoicePdf
             $html = view('admin.invoices.collated', [
                 'invoice' => $invoice, 'currency' => Setting::get('currency_symbol', '$'), 'hotel' => $hotel, 'pdf' => true,
             ])->render();
+        } elseif ($invoice->booking_id && $invoice->type === 'internal') {
+            $invoice->loadMissing(['booking', 'creator']);
+            $html = view('admin.bookings.invoice', [
+                'booking'  => $invoice->booking,
+                'invoice'  => $invoice,
+                'currency' => Setting::get('currency_symbol', '$'),
+                'hotel'    => $hotel,
+                'pdf'      => true,
+            ])->render();
         } else {
             $invoice->loadMissing(['lead', 'creator', 'proforma']);
             $html = view('admin.leads.invoice', [
@@ -49,6 +59,28 @@ class InvoicePdf
             ])->render();
         }
 
+        return $this->toPdf($html);
+    }
+
+    /** The PDF of a lead's proforma (admin/leads/proforma.blade.php in PDF mode). */
+    public function renderProforma(Proforma $proforma): string
+    {
+        if (!self::available()) {
+            throw new \RuntimeException('PDF support is not installed on the server (run: composer require dompdf/dompdf).');
+        }
+        $proforma->loadMissing(['lead', 'creator']);
+
+        return $this->toPdf(view('admin.leads.proforma', [
+            'lead'     => $proforma->lead,
+            'proforma' => $proforma,
+            'currency' => Setting::get('currency_symbol', '$'),
+            'hotel'    => ['logo' => $this->logoDataUri()] + Setting::hotelProfile(),
+            'pdf'      => true,
+        ])->render());
+    }
+
+    private function toPdf(string $html): string
+    {
         $options = new \Dompdf\Options();
         $options->set('isRemoteEnabled', false);   // the logo is embedded as a data URI instead
         $options->set('defaultFont', 'DejaVu Sans');

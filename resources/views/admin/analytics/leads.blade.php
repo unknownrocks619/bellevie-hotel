@@ -33,9 +33,9 @@
 <div class="row g-3 mb-4">
     @foreach([
         ['Leads received', 'bi-inbox', $stats['total'], $stats['open'] . ' still open', null],
-        ['Won', 'bi-trophy', $stats['won'], $fmt($stats['won_value']), 'var(--good)'],
+        ['Confirmed', 'bi-trophy', $stats['won'], $fmt($stats['won_value']), 'var(--good)'],
         ['Lost', 'bi-x-circle', $stats['lost'], null, 'var(--bad)'],
-        ['Win rate', 'bi-percent', $stats['win_rate'] !== null ? $stats['win_rate'] . '%' : '—', 'won ÷ closed', null],
+        ['Confirmation rate', 'bi-percent', $stats['win_rate'] !== null ? $stats['win_rate'] . '%' : '—', 'confirmed ÷ closed', null],
         ['Avg. deal', 'bi-cash-stack', $fmt($stats['avg_deal']), null, null],
         ['Days to close', 'bi-hourglass-split', $stats['avg_days'] ?: '—', 'average', null],
         ['Open pipeline', 'bi-funnel', $fmt($stats['pipeline']), 'estimated value', null],
@@ -55,7 +55,7 @@
         <div class="ax-card">
             <div class="ax-card-head">
                 <div><div class="ax-card-title">Leads received</div><div class="ax-card-sub">Per {{ $leadTrend['unit'] }}, coloured by where each lead stands today</div></div>
-                <div class="ax-legend"><span><i style="background:var(--good)"></i>Won</span><span><i style="background:var(--open)"></i>Open</span><span><i style="background:var(--bad)"></i>Lost</span></div>
+                <div class="ax-legend"><span><i style="background:var(--good)"></i>Confirmed</span><span><i style="background:var(--open)"></i>Open</span><span><i style="background:var(--bad)"></i>Lost</span></div>
             </div>
             <div class="ax-card-body"><div class="ax-chart" style="height:270px;"><canvas id="leadTrend"></canvas></div></div>
         </div>
@@ -86,7 +86,7 @@
     <div class="col-xl-8">
         <div class="ax-card">
             <div class="ax-card-head"><div><div class="ax-card-title">Outcome by lead source</div><div class="ax-card-sub">Which channels bring deals that close</div></div>
-                <div class="ax-legend"><span><i style="background:var(--good)"></i>Won</span><span><i style="background:var(--open)"></i>Open</span><span><i style="background:var(--bad)"></i>Lost</span></div>
+                <div class="ax-legend"><span><i style="background:var(--good)"></i>Confirmed</span><span><i style="background:var(--open)"></i>Open</span><span><i style="background:var(--bad)"></i>Lost</span></div>
             </div>
             <div class="ax-card-body"><div class="ax-chart" style="height:{{ max(160, $bySource->count() * 38 + 40) }}px;"><canvas id="sourceOutcome"></canvas></div>
                 @if($bySource->isEmpty())<div class="ax-empty">No leads in this period</div>@endif
@@ -109,7 +109,7 @@
             <div class="ax-card-body">
                 <ul class="ax-bars">
                     @forelse($webChannels as $c)
-                        <li><div class="row1"><span class="lbl"><span class="ax-chip" style="background:none;padding:0;"><i class="dot" style="background:var(--s-{{ $c->k }})"></i>{{ VisitorSession::SOURCES[$c->k] ?? $c->k }}</span></span><span class="val">{{ $c->total }}<small>{{ $c->won }} won</small></span></div><div class="track"><div class="fill" style="width:{{ round($c->total / $webMax * 100) }}%;background:var(--s-{{ $c->k }});"></div></div></li>
+                        <li><div class="row1"><span class="lbl"><span class="ax-chip" style="background:none;padding:0;"><i class="dot" style="background:var(--s-{{ $c->k }})"></i>{{ VisitorSession::SOURCES[$c->k] ?? $c->k }}</span></span><span class="val">{{ $c->total }}<small>{{ $c->won }} confirmed</small></span></div><div class="track"><div class="fill" style="width:{{ round($c->total / $webMax * 100) }}%;background:var(--s-{{ $c->k }});"></div></div></li>
                     @empty<li class="ax-empty"><i class="bi bi-globe"></i>No website-form leads</li>@endforelse
                 </ul>
             </div>
@@ -124,7 +124,7 @@
 <div class="row">
     <div class="col-xl-12">
         <div class="ax-card">
-            <div class="ax-card-head"><div><div class="ax-card-title">Won revenue</div><div class="ax-card-sub">Estimated value of deals closed as won, last 12 months (by close date)</div></div></div>
+            <div class="ax-card-head"><div><div class="ax-card-title">Confirmed revenue</div><div class="ax-card-sub">Estimated value of deals closed as confirmed, last 12 months (by close date)</div></div></div>
             <div class="ax-card-body"><div class="ax-chart" style="height:230px;"><canvas id="revenueChart"></canvas></div></div>
         </div>
     </div>
@@ -134,10 +134,10 @@
     @foreach(['Organization type' => [$byOrgType, Lead::ORGANIZATION_TYPES], 'Enquiry type' => [$byType, Lead::ENQUIRY_TYPES]] as $title => [$rows, $labels])
     <div class="col-xl-6">
         <div class="ax-card">
-            <div class="ax-card-head"><div><div class="ax-card-title">By {{ strtolower($title) }}</div><div class="ax-card-sub">Volume and win rate</div></div></div>
+            <div class="ax-card-head"><div><div class="ax-card-title">By {{ strtolower($title) }}</div><div class="ax-card-sub">Volume and confirmation rate</div></div></div>
             <div class="ax-card-body p-0">
                 <table class="ax-table">
-                    <thead><tr><th>{{ $title }}</th><th class="text-end">Leads</th><th style="width:150px;">Win rate</th><th class="text-end">Won value</th></tr></thead>
+                    <thead><tr><th>{{ $title }}</th><th class="text-end">Leads</th><th style="width:150px;">Confirmation rate</th><th class="text-end">Confirmed value</th></tr></thead>
                     <tbody>
                     @forelse($rows as $r)
                         @php $w = $winPct($r->won, $r->lost); @endphp
@@ -160,7 +160,7 @@
     <div class="ax-card-head"><div><div class="ax-card-title">Team performance</div><div class="ax-card-sub">Leads by owner</div></div></div>
     <div class="ax-card-body p-0">
         <table class="ax-table">
-            <thead><tr><th>Owner</th><th class="text-end">Leads</th><th class="text-end">Open</th><th class="text-end">Won</th><th style="width:170px;">Share of wins</th><th class="text-end">Won value</th></tr></thead>
+            <thead><tr><th>Owner</th><th class="text-end">Leads</th><th class="text-end">Open</th><th class="text-end">Confirmed</th><th style="width:170px;">Share of confirmed</th><th class="text-end">Confirmed value</th></tr></thead>
             <tbody>
             @php $totalWon = max(1, $byStaff->sum('won')); @endphp
             @forelse($byStaff as $r)
@@ -189,7 +189,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const lt = @json($leadTrend);
     new Chart(document.getElementById('leadTrend'), {
         type: 'bar',
-        data: { labels: lt.labels, datasets: [seg('Won', lt.won, C.good), seg('Open', lt.open, C.open), seg('Lost', lt.lost, C.bad)] },
+        data: { labels: lt.labels, datasets: [seg('Confirmed', lt.won, C.good), seg('Open', lt.open, C.open), seg('Lost', lt.lost, C.bad)] },
         options: { interaction: { mode: 'index', intersect: false }, scales: stacked() },
     });
 
@@ -198,7 +198,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const hseg = (label, key, color) => ({ label, data: src.map(s => s[key]), backgroundColor: color, borderColor: '#fff', borderWidth: { right: 2 }, borderRadius: 2, borderSkipped: 'start', barThickness: 16 });
         new Chart(document.getElementById('sourceOutcome'), {
             type: 'bar',
-            data: { labels: src.map(s => s.label), datasets: [hseg('Won', 'won', C.good), hseg('Open', 'open', C.open), hseg('Lost', 'lost', C.bad)] },
+            data: { labels: src.map(s => s.label), datasets: [hseg('Confirmed', 'won', C.good), hseg('Open', 'open', C.open), hseg('Lost', 'lost', C.bad)] },
             options: {
                 indexAxis: 'y', interaction: { mode: 'index', intersect: false },
                 scales: {
@@ -212,7 +212,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const rev = @json($revenue);
     new Chart(document.getElementById('revenueChart'), {
         type: 'bar',
-        data: { labels: rev.labels, datasets: [{ label: 'Won value', data: rev.value, backgroundColor: rev.value.map((_, i) => i === rev.value.length - 1 ? C.gold : 'rgba(201,162,39,.45)'), borderSkipped: 'start', maxBarThickness: 40 }] },
+        data: { labels: rev.labels, datasets: [{ label: 'Confirmed value', data: rev.value, backgroundColor: rev.value.map((_, i) => i === rev.value.length - 1 ? C.gold : 'rgba(201,162,39,.45)'), borderSkipped: 'start', maxBarThickness: 40 }] },
         options: {
             plugins: { tooltip: { callbacks: { label: c => ' ' + money + nf.format(c.parsed.y), afterLabel: c => ' ' + rev.count[c.dataIndex] + ' deal(s)' } } },
             scales: axes({ money }),

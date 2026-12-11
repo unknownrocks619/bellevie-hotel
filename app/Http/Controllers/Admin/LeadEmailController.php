@@ -19,9 +19,10 @@ class LeadEmailController extends Controller
         [$data, $quote] = $this->validated($request, $lead);
         $user = $request->user();
         $account = $this->mailer->resolveAccount($user, $request->integer('mail_account_id') ?: null);
+        $attachment = $this->mailer->resolveAttachment($lead, $user, $data['attach'] ?? null);
 
         try {
-            $email = $this->mailer->send($lead, $user, $account, $data, $quote);
+            $email = $this->mailer->send($lead, $user, $account, $data, $quote, $attachment);
         } catch (\Throwable $e) {
             report($e);
             return back()->withInput()->with('email_error', 'The email could not be sent: ' . $e->getMessage());
@@ -52,7 +53,9 @@ class LeadEmailController extends Controller
         $user = $request->user();
         $account = $this->mailer->resolveAccount($user, $request->integer('mail_account_id') ?: null);
 
-        return response($this->mailer->render($lead, $data['subject'] ?: '(no subject)', $data['body'] ?? '', $user, $account, $quote));
+        $attachment = $this->mailer->resolveAttachment($lead, $user, $data['attach'] ?? null);
+
+        return response($this->mailer->render($lead, $data['subject'] ?: '(no subject)', $data['body'] ?? '', $user, $account, $quote, $attachment));
     }
 
     /** The email exactly as it was sent (shown in an iframe on the lead page and linked from History). */
@@ -83,6 +86,7 @@ class LeadEmailController extends Controller
             'body'                 => $preview ? 'nullable|string|max:20000' : 'required|string|max:20000',
             'mail_account_id'      => 'nullable|integer',
             'reply_to_activity_id' => 'nullable|integer',
+            'attach'               => ['nullable', 'string', 'regex:/^(proforma|invoice):\d+$/'],   // the PDF that travels with the email
             'quote'                => 'nullable|boolean',
             'next_follow_up_at'    => 'nullable|date',
         ]);

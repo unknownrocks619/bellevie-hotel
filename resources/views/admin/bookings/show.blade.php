@@ -33,6 +33,7 @@
     $legacyPay = $booking->payments->isEmpty() && $deletedPayments->isEmpty() && in_array($booking->payment_status, ['paid', 'partial'], true);
     $upgradable = $invoice && $invoice->type === 'normalisee' && $lockInv?->is($invoice);
     $canNormalisee = $me->canRoute('admin.invoices.booking-normalisee');
+    $nrmPaid = $booking->payments()->exists();   // Send to Normalisée only after a payment is recorded
     $canAmendNormalisee = $me->isSuperAdmin() || $me->hasPermission('invoices', 'normalisee_amend');
     $canQueue = $me->canRoute('admin.bookings.queue');
     $canCompany = $me->canRoute('admin.bookings.company') && !$locked;
@@ -394,10 +395,10 @@
                                     @if($inv->normalisee_number)
                                         <span class="bk-small" style="color:#15803D;"><i class="bi bi-patch-check-fill me-1"></i>Normalisée <b>{{ $inv->normalisee_number }}</b> · {{ $inv->normalisee_date?->format('d M Y') }}@if($inv->normaliseeUser) · {{ $inv->normaliseeUser->name }}@endif</span>
                                         @if($canNormalisee && $canAmendNormalisee)<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline bk-small" data-nrm-edit data-action="{{ route('admin.invoices.normalisee', $inv) }}" data-number="{{ $inv->normalisee_number }}" data-date="{{ $inv->normalisee_date?->toDateString() }}" data-title="Amend Normalisée number"><i class="bi bi-pencil"></i> Amend</button>@endif
-                                    @elseif($canNormalisee)
+                                    @elseif($canNormalisee && $nrmPaid)
                                         <button type="button" class="bk-btn sm" style="color:#B45309;border-color:#FCE3B6;background:#FEF5E7;" data-nrm-edit data-open-dgi="invoice-{{ $inv->id }}" data-action="{{ route('admin.invoices.normalisee', $inv) }}" data-number="" data-date="{{ today()->toDateString() }}" data-title="Normalisée number for {{ $inv->number }}"><i class="bi bi-send"></i><span>Send to Normalisée</span></button>
                                     @else
-                                        <span class="bk-small" style="color:#B45309;"><i class="bi bi-exclamation-circle me-1"></i>No Normalisée number yet</span>
+                                        <span class="bk-small" style="color:#B45309;"><i class="bi bi-exclamation-circle me-1"></i>No Normalisée number yet {!! $canNormalisee && !$nrmPaid ? '· record a payment to send it' : '' !!}</span>
                                     @endif
                                 </div>
                             </div>
@@ -405,6 +406,7 @@
                                 @if($inv->type === 'collated')
                                     @if($me->canRoute('admin.invoices.show'))<a href="{{ route('admin.invoices.show', $inv) }}" target="_blank" class="bk-btn dark"><i class="bi bi-printer"></i>Open</a>@endif
                                 @else
+                                    @if($inv->type === 'internal' && $inv->number && $booking->guest_email && $me->canRoute('admin.invoices.email-composer'))<button type="button" class="bk-btn" data-invoice-email="{{ route('admin.invoices.email-composer', $inv) }}"><i class="bi bi-envelope-paper"></i>Email invoice</button>@endif
                                     @if($inv->type === 'internal' && $me->canRoute('admin.bookings.invoice.show'))<a href="{{ route('admin.bookings.invoice.show', $booking) }}" target="_blank" class="bk-btn dark"><i class="bi bi-printer"></i>Open / print</a>@endif
                                     @canroute('admin.bookings.invoice.destroy')
                                     <form method="POST" action="{{ route('admin.bookings.invoice.destroy', $booking) }}" class="m-0" data-confirm="{{ 'Delete ' . ($inv->number ? 'invoice ' . $inv->number : 'Normalisée record ' . $inv->normalisee_number) . '? The booking is unlocked and the super admin is told.' }}">@csrf @method('DELETE')
@@ -435,7 +437,11 @@
                                 <form method="POST" action="{{ route('admin.bookings.queue', $booking) }}" class="m-0">@csrf<button class="bk-btn"><i class="bi bi-inboxes"></i>Add to queue</button></form>
                             @endif
                             @if($allowIndividual && !$invoice && $canNormalisee && $booking->isComplete())
-                                <button type="button" class="bk-btn" data-bs-toggle="modal" data-bs-target="#normaliseeModal" data-open-dgi="booking-{{ $booking->id }}"><i class="bi bi-send"></i><span>Send to Normalisée</span></button>
+                                @if($nrmPaid)
+                                    <button type="button" class="bk-btn" data-bs-toggle="modal" data-bs-target="#normaliseeModal" data-open-dgi="booking-{{ $booking->id }}"><i class="bi bi-send"></i><span>Send to Normalisée</span></button>
+                                @else
+                                    <span class="bk-small bk-muted" title="Record a payment first"><i class="bi bi-send"></i> Send to Normalisée: record a payment first</span>
+                                @endif
                             @endif
                             @if($canInvoice)<button type="button" class="bk-btn gold" data-bs-toggle="modal" data-bs-target="#invoiceModal"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
                         </div>
@@ -735,6 +741,14 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 
 @include('admin.bookings._email-composer-js')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-invoice-email]').forEach(function (b) { b.addEventListener('click', function () { bmOpenComposer(b.dataset.invoiceEmail, b); }); });
+    @if(session('open_invoice_email'))
+    bmOpenComposer(@json(route('admin.invoices.email-composer', session('open_invoice_email'))));   // "Email it after generating" was ticked
+    @endif
+});
+</script>
 <style>
     #bmViewFrame { height:70vh; }
 </style>

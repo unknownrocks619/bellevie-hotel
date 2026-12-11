@@ -13,6 +13,7 @@ class BookingEmail extends Model
         'confirmation' => ['label' => 'Booking confirmation', 'icon' => 'bi-envelope-check'],
         'thank_you'    => ['label' => 'Thank-you & review',   'icon' => 'bi-envelope-heart'],
         'no_show'      => ['label' => 'No-show apology',      'icon' => 'bi-envelope-exclamation'],
+        'invoice'      => ['label' => 'Invoice (PDF)',        'icon' => 'bi-envelope-paper'],
     ];
 
     /** History: don't diff the stored HTML. */

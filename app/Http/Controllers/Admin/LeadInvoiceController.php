@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Invoices issued straight from a won lead that has no booking (conference, food, services…),
+ * Invoices issued straight from a confirmed lead that has no booking (conference, food, services…),
  * built from the lead's latest proforma. Permissions: leads.invoice_create / invoice_print / invoice_delete
  * (super admins always). Each invoice is also stored as a private PDF in Cloudinary (InvoicePdf).
  */
@@ -39,6 +39,9 @@ class LeadInvoiceController extends Controller
         $normalisee = trim((string) ($data['normalisee_number'] ?? ''));
         if ($normalisee !== '') {
             abort_unless($request->user()->isSuperAdmin() || $request->user()->hasPermission('invoices', 'normalisee'), 403);
+            if ($why = $lead->normaliseeBlocker()) {
+                throw ValidationException::withMessages(['normalisee_number' => $why]);
+            }
             if ($other = Invoice::where('normalisee_number', $normalisee)->where('lead_id', '!=', $lead->id)->first()) {
                 throw ValidationException::withMessages(['normalisee_number' => "Normalisée number {$normalisee} is already on invoice {$other->displayNumber()}."]);
             }
@@ -101,11 +104,17 @@ class LeadInvoiceController extends Controller
 
         $stored = $this->pdf->store($invoice);
 
-        return redirect()->to(route('admin.leads.show', $lead) . '#quote')->with(
+        $back = redirect()->to(route('admin.leads.show', $lead) . '#quote')->with(
             $stored ? 'success' : 'error',
             $stored ? "Invoice {$invoice->number} generated and saved as a PDF."
                     : "Invoice {$invoice->number} generated, but its PDF copy couldn't be saved: {$invoice->pdf_error}"
         );
+        // "Email it after generating": the lead page opens the email window with this invoice attached (the PDF is rendered on send).
+        if ($request->boolean('email_after') && $lead->email && $request->user()->canRoute('admin.leads.emails.store')) {
+            $back->with('open_email', "invoice:{$invoice->id}");
+        }
+
+        return $back;
     }
 
     /** The invoice page (print / Download PDF). */
