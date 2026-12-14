@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Http\Controllers\Admin\Sheet;
+
+use App\Http\Controllers\Admin\Concerns\RecordsPayments;
+use App\Http\Controllers\Controller;
+use App\Models\Sheet\Charge;
+use App\Models\Sheet\Facture;
+use App\Models\Sheet\Payment;
+use App\Models\Sheet\Stay;
+use App\Services\PaymentProofs;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/** Entries on a stay: extra charges, payments and facture numbers. */
+class LedgerController extends Controller
+{
+    use RecordsPayments, ReturnsToSheet;
+
+    public function __construct(private PaymentProofs $proofs) {}
+
+    public function storeCharge(Request $request, Stay $stay)
+    {
+        $data = $request->validate([
+            'kind'        => ['required', Rule::in(array_keys(Stay::KINDS))],
+            'amount'      => ['required', 'numeric', 'gt:0', 'max:9999999'],
+            'charged_on'  => ['required', 'date'],
+            'description' => ['nullable', 'string', 'max:200'],
+        ]);
+        $stay->charges()->create($data + ['created_by' => $request->user()->id]);
+
+        return $this->backToSheet($request, $stay, 'charge')->with('success', Stay::KINDS[$data['kind']]['label'] . ' charge added.');
+    }
+
+    public function destroyCharge(Request $request, Charge $charge)
+    {
+        $stay = $charge->stay;
+        $charge->delete();
+
+        return $this->backToSheet($request, $stay)->with('success', 'Charge removed.');
+    }
+
+    public function storePayment(Request $request, Stay $stay)
+    {
+        // A guest may pay ahead (a deposit), so there is no cap at what is due now; the trait is given a ceiling that never bites.
+        try {
+            [$attrs, $stored] = $this->paymentInput($request, 99999999);
+        } catch (ValidationException $e) {
+            return $this->backToSheet($request, $stay, 'payment')->withErrors($e->errors(), 'payment')->withInput();
+        }
+        $attrs['paid_on'] = $attrs['paid_at'];
+        unset($attrs['paid_at']);
+
+        try {
+            DB::transaction(function () use ($attrs, $stay) {
+                $payment = Payment::create($attrs);
+                $payment->allocations()->create(['stay_id' => $stay->id, 'amount' => $attrs['amount']]);
+            });
+        } catch (\Throwable $e) {
+            if ($stored) {
+                $this->proofs->forget($stored);
+            }
+            throw $e;
+        }
+
+        return $this->backToSheet($request, $stay, 'payment')->with('success', 'Payment recorded.');
+    }
+
+    /** Open a payment's proof through a short-lived signed link (never a public URL). */
+    public function proof(Payment $payment)
+    {
+        abort_unless($payment->hasProof(), 404);
+
+        return redirect()->away($this->proofs->signedLink($payment->proof_public_id, (string) $payment->proof_format, $payment->proof_resource_type ?: 'image'));
+    }
+
+    public function destroyPayment(Request $request, Payment $payment)
+    {
+        $stay = $payment->allocations()->first()?->stay;
+        $payment->delete(); // its allocations go with it
+
+        return $this->backToSheet($request, $payment->company_id ? null : $stay)->with('success', 'Payment removed.');
+    }
+
+    public function storeFacture(Request $request, Stay $stay)
+    {
+        $data = $request->validate([
+            'number'    => ['required', 'string', 'max:60'],
+            'amount'    => ['nullable', 'numeric', 'min:0'],
+            'issued_on' => ['nullable', 'date'],
+            'note'      => ['nullable', 'string', 'max:255'],
+        ]);
+        $stay->factures()->create($data + ['created_by' => $request->user()->id]);
+
+        return $this->backToSheet($request, $stay, 'facture')->with('success', "Facture {$data['number']} added.");
+    }
+
+    public function destroyFacture(Request $request, Facture $facture)
+    {
+        $stay = $facture->stay;
+        $facture->delete();
+
+        return $this->backToSheet($request, $stay)->with('success', 'Facture removed.');
+    }
+}

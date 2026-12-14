@@ -3,6 +3,8 @@
     attach the proof. Posts to admin.bookings.payments.store; errors come back in the "payment" bag and reopen the modal.
     Vars: $booking, $balance, $currency. On a lead page (no booking): $payAction (store route url), $payRef (its reference) and $payWhat
     ("the proforma" / "the invoice") are given instead of $booking.
+    Client Sheet: the same dialog is configured from the page (form event "pm:configure": action, ref, balance, what, cap) and may carry
+    an extra block after the date row ($payExtra = view name, e.g. admin.sheet._pay-spread).
 --}}
 @php
     use App\Models\BookingPayment;
@@ -15,10 +17,11 @@
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" method="POST" action="{{ $payAction ?? route('admin.bookings.payments.store', $booking) }}" enctype="multipart/form-data" id="payForm">
             @csrf
+            @isset($payHidden)@foreach($payHidden as $hk => $hv)<input type="hidden" name="{{ $hk }}" value="{{ old($hk, $hv) }}">@endforeach @endisset
             <div class="modal-header">
                 <div>
                     <h5 class="modal-title" id="paymentModalLabel">Record payment</h5>
-                    <div class="small text-muted">{{ $payRef ?? $booking->booking_reference }} · balance due <b>{{ $currency }} {{ number_format($balance, 2) }}</b></div>
+                    <div class="small text-muted"><span id="pmRef">{{ $payRef ?? $booking->booking_reference }}</span> · <span id="pmBalLabel">balance due</span> <b id="pmBal">{{ $currency }} {{ number_format($balance, 2) }}</b></div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -37,7 +40,7 @@
                         <label class="form-label small fw-semibold" for="pmAmount">Amount ({{ $currency }}) <span class="text-danger">*</span></label>
                         <div class="input-group">
                             <input type="number" id="pmAmount" name="amount" step="0.01" min="0.01" max="{{ $balance > 0 ? $balance : '' }}" required class="form-control {{ $pe->has('amount') ? 'is-invalid' : '' }}" value="{{ old('amount', $balance > 0 ? number_format($balance, 2, '.', '') : '') }}">
-                            @if($balance > 0)<button type="button" class="btn btn-outline-secondary" data-pm-full="{{ number_format($balance, 2, '.', '') }}">Full balance</button>@endif
+                            <button type="button" class="btn btn-outline-secondary" data-pm-full="{{ number_format($balance, 2, '.', '') }}" @if($balance <= 0) hidden @endif>Full balance</button>
                         </div>
                         @if($pe->has('amount'))<div class="text-danger small mt-1">{{ $pe->first('amount') }}</div>@endif
                     </div>
@@ -47,6 +50,8 @@
                         @if($pe->has('paid_at'))<div class="invalid-feedback">{{ $pe->first('paid_at') }}</div>@endif
                     </div>
                 </div>
+
+                @isset($payExtra)@include($payExtra)@endisset
 
                 @foreach(BookingPayment::METHODS as $k => $m)
                     <fieldset class="pm-section" data-method="{{ $k }}" aria-labelledby="pmHead_{{ $k }}" @if($method !== $k) hidden disabled @endif>
@@ -137,7 +142,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const drop = proof.closest('.pm-drop');
     const nameEl = document.getElementById('pmProofName');
     const defaultName = nameEl.textContent;
-    const balance = {{ json_encode(round($balance, 2)) }};
+    let balance = {{ json_encode(round($balance, 2)) }}, what = @json($payWhat ?? 'the booking');
     const cur = @json($currency);
     const amount = document.getElementById('pmAmount');
     const after = document.getElementById('pmAfter');
@@ -154,12 +159,27 @@ document.addEventListener('DOMContentLoaded', function () {
         const v = parseFloat(amount.value || '0');
         if (!balance) { after.textContent = ''; return; }
         const rest = Math.max(0, balance - v);
-        after.textContent = v > balance + 0.005 ? 'More than the balance due' : (rest < 0.005 ? 'Pays ' + @json($payWhat ?? 'the booking') + ' in full' : 'Leaves ' + cur + ' ' + rest.toFixed(2) + ' due');
-        after.style.color = v > balance + 0.005 ? '#B91C1C' : '';
+        after.textContent = v > balance + 0.005 && amount.max !== '' ? 'More than the balance due' : (rest < 0.005 ? 'Pays ' + what + ' in full' : 'Leaves ' + cur + ' ' + rest.toFixed(2) + ' due');
+        after.style.color = v > balance + 0.005 && amount.max !== '' ? '#B91C1C' : '';
     }
+    // Other pages (Client Sheet) point this one dialog at different records: detail = {action, ref, balance, what, cap, amount, label}
+    form.addEventListener('pm:configure', e => {
+        const d = e.detail || {};
+        form.action = d.action; balance = +d.balance || 0; what = d.what || 'the payment';
+        document.getElementById('pmRef').textContent = d.ref || '';
+        document.getElementById('pmBalLabel').textContent = d.label || 'balance due';
+        document.getElementById('pmBal').textContent = cur + ' ' + balance.toFixed(2);
+        const full = form.querySelector('[data-pm-full]');
+        full.dataset.pmFull = balance.toFixed(2); full.hidden = balance <= 0;
+        amount.max = d.cap === false || balance <= 0 ? '' : balance;
+        amount.value = d.amount !== undefined ? d.amount : (balance > 0 ? balance.toFixed(2) : '');
+        form.querySelectorAll('[name="_stay"]').forEach(i => i.value = d.stay || '');
+        left();
+        amount.dispatchEvent(new Event('input'));
+    });
     form.querySelectorAll('input[name=method]').forEach(r => r.addEventListener('change', sync));
     amount.addEventListener('input', left);
-    form.querySelector('[data-pm-full]')?.addEventListener('click', e => { amount.value = e.currentTarget.dataset.pmFull; left(); });
+    form.querySelector('[data-pm-full]')?.addEventListener('click', e => { amount.value = e.currentTarget.dataset.pmFull; left(); amount.dispatchEvent(new Event('input')); });
     proof.addEventListener('change', () => {
         const f = proof.files[0];
         nameEl.textContent = f ? f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB' : defaultName;

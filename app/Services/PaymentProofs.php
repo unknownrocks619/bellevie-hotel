@@ -34,8 +34,14 @@ class PaymentProofs
     /** A signed Cloudinary API link to the private file, valid for LINK_SECONDS. */
     public function signedUrl(BookingPayment $p): string
     {
-        return $this->client()->uploadApi()->privateDownloadUrl($p->proof_public_id, (string) $p->proof_format, [
-            'type' => self::DELIVERY_TYPE, 'resource_type' => $p->proof_resource_type ?: 'image',
+        return $this->signedLink($p->proof_public_id, (string) $p->proof_format, $p->proof_resource_type ?: 'image');
+    }
+
+    /** The same for any record that keeps a proof the same way (Client Sheet payments). */
+    public function signedLink(string $publicId, string $format, string $resourceType = 'image'): string
+    {
+        return $this->client()->uploadApi()->privateDownloadUrl($publicId, $format, [
+            'type' => self::DELIVERY_TYPE, 'resource_type' => $resourceType,
             'expires_at' => time() + self::LINK_SECONDS, 'attachment' => false,
         ]);
     }

@@ -265,5 +265,6 @@ Route::prefix('admin')->name('admin.')->group(function () {
         require __DIR__.'/inventory.php';
         require __DIR__.'/documents.php';
         require __DIR__.'/invoices.php';
+        require __DIR__.'/sheet.php';
     });
 });

@@ -1,0 +1,614 @@
+@extends('layouts.admin')
+@section('page-title', 'Daily Sheet')
+@section('content')
+@include('admin.sheet._ui')
+@php
+    use App\Models\Sheet\Stay;
+    use Illuminate\Support\Str;
+    $me = auth()->user();
+    $canCreate = $me->canRoute('admin.sheet.stays.store');
+    $canEdit   = $me->canRoute('admin.sheet.stays.update');
+    $canPay    = $me->canRoute('admin.sheet.payments.store');
+    $back      = request()->getRequestUri();
+    $m   = fn ($v) => abs($v) < 0.005 ? new \Illuminate\Support\HtmlString('<span class="z">–</span>') : number_format($v, 2);
+    $m0  = fn ($v) => number_format($v, 2);
+    $dd  = fn ($c) => $c ? $c->format('d/m') : '';
+    $short = fn ($v) => $currency . ($v >= 1000 ? rtrim(rtrim(number_format($v / 1000, 1), '0'), '.') . 'k' : number_format($v, 0));
+    $prevDay = $day->copy()->subDay()->toDateString();
+    $nextDay = $day->copy()->addDay()->toDateString();
+    $viewQ = $activeView ? ['view' => $activeView['id'], 'sync' => 1] : []; // on a saved view every link says "this is the view's own state"
+    $baseQ = array_filter(['date' => $isToday ? null : $day->toDateString()] + $viewQ + $filters, fn ($v) => $v !== '' && $v !== null);
+    $u = fn (array $over = []) => route('admin.sheet.index', array_filter(array_merge($baseQ, $over), fn ($v) => $v !== '' && $v !== null));
+    $dateQ = array_filter(['date' => $isToday ? null : $day->toDateString()]);
+    $keepQ = $dateQ + $viewQ;
+    $canSave = collect($filters)->filter()->isNotEmpty();
+    $rowsShown = collect($blocks)->flatMap(fn ($b) => collect($b['rooms'])->flatMap(fn ($r) => $r['rows']));
+    $tot = ['total' => $rowsShown->sum(fn ($r) => $r['fig']['total']), 'paid' => $rowsShown->sum(fn ($r) => $r['fig']['paid']), 'due' => $rowsShown->sum(fn ($r) => max(0, $r['fig']['due']))];
+    $quickIcons = ['action' => 'bi-lightning-charge', 'owing' => 'bi-hourglass-split', 'leaving' => 'bi-box-arrow-right', 'arriving' => 'bi-box-arrow-in-right', 'inhouse' => 'bi-person-check', 'credit' => 'bi-arrow-return-left', 'empty' => 'bi-door-open'];
+    $sortLabels = ['room' => 'Room', 'guest' => 'Guest', 'company' => 'Company', 'stay' => 'Stay', 'rent' => 'Rent', 'total' => 'Total', 'extras' => 'Extras', 'paid' => 'Paid', 'due' => 'Due', 'status' => 'Status', 'rooms' => 'Rooms status'];
+    $sortLink = function (string $key, string $class = '') use ($filters, $u, $sortLabels) {
+        $on = $filters['sort'] === $key;
+        $next = !$on ? ['sort' => $key, 'dir' => ''] : ($filters['dir'] === '' ? ['sort' => $key, 'dir' => 'desc'] : ['sort' => '', 'dir' => '']);
+        $icon = !$on ? 'bi-chevron-expand' : ($filters['dir'] === 'desc' ? 'bi-sort-down' : 'bi-sort-up');
+        $word = !$on ? 'Sort by ' . strtolower($sortLabels[$key]) : ($filters['dir'] === '' ? 'Sorted low to high: click for high to low' : 'Sorted high to low: click to clear');
+
+        return new \Illuminate\Support\HtmlString('<a href="' . e($u($next)) . '" class="sx-sort' . ($on ? ' on' : '') . '" title="' . e($word) . '">' . e($sortLabels[$key]) . '<i class="bi ' . $icon . '"></i></a>');
+    };
+    $kRoom = fn ($k) => \App\Models\Sheet\Status::key('room', $k);
+    $split = $ui['extras'] === 'split';
+    $cols = $split ? 14 : 12;   // the table must have exactly this many columns in every row, or a blank strip appears on the right
+    $tone = ['overdue' => 'bad', 'noshow' => 'bad', 'departing' => 'warn', 'checkin' => 'soon', 'expected' => 'soon'];
+@endphp
+
+<div class="cs sx {{ $ui['density'] === 'compact' ? 'sx-compact' : '' }} " id="sxPage" data-date="{{ $day->toDateString() }}">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+        <div id="sxTitle">
+            <h1 class="cs-title"><i class="bi bi-grid-3x3-gap" style="color:var(--gold)"></i>Daily Sheet
+                @if($isToday)<span class="cs-pill green">Today</span>@else<span class="cs-pill amber"><i class="bi bi-clock-history"></i>Looking back</span>@endif
+            </h1>
+            <div class="cs-sub mt-1">{{ $hotel }} · {{ $day->format('l, d F Y') }}</div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <form method="GET" action="{{ route('admin.sheet.index') }}" class="d-flex gap-1 align-items-center" id="sxDateNav">
+                @foreach($viewQ + array_filter($filters) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
+                <a href="{{ $u(['date' => $prevDay]) }}" class="cs-btn icon" title="Previous day" aria-label="Previous day"><i class="bi bi-chevron-left"></i></a>
+                <input type="date" name="date" value="{{ $day->toDateString() }}" class="form-control" style="height:34px;width:150px;" aria-label="Date">
+                <a href="{{ $u(['date' => $nextDay]) }}" class="cs-btn icon" title="Next day" aria-label="Next day"><i class="bi bi-chevron-right"></i></a>
+                @unless($isToday)<a href="{{ $u(['date' => '']) }}" class="cs-btn">Today</a>@endunless
+            </form>
+            <div class="dropdown">
+                <button class="cs-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="How the sheet looks. Saved for you."><i class="bi bi-sliders"></i>Display</button>
+                <div class="dropdown-menu dropdown-menu-end p-3" style="min-width:260px;font-size:.85rem;">
+                    <div class="cs-small cs-muted mb-2">Saved for you, on every device.</div>
+                    <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefMap" @checked($ui['map'])><label class="form-check-label" for="sxPrefMap">Floor map</label></div>
+                    <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefCompact" @checked($ui['density'] === 'compact')><label class="form-check-label" for="sxPrefCompact">Compact rows</label></div>
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="sxPrefSplit" @checked($ui['extras'] === 'split')><label class="form-check-label" for="sxPrefSplit">Show resto, laundry and other separately</label></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if($buildings->isEmpty())
+        <div class="cs-card"><div class="cs-empty">
+            <div class="ic"><i class="bi bi-building-add"></i></div><h3>Set up a building first</h3>
+            <div>The sheet shows your rooms floor by floor. Add a building, generate its floors and add the rooms.</div>
+            @canroute('admin.sheet-setup.buildings.index')<a href="{{ route('admin.sheet-setup.buildings.index') }}" class="cs-btn gold mt-3"><i class="bi bi-plus-lg"></i>Set up buildings</a>@endcanroute
+        </div></div>
+    @else
+
+    <div class="sx-wrap"><div id="sxMain">
+    <div class="cs-card"><div class="cs-kpis k6">
+        <div class="cs-kpi"><div class="l"><i class="bi bi-door-closed"></i>Rooms occupied</div><div class="v">{{ $summary['occupied'] }}<span class="cs-muted" style="font-size:.9rem;font-weight:500;"> / {{ $summary['rooms'] }}</span></div><div class="t">{{ $summary['pax'] }} {{ Str::plural('guest', $summary['pax']) }}</div></div>
+        <a class="cs-kpi" href="{{ $u(['f' => 'arriving']) }}"><div class="l"><i class="bi bi-box-arrow-in-right"></i>Check-in</div><div class="v">{{ $summary['arrivals'] }}</div></a>
+        <a class="cs-kpi" href="{{ $u(['f' => 'leaving']) }}"><div class="l"><i class="bi bi-box-arrow-right"></i>Check-out</div><div class="v">{{ $summary['departures'] }}</div></a>
+        <div class="cs-kpi"><div class="l"><i class="bi bi-receipt"></i>Billed</div><div class="v">{{ $currency }}{{ number_format($summary['billed'], 0) }}</div><div class="t">Room + extras to date</div></div>
+        <div class="cs-kpi"><div class="l"><i class="bi bi-cash-coin"></i>Paid</div><div class="v">{{ $currency }}{{ number_format($summary['paid'], 0) }}</div></div>
+        <a class="cs-kpi {{ $summary['outstanding'] > 0 ? 'warn' : '' }}" href="{{ $u(['f' => 'owing']) }}"><div class="l"><i class="bi bi-hourglass-split"></i>Still due</div><div class="v">{{ $currency }}{{ number_format($summary['outstanding'], 0) }}</div>@if($summary['credit'] > 0)<div class="t">+ {{ $currency }}{{ number_format($summary['credit'], 0) }} in credit</div>@endif</a>
+    </div></div>
+
+    {{-- Saved views --}}
+    <div class="sx-views" aria-label="Saved views">
+        <span class="lbl"><i class="bi bi-bookmark-star"></i>Views</span>
+        <a href="{{ route('admin.sheet.index', $dateQ + $everything) }}" class="sx-view {{ !$activeView ? 'on' : '' }}" title="The sheet as you left it when no view is selected">Everything</a>
+        @foreach($views as $v)
+            <span class="sx-view {{ $activeView && $activeView['id'] === $v['id'] ? 'on' : '' }}">
+                <a href="{{ route('admin.sheet.index', ['view' => $v['id'], 'sync' => 1] + $v['query'] + $dateQ) }}" title="{{ $v['name'] }}">{{ $v['name'] }}</a>
+                <form method="POST" action="{{ route('admin.sheet.views.destroy', $v['id']) }}" data-confirm="Delete the view “{{ $v['name'] }}”?">@csrf @method('DELETE')<button aria-label="Delete view {{ $v['name'] }}" title="Delete view"><i class="bi bi-x"></i></button></form>
+            </span>
+        @endforeach
+        @if($canSave)<button type="button" class="sx-view add" data-bs-toggle="modal" data-bs-target="#sxSaveView"><i class="bi bi-plus-lg"></i>{{ $activeView ? 'Save as new view' : 'Save this view' }}</button>@endif
+        @if($activeView)<span class="cs-small cs-muted"><i class="bi bi-info-circle me-1"></i>Filters and sorting you change here are kept in “{{ $activeView['name'] }}”.</span>
+        @elseif($hasFilters || $filters['sort'] !== '')<span class="cs-small cs-muted"><i class="bi bi-info-circle me-1"></i>Kept for “Everything” only. Save them as a view to get them back in one click.</span>
+        @elseif(!$views)<span class="cs-small cs-muted">Filter the sheet, then save it here to come back to it in one click.</span>@endif
+    </div>
+
+    {{-- Floor map --}}
+    <div class="cs-card" id="sxMapCard" @unless($ui['map']) hidden @endunless>
+        <div class="cs-h">
+            <h2><i class="bi bi-map"></i>Floor map</h2>
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <span class="sx-lg"><i class="sx-cell in"></i>In house</span><span class="sx-lg"><i class="sx-cell bad"></i>Problem</span><span class="sx-lg"><i class="sx-cell warn"></i>Leaves today</span><span class="sx-lg"><i class="sx-cell soon"></i>Arriving</span><span class="sx-lg"><i class="sx-cell"></i>Empty</span><span class="sx-lg"><i class="sx-cell blk"></i>Blocked</span>
+            </div>
+        </div>
+        @php $mapFull = collect($mapBlocks)->filter(fn ($b) => count($b['rooms'])); $mapBare = collect($mapBlocks)->reject(fn ($b) => count($b['rooms'])); @endphp
+        <div class="sx-map" tabindex="0" aria-label="Floor map, scrolls">
+            @foreach($mapFull as $blk)
+                <div class="sx-maprow">
+                    <span class="n">@if($allBuildings)<span class="cs-muted">{{ $blk['building']->tabLabel() }}</span> @endif{{ $blk['floor']->heading() }}</span>
+                    <span class="cells">
+                    @forelse($blk['rooms'] as $r)
+                        @php
+                            $room = $r['room'];
+                            $row = collect($r['rows'])->sortBy(fn ($x) => $x['stay']->status === 'checked_out' ? 1 : 0)->first();
+                            if (!$row) { $cls = $room->isBlocked() ? 'blk' : ''; $sub = ''; $tip = $room->number . ' · ' . ($room->isBlocked() ? 'Blocked' . ($room->block_reason ? ' (' . $room->block_reason . ')' : '') : 'Empty'); }
+                            else {
+                                $s = $row['stay']; $cls = $s->status === 'checked_out' ? 'left' : ($tone[$row['state']] ?? 'in');
+                                $due = $row['fig']['due'];
+                                $sub = match ($row['state']) { 'overdue' => 'overdue', 'noshow' => 'no show', 'departing' => 'leaves', 'checkin' => 'arrives', 'expected' => 'expected', default => $due > 0.004 ? $short($due) : '' };
+                                $tip = $room->number . ' · ' . $s->guest_name . ' · ' . ($s->company->name ?? 'Individual') . ($due > 0.004 ? ' · due ' . $currency . number_format($due, 2) : '') . (($is = $sheet->issue($row, $day)) ? ' · ' . $is[1] : '');
+                            }
+                        @endphp
+                        <button type="button" class="sx-cell {{ $cls }} {{ $matchIds->has($room->id) ? '' : 'dim' }}" data-cell-room="{{ $room->id }}" data-room-page="{{ $pageOf[$room->id] ?? '' }}" @if($row) data-cell-stay="{{ $row['stay']->id }}" @endif title="{{ $tip }}"><b>{{ $room->number }}</b><small>{{ $sub }}</small></button>
+                    @empty
+                        <span class="cs-small cs-muted">No rooms yet</span>
+                    @endforelse
+                    </span>
+                </div>
+            @endforeach
+            @if($mapFull->isEmpty())<div class="cs-small cs-muted p-2">No rooms in this building yet.</div>@endif
+        </div>
+        @if($mapBare->isNotEmpty())<div class="sx-mapnote cs-small cs-muted"><i class="bi bi-info-circle"></i>{{ $mapBare->count() }} {{ Str::plural('floor', $mapBare->count()) }} without rooms yet ({{ $mapBare->map(fn ($b) => $b['floor']->heading())->take(4)->implode(', ') }}{{ $mapBare->count() > 4 ? '…' : '' }}): add rooms under Buildings &amp; rooms.</div>@endif
+    </div>
+
+    {{-- Filters --}}
+    <div class="sx-chips" role="tablist" aria-label="Quick filters">
+        <a href="{{ $u(['f' => '']) }}" class="sx-chip {{ $filters['f'] === '' ? 'on' : '' }}">All<span class="n">{{ $counts['all'] }}</span></a>
+        @foreach(\App\Services\Sheet\SheetService::QUICK as $k => $label)
+            <a href="{{ $u(['f' => $filters['f'] === $k ? '' : $k]) }}" class="sx-chip {{ $k }} {{ $filters['f'] === $k ? 'on' : '' }} {{ $counts[$k] === 0 ? 'zero' : '' }}"><i class="bi {{ $quickIcons[$k] }}"></i>{{ $label }}<span class="n">{{ $counts[$k] }}</span></a>
+        @endforeach
+    </div>
+    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-2">
+        @if($buildings->count() > 1)
+        <nav class="cs-tabs" aria-label="Buildings">
+            <a href="{{ $u(['building' => 'all', 'floor' => '']) }}" class="{{ $allBuildings ? 'on' : '' }}">All buildings</a>
+            @foreach($buildings as $b)
+                <a href="{{ $u(['building' => $b->id, 'floor' => '']) }}" class="{{ !$allBuildings && $building && $building->id === $b->id ? 'on' : '' }}">{{ $b->name }}<span class="n">{{ $perBuilding[$b->id] ?? 0 }}</span></a>
+            @endforeach
+        </nav>
+        @else<span></span>@endif
+        <form method="GET" action="{{ route('admin.sheet.index') }}" id="sxFilter" class="d-flex gap-2 flex-wrap align-items-center">
+            <span id="sxFilterHidden">@foreach($keepQ as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
+            @foreach(['building', 'f'] as $k)@if($filters[$k] !== '')<input type="hidden" name="{{ $k }}" value="{{ $filters[$k] }}">@endif @endforeach</span>
+            <div class="cs-search"><i class="bi bi-search"></i><input type="search" name="q" id="sxSearch" value="{{ $filters['q'] }}" class="form-control" placeholder="Room, guest, company or facture" aria-label="Search the sheet" autocomplete="off"></div>
+            <select name="company" class="form-select sx-sel" aria-label="Company"><option value="">All companies</option><option value="none" @selected($filters['company'] === 'none')>Individuals</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected($filters['company'] === (string) $c->id)>{{ $c->name }}</option>@endforeach</select>
+            @if(count($floorsList) > 1)<select name="floor" class="form-select sx-sel" aria-label="Floor"><option value="">All floors</option>@foreach($floorsList as $fl)<option value="{{ $fl['id'] }}" @selected($filters['floor'] === (string) $fl['id'])>{{ $fl['label'] }}</option>@endforeach</select>@endif
+            @if($tags->isNotEmpty())<select name="tag" class="form-select sx-sel" aria-label="Room tag"><option value="">Any room type</option>@foreach($tags as $t)<option value="{{ $t->name }}" @selected(mb_strtolower($filters['tag']) === mb_strtolower($t->name))>{{ $t->name }}</option>@endforeach</select>@endif
+            <span id="sxClear">@if($hasFilters)<a href="{{ route('admin.sheet.index', $keepQ + array_filter(['building' => $filters['building']])) }}" class="cs-btn" title="Show everything again"><i class="bi bi-x-lg"></i>Clear</a>@endif</span>
+        </form>
+    </div>
+
+    {{-- Ledger --}}
+    <div class="cs-card" id="sxLedger">
+        @if($filters['sort'] !== '')
+        <div class="sx-sortbar"><i class="bi bi-sort-down"></i>Sorted by <b>{{ strtolower($sortLabels[$filters['sort']]) }}</b>, {{ $filters['dir'] === 'desc' ? 'high to low' : 'low to high' }} · floors are not grouped, each room shows its floor<a href="{{ $u(['sort' => '', 'dir' => '']) }}" class="cs-btn sm"><i class="bi bi-x-lg"></i>Clear sort</a></div>
+        @endif
+        <div class="cs-tw">
+        <table class="cs-t sx-t" id="sxTable">
+            <thead><tr>
+                <th>{{ $sortLink('room') }}</th><th>{{ $sortLink('guest') }}</th><th>{{ $sortLink('company') }}</th><th>{{ $sortLink('stay') }}</th><th class="r">{{ $sortLink('rent') }}</th><th class="r">{{ $sortLink('total') }}</th>
+                @if($split)<th class="r">Resto</th><th class="r">Laundry</th><th class="r">Other</th>@else<th class="r">{{ $sortLink('extras') }}</th>@endif
+                <th class="r">{{ $sortLink('paid') }}</th><th class="r">{{ $sortLink('due') }}</th><th>{{ $sortLink('status') }}</th><th>{{ $sortLink('rooms') }}</th><th class="r"></th>
+            </tr></thead>
+            <tbody>
+            @forelse($pageBlocks as $blk)
+                @unless(!empty($blk['flat']))
+                <tr class="sx-grp"><td colspan="{{ $cols }}">
+                    <span class="g"><i class="bi bi-layers"></i>@if($allBuildings)<span class="cs-muted">{{ $blk['building']->tabLabel() }} ·</span> @endif{{ $blk['floor']->heading() }}</span>
+                </td></tr>
+                @endunless
+                @foreach($blk['rooms'] as $r)
+                    @php $room = $r['room']; @endphp
+                    @if(empty($r['rows']))
+                        <tr class="vac {{ $room->isBlocked() ? 'blk' : '' }}" id="room-{{ $room->id }}">
+                            <td class="no">{{ $room->number }}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
+                            <td colspan="{{ $cols - 4 }}" class="cs-muted">@if($room->isBlocked())<i class="bi bi-slash-circle me-1"></i>{{ $room->block_reason }}@endif</td>
+                            <td></td>
+                            <td>@include('admin.sheet._room-pill-empty')</td>
+                            <td class="r">@if($canCreate && $isToday && !$room->isBlocked())<button type="button" class="cs-btn sm" hidden data-new-stay data-room="{{ $room->id }}" data-number="{{ $room->number }}" data-rate="{{ $room->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $room) }}"><i class="bi bi-person-plus"></i>Check in</button>@endif</td>
+                        </tr>
+                    @else
+                        @foreach($r['rows'] as $i => $row)
+                            @php
+                                $s = $row['stay']; $f = $row['fig']; $st = Stay::STATES[$row['state']]; [$bg, $fg] = $s->companyColor();
+                                $to = $s->countedUntil($day); $issue = $sheet->issue($row, $day);
+                                $rst = $sheet->roomStatus($row); $pst = $sheet->payStatus($row);
+                                $roomMenu = ['kind' => 'room', 'title' => 'Room status', 'stay' => $s->id, 'items' => $sheet->roomMenu($row), 'foot' => 'CHECKIN, CONTINUE and CHECKOUT move the guest. Other statuses are labels. Names and colours are set under Statuses.'];
+                                $payMenu = ['kind' => 'pay', 'title' => 'Payment status', 'stay' => $s->id, 'items' => [
+                                    ['id' => 0, 'name' => \App\Models\Sheet\Status::key('payment', 'paid')->name, 'color' => \App\Models\Sheet\Status::key('payment', 'paid')->color, 'hint' => $f['due'] > 0.004 ? 'Record the payment that settles it' : 'Nothing is owed', 'state' => $f['due'] > 0.004 ? ($canPay ? 'ok' : 'off') : 'current', 'why' => 'You cannot record payments', 'confirm' => '', 'act' => 'pay'],
+                                    ['id' => 0, 'name' => \App\Models\Sheet\Status::key('payment', 'due')->name, 'color' => \App\Models\Sheet\Status::key('payment', 'due')->color, 'hint' => 'Automatic: it stays due until payments cover the amount', 'state' => $f['due'] > 0.004 ? 'current' : 'off', 'why' => 'Set by the amounts, not by hand', 'confirm' => '', 'act' => 'none'],
+                                ], 'foot' => 'This follows what is owed. Record a payment to settle it.'];
+                                $extra = $f['resto'] + $f['laundry'] + $f['other'];
+                                $payCfg = ['action' => route('admin.sheet.payments.store', $s), 'ref' => $s->guest_name . ' · room ' . $room->number, 'balance' => round(max(0, $f['due']), 2), 'stay' => $s->id];
+                            @endphp
+                            <tr class="stay tinted {{ $i > 0 ? 'again' : '' }}" data-stay="{{ $s->id }}" @if($i === 0) id="room-{{ $room->id }}" @endif style="--co:{{ $fg }};{{ $rst->style() }}">
+                                <td class="no">{{ $room->number }}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
+                                <td><div class="fw-semibold">{{ $s->guest_name }}@if($s->pax > 1)<span class="cs-muted fw-normal"> · {{ $s->pax }} guests</span>@endif @if($s->notes)<i class="bi bi-chat-left-text ms-1 cs-muted" title="{{ $s->notes }}"></i>@endif</div>
+                                    @if($s->factures->isNotEmpty())<div class="cs-small cs-muted">Facture {{ $s->factures->pluck('number')->implode(' · ') }}</div>@endif</td>
+                                <td><span class="cs-co" style="background:{{ $bg }};color:{{ $fg }};">{{ $s->company->name ?? 'Individual' }}</span></td>
+                                <td class="sx-stay">{{ $dd($s->arrival_date) }} <i class="bi bi-arrow-right cs-muted"></i> {{ $dd($to) }}<span class="cs-muted"> · {{ $f['days'] }} d</span>@if($s->planned_departure && $s->status === 'in_house')<div class="cs-small cs-muted">plans {{ $s->planned_departure->format('d/m') }}</div>@endif</td>
+                                <td class="r">{{ $m0($s->rate) }}</td>
+                                <td class="r">{{ $m($f['total']) }}</td>
+                                @if($split)<td class="r">{{ $m($f['resto']) }}</td><td class="r">{{ $m($f['laundry']) }}</td><td class="r">{{ $m($f['other']) }}</td>@else<td class="r">{{ $m($extra) }}</td>@endif
+                                <td class="r">{{ $m($f['paid']) }}</td>
+                                <td class="r due {{ $f['pay'] }}">{{ $m0($f['due']) }}@if($f['pay'] === 'credit')<div class="cs-small">credit</div>@elseif($f['pay'] === 'paid')<div class="cs-small">paid</div>@endif</td>
+                                <td><button type="button" class="rs rs-btn" style="{{ $pst->style() }}" data-st-menu="{{ json_encode($payMenu) }}" @if($f['pay'] === 'credit') title="Paid in advance: credit of {{ $currency }}{{ number_format(-$f['due'], 2) }}" @endif>{{ $pst->name }}</button></td>
+                                <td>
+                                    @if($canEdit && $isToday)<button type="button" class="rs rs-btn" style="{{ $rst->style() }}" data-st-menu="{{ json_encode($roomMenu) }}">{{ $rst->name }}</button>
+                                    @else<span class="rs" style="{{ $rst->style() }}">{{ $rst->name }}</span>@endif
+                                    @if($issue && in_array($row['state'], ['overdue', 'noshow'], true))<div class="rs-note">{{ $issue[1] }}</div>@endif
+                                </td>
+                                <td class="r act">
+                                    @if($canPay && $f['due'] > 0.004)<button type="button" class="cs-btn sm icon" data-pay="{{ json_encode($payCfg) }}" title="Record a payment" aria-label="Record a payment for {{ $s->guest_name }}"><i class="bi bi-cash-coin"></i></button>@endif
+                                    <button type="button" class="cs-btn sm icon" data-open-stay="{{ $s->id }}" title="Open" aria-label="Open {{ $s->guest_name }}"><i class="bi bi-three-dots"></i></button>
+                                </td>
+                            </tr>
+                        @endforeach
+                        @if(count($r['rows']) === 1 && $r['rows'][0]['stay']->status === 'checked_out' && $r['rows'][0]['stay']->checked_out_on?->isSameDay($day) && $canCreate && $isToday && !$room->isBlocked() && $filters['f'] === '' && $filters['company'] === '')
+                            <tr class="vac again"><td class="no"></td><td colspan="{{ $cols - 4 }}" class="cs-muted">Free after check-out</td><td></td><td>@include('admin.sheet._room-pill-empty')</td><td class="r"><button type="button" class="cs-btn sm" hidden data-new-stay data-room="{{ $room->id }}" data-number="{{ $room->number }}" data-rate="{{ $room->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $room) }}"><i class="bi bi-person-plus"></i>Check in</button></td></tr>
+                        @endif
+                    @endif
+                @endforeach
+                @if(!empty($blk['last']))
+                    <tr class="sx-sub">
+                        <td colspan="5"><b>{{ $blk['floor']->heading() }}</b><span class="cs-muted"> · Rooms occupied {{ $blk['occupied'] }} · Pax {{ $blk['pax'] }}</span></td>
+                        <td class="r">{{ $m($blk['sum']['total']) }}</td>
+                        @if($split)<td class="r">{{ $m($blk['sum']['resto']) }}</td><td class="r">{{ $m($blk['sum']['laundry']) }}</td><td class="r">{{ $m($blk['sum']['other']) }}</td>@else<td class="r">{{ $m($blk['sum']['resto'] + $blk['sum']['laundry'] + $blk['sum']['other']) }}</td>@endif
+                        <td class="r">{{ $m($blk['sum']['paid']) }}</td>
+                        <td class="r due {{ $blk['sum']['due'] > 0.004 ? 'due' : '' }}">{{ $m($blk['sum']['due']) }}</td>
+                        <td colspan="3"></td>
+                    </tr>
+                @endif
+            @empty
+                <tr><td colspan="{{ $cols }}"><div class="cs-empty"><div class="ic"><i class="bi bi-funnel"></i></div><h3>Nothing matches</h3><div>No room fits these filters on {{ $day->format('d F') }}.</div>
+                    <a href="{{ route('admin.sheet.index', $keepQ) }}" class="cs-btn mt-3">Show everything</a></div></td></tr>
+            @endforelse
+            </tbody>
+            @if($rowsShown->isNotEmpty())
+            <tfoot><tr><td colspan="5" class="fw-semibold">{{ $rowsShown->count() }} {{ Str::plural('stay', $rowsShown->count()) }} shown</td><td class="r fw-semibold">{{ $m0($tot['total']) }}</td><td @if($split) colspan="3" @endif></td><td class="r fw-semibold">{{ $m0($tot['paid']) }}</td><td class="r fw-bold" style="color:#B91C1C;">{{ $m0($tot['due']) }}</td><td colspan="3"></td></tr></tfoot>
+            @endif
+        </table>
+        </div>
+        @if($pager->lastPage() > 1 || $pager->total() > 0)
+        <div class="sx-pager">
+            <span class="cs-small cs-muted">Rooms {{ $pager->firstItem() }}–{{ $pager->lastItem() }} of {{ $pager->total() }}</span>
+            @if($pager->hasPages())<nav aria-label="Pages">{{ $pager->links('pagination::bootstrap-5') }}</nav>@endif
+        </div>
+        @endif
+    </div>
+
+    {{-- Day movement --}}
+    <details class="cs-card" style="padding:0;">
+        <summary class="cs-h" style="cursor:pointer;list-style:none;"><h2><i class="bi bi-arrow-left-right"></i>Movement since {{ $day->copy()->subDay()->format('d M') }}</h2><span class="cs-small cs-muted">Total · Opening · Difference, for the cash-up</span></summary>
+        <div class="cs-tw"><table class="cs-t" style="min-width:0;">
+            <thead><tr><th></th><th class="r">Room</th><th class="r">Resto</th><th class="r">Laundry</th><th class="r">Other</th><th class="r">Paid</th><th class="r">Amount due</th></tr></thead>
+            <tbody>
+                @foreach(['today' => ['Total', $day->format('d M')], 'opening' => ['Opening', $day->copy()->subDay()->format('d M')], 'diff' => ['Difference', 'today\'s movement']] as $k => [$label, $sub])
+                    <tr class="{{ $k === 'diff' ? 'fw-semibold' : '' }}" @if($k === 'diff') style="background:#FBF6E6;" @endif>
+                        <td>{{ $label }} <span class="cs-small cs-muted">{{ $sub }}</span></td>
+                        @foreach(['room', 'resto', 'laundry', 'other', 'paid', 'due'] as $col)<td class="r">{{ $m0($movement[$k][$col]) }}</td>@endforeach
+                    </tr>
+                @endforeach
+            </tbody>
+        </table></div>
+    </details>
+    </div>
+    <div class="sx-loader" id="sxLoader" hidden role="status" aria-live="polite"><div class="box"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span>Loading…</div></div>
+    </div>
+    @endif
+</div>
+
+{{-- Side panel --}}
+<div class="offcanvas offcanvas-end cs-modal" tabindex="-1" id="csPanel" style="width:min(560px,100vw);" aria-labelledby="csPanelTitle">
+    <div class="offcanvas-body p-0" id="csPanelBody"><div class="cs-empty"><div class="ic"><i class="bi bi-hourglass-split"></i></div>Loading…</div></div>
+</div>
+
+@include('admin.sheet._stay-pay')
+@if($canCreate)
+
+<div class="modal fade cs-modal" id="csNewStay" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog"><form method="POST" id="csNewStayForm" class="modal-content" style="border-radius:14px;">
+        @csrf<input type="hidden" name="_back" value="{{ $back }}">
+        <div class="modal-header"><div><h5 class="modal-title" style="font-size:1rem;">Check in a guest</h5><div class="cs-small cs-muted">Room <b id="csNSRoom"></b></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body"><div class="row g-3">
+            @if($errors->stay->any())<div class="col-12"><div class="alert alert-danger py-2 mb-0">{{ $errors->stay->first() }}</div></div>@endif
+            <div class="col-12"><label class="cs-l">Guest name</label><input name="guest_name" id="csNSName" class="form-control" required maxlength="160" value="{{ old('guest_name') }}"></div>
+            <div class="col-8"><label class="cs-l">Company</label>
+                <select name="company_id" id="csNSCompany" class="form-select"><option value="">Individual (no company)</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected(old('company_id') == $c->id)>{{ $c->name }}</option>@endforeach</select>
+                <div class="cs-hint">Companies are managed in System → Companies.</div></div>
+            <div class="col-4"><label class="cs-l">Guests</label><input type="number" name="pax" class="form-control" min="1" max="20" value="{{ old('pax', 1) }}" required></div>
+            <div class="col-4"><label class="cs-l">Arrival</label><input type="date" name="arrival_date" id="csNSFrom" class="form-control" value="{{ old('arrival_date', $day->toDateString()) }}" required></div>
+            <div class="col-4"><label class="cs-l">Planned departure</label><input type="date" name="planned_departure" class="form-control" value="{{ old('planned_departure') }}"></div>
+            <div class="col-4"><label class="cs-l">Rate / night</label><input type="number" step="0.01" min="0" name="rate" id="csNSRate" class="form-control" value="{{ old('rate') }}" required></div>
+            <div class="col-12"><div class="d-flex gap-2">
+                <label class="cs-btn flex-fill" style="cursor:pointer;"><input type="radio" name="arrived" value="1" class="me-1" checked>Has arrived</label>
+                <label class="cs-btn flex-fill" style="cursor:pointer;"><input type="radio" name="arrived" value="0" class="me-1">Expected later</label>
+            </div></div>
+            <div class="col-12"><label class="cs-l">Notes <span class="cs-muted fw-normal">(optional)</span></label><input name="notes" class="form-control" maxlength="500" value="{{ old('notes') }}"></div>
+        </div></div>
+        <div class="modal-footer"><button type="button" class="cs-btn" data-bs-dismiss="modal">Cancel</button><button class="cs-btn gold">Check in</button></div>
+    </form></div>
+</div>
+@endif
+
+
+<div class="modal fade cs-modal" id="sxSaveView" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm"><form method="POST" action="{{ route('admin.sheet.views.store') }}" class="modal-content" style="border-radius:14px;">
+        @csrf
+        @foreach(array_filter($filters) as $k => $v)<input type="hidden" name="query[{{ $k }}]" value="{{ $v }}">@endforeach
+        @foreach($dateQ as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
+        <div class="modal-header"><div><h5 class="modal-title" style="font-size:1rem;">Save this view</h5><div class="cs-small cs-muted">Only you see your views.</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <label class="cs-l" for="sxViewName">Name</label><input id="sxViewName" name="name" class="form-control" maxlength="40" required placeholder="e.g. TMB owing">
+            <div class="cs-hint mt-2">Saves: {{ collect($filters)->filter()->map(fn ($v, $k) => match ($k) { 'f' => \App\Services\Sheet\SheetService::QUICK[$v] ?? $v, 'company' => $v === 'none' ? 'Individuals' : ($companies->firstWhere('id', (int) $v)->name ?? 'company'), 'building' => $v === 'all' ? 'All buildings' : ($buildings->firstWhere('id', (int) $v)->name ?? 'building'), 'floor' => 'one floor', 'tag' => $v, 'q' => '“' . $v . '”', 'sort' => 'sorted by ' . strtolower($sortLabels[$v] ?? $v), default => '' })->filter()->implode(' · ') }}. The same name replaces an older view.</div>
+        </div>
+        <div class="modal-footer"><button type="button" class="cs-btn" data-bs-dismiss="modal">Cancel</button><button class="cs-btn gold">Save view</button></div>
+    </form></div>
+</div>
+
+<style>
+    .cs-tabs { display:flex; gap:2px; border-bottom:1px solid var(--line2); overflow-x:auto; }
+    .cs-tabs a { padding:9px 14px; color:var(--ink2); text-decoration:none; font-weight:600; border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; display:inline-flex; align-items:center; gap:7px; }
+    .cs-tabs a:hover { color:var(--ink); } .cs-tabs a.on { color:var(--ink); border-bottom-color:var(--gold); }
+    .cs-tabs .n { font-size:.72rem; color:var(--ink3); font-weight:600; } .cs-tabs a.on .n { color:var(--gold7); background:#FBF6E6; border-radius:999px; padding:0 6px; }
+    .cs-search { position:relative; width:270px; max-width:100%; } .cs-search i { position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--ink3); } .cs-search input { padding-left:32px; height:34px; }
+    .sx-sel { height:34px; width:auto; max-width:190px; padding-top:0; padding-bottom:0; }
+    a.cs-kpi:hover { background:#FCFCFD; }
+    /* views */
+    .sx-views { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 14px; }
+    .sx-views .lbl { font-size:.74rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--ink3); display:inline-flex; gap:6px; align-items:center; margin-right:2px; }
+    .sx-view { display:inline-flex; align-items:center; gap:2px; height:30px; padding:0 4px 0 12px; border:1px solid var(--line2); border-radius:999px; background:#fff; font-weight:600; font-size:.8rem; color:var(--ink2); }
+    .sx-view > a { color:inherit; text-decoration:none; padding-right:6px; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .sx-view:hover { border-color:#cfd4da; } .sx-view.on { background:var(--navy); border-color:var(--navy); color:#fff; }
+    .sx-view form { margin:0; } .sx-view button { background:none; border:0; color:inherit; opacity:.45; width:22px; height:22px; border-radius:50%; line-height:1; padding:0; } .sx-view button:hover { opacity:1; background:rgba(0,0,0,.08); }
+    .sx-view:first-of-type { padding-right:12px; }
+    .sx-view.add { border-style:dashed; padding:0 12px; cursor:pointer; gap:6px; } .sx-view.add:hover { border-color:var(--gold); color:var(--gold7); }
+    /* map */
+    .sx-map { padding:8px 12px 12px; max-height:230px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+    .sx-mapnote { padding:8px 16px; border-top:1px solid var(--line); background:#FAFBFC; border-radius:0 0 14px 14px; }
+    .sx-mapnote i { margin-right:6px; }
+    .sx-maprow { display:grid; grid-template-columns:130px minmax(0,1fr); gap:12px; align-items:center; padding:5px 6px; }
+    .sx-maprow .n { font-weight:600; font-size:.82rem; white-space:nowrap; }
+    .sx-maprow .cells { display:flex; flex-wrap:wrap; gap:6px; }
+    .sx-cell { border:1px solid transparent; min-width:56px; height:42px; padding:2px 8px; border-radius:9px; display:inline-flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.15; background:#EEF0F4; color:#6B7280; font-style:normal; cursor:pointer; transition:opacity .12s, box-shadow .12s; }
+    .sx-cell b { font-size:.82rem; font-weight:700; } .sx-cell small { font-size:.64rem; font-weight:600; min-height:.8em; }
+    .sx-cell.in { background:#DDF1E3; color:#166534; } .sx-cell.left { background:#E8EDF3; color:#475569; }
+    .sx-cell.bad { background:#FCE3E3; color:#991B1B; } .sx-cell.warn { background:#FDEFD3; color:#92400E; } .sx-cell.soon { background:#E0ECFB; color:#1E40AF; }
+    .sx-cell.blk { background:repeating-linear-gradient(135deg,#F7F7F8 0 4px,#E4E7EB 4px 8px); color:#9CA3AF; }
+    button.sx-cell:hover { box-shadow:0 0 0 2px rgba(201,162,39,.55); } .sx-cell.dim { opacity:.22; }
+    .sx-cell.flash, tr.flash td { animation:sxflash 1.6s ease-out; }
+    @keyframes sxflash { 0%,60% { background:#FFF3C4; } 100% { } }
+    i.sx-cell { min-width:18px; height:14px; padding:0; border-radius:4px; cursor:default; }
+    .sx-lg { display:inline-flex; align-items:center; gap:6px; font-size:.76rem; color:var(--ink2); }
+    @media (max-width:767px) { .sx-maprow { grid-template-columns:1fr; gap:4px; } }
+    /* quick filters */
+    .sx-chips { display:flex; gap:7px; flex-wrap:wrap; margin-bottom:12px; }
+    .sx-chip { display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 12px; border:1px solid var(--line2); border-radius:999px; background:#fff; color:var(--ink2); font-weight:600; font-size:.8rem; text-decoration:none; }
+    .sx-chip:hover { border-color:#cfd4da; color:var(--ink); } .sx-chip .n { font-size:.72rem; background:#F3F4F6; border-radius:999px; padding:0 7px; line-height:18px; color:var(--ink2); }
+    .sx-chip.on { background:var(--navy); border-color:var(--navy); color:#fff; } .sx-chip.on .n { background:rgba(255,255,255,.2); color:#fff; }
+    .sx-chip.action:not(.on):not(.zero) .n, .sx-chip.owing:not(.on):not(.zero) .n { background:#FCE3E3; color:#991B1B; } .sx-chip.zero { opacity:.55; }
+    /* ledger */
+    .cs-tw { overflow-x:auto; }
+    .cs-t { width:100%; min-width:1100px; border-collapse:separate; border-spacing:0; font-size:.83rem; }
+    .cs-t th { font-size:.68rem; text-transform:uppercase; letter-spacing:.05em; color:var(--ink3); font-weight:700; padding:9px 10px; border-bottom:1px solid var(--line); background:#FAFBFC; white-space:nowrap; position:sticky; top:0; z-index:2; }
+    .cs-t td { padding:9px 10px; border-bottom:1px solid #F1F3F5; vertical-align:middle; }
+    .sx-compact .cs-t td { padding:4px 10px; } .sx-compact .sx-stay .cs-small, .sx-compact td .cs-small { display:none; }
+    .cs-t .r { text-align:right; font-variant-numeric:tabular-nums; } .cs-t .c { text-align:center; }
+    .cs-t td.no { font-weight:700; font-size:.92rem; white-space:nowrap; }
+    .cs-t tr.stay { cursor:pointer; } .cs-t tr.stay:hover td { background:#FCFCFD; }
+    .cs-t tr.stay td:first-child { box-shadow:inset 3px 0 0 var(--co, #D1D5DB); }
+    .cs-t tr.hot td { background:#FEF6F6; } .cs-t tr.hot:hover td { background:#FDEEEE; } .cs-t tr.warm td { background:#FFFBF0; }
+    .cs-t tr.again td.no { color:var(--ink3); font-weight:500; }
+    .cs-t tr.vac td { background:#FCFCFD; color:var(--ink3); }
+    .cs-t tr.blk td { background:repeating-linear-gradient(135deg,#FAFAFA 0 8px,#F4F5F7 8px 16px); }
+    .sx-grp td { background:#F6F7F9; border-bottom:1px solid var(--line); padding:7px 10px; }
+    .sx-grp .g { font-weight:700; font-size:.76rem; letter-spacing:.04em; text-transform:uppercase; color:var(--gold7); margin-right:12px; }
+    .cs-t td.due { font-weight:700; } .cs-t td.due.due { color:#B91C1C; } .cs-t td.due.paid { color:#15803D; } .cs-t td.due.credit { color:#1D4ED8; }
+    .cs-t td.due .cs-small { font-weight:500; }
+    .cs-t td.act { white-space:nowrap; } .cs-t td.act form { margin:0; }
+    .cs-t tfoot td { background:#FAFBFC; padding:10px; border-top:1px solid var(--line); }
+    .cs-co { display:inline-block; padding:2px 9px; border-radius:6px; font-weight:600; font-size:.74rem; white-space:nowrap; max-width:170px; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; }
+    .cs-t .cs-pill { height:21px; font-size:.7rem; }
+    .cs-t tr.tinted td { background:color-mix(in srgb, var(--rs) 8%, #fff); } .cs-t tr.tinted:hover td { background:color-mix(in srgb, var(--rs) 14%, #fff); }
+    .sx-sort { color:inherit; text-decoration:none; display:inline-flex; align-items:center; gap:4px; } .sx-sort i { font-size:.7rem; opacity:.4; } .sx-sort.on { color:var(--ink); } .sx-sort.on i { opacity:1; color:var(--gold7); font-size:.8rem; } .sx-sort:hover { color:var(--ink); } .sx-sort:hover i { opacity:.9; }
+    .sx-sortbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 14px; background:#FBF6E6; border-bottom:1px solid #EFE6C8; font-size:.8rem; color:var(--ink2); } .sx-sortbar .cs-btn { margin-left:auto; }
+    .rs-btn { border:0; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; } .rs-btn:hover { filter:brightness(.96); box-shadow:0 0 0 2px color-mix(in srgb, var(--rs) 30%, transparent); }
+    /* the status menu: same look as the booking and lead status menus, kept small */
+    .sx-st-menu { position:fixed; z-index:1080; width:230px; max-width:calc(100vw - 24px); padding:5px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 28px rgba(16,24,40,.14), 0 2px 6px rgba(16,24,40,.06); }
+    .sx-st-menu .h { padding:4px 8px 5px; font-size:.64rem; text-transform:uppercase; letter-spacing:.07em; font-weight:700; color:var(--ink3); }
+    .sx-st-opt { display:flex; align-items:center; gap:9px; width:100%; padding:6px 8px; border:0; background:transparent; border-radius:8px; text-align:left; cursor:pointer; color:#111827; }
+    .sx-st-opt:hover { background:#F5F6F8; } .sx-st-opt.is-now { background:#F5F6F8; cursor:default; } .sx-st-opt.is-off { opacity:.45; cursor:not-allowed; }
+    .sx-st-opt .ic { width:26px; height:26px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:.85rem; flex:none; }
+    .sx-st-opt .tx { display:flex; flex-direction:column; min-width:0; flex:1; } .sx-st-opt .tx b { font-size:.78rem; font-weight:700; line-height:1.2; text-transform:uppercase; letter-spacing:.03em; } .sx-st-opt .tx small { font-size:.68rem; color:var(--ink3); line-height:1.25; }
+    .sx-st-opt .ok { color:var(--gold); font-size:.95rem; }
+    .sx-st-menu.busy { opacity:.6; pointer-events:none; }
+    .rs { display:inline-block; min-width:78px; text-align:center; padding:3px 9px; border-radius:5px; font-size:.7rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; background:color-mix(in srgb, var(--rs, #64748B) 15%, #fff); color:color-mix(in srgb, var(--rs, #64748B) 72%, #000); }
+    .rs-note { font-size:.7rem; color:#B91C1C; margin-top:2px; font-weight:600; }
+    .cs-t td.r, .cs-t th.r { border-left:1px solid #F1F3F5; } .cs-t th.r { border-left-color:#EDEFF2; }
+    .cs-t .z { color:#CBD2D9; font-weight:400; }
+    .sx-sub td { background:#FAF7EC; border-top:1px solid #EFE6C8; border-bottom:2px solid #E7DDB8; font-weight:700; font-size:.82rem; }
+    .sx-sub td:first-child b { color:var(--gold7); text-transform:uppercase; letter-spacing:.04em; font-size:.76rem; }
+    .sx-sub td.r.due { color:#B91C1C; }
+    .sx-pager { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; border-top:1px solid var(--line); }
+    .sx-pager .pagination { margin:0; --bs-pagination-padding-y:.25rem; --bs-pagination-font-size:.82rem; --bs-pagination-active-bg:var(--navy); --bs-pagination-active-border-color:var(--navy); --bs-pagination-color:var(--ink2); }
+    .sx-wrap { position:relative; }
+    .sx-loader { position:absolute; inset:0; z-index:20; background:rgba(255,255,255,.55); display:flex; justify-content:center; align-items:flex-start; padding-top:220px; backdrop-filter:blur(1px); }
+    .sx-loader[hidden] { display:none; }
+    .sx-loader .box { display:inline-flex; align-items:center; gap:10px; background:var(--navy); color:#fff; padding:9px 18px; border-radius:999px; font-weight:600; font-size:.85rem; box-shadow:0 8px 24px rgba(13,27,42,.25); position:sticky; top:140px; height:fit-content; }
+    .sx-busy #sxMain { pointer-events:none; }
+    .cs-t .rt { display:inline-flex; gap:3px; margin-left:6px; vertical-align:middle; }
+    .cs-t .rt .cs-tag { height:17px; font-size:.64rem; padding:0 6px; font-weight:600; }
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+    var urlTpl = @json(route('admin.sheet.stays.show', 0)), dateParam = function () { return $('#sxPage').dataset.date; };
+    var panelEl = $('#csPanel'), body = $('#csPanelBody'), panel = new bootstrap.Offcanvas(panelEl);
+    function openStay(id, focus) {
+        body.innerHTML = '<div class="cs-empty"><div class="ic"><i class="bi bi-hourglass-split"></i></div>Loading…</div>';
+        panel.show();
+        var url = urlTpl.replace(/\/0$/, '/' + id) + '?date=' + dateParam() + '&back=' + encodeURIComponent(location.pathname + location.search);
+        fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (h) {
+            body.innerHTML = h;
+            var f = focus && $('[data-focus="' + focus + '"]', body); if (f) { f.scrollIntoView({ block: 'center' }); var i = $('input:not([type=hidden]),select', f); if (i) i.focus(); }
+        }).catch(function () { body.innerHTML = '<div class="cs-empty"><div class="ic"><i class="bi bi-wifi-off"></i></div><h3>Could not load this guest</h3><button class="cs-btn" onclick="location.reload()">Reload the page</button></div>'; });
+    }
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-open-stay]'); if (b) { e.preventDefault(); openStay(b.dataset.openStay); return; }
+        var cell = e.target.closest('[data-cell-room]');
+        if (cell) {
+            var go = function () { var row = document.getElementById('room-' + cell.dataset.cellRoom); if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('flash'); setTimeout(function () { row.classList.remove('flash'); }, 1700); } };
+            if (cell.classList.contains('dim')) { if (cell.dataset.cellStay) openStay(cell.dataset.cellStay); return; }
+            if (document.getElementById('room-' + cell.dataset.cellRoom)) go();
+            else if (cell.dataset.roomPage) { var pu = new URL(location.href); pu.searchParams.set('page', cell.dataset.roomPage); load(pu.toString(), { after: go }); }
+            else if (cell.dataset.cellStay) openStay(cell.dataset.cellStay);
+            return;
+        }
+        var tr = e.target.closest('tr.stay'); if (tr && !e.target.closest('button, a, form, input, select')) openStay(tr.dataset.stay);
+    });
+    var u = new URLSearchParams(location.search);
+    if (u.get('open')) { openStay(u.get('open'), u.get('focus')); }
+
+    // ---- loading without leaving the page: filters, views, chips, dates and pages swap the sheet in place, with a loader
+    var main = $('#sxMain'), loader = $('#sxLoader'), pageEl = $('#sxPage'), inflight = null, shown = null;
+    function busy(on) {
+        clearTimeout(shown);
+        if (on) { shown = setTimeout(function () { loader.hidden = false; pageEl.classList.add('sx-busy'); }, 120); }
+        else { loader.hidden = true; pageEl.classList.remove('sx-busy'); }
+    }
+    function load(url, opt) {
+        opt = opt || {};
+        if (inflight) inflight.abort();
+        var ctl = inflight = new AbortController();
+        busy(true);
+        fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' }, signal: ctl.signal, credentials: 'same-origin' }).then(function (r) {
+            if (r.redirected && !/\/admin\/sheet/.test(r.url)) { location.href = r.url; throw 'nav'; }
+            if (!r.ok) throw new Error(r.status);
+            return r.text().then(function (h) { return { h: h, url: r.url }; });
+        }).then(function (res) {
+            var doc = new DOMParser().parseFromString(res.h, 'text/html'), nm = doc.querySelector('#sxMain');
+            if (!nm) { location.href = url; return; }
+            // keep the filter box the person is typing in; only refresh what hangs off it
+            var oldF = $('#sxFilter'), newF = nm.querySelector('#sxFilter');
+            if (oldF && newF && oldF.contains(document.activeElement)) {
+                var oh = $('#sxFilterHidden', oldF), nh = $('#sxFilterHidden', newF), oc = $('#sxClear', oldF), nc = $('#sxClear', newF);
+                if (oh && nh) oh.innerHTML = nh.innerHTML; if (oc && nc) oc.innerHTML = nc.innerHTML;
+                newF.replaceWith(oldF);
+            }
+            main.replaceChildren.apply(main, Array.prototype.slice.call(nm.childNodes));
+            ['#sxTitle', '#sxDateNav'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o) o.innerHTML = n.innerHTML; });
+            var np = doc.querySelector('#sxPage'); if (np) pageEl.dataset.date = np.dataset.date;
+            var nsv = doc.querySelector('#sxSaveView .modal-dialog'), osv = $('#sxSaveView .modal-dialog'); if (nsv && osv) osv.innerHTML = nsv.innerHTML;
+            document.title = doc.title || document.title;
+            closeMenu();
+            if (!opt.noPush && res.url !== location.href) history.pushState({ sx: 1 }, '', res.url);
+            $$('input[name=_back]').forEach(function (i) { if (!main.contains(i)) i.value = location.pathname + location.search; });
+            if (opt.scroll) { var lg = $('#sxLedger'); if (lg) lg.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+            busy(false);
+            if (opt.after) opt.after();
+        }).catch(function (err) {
+            if (err === 'nav') return;
+            if (err && err.name === 'AbortError') return;
+            busy(false); location.href = url;
+        });
+    }
+    window.addEventListener('popstate', function () { load(location.href, { noPush: true }); });
+    document.addEventListener('click', function (e) {
+        if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var a = e.target.closest('a[href]');
+        if (!a || !a.closest('#sxMain, #sxDateNav') || a.target === '_blank' || a.hasAttribute('download')) return;
+        if (a.closest('.cs-card') && !a.closest('#sxLedger .pagination, .sx-sort, .sx-sortbar') && !a.closest('.cs-kpis')) return; // links inside cards (guest names…) behave normally
+        if (a.origin !== location.origin || a.pathname !== location.pathname) return;
+        e.preventDefault(); load(a.href, { scroll: !!a.closest('.pagination') });
+    });
+    document.addEventListener('submit', function (e) {
+        var f = e.target.closest('#sxFilter, #sxDateNav'); if (!f) return;
+        e.preventDefault();
+        var q = new URLSearchParams(new FormData(f)); Array.from(q.keys()).forEach(function (k) { if (q.get(k) === '') q.delete(k); });
+        load(f.action + (q.toString() ? '?' + q.toString() : ''));
+    });
+    var csrf = $('meta[name=csrf-token]').content, statusUrl = @json(route('admin.sheet.stays.status', 0));
+
+    // ---- status menu: the same card as the booking and lead status menus, opened from a status pill
+    var menuEl = null, menuBtn = null;
+    function closeMenu() {
+        if (menuEl && menuEl.parentNode) menuEl.parentNode.removeChild(menuEl);
+        menuEl = null;
+        if (menuBtn) { menuBtn.setAttribute('aria-expanded', 'false'); menuBtn = null; }
+    }
+    function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; }
+    function openMenu(btn) {
+        var m = JSON.parse(btn.dataset.stMenu);
+        closeMenu(); menuBtn = btn; btn.setAttribute('aria-expanded', 'true');
+        var icons = { pay: 'bi-cash-coin', newstay: 'bi-person-plus' };
+        var h = '<div class="h">' + esc(m.title) + '</div>';
+        m.items.forEach(function (it, i) {
+            var cls = it.state === 'current' ? 'is-now' : (it.state === 'off' ? 'is-off' : '');
+            var dot = !icons[it.act];
+            h += '<button type="button" class="sx-st-opt ' + cls + '" data-i="' + i + '" title="' + esc(it.state === 'off' && it.why ? it.why : it.hint) + '"' + (it.state === 'off' ? ' aria-disabled="true"' : '') + '>' +
+                '<span class="ic" style="background:color-mix(in srgb,' + it.color + ' 16%,#fff);color:color-mix(in srgb,' + it.color + ' 80%,#000)"><i class="bi ' + (dot ? 'bi-circle-fill' : icons[it.act]) + '"' + (dot ? ' style="font-size:.6rem"' : '') + '></i></span>' +
+                '<span class="tx"><b>' + esc(it.name) + '</b>' + (it.state === 'off' && it.why ? '<small>' + esc(it.why) + '</small>' : '') + '</span>' + (it.state === 'current' ? '<i class="bi bi-check-lg ok"></i>' : '') + '</button>';
+        });
+        menuEl = document.createElement('div'); menuEl.className = 'sx-st-menu'; menuEl.setAttribute('role', 'menu'); menuEl.innerHTML = h; document.body.appendChild(menuEl);
+        var r = btn.getBoundingClientRect(), w = menuEl.offsetWidth, hh = menuEl.offsetHeight;
+        var left = Math.min(Math.max(12, r.left), window.innerWidth - w - 12), top = r.bottom + 8;
+        if (top + hh > window.innerHeight - 12) top = Math.max(12, r.top - hh - 8);
+        menuEl.style.left = left + 'px'; menuEl.style.top = top + 'px';
+        menuEl.addEventListener('click', function (e) { var o = e.target.closest('.sx-st-opt'); if (o) choose(m, m.items[+o.dataset.i], btn); });
+    }
+    function choose(m, it, btn) {
+        if (it.state !== 'ok') return;
+        var row = btn.closest('tr');
+        if (it.act === 'pay') { closeMenu(); var pb = row && $('[data-pay]', row); if (pb) pb.click(); return; }
+        if (it.act === 'newstay') { closeMenu(); var nb = row && $('[data-new-stay]', row); if (nb) nb.click(); return; }
+        var run = function () {
+            menuEl.classList.add('busy'); busy(true);
+            fetch(statusUrl.replace('/0/status', '/' + m.stay + '/status'), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify({ status_id: it.id }) })
+                .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+                .then(function (res) {
+                    closeMenu(); busy(false);
+                    if (!res.ok) { var msg = (res.j.errors && Object.values(res.j.errors)[0][0]) || res.j.message || 'Could not change the status.'; if (window.appAlert) appAlert(msg, 'error'); return; }
+                    if (window.appToast) appToast(res.j.message, 'success');
+                    load(location.href, { noPush: true });
+                }).catch(function () { closeMenu(); busy(false); if (window.appAlert) appAlert('Could not change the status. Check the connection and try again.', 'error'); });
+        };
+        if (it.confirm && window.appConfirm) { appConfirm(it.confirm).then(function (yes) { if (yes) run(); }); } else { run(); }
+    }
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-st-menu]');
+        if (b) { e.preventDefault(); e.stopPropagation(); if (menuBtn === b) closeMenu(); else openMenu(b); return; }
+        if (menuEl && !e.target.closest('.sx-st-menu')) closeMenu();
+    }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
+    window.addEventListener('resize', closeMenu); window.addEventListener('scroll', closeMenu, true);
+    var timer;
+    document.addEventListener('change', function (e) {
+        if (e.target.matches('#sxFilter select')) $('#sxFilter').requestSubmit();
+        else if (e.target.matches('#sxDateNav input[type=date]')) $('#sxDateNav').requestSubmit();
+    });
+    document.addEventListener('input', function (e) {
+        if (!e.target.matches('#sxSearch')) return;
+        clearTimeout(timer); timer = setTimeout(function () { var f = $('#sxFilter'); if (f) f.requestSubmit(); }, 450);
+    });
+    var sb0 = $('#sxSearch'); if (sb0 && sb0.value) { sb0.focus(); sb0.setSelectionRange(sb0.value.length, sb0.value.length); }
+    var sv = $('#sxSaveView'); if (sv) sv.addEventListener('shown.bs.modal', function () { $('#sxViewName').focus(); });
+
+    // screen preferences, saved as they change
+    var page = $('#sxPage');
+    function pref(data) {
+        return fetch(@json(route('admin.sheet.preferences.update')), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify(data) });
+    }
+    var pm = $('#sxPrefMap'), pc = $('#sxPrefCompact'), ps = $('#sxPrefSplit');
+    if (pm) pm.addEventListener('change', function () { $('#sxMapCard').hidden = !pm.checked; pref({ map: pm.checked }); });
+    if (pc) pc.addEventListener('change', function () { page.classList.toggle('sx-compact', pc.checked); pref({ density: pc.checked ? 'compact' : 'comfortable' }); });
+    if (ps) ps.addEventListener('change', function () { busy(true); pref({ extras: ps.checked ? 'split' : 'sum' }).then(function () { load(location.href, { noPush: true }); }); });
+
+    // check in a guest
+    var nm = $('#csNewStay');
+    if (nm) {
+        var modal = new bootstrap.Modal(nm), f = $('#csNewStayForm'), rate = $('#csNSRate'), co = $('#csNSCompany'), last = @json($lastRates), roomRate = '', touched = false;
+        rate.addEventListener('input', function () { touched = true; });
+        co.addEventListener('change', function () { if (!touched && co.value && last[co.value]) rate.value = parseFloat(last[co.value]); });
+        function open(b, keep) {
+            f.action = b.dataset.url; $('#csNSRoom').textContent = b.dataset.number; roomRate = b.dataset.rate || '';
+            if (!keep) { rate.value = roomRate ? parseFloat(roomRate) : ''; touched = false; }
+            modal.show(); setTimeout(function () { $('#csNSName').focus(); }, 300);
+        }
+        document.addEventListener('click', function (e) { var b = e.target.closest('[data-new-stay]'); if (b) open(b, false); });
+        @if(session('open_stay_modal'))
+        var again = $('[data-new-stay][data-room="{{ session('open_stay_modal') }}"]'); if (again) open(again, true);
+        @endif
+    }
+});
+</script>
+@endsection

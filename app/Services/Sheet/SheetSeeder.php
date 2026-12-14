@@ -1,0 +1,212 @@
+<?php
+
+namespace App\Services\Sheet;
+
+use App\Models\Company;
+use App\Models\Sheet\Building;
+use App\Models\Sheet\Charge;
+use App\Models\Sheet\Facture;
+use App\Models\Sheet\Floor;
+use App\Models\Sheet\Payment;
+use App\Models\Sheet\PaymentAllocation;
+use App\Models\Sheet\Room;
+use App\Models\Sheet\SeedLog;
+use App\Models\Sheet\Stay;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Loads the client's Excel workbook into the Client Sheet (buildings, floors, rooms, companies, guests with their charges,
+ * payments and factures) and removes exactly that data again.
+ *
+ * Safe on a database that already has data: buildings, floors, rooms and companies that exist are reused, never duplicated or changed,
+ * and a room that already holds a guest is left alone. Every row it creates is written to cs_seed_log, so remove() deletes only those
+ * rows (and only while nothing staff entered hangs off them).
+ */
+class SheetSeeder
+{
+    /** Row kinds in the order they are removed (children first). */
+    private const KINDS = ['facture', 'charge', 'allocation', 'payment', 'stay', 'room', 'floor', 'building', 'company'];
+
+    public function __construct(private StayService $stays, private XlsxReader $reader, private WorkbookParser $parser)
+    {
+    }
+
+    /** What the file holds and whether its sums agree with the sheet's own AMT DUE column. Writes nothing. */
+    public function preview(string $file): array
+    {
+        $parsed = $this->parser->parse($this->reader->read($file));
+        $r = ['buildings' => 0, 'floors' => 0, 'rooms' => 0, 'blocked' => 0, 'stays' => 0, 'checked_out' => 0, 'companies' => [], 'payments' => 0, 'charges' => 0, 'factures' => 0, 'due_mismatch' => [], 'warnings' => $parsed['warnings']];
+        foreach ($parsed['buildings'] as $b) {
+            $r['buildings']++;
+            $r['floors'] += count(array_unique(array_column($b['rooms'], 'floor')));
+            foreach ($b['rooms'] as $room) {
+                $r['rooms']++;
+                $r['blocked'] += $room['blocked'] ? 1 : 0;
+                if ($s = $room['stay']) {
+                    $r['stays']++;
+                    $r['checked_out'] += $s['status'] === 'checked_out' ? 1 : 0;
+                    $s['company'] && $r['companies'][mb_strtolower($s['company'])] = $s['company'];
+                    $r['payments'] += $s['paid'] > 0 ? 1 : 0;
+                    $r['charges'] += ($s['resto'] > 0) + ($s['laundry'] > 0) + ($s['other'] > 0);
+                    $r['factures'] += count($s['factures']);
+                    if ($s['excel_due'] !== null && abs($s['due'] - $s['excel_due']) > 0.5) {
+                        $r['due_mismatch'][] = "{$b['name']} room {$room['number']}: sheet {$s['excel_due']}, computed {$s['due']}";
+                    }
+                }
+            }
+        }
+        $r['companies'] = array_values($r['companies']);
+
+        return $r;
+    }
+
+    /** @return array{created: array<string,int>, reused: array<string,int>, skipped: string[], warnings: string[], batch: string} */
+    public function seed(string $file): array
+    {
+        $parsed = $this->parser->parse($this->reader->read($file));
+        $batch = now()->format('Ymd-His') . '-' . Str::lower(Str::random(4));
+        $made = array_fill_keys(self::KINDS, 0);
+        $reused = array_fill_keys(['building', 'floor', 'room', 'company'], 0);
+        $skipped = [];
+
+        DB::transaction(function () use ($parsed, $batch, &$made, &$reused, &$skipped) {
+            $companies = [];
+            $mark = function (string $kind, $model) use ($batch, &$made) {
+                SeedLog::mark($batch, $kind, (int) $model->id);
+                $made[$kind]++;
+
+                return $model;
+            };
+
+            foreach ($parsed['buildings'] as $b) {
+                $building = Building::query()->whereRaw('lower(code) = ?', [mb_strtolower($b['code'])])->orWhereRaw('lower(name) = ?', [mb_strtolower($b['name'])])->first();
+                if ($building) {
+                    $reused['building']++;
+                } else {
+                    $building = $mark('building', Building::create(['name' => $b['name'], 'code' => $b['code'], 'is_active' => true, 'sort_order' => (int) Building::max('sort_order') + 1]));
+                }
+
+                $floors = [];
+                foreach ($b['rooms'] as $r) {
+                    $floors[$r['floor']] ??= Floor::where('building_id', $building->id)->where('number', $r['floor'])->first()
+                        ?? $mark('floor', Floor::create(['building_id' => $building->id, 'number' => $r['floor']]));
+
+                    $room = Room::where('building_id', $building->id)->whereRaw('lower(number) = ?', [mb_strtolower($r['number'])])->first();
+                    if ($room) {
+                        $reused['room']++;
+                    } else {
+                        $room = $mark('room', Room::create([
+                            'building_id'  => $building->id,
+                            'floor_id'     => $floors[$r['floor']]->id,
+                            'number'       => $r['number'],
+                            'status'       => $r['blocked'] ? 'blocked' : 'active',
+                            'block_reason' => $r['blocked'],
+                            'default_rate' => $r['stay']['rate'] ?? null ?: null,
+                        ]));
+                    }
+
+                    if (!($s = $r['stay'])) {
+                        continue;
+                    }
+                    try {
+                        $this->stays->assertRoomFree($room, $s['from'], $s['status'] === 'checked_out' ? $s['out_on']->copy()->addDay() : null);
+                    } catch (ValidationException $e) {
+                        $skipped[] = "{$b['name']} room {$r['number']}: " . collect($e->errors())->flatten()->first();
+                        continue;
+                    }
+
+                    $company = null;
+                    if ($s['company']) {
+                        $key = mb_strtolower($s['company']);
+                        if (!array_key_exists($key, $companies)) {
+                            $existing = Company::query()->whereRaw('lower(name) = ?', [$key])->first();
+                            if ($existing) {
+                                $reused['company']++;
+                            }
+                            $companies[$key] = $existing ?? $mark('company', Company::create(['name' => $s['company'], 'invoice_type' => 'individual', 'is_active' => true]));
+                        }
+                        $company = $companies[$key];
+                    }
+
+                    $stay = $mark('stay', Stay::create([
+                        'room_id'        => $room->id,
+                        'company_id'     => $company?->id,
+                        'guest_name'     => $s['guest'],
+                        'pax'            => $s['pax'],
+                        'arrival_date'   => $s['from'],
+                        'planned_departure' => null,
+                        'checked_out_on' => $s['out_on'],
+                        'status'         => $s['status'],
+                        'rate'           => $s['rate'],
+                    ]));
+                    foreach (['resto', 'laundry', 'other'] as $kind) {
+                        if ($s[$kind] > 0) {
+                            $mark('charge', Charge::create(['stay_id' => $stay->id, 'kind' => $kind, 'amount' => $s[$kind], 'charged_on' => $b['as_of'], 'description' => 'From the Excel sheet']));
+                        }
+                    }
+                    if ($s['paid'] > 0) {
+                        $pay = $mark('payment', Payment::create(['amount' => $s['paid'], 'paid_on' => $b['as_of'], 'method' => 'other', 'reference' => 'Excel sheet']));
+                        $mark('allocation', PaymentAllocation::create(['payment_id' => $pay->id, 'stay_id' => $stay->id, 'amount' => $s['paid']]));
+                    }
+                    foreach ($s['factures'] as $no) {
+                        $mark('facture', Facture::create(['stay_id' => $stay->id, 'number' => $no]));
+                    }
+                }
+            }
+        });
+
+        return ['batch' => $batch, 'created' => $made, 'reused' => $reused, 'skipped' => $skipped, 'warnings' => $parsed['warnings']];
+    }
+
+    /** What is still marked as seeded, by kind. */
+    public function counts(): array
+    {
+        return SeedLog::counts();
+    }
+
+    /**
+     * Delete the seeded rows, and only those. Anything staff added is kept, and so is a seeded row that now has staff data on it
+     * (a guest with a payment or charge they entered, a room with a guest they checked in, a floor with a room they added…).
+     *
+     * @return array{removed: array<string,int>, kept: array<string,int>}
+     */
+    public function remove(): array
+    {
+        $removed = array_fill_keys(self::KINDS, 0);
+        $kept = array_fill_keys(self::KINDS, 0);
+
+        DB::transaction(function () use (&$removed, &$kept) {
+            $ids = fn (string $kind) => SeedLog::where('model', $kind)->pluck('row_id')->all();
+            $drop = function (string $kind, $query) use (&$removed, &$kept, $ids) {
+                $all = $ids($kind);
+                $gone = (clone $query)->whereIn('id', $all)->pluck('id')->all();
+                foreach (array_chunk($gone, 500) as $chunk) {
+                    $query->getModel()->newQuery()->whereIn('id', $chunk)->delete();
+                }
+                $removed[$kind] += count($gone);
+                $kept[$kind] += count(array_diff($all, $gone));
+                // forget the log of rows that are gone (and of rows that were already deleted by hand)
+                $exists = $query->getModel()->newQuery()->whereIn('id', $all)->pluck('id')->all();
+                SeedLog::where('model', $kind)->whereIn('row_id', array_diff($all, $exists))->delete();
+            };
+
+            $drop('facture', Facture::query());
+            $drop('charge', Charge::query());
+            $drop('allocation', PaymentAllocation::query());
+            $drop('payment', Payment::query()->whereDoesntHave('allocations'));
+            $drop('stay', Stay::query()->whereDoesntHave('charges')->whereDoesntHave('allocations')->whereDoesntHave('factures'));
+            $drop('room', Room::query()->whereDoesntHave('stays'));
+            $drop('floor', Floor::query()->whereDoesntHave('rooms'));
+            $drop('building', Building::query()->whereDoesntHave('floors'));
+            $drop('company', Company::query()
+                ->whereNotIn('id', DB::table('cs_stays')->whereNotNull('company_id')->select('company_id'))
+                ->whereNotIn('id', DB::table('cs_payments')->whereNotNull('company_id')->select('company_id'))
+                ->whereNotIn('id', DB::table('bookings')->whereNotNull('company_id')->select('company_id'))
+                ->whereNotIn('id', DB::table('documents')->whereNotNull('company_id')->select('company_id')));
+        });
+
+        return ['removed' => array_filter($removed), 'kept' => array_filter($kept)];
+    }
+}

@@ -1,0 +1,345 @@
+<?php
+
+namespace App\Services\Sheet;
+
+use App\Models\Sheet\Building;
+use App\Models\Sheet\Room;
+use App\Models\Sheet\Stay;
+use App\Models\Sheet\Status;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+
+/** Builds what the Daily Sheet shows for a day: rows per floor, day totals, and what needs attention. */
+class SheetService
+{
+    /** Every stay that appears on the sheet of a day, with what the figures need. */
+    public function stays(Carbon $day): Collection
+    {
+        return Stay::onSheet($day)->with(['company', 'charges', 'allocations.payment', 'factures'])->get();
+    }
+
+    /**
+     * Floors of a building with their rooms; each room carries the stays on it that day (two when a guest leaves and another arrives).
+     *
+     * @return array<int, array{floor: \App\Models\Sheet\Floor, rooms: array, occupied: int, pax: int, due: float}>
+     */
+    public function board(Building $building, Carbon $day, Collection $stays): array
+    {
+        $byRoom = $stays->groupBy('room_id');
+        $out = [];
+        foreach ($building->floors as $floor) {
+            $rooms = [];
+            $occupied = $pax = 0;
+            $due = 0.0;
+            foreach ($floor->rooms as $room) {
+                $rows = [];
+                foreach ($byRoom->get($room->id, collect())->sortBy('arrival_date') as $stay) {
+                    $fig = $stay->figures($day);
+                    $rows[] = ['stay' => $stay, 'fig' => $fig, 'state' => $stay->state($day)];
+                    if (in_array($stay->status, ['in_house', 'checked_out'], true) && ($stay->status === 'in_house' || $stay->checked_out_on?->gte($day))) {
+                        $occupied++;
+                        $pax += $stay->pax;
+                    }
+                    $due += max(0, $fig['due']);
+                }
+                $rooms[] = ['room' => $room, 'rows' => $rows];
+            }
+            $out[] = ['floor' => $floor, 'rooms' => $rooms, 'occupied' => $occupied, 'pax' => $pax, 'due' => round($due, 2)];
+        }
+
+        return $out;
+    }
+
+    /** Quick filters of the ledger: key => label. */
+    public const QUICK = [
+        'action'   => 'Needs action',
+        'owing'    => 'Due',
+        'leaving'  => 'Check-out',
+        'arriving' => 'Check-in',
+        'inhouse'  => 'Continue',
+        'credit'   => 'In credit',
+        'empty'    => 'Empty',
+    ];
+
+    /** The query keys that make up a filter (a saved view stores exactly these). */
+    public const FILTER_KEYS = ['building', 'f', 'company', 'floor', 'tag', 'q', 'sort', 'dir'];
+
+    /** Does one stay row pass a quick filter? */
+    public function rowMatches(array $row, string $quick): bool
+    {
+        $stay = $row['stay'];
+
+        return match ($quick) {
+            'action'   => in_array($row['state'], ['noshow', 'overdue', 'departing', 'checkin'], true),
+            'owing'    => $row['fig']['due'] > 0.004,
+            'leaving'  => in_array($row['state'], ['departing', 'checkout'], true),
+            'arriving' => in_array($row['state'], ['checkin', 'expected'], true),
+            'inhouse'  => in_array($row['state'], ['continue', 'overdue'], true),
+            'credit'   => $row['fig']['due'] < -0.004,
+            default    => true,
+        };
+    }
+
+    /**
+     * Keep only what matches the filters: search (room, guest, company, facture, tag), company, floor, tag and the quick filter.
+     * Rooms with no stay are kept for "Empty" (and for plain searches that name them); blocked rooms only without a quick filter.
+     *
+     * @param array $blocks board() blocks (each may carry 'building')
+     * @param array{q?: string, f?: string, company?: string, floor?: int|string, tag?: string} $f
+     */
+    public function filter(array $blocks, array $f): array
+    {
+        $q = mb_strtolower(trim((string) ($f['q'] ?? '')));
+        $quick = (string) ($f['f'] ?? '');
+        $company = (string) ($f['company'] ?? '');
+        $floorId = (int) ($f['floor'] ?? 0);
+        $tag = mb_strtolower(trim((string) ($f['tag'] ?? '')));
+        $out = [];
+        foreach ($blocks as $block) {
+            if ($floorId && $block['floor']->id !== $floorId) {
+                continue;
+            }
+            $rooms = [];
+            foreach ($block['rooms'] as $r) {
+                $room = $r['room'];
+                if ($tag && !$room->tags->contains(fn ($t) => mb_strtolower($t->name) === $tag)) {
+                    continue;
+                }
+                $hay = fn (array $row = null) => mb_strtolower($room->number . ' ' . $room->tags->pluck('name')->implode(' ') . ($row ? ' ' . $row['stay']->guest_name . ' ' . ($row['stay']->company->name ?? 'individual') . ' ' . $row['stay']->factures->pluck('number')->implode(' ') : ($room->isBlocked() ? ' blocked ' . $room->block_reason : ' vacant empty')));
+                if (!$r['rows']) {
+                    if ($company !== '' || ($quick !== '' && $quick !== 'empty') || ($quick === 'empty' && $room->isBlocked())) {
+                        continue;
+                    }
+                    if ($q !== '' && !str_contains($hay(), $q)) {
+                        continue;
+                    }
+                    $rooms[] = $r;
+                    continue;
+                }
+                $rows = array_values(array_filter($r['rows'], function (array $row) use ($company, $quick, $q, $hay) {
+                    if ($company !== '' && ($company === 'none' ? $row['stay']->company_id !== null : (string) $row['stay']->company_id !== $company)) {
+                        return false;
+                    }
+                    if ($quick === 'empty') {
+                        return false;
+                    }
+                    if ($quick !== '' && !$this->rowMatches($row, $quick)) {
+                        return false;
+                    }
+
+                    return $q === '' || str_contains($hay($row), $q);
+                }));
+                if ($rows) {
+                    $rooms[] = ['room' => $room, 'rows' => $rows];
+                }
+            }
+            if ($rooms) {
+                $occupied = $pax = 0;
+                $due = 0.0;
+                foreach ($rooms as $r) {
+                    foreach ($r['rows'] as $row) {
+                        $occupied += in_array($row['stay']->status, ['in_house'], true) ? 1 : 0;
+                        $pax += $row['stay']->status === 'in_house' ? $row['stay']->pax : 0;
+                        $due += max(0, $row['fig']['due']);
+                    }
+                }
+                $out[] = ['rooms' => $rooms, 'occupied' => $occupied, 'pax' => $pax, 'due' => round($due, 2)] + $block;
+            }
+        }
+
+        return $out;
+    }
+
+    /** How many rows each quick filter would show (over blocks already narrowed by the other filters). */
+    public function counts(array $blocks): array
+    {
+        $c = array_fill_keys(array_keys(self::QUICK), 0);
+        $c['all'] = 0;
+        foreach ($blocks as $block) {
+            foreach ($block['rooms'] as $r) {
+                if (!$r['rows']) {
+                    $c['all']++;
+                    $c['empty'] += $r['room']->isBlocked() ? 0 : 1;
+                    continue;
+                }
+                foreach ($r['rows'] as $row) {
+                    $c['all']++;
+                    foreach (array_keys(self::QUICK) as $k) {
+                        if ($k !== 'empty' && $this->rowMatches($row, $k)) {
+                            $c[$k]++;
+                        }
+                    }
+                }
+            }
+        }
+
+        return $c;
+    }
+
+    /** The room status a row shows: a custom one picked by hand, else what the sheet works out from the dates. */
+    public function roomStatus(array $row): Status
+    {
+        $stay = $row['stay'];
+        if ($stay->status_id && in_array($stay->status, ['reserved', 'in_house'], true)) {
+            $custom = Status::byId((int) $stay->status_id);
+            if ($custom && $custom->is_active && $custom->kind === 'room') {
+                return $custom;
+            }
+        }
+        $key = match ($row['state']) {
+            'checkin', 'expected' => 'checkin',
+            'departing', 'checkout' => 'checkout',
+            'noshow' => 'notarrived',
+            'overdue' => 'overdue',
+            default => null,
+        };
+
+        return $key ? Status::key('room', $key) : Status::default();
+    }
+
+    /** The DUE / PAID status of a row (an advance payment counts as PAID, like the Excel formula). */
+    public function payStatus(array $row): Status
+    {
+        return Status::key('payment', $row['fig']['due'] > 0.004 ? 'due' : 'paid');
+    }
+
+    /**
+     * What the Rooms status menu of a stay offers: the statuses it can move to, which one is current, and why a status is out of reach.
+     *
+     * @return array<int, array{id:int,name:string,color:string,hint:string,state:string,why:string,confirm:string}>
+     */
+    public function roomMenu(array $row): array
+    {
+        $s = $row['stay'];
+        $now = $this->roomStatus($row);
+        $due = $row['fig']['due'];
+        $cur = \App\Models\Setting::get('currency_symbol', '$');
+        $items = [];
+        foreach (Status::pickable() as $st) {
+            [$state, $why, $hint, $confirm] = ['ok', '', 'Label only: it does not move the guest', ''];
+            if ($st->key === 'checkin') {
+                $hint = 'The guest has arrived';
+                if ($s->status !== 'reserved') { $state = 'off'; $why = 'Already checked in'; }
+            } elseif ($st->key === 'continue') {
+                $hint = $s->status === 'checked_out' ? 'Undo the check-out: the guest is still here' : 'The guest is staying on';
+                if ($s->status === 'reserved') { $state = 'off'; $why = 'Not arrived yet'; }
+            } elseif ($st->key === 'checkout') {
+                $hint = 'The guest leaves and the stay is closed';
+                if ($s->status === 'reserved') { $state = 'off'; $why = 'Not arrived yet'; }
+                if ($s->status === 'in_house' && $due > 0.004) { $confirm = "Check out {$s->guest_name}? {$cur}" . number_format($due, 2) . ' is still due.'; }
+            } elseif ($s->status === 'checked_out') {
+                $state = 'off'; $why = 'Already left';
+            }
+            if ($st->id === $now->id || ($st->key === 'checkout' && $s->status === 'checked_out' && $now->key === 'checkout')) {
+                $state = 'current';
+            }
+            $items[] = ['id' => $st->id, 'name' => $st->name, 'color' => $st->color, 'hint' => $hint, 'state' => $state, 'why' => $why, 'confirm' => $confirm, 'act' => 'post'];
+        }
+
+        return $items;
+    }
+
+    /** One line saying what is wrong with a row, or null. [tone, text] */
+    public function issue(array $row, Carbon $day): ?array
+    {
+        $s = $row['stay'];
+
+        return match ($row['state']) {
+            'overdue'   => ['red', 'Should have left ' . $s->planned_departure->format('d M') . ' · ' . (int) abs($s->planned_departure->diffInDays($day)) . ' d ago'],
+            'noshow'    => ['red', 'Expected ' . $s->arrival_date->format('d M') . ', not arrived'],
+            'departing' => ['amber', 'Leaves today'],
+            'checkin'   => ['blue', 'Arriving today'],
+            'expected'  => ['blue', 'Arrives ' . $s->arrival_date->format('d M')],
+            default     => null,
+        };
+    }
+
+    /** Whole-hotel figures for a day, over the stays on the sheet. */
+    public function summary(Collection $stays, Carbon $day, int $roomsTotal): array
+    {
+        $present = $stays->filter(fn (Stay $s) => in_array($s->status, ['in_house', 'checked_out'], true));
+        $sum = ['billed' => 0.0, 'paid' => 0.0, 'outstanding' => 0.0, 'credit' => 0.0];
+        foreach ($stays as $s) {
+            $f = $s->figures($day);
+            $sum['billed'] += $f['total'];
+            $sum['paid'] += $f['paid'];
+            $f['due'] > 0 ? $sum['outstanding'] += $f['due'] : $sum['credit'] += -$f['due'];
+        }
+
+        return [
+            'rooms'       => $roomsTotal,
+            'occupied'    => $present->count(),
+            'pax'         => $present->sum('pax'),
+            'arrivals'    => $stays->filter(fn (Stay $s) => $s->arrival_date->isSameDay($day) && in_array($s->status, ['in_house', 'checked_out'], true))->count(),
+            'departures'  => $stays->filter(fn (Stay $s) => in_array($s->state($day), ['departing', 'checkout'], true))->count(),
+            'billed'      => round($sum['billed'], 2),
+            'paid'        => round($sum['paid'], 2),
+            'outstanding' => round($sum['outstanding'], 2),
+            'credit'      => round($sum['credit'], 2),
+        ];
+    }
+
+    /** What changed since the day before (their Total / Opening / Diff rows): room nights, extras and money received. */
+    public function movement(Carbon $day): array
+    {
+        $prev = $day->copy()->subDay();
+        $stays = Stay::with(['charges', 'allocations.payment'])
+            ->where('status', '!=', 'cancelled')
+            ->whereDate('arrival_date', '<=', $day)
+            ->where(fn ($q) => $q->whereNull('checked_out_on')->orWhereDate('checked_out_on', '>=', $prev))
+            ->get();
+
+        $zero = ['room' => 0.0, 'resto' => 0.0, 'laundry' => 0.0, 'other' => 0.0, 'paid' => 0.0, 'due' => 0.0];
+        $acc = ['now' => $zero, 'then' => $zero];
+        foreach ($stays as $s) {
+            foreach (['now' => $day, 'then' => $prev] as $k => $d) {
+                $f = $s->figures($d);
+                foreach (array_keys($zero) as $col) {
+                    $acc[$k][$col] += $f[$col];
+                }
+            }
+        }
+        [$now, $then] = [$acc['now'], $acc['then']];
+        $diff = [];
+        foreach ($now as $k => $v) {
+            $diff[$k] = round($v - $then[$k], 2);
+        }
+
+        return ['today' => array_map(fn ($v) => round($v, 2), $now), 'opening' => array_map(fn ($v) => round($v, 2), $then), 'diff' => $diff];
+    }
+
+    /** Things the front office has to chase today. */
+    public function attention(Carbon $today): array
+    {
+        $stays = Stay::with(['room.building', 'company', 'charges', 'allocations.payment'])
+            ->where(fn ($q) => $q->whereIn('status', ['reserved', 'in_house'])
+                ->orWhere(fn ($w) => $w->where('status', 'checked_out')->whereDate('checked_out_on', '>=', $today->copy()->subDays(30))))
+            ->get();
+
+        $out = ['overdue' => [], 'noshow' => [], 'owing' => [], 'credit' => [], 'leaving' => []];
+        foreach ($stays as $s) {
+            $f = $s->figures($today);
+            $state = $s->state($today);
+            if ($state === 'overdue') {
+                $out['overdue'][] = ['stay' => $s, 'fig' => $f];
+            } elseif ($state === 'noshow') {
+                $out['noshow'][] = ['stay' => $s, 'fig' => $f];
+            } elseif ($state === 'departing') {
+                $out['leaving'][] = ['stay' => $s, 'fig' => $f];
+            }
+            if ($s->status === 'checked_out' && $f['due'] > 0.004) {
+                $out['owing'][] = ['stay' => $s, 'fig' => $f];
+            }
+            if ($f['due'] < -0.004 && $s->status !== 'cancelled') {
+                $out['credit'][] = ['stay' => $s, 'fig' => $f];
+            }
+        }
+
+        return $out;
+    }
+
+    public function roomCount(): int
+    {
+        return Room::whereHas('building', fn ($q) => $q->where('is_active', true))->count();
+    }
+}

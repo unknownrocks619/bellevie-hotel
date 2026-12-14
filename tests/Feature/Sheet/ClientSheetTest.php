@@ -1,0 +1,844 @@
+<?php
+
+namespace Tests\Feature\Sheet;
+
+use App\Models\Company;
+use App\Models\Setting;
+use App\Models\Sheet\Building;
+use App\Models\Sheet\Floor;
+use App\Models\Sheet\Payment;
+use App\Models\Sheet\Room;
+use App\Models\Sheet\Stay;
+use App\Models\User;
+use App\Models\UserPreference;
+use App\Support\Permissions;
+use App\Services\TwoFactor;
+use App\Services\PaymentProofs;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Tests\TestCase;
+
+/** Client Sheet: buildings → floors → rooms with tags, then stays with charges, payments and company settlement. */
+class ClientSheetTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Cache::flush();
+        Setting::set('sheet_inclusive_days', '1');
+        Carbon::setTestNow('2026-12-14 10:00:00');
+        // proofs go to private Cloudinary storage: never from tests
+        $this->app->instance(PaymentProofs::class, new class extends PaymentProofs {
+            public function __construct() {}
+            protected function push(UploadedFile $file, string $folder): array { return ['public_id' => 'test/proofs/' . uniqid(), 'resource_type' => 'image', 'format' => 'jpg', 'bytes' => 10]; }
+            public function signedLink(string $publicId, string $format, string $resourceType = 'image'): string { return 'https://api.cloudinary.test/proof/' . $publicId; }
+            protected function remove(string $publicId, string $resourceType): void {}
+        });
+    }
+
+    /** What the shared payment dialog posts (the "Other" method keeps the test free of bank settings). */
+    private function pay(float $amount, array $more = []): array
+    {
+        return $more + ['method' => 'other', 'amount' => $amount, 'paid_at' => '2026-12-13', 'details' => ['reference' => 'R-' . uniqid(), 'note' => 'Settlement'], 'proof' => UploadedFile::fake()->image('slip.jpg')];
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function admin(string $role = 'super_admin', array $perms = []): User
+    {
+        return User::create(['name' => 'U ' . uniqid(), 'email' => uniqid('cs') . '@example.test', 'password' => bcrypt('x'), 'role' => $role, 'permissions' => $perms, 'is_active' => true]);
+    }
+
+    private function act(User $u)
+    {
+        return $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id]);
+    }
+
+    private function room(string $number = '101'): Room
+    {
+        $b = Building::create(['name' => 'BV' . uniqid()]);
+        $f = $b->floors()->create(['number' => 1]);
+
+        return $f->rooms()->create(['building_id' => $b->id, 'number' => $number]);
+    }
+
+    private function stay(Room $room, array $a = []): Stay
+    {
+        return Stay::create($a + ['room_id' => $room->id, 'guest_name' => 'Guest', 'arrival_date' => '2026-11-14', 'rate' => 95, 'status' => 'in_house']);
+    }
+
+    // ---- setup
+
+    public function test_floors_are_generated_in_one_go_from_a_start_number_and_count(): void
+    {
+        $b = Building::create(['name' => 'Building 3', 'code' => 'BV3']);
+        $this->act($this->admin())->post(route('admin.sheet-setup.floors.generate', $b), ['start' => 1, 'count' => 3])->assertRedirect();
+        $this->assertSame([1, 2, 3], $b->floors()->pluck('number')->all());
+
+        // running again over an overlapping range only adds the missing floors
+        $this->act($this->admin())->post(route('admin.sheet-setup.floors.generate', $b), ['start' => 2, 'count' => 3]);
+        $this->assertSame([1, 2, 3, 4], $b->floors()->pluck('number')->all());
+        $this->assertSame('Floor 2', $b->floors()->where('number', 2)->first()->heading());
+    }
+
+    public function test_floors_belong_to_a_building_and_rooms_are_generated_with_tags(): void
+    {
+        $b = Building::create(['name' => 'B']);
+        $f = $b->floors()->create(['number' => 1]);
+        $this->act($this->admin())->post(route('admin.sheet-setup.rooms.generate', $f), ['first' => 101, 'count' => 4, 'tags' => ['Double bed', 'double bed', 'Balcony'], 'default_rate' => 95])->assertRedirect();
+
+        $rooms = $f->rooms()->get();
+        $this->assertSame(['101', '102', '103', '104'], $rooms->pluck('number')->all());
+        $this->assertEqualsCanonicalizing(['Balcony', 'Double bed'], $rooms->first()->tags->pluck('name')->all()); // same tag in two cases = one tag
+        $this->assertSame(1, \App\Models\Sheet\Tag::where('name', 'Double bed')->count());
+
+        // a number that exists in the building is skipped, in any floor
+        $f2 = $b->floors()->create(['number' => 2]);
+        $this->act($this->admin())->post(route('admin.sheet-setup.rooms.generate', $f2), ['first' => 103, 'count' => 3]);
+        $this->assertSame(['105'], $f2->rooms()->get()->pluck('number')->map(fn ($n) => (string) $n)->all());
+    }
+
+    public function test_a_room_can_be_retagged_and_bulk_tagged(): void
+    {
+        $r = $this->room('101');
+        $r2 = $r->floor->rooms()->create(['building_id' => $r->building_id, 'number' => '102']);
+        $this->act($this->admin())->put(route('admin.sheet-setup.rooms.update', $r), ['number' => '101', 'status' => 'active', 'tags' => ['Double bed']])->assertRedirect();
+        $this->assertSame(['Double bed'], $r->fresh()->tags->pluck('name')->all());
+
+        $this->act($this->admin())->post(route('admin.sheet-setup.rooms.bulk-tags', $r->building), ['rooms' => [$r->id, $r2->id], 'tag' => 'Twin', 'mode' => 'add']);
+        $this->assertCount(2, $r->fresh()->tags);
+        $this->assertCount(1, $r2->fresh()->tags);
+        $this->act($this->admin())->post(route('admin.sheet-setup.rooms.bulk-tags', $r->building), ['rooms' => [$r->id], 'tag' => 'twin', 'mode' => 'remove']);
+        $this->assertSame(['Double bed'], $r->fresh()->tags->pluck('name')->all());
+    }
+
+    public function test_a_room_with_a_guest_cannot_be_blocked_or_deleted(): void
+    {
+        $r = $this->room();
+        $this->stay($r);
+        $this->act($this->admin())->put(route('admin.sheet-setup.rooms.update', $r), ['number' => '101', 'status' => 'blocked'])->assertSessionHas('error');
+        $this->assertSame('active', $r->fresh()->status);
+        $this->act($this->admin())->delete(route('admin.sheet-setup.rooms.destroy', $r))->assertSessionHas('error');
+        $this->assertNotNull(Room::find($r->id));
+    }
+
+    public function test_setup_pages_render(): void
+    {
+        $r = $this->room();
+        $this->act($this->admin())->get(route('admin.sheet-setup.buildings.index'))->assertOk()->assertSee($r->building->name);
+        $this->act($this->admin())->get(route('admin.sheet-setup.buildings.show', $r->building))->assertOk()->assertSee('Generate floors')->assertSee('101');
+    }
+
+    // ---- figures
+
+    public function test_figures_follow_their_sheet(): void
+    {
+        $r = $this->room();
+        // arrived 14 Nov, as of 14 Dec: both days count = 31 days × 95
+        $s = $this->stay($r);
+        $s->charges()->create(['kind' => 'resto', 'amount' => 124, 'charged_on' => '2026-12-01']);
+        $s->charges()->create(['kind' => 'laundry', 'amount' => 70, 'charged_on' => '2026-12-05']);
+        $p = Payment::create(['amount' => 152, 'paid_on' => '2026-12-10', 'method' => 'cash']);
+        $p->allocations()->create(['stay_id' => $s->id, 'amount' => 152]);
+
+        $f = $s->fresh(['charges', 'allocations.payment'])->figures(today());
+        $this->assertSame(31, $f['days']);
+        $this->assertEquals(2945, $f['room']);
+        $this->assertEquals(194, $f['charges']);
+        $this->assertEquals(2945 + 194 - 152, $f['due']);
+        $this->assertSame('due', $f['pay']);
+
+        // as of an earlier day the later entries are not counted yet
+        $earlier = $s->fresh(['charges', 'allocations.payment'])->figures(Carbon::parse('2026-12-02'));
+        $this->assertSame(19, $earlier['days']);
+        $this->assertEquals(124, $earlier['charges']);
+        $this->assertEquals(0, $earlier['paid']);
+    }
+
+    public function test_days_can_be_counted_as_nights_and_stop_at_check_out(): void
+    {
+        $r = $this->room();
+        $s = $this->stay($r, ['arrival_date' => '2026-12-12', 'status' => 'checked_out', 'checked_out_on' => '2026-12-13']);
+        $this->assertSame(2, $s->days(today()));
+        Setting::set('sheet_inclusive_days', '0');
+        $this->assertSame(1, $s->days(today()));
+        $this->assertEquals(95, $s->roomTotal(today()));
+    }
+
+    public function test_overpaying_shows_as_credit_not_paid(): void
+    {
+        $r = $this->room();
+        $s = $this->stay($r, ['arrival_date' => '2026-12-12']);
+        $p = Payment::create(['amount' => 400, 'paid_on' => '2026-12-12', 'method' => 'cash']);
+        $p->allocations()->create(['stay_id' => $s->id, 'amount' => 400]);
+        $f = $s->fresh(['charges', 'allocations.payment'])->figures(today());
+        $this->assertSame('credit', $f['pay']);
+        $this->assertEquals(-115, $f['due']);
+    }
+
+    public function test_row_states(): void
+    {
+        $r = $this->room();
+        $d = today();
+        $this->assertSame('checkin', $this->stay($r, ['arrival_date' => $d])->state($d));
+        $this->assertSame('continue', $this->stay($this->room('2'), ['arrival_date' => '2026-12-01'])->state($d));
+        $this->assertSame('departing', $this->stay($this->room('3'), ['arrival_date' => '2026-12-01', 'planned_departure' => $d])->state($d));
+        $this->assertSame('overdue', $this->stay($this->room('4'), ['arrival_date' => '2026-12-01', 'planned_departure' => '2026-12-10'])->state($d));
+        $this->assertSame('checkout', $this->stay($this->room('5'), ['arrival_date' => '2026-12-01', 'status' => 'checked_out', 'checked_out_on' => $d])->state($d));
+        $this->assertSame('noshow', $this->stay($this->room('6'), ['arrival_date' => '2026-12-12', 'status' => 'reserved'])->state($d));
+        $this->assertSame('expected', $this->stay($this->room('7'), ['arrival_date' => $d, 'status' => 'reserved'])->state($d));
+    }
+
+    // ---- stays
+
+    public function test_a_room_holds_one_guest_at_a_time_but_allows_same_day_turnover(): void
+    {
+        $r = $this->room();
+        $u = $this->admin();
+        $this->stay($r, ['arrival_date' => '2026-12-10', 'planned_departure' => '2026-12-14']);
+
+        // overlapping stay refused
+        $this->act($u)->post(route('admin.sheet.stays.store', $r), ['guest_name' => 'B', 'pax' => 1, 'arrival_date' => '2026-12-12', 'rate' => 80])->assertSessionHasErrors('room_id', null, 'stay');
+        // arriving the day the other leaves is fine
+        $resp = $this->act($u)->post(route('admin.sheet.stays.store', $r), ['guest_name' => 'C', 'pax' => 1, 'arrival_date' => '2026-12-14', 'rate' => 80]);
+        $resp->assertSessionHasNoErrors();
+        $this->assertSame(2, $r->stays()->count());
+    }
+
+    public function test_check_out_and_undo(): void
+    {
+        $r = $this->room();
+        $u = $this->admin();
+        $s = $this->stay($r, ['arrival_date' => '2026-12-10']);
+        $this->act($u)->post(route('admin.sheet.stays.check-out', $s), ['date' => '2026-12-13'])->assertSessionHas('success');
+        $s->refresh();
+        $this->assertSame('checked_out', $s->status);
+        $this->assertSame(4, $s->days(today())); // frozen at check-out
+        $this->act($u)->post(route('admin.sheet.stays.reopen', $s));
+        $this->assertSame('in_house', $s->fresh()->status);
+    }
+
+    public function test_check_out_before_arrival_is_refused(): void
+    {
+        $r = $this->room();
+        $s = $this->stay($r, ['arrival_date' => '2026-12-10']);
+        $this->act($this->admin())->post(route('admin.sheet.stays.check-out', $s), ['date' => '2026-12-09'])->assertSessionHas('error');
+        $this->assertSame('in_house', $s->fresh()->status);
+    }
+
+    public function test_charges_payments_and_factures_are_entries_on_a_stay(): void
+    {
+        $r = $this->room();
+        $u = $this->admin();
+        $s = $this->stay($r, ['arrival_date' => '2026-12-12']);
+        $this->act($u)->post(route('admin.sheet.charges.store', $s), ['kind' => 'resto', 'amount' => 37, 'charged_on' => '2026-12-12'])->assertRedirect();
+        $this->act($u)->post(route('admin.sheet.payments.store', $s), $this->pay(100))->assertRedirect();
+        $this->act($u)->post(route('admin.sheet.factures.store', $s), ['number' => '8458', 'note' => 'first week'])->assertRedirect();
+        $this->act($u)->post(route('admin.sheet.factures.store', $s), ['number' => '8902'])->assertRedirect();
+
+        $s = $s->fresh(['charges', 'allocations.payment', 'factures']);
+        $f = $s->figures(today());
+        $this->assertEquals(285 + 37 - 100, $f['due']);
+        $this->assertSame(['8458', '8902'], $s->factures->pluck('number')->all());
+
+        $this->act($u)->delete(route('admin.sheet.charges.destroy', $s->charges->first()));
+        $this->assertSame(0, $s->charges()->count());
+    }
+
+    public function test_a_stay_with_money_on_it_cannot_be_removed(): void
+    {
+        $r = $this->room();
+        $s = $this->stay($r);
+        $s->factures()->create(['number' => '1']);
+        $this->act($this->admin())->delete(route('admin.sheet.stays.destroy', $s))->assertSessionHas('error');
+        $this->assertNotNull(Stay::find($s->id));
+    }
+
+    // ---- company settlement
+
+    public function test_a_company_payment_is_spread_over_its_stays(): void
+    {
+        $tmb = Company::create(['name' => 'TMB ' . uniqid(), 'invoice_type' => 'collate', 'is_active' => true]);
+        $r1 = $this->room('101');
+        $r2 = $this->room('102');
+        $a = $this->stay($r1, ['company_id' => $tmb->id, 'arrival_date' => '2026-12-12']); // 3 days = 285
+        $b = $this->stay($r2, ['company_id' => $tmb->id, 'arrival_date' => '2026-12-13']); // 2 days = 190
+        $u = $this->admin();
+
+        // amounts that do not add up are refused
+        $this->act($u)->post(route('admin.sheet.companies.payments.store', $tmb), $this->pay(300, ['apply' => [$a->id => 285, $b->id => 10]]))->assertSessionHasErrors('apply', null, 'payment');
+        // nor more than a stay owes
+        $this->act($u)->post(route('admin.sheet.companies.payments.store', $tmb), $this->pay(300, ['apply' => [$a->id => 300]]))->assertSessionHasErrors('apply', null, 'payment');
+        $this->assertSame(0, Payment::count());
+
+        $this->act($u)->post(route('admin.sheet.companies.payments.store', $tmb), $this->pay(300, ['apply' => [$a->id => 285, $b->id => 15]]))->assertRedirect();
+        $this->assertTrue(Payment::first()->hasProof());
+        $this->assertEquals(0, $a->fresh(['charges', 'allocations.payment'])->figures(today())['due']);
+        $this->assertEquals(175, $b->fresh(['charges', 'allocations.payment'])->figures(today())['due']);
+
+        // removing the payment puts both back
+        $this->act($u)->delete(route('admin.sheet.payments.destroy', Payment::first()));
+        $this->assertEquals(285, $a->fresh(['charges', 'allocations.payment'])->figures(today())['due']);
+    }
+
+    public function test_the_guest_panel_and_page_use_the_shared_payment_dialog_and_proofs_open_signed(): void
+    {
+        $u = $this->admin();
+        $s = $this->stay($this->room(), ['arrival_date' => '2026-12-12']);
+        $this->act($u)->get(route('admin.sheet.stays.show', $s))->assertOk()->assertSee('data-pay=', false)->assertSee('Record payment');
+        $this->act($u)->get(route('admin.sheet.index'))->assertOk()->assertSee('id="paymentModal"', false)->assertSee('pm:configure', false);
+
+        $this->act($u)->post(route('admin.sheet.payments.store', $s), $this->pay(60))->assertRedirect();
+        $p = Payment::first();
+        $this->assertSame('other', $p->method);
+        $this->assertTrue($p->hasProof());
+        $this->assertSame(['reference' => $p->reference, 'note' => 'Settlement'], $p->details);
+        $this->act($u)->get(route('admin.sheet.payments.proof', $p))->assertRedirectContains('api.cloudinary.test/proof/');
+
+        // a refused payment (here: no proof for a method that needs one) reopens the dialog on the same guest
+        $bad = $this->pay(10);
+        unset($bad['proof']);
+        $this->act($u)->from(route('admin.sheet.index'))->post(route('admin.sheet.payments.store', $s), $bad + ['_stay' => $s->id])->assertSessionHasErrors('proof', null, 'payment');
+        $this->assertSame(1, Payment::count());
+    }
+
+    public function test_a_cash_voucher_number_cannot_be_reused_across_sheet_and_bookings(): void
+    {
+        $u = $this->admin();
+        $s = $this->stay($this->room(), ['arrival_date' => '2026-12-12']);
+        $cash = fn ($ref) => ['method' => 'cash', 'amount' => 20, 'paid_at' => '2026-12-13', 'details' => ['voucher_number' => $ref], 'proof' => UploadedFile::fake()->image('v.jpg')];
+        $this->act($u)->post(route('admin.sheet.payments.store', $s), $cash('V-77'))->assertRedirect();
+        $this->act($u)->post(route('admin.sheet.payments.store', $s), $cash('v-77'))->assertSessionHasErrors('details.voucher_number', null, 'payment');
+        $this->assertSame(1, Payment::count());
+    }
+
+    public function test_a_company_cannot_pay_for_another_companys_stay(): void
+    {
+        $x = Company::create(['name' => 'X ' . uniqid(), 'invoice_type' => 'individual', 'is_active' => true]);
+        $y = Company::create(['name' => 'Y ' . uniqid(), 'invoice_type' => 'individual', 'is_active' => true]);
+        $s = $this->stay($this->room(), ['company_id' => $y->id, 'arrival_date' => '2026-12-12']);
+        $this->stay($this->room('102'), ['company_id' => $x->id, 'arrival_date' => '2026-12-12']); // X owes something too, so the amount itself is fine
+        $this->act($this->admin())->post(route('admin.sheet.companies.payments.store', $x), $this->pay(50, ['apply' => [$s->id => 50]]))->assertSessionHasErrors('apply', null, 'payment');
+        $this->assertSame(0, Payment::count());
+    }
+
+    // ---- pages and permissions
+
+    public function test_the_sheet_company_pages_and_panel_render(): void
+    {
+        $co = Company::create(['name' => 'TMB ' . uniqid(), 'invoice_type' => 'individual', 'is_active' => true]);
+        $r = $this->room('101');
+        $s = $this->stay($r, ['company_id' => $co->id, 'guest_name' => 'MS SOKI', 'arrival_date' => '2026-11-06', 'planned_departure' => '2026-12-10']);
+        $u = $this->admin();
+
+        $this->act($u)->get(route('admin.sheet.index', ['building' => $r->building_id]))->assertOk()->assertSee('MS SOKI')->assertSee('Should have left');
+        $this->act($u)->get(route('admin.sheet.stays.show', $s))->assertOk()->assertSee('MS SOKI')->assertSee('Facture');
+        $this->act($u)->get(route('admin.sheet.companies.index'))->assertOk()->assertSee($co->name);
+        $this->act($u)->get(route('admin.sheet.companies.show', $co))->assertOk()->assertSee('MS SOKI');
+    }
+
+    public function test_the_sheet_renders_every_kind_of_row(): void
+    {
+        $b = Building::create(['name' => 'Wing', 'code' => 'W1']);
+        $f = $b->floors()->create(['number' => 1]);
+        $mk = fn ($n, $attrs = []) => $f->rooms()->create(['building_id' => $b->id, 'number' => $n] + $attrs);
+        $vacant = $mk('101');
+        $blocked = $mk('102', ['status' => 'blocked', 'block_reason' => 'House used']);
+        $left = $mk('103');
+        $turn = $mk('104');
+        $reserved = $mk('105');
+        $this->stay($left, ['guest_name' => 'LEFT TODAY', 'arrival_date' => '2026-12-10', 'status' => 'checked_out', 'checked_out_on' => '2026-12-14']);
+        $this->stay($turn, ['guest_name' => 'GONE', 'arrival_date' => '2026-12-10', 'status' => 'checked_out', 'checked_out_on' => '2026-12-14']);
+        $this->stay($turn, ['guest_name' => 'NEWCOMER', 'arrival_date' => '2026-12-14']);
+        $this->stay($reserved, ['guest_name' => 'LATE ONE', 'arrival_date' => '2026-12-12', 'status' => 'reserved']);
+
+        $html = $this->act($this->admin())->get(route('admin.sheet.index', ['building' => $b->id]))->assertOk()
+            ->assertSee('EMPTY')->assertSee('House used')->assertSee('LEFT TODAY')->assertSee('NEWCOMER')->assertSee('Free after check-out')
+            ->assertSee('NOT ARRIVED')->assertSee('CHECKOUT')->assertSee('EMPTY')->assertSee('BLOCK')->assertSee('CHECKIN')->assertSee('Check out')->getContent();
+        $this->assertGreaterThan(1, substr_count($html, 'data-new-stay')); // vacant + free-after-check-out rooms can take a guest
+
+        // a past day opens too, and shows the guest as they were
+        $this->act($this->admin())->get(route('admin.sheet.index', ['building' => $b->id, 'date' => '2026-12-11']))->assertOk()->assertSee('Looking back');
+    }
+
+    /** A building with: overdue TMB guest, a settled BRALIMA guest, a not-arrived individual, one vacant and one blocked room. */
+    private function filterFixture(): array
+    {
+        $tmb = Company::create(['name' => 'TMB ' . uniqid(), 'invoice_type' => 'collate', 'is_active' => true]);
+        $bra = Company::create(['name' => 'BRALIMA ' . uniqid(), 'invoice_type' => 'individual', 'is_active' => true]);
+        $b = Building::create(['name' => 'Wing ' . uniqid()]);
+        $f = $b->floors()->create(['number' => 1]);
+        $mk = fn ($n, $a = []) => $f->rooms()->create(['building_id' => $b->id, 'number' => $n] + $a);
+        $over = $this->stay($mk('101'), ['guest_name' => 'OVERDUE ONE', 'company_id' => $tmb->id, 'arrival_date' => '2026-12-05', 'planned_departure' => '2026-12-10']);
+        $ok = $mk('102');
+        $paid = $this->stay($ok, ['guest_name' => 'SETTLED TWO', 'company_id' => $bra->id, 'arrival_date' => '2026-12-12', 'rate' => 10]);
+        $p = Payment::create(['amount' => 30, 'paid_on' => '2026-12-14', 'method' => 'other']);
+        $p->allocations()->create(['stay_id' => $paid->id, 'amount' => 30]);
+        $late = $this->stay($mk('103'), ['guest_name' => 'LATE THREE', 'arrival_date' => '2026-12-12', 'status' => 'reserved']);
+        $vacant = $mk('104');
+        $blocked = $mk('105', ['status' => 'blocked', 'block_reason' => 'Repairs']);
+        $ok->syncTagNames(['Double bed']);
+
+        return compact('b', 'tmb', 'bra', 'over', 'paid', 'late', 'vacant', 'blocked', 'f');
+    }
+
+    public function test_the_ledger_filters_by_quick_filter_company_floor_tag_and_search(): void
+    {
+        $x = $this->filterFixture();
+        $u = $this->admin();
+        // the floor map lists every room whatever the filter, so look at the ledger only
+        $get = function (array $q) use ($u, $x) {
+            $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id] + $q))->assertOk()->getContent();
+            $table = substr($html, strpos($html, 'id="sxTable"'));
+
+            return new class($table) {
+                public function __construct(private string $t) {}
+                public function assertSee(string $v): static { \PHPUnit\Framework\Assert::assertStringContainsString($v, $this->t); return $this; }
+                public function assertDontSee(string $v): static { \PHPUnit\Framework\Assert::assertStringNotContainsString($v, $this->t); return $this; }
+            };
+        };
+
+        $get([])->assertSee('OVERDUE ONE')->assertSee('SETTLED TWO')->assertSee('LATE THREE')->assertSee('EMPTY')->assertSee('Repairs');
+        $get(['f' => 'action'])->assertSee('OVERDUE ONE')->assertSee('LATE THREE')->assertDontSee('SETTLED TWO')->assertDontSee('EMPTY');
+        $get(['f' => 'owing'])->assertSee('OVERDUE ONE')->assertDontSee('SETTLED TWO');
+        $get(['f' => 'empty'])->assertSee('EMPTY')->assertDontSee('OVERDUE ONE')->assertDontSee('Repairs'); // blocked rooms are not "empty"
+        $get(['company' => $x['bra']->id])->assertSee('SETTLED TWO')->assertDontSee('OVERDUE ONE')->assertDontSee('EMPTY');
+        $get(['company' => 'none'])->assertSee('LATE THREE')->assertDontSee('SETTLED TWO');
+        $get(['tag' => 'double bed'])->assertSee('SETTLED TWO')->assertDontSee('OVERDUE ONE');
+        $get(['q' => 'overdue'])->assertSee('OVERDUE ONE')->assertDontSee('SETTLED TWO');
+        $get(['q' => '104'])->assertSee('EMPTY')->assertDontSee('OVERDUE ONE');
+        $get(['floor' => $x['f']->id])->assertSee('OVERDUE ONE');
+        $get(['floor' => 999999])->assertSee('Nothing matches');
+        $get(['f' => 'nonsense', 'company' => 'abc'])->assertSee('OVERDUE ONE'); // junk values are ignored, not an error
+
+        // chip counts come from the same rows
+        $c = app(\App\Services\Sheet\SheetService::class);
+        $this->assertSame(2, $c->counts($c->board($x['b']->load('floors.rooms.tags'), today(), $c->stays(today())))['action']);
+    }
+
+    public function test_the_ledger_shows_24_rooms_a_page_with_floor_totals_at_the_bottom_of_each_floor(): void
+    {
+        $b = Building::create(['name' => 'Big ' . uniqid()]);
+        $f1 = $b->floors()->create(['number' => 1]);
+        $f2 = $b->floors()->create(['number' => 2]);
+        foreach (range(1, 30) as $n) {
+            $room = $f1->rooms()->create(['building_id' => $b->id, 'number' => (string) (100 + $n)]);
+            $this->stay($room, ['guest_name' => 'GUEST ' . (100 + $n), 'rate' => 10]);
+        }
+        $last = $f2->rooms()->create(['building_id' => $b->id, 'number' => '201']);
+        $u = $this->admin();
+        $get = fn (array $q = []) => $this->act($u)->get(route('admin.sheet.index', ['building' => $b->id] + $q))->assertOk();
+        $table = fn ($r) => substr($r->getContent(), strpos($r->getContent(), 'id="sxTable"'), strpos($r->getContent(), 'id="sxLoader"') - strpos($r->getContent(), 'id="sxTable"'));
+
+        $p1 = $table($get());
+        $this->assertSame(24, substr_count($p1, 'class="stay'));      // 24 rooms, not 31
+        $this->assertStringContainsString('GUEST 124', $p1);
+        $this->assertStringNotContainsString('GUEST 125', $p1);
+        $this->assertStringNotContainsString('sx-sub">', $p1);           // floor 1 continues on page 2: no totals row yet
+        $this->get(route('admin.sheet.index', ['building' => $b->id]))->assertSee('Rooms 1–24 of 31', false);
+
+        $p2 = $table($get(['page' => 2]));
+        $this->assertStringContainsString('GUEST 125', $p2);
+        $this->assertStringContainsString('GUEST 130', $p2);
+        $this->assertSame(2, substr_count($p2, 'class="sx-sub"'));      // a totals row under the last room of each floor (floor 1 and floor 2)
+        $this->assertStringContainsString('Rooms occupied 30', $p2);
+        $this->assertStringContainsString('201', $p2);                  // floor 2's empty room
+        $this->assertTrue(strpos($p2, 'GUEST 130') < strpos($p2, 'class="sx-sub"'));
+
+        // the map knows which page a room is on, so a click can load it
+        $this->assertStringContainsString('data-room-page="2"', $get()->getContent());
+        // a page past the end falls back to the last one
+        $this->assertStringContainsString('GUEST 130', $table($get(['page' => 99])));
+        // the page filter is never remembered
+        $this->assertArrayNotHasKey('page', UserPreference::read($u, 'admin.sheet.index') ?? []);
+    }
+
+    private function sheetStatus(string $key, string $kind = 'room'): \App\Models\Sheet\Status
+    {
+        return \App\Models\Sheet\Status::where('kind', $kind)->where('key', $key)->firstOrFail();
+    }
+
+    public function test_the_ledger_sorts_by_any_column_with_empty_rooms_last_and_no_floor_grouping(): void
+    {
+        $x = $this->filterFixture();
+        $u = $this->admin();
+        $order = function (array $q) use ($u, $x) {
+            $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id] + $q))->assertOk()->getContent();
+            $t = substr($html, strpos($html, 'id="sxTable"'), strpos($html, 'id="sxLoader"') - strpos($html, 'id="sxTable"'));
+            preg_match_all('/OVERDUE ONE|SETTLED TWO|LATE THREE|class="vac[^"]*" id="room-\d+"/', $t, $m);
+
+            return array_values(array_unique(array_map(fn ($v) => str_starts_with($v, 'class="vac') ? 'EMPTYROOM' : $v, $m[0])));
+        };
+
+        $asc = $order(['sort' => 'guest']);
+        $this->assertSame(['LATE THREE', 'OVERDUE ONE', 'SETTLED TWO'], array_slice($asc, 0, 3));
+        $this->assertSame(['SETTLED TWO', 'OVERDUE ONE', 'LATE THREE'], array_slice($order(['sort' => 'guest', 'dir' => 'desc']), 0, 3));
+        $this->assertSame('EMPTYROOM', end($asc)); // vacant and blocked rooms last
+        $this->assertSame('EMPTYROOM', end($asc));
+        $this->assertSame('EMPTYROOM', $order(['sort' => 'guest', 'dir' => 'desc'])[3]); // also when descending
+
+        $due = $order(['sort' => 'due', 'dir' => 'desc']);
+        $this->assertSame('OVERDUE ONE', $due[0]); // 8 days at the default rate, nothing paid: the biggest balance
+        $this->assertSame('SETTLED TWO', $order(['sort' => 'status'])[0]); // paid before due
+        $this->assertSame(['OVERDUE ONE', 'SETTLED TWO', 'LATE THREE'], array_slice($order(['sort' => 'room']), 0, 3));
+
+        $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id, 'sort' => 'due', 'dir' => 'desc']))->getContent();
+        $this->assertStringContainsString('Sorted by', $html);
+        $this->assertStringNotContainsString('class="sx-sub"', $html);
+        $this->assertStringNotContainsString('<tr class="sx-grp">', $html);     // flat list
+        $this->assertMatchesRegularExpression('/class="sx-sort on"[^>]*>Due/', $html); // the active header is marked
+        // junk sort values are ignored, a sort is remembered like any filter and saved with a view
+        $this->act($u)->get(route('admin.sheet.index', ['sort' => 'nonsense']))->assertOk()->assertDontSee('Sorted by');
+        $this->act($u)->post(route('admin.sheet.views.store'), ['name' => 'Biggest balances', 'query' => ['sort' => 'due', 'dir' => 'desc']]);
+        $this->assertSame(['dir' => 'desc', 'sort' => 'due'], UserPreference::read($u, 'admin.sheet.index', 'views')[0]['query']);
+    }
+
+    public function test_the_status_menu_moves_a_stay_and_custom_statuses_are_labels(): void
+    {
+        $x = $this->filterFixture();
+        $u = $this->admin();
+        $url = fn ($stay) => route('admin.sheet.stays.status', $stay);
+        $custom = \App\Models\Sheet\Status::create(['kind' => 'room', 'name' => 'LATE CHECKOUT', 'color' => '#7C3AED', 'sort_order' => 20]);
+
+        // a guest who has not arrived: CHECKIN checks them in, CHECKOUT is refused
+        $this->act($u)->postJson($url($x['late']), ['status_id' => $this->sheetStatus('checkout')->id])->assertStatus(422);
+        $this->act($u)->postJson($url($x['late']), ['status_id' => $this->sheetStatus('checkin')->id])->assertOk()->assertJsonFragment(['message' => 'LATE THREE checked in.']);
+        $this->assertSame('in_house', $x['late']->fresh()->status);
+        $this->act($u)->postJson($url($x['late']), ['status_id' => $this->sheetStatus('checkin')->id])->assertStatus(422); // already in
+
+        // a custom status is a label: it shows on the row and the guest stays in the house
+        $this->act($u)->postJson($url($x['late']), ['status_id' => $custom->id])->assertOk();
+        $this->assertSame($custom->id, $x['late']->fresh()->status_id);
+        $this->assertSame('in_house', $x['late']->fresh()->status);
+        $page = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id]))->assertOk();
+        $page->assertSee('LATE CHECKOUT')->assertSee('--rs:#7C3AED;', false);
+        // CONTINUE clears the label
+        $this->act($u)->postJson($url($x['late']), ['status_id' => $this->sheetStatus('continue')->id])->assertOk();
+        $this->assertNull($x['late']->fresh()->status_id);
+
+        // CHECKOUT closes the stay, a label can't be put on a guest who left, CONTINUE undoes the check-out
+        $this->act($u)->postJson($url($x['over']), ['status_id' => $this->sheetStatus('checkout')->id])->assertOk();
+        $this->assertSame('checked_out', $x['over']->fresh()->status);
+        $this->assertSame(today()->toDateString(), $x['over']->fresh()->checked_out_on->toDateString());
+        $this->act($u)->postJson($url($x['over']), ['status_id' => $custom->id])->assertStatus(422);
+        $this->act($u)->postJson($url($x['over']), ['status_id' => $this->sheetStatus('continue')->id])->assertOk();
+        $this->assertSame('in_house', $x['over']->fresh()->status);
+
+        // statuses that are not for picking, or that don't exist, are refused
+        $this->act($u)->postJson($url($x['over']), ['status_id' => $this->sheetStatus('empty')->id])->assertStatus(422);
+        $this->act($u)->postJson($url($x['over']), ['status_id' => $this->sheetStatus('due', 'payment')->id])->assertStatus(422);
+        $this->act($u)->postJson($url($x['over']), ['status_id' => 999999])->assertStatus(422);
+
+        // a view-only user cannot change anything
+        $staff = $this->admin('staff', ['sheet.view']);
+        $this->act($staff)->postJson($url($x['over']), ['status_id' => $this->sheetStatus('checkout')->id])->assertForbidden();
+    }
+
+    public function test_the_sheet_offers_each_row_its_own_status_menu_and_tints_it(): void
+    {
+        $x = $this->filterFixture();
+        $u = $this->admin();
+        $co = $this->sheetStatus('checkout');
+        $co->update(['name' => 'LEAVING', 'color' => '#0EA5E9']);
+        $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id]))->assertOk()->getContent();
+        $this->assertStringContainsString('data-st-menu=', $html);
+        $this->assertStringContainsString('class="stay tinted', $html);
+        // the overdue guest's menu: CHECKIN is out of reach (already in), CHECKOUT is offered
+        preg_match('/data-stay="' . $x['over']->id . '".*?data-st-menu="([^"]*)"[^>]*>DUE/s', $html, $m);
+        $pay = json_decode(html_entity_decode($m[1]), true);
+        $this->assertSame('pay', $pay['kind']);
+        preg_match('/data-stay="' . $x['over']->id . '".*?data-st-menu="(\{&quot;kind&quot;:&quot;room[^"]*)"/s', $html, $m2);
+        $room = json_decode(html_entity_decode($m2[1]), true);
+        $byName = collect($room['items'])->keyBy('name');
+        $this->assertSame('off', $byName['CHECKIN']['state']);
+        $this->assertSame('ok', $byName['LEAVING']['state']);
+        $this->assertSame('ok', $byName['CONTINUE']['state'] === 'current' ? 'ok' : $byName['CONTINUE']['state']);
+        $this->assertStringNotContainsString('>CHECKOUT<', $html); // renamed everywhere
+        $this->assertStringContainsString('--rs:#DC2626;', $html);   // OVERDUE's red tints that row
+    }
+
+    public function test_statuses_can_be_renamed_recoloured_defaulted_added_and_deleted(): void
+    {
+        $u = $this->admin();
+        $this->act($u)->get(route('admin.sheet-setup.statuses.index'))->assertOk()->assertSee('CHECKIN')->assertSee('DUE')->assertSee('Add a room status');
+
+        $all = \App\Models\Sheet\Status::query()->get();
+        $post = [];
+        foreach ($all as $st) {
+            $post[$st->id] = ['name' => $st->name, 'color' => $st->color];
+        }
+        $in = $this->sheetStatus('checkin');
+        $post[$in->id] = ['name' => 'ARRIVAL', 'color' => '#16A34A'];
+        $cont = $this->sheetStatus('continue');
+        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $post, 'default' => $cont->id])->assertRedirect();
+        $in->refresh();
+        $this->assertSame('ARRIVAL', $in->name);
+        $this->assertSame('#16A34A', $in->color);
+
+        // the default moves, and only one status is the default
+        $co = $this->sheetStatus('checkout');
+        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $post, 'default' => $co->id])->assertRedirect();
+        $this->assertSame([$co->id], \App\Models\Sheet\Status::where('is_default', true)->pluck('id')->all());
+        // EMPTY / BLOCK can't be the default; names must be different; colours must be hex
+        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $post, 'default' => $this->sheetStatus('block')->id])->assertSessionHasErrors('default');
+        $dup = $post; $dup[$in->id]['name'] = 'continue';
+        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $dup, 'default' => $co->id])->assertSessionHasErrors();
+        $bad = $post; $bad[$in->id]['color'] = 'red';
+        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $bad, 'default' => $co->id])->assertSessionHasErrors();
+        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $post, 'default' => $cont->id]);
+
+        // custom statuses: add, switch off, delete (stays that carried it go back to normal); system ones can't be deleted
+        $this->act($u)->post(route('admin.sheet-setup.statuses.store'), ['name' => 'DEPOSIT PENDING', 'color' => '#7C3AED'])->assertRedirect();
+        $custom = \App\Models\Sheet\Status::where('name', 'DEPOSIT PENDING')->firstOrFail();
+        $this->assertNull($custom->key);
+        $this->act($u)->post(route('admin.sheet-setup.statuses.store'), ['name' => 'deposit pending', 'color' => '#7C3AED'])->assertSessionHasErrors('name');
+        $stay = $this->stay($this->room('301'), ['guest_name' => 'LABELLED']);
+        $stay->update(['status_id' => $custom->id]);
+        $this->act($u)->delete(route('admin.sheet-setup.statuses.destroy', $custom))->assertRedirect();
+        $this->assertNull($stay->fresh()->status_id);
+        $this->assertNull(\App\Models\Sheet\Status::find($custom->id));
+        $this->act($u)->delete(route('admin.sheet-setup.statuses.destroy', $in))->assertSessionHas('error');
+        $this->assertNotNull(\App\Models\Sheet\Status::find($in->id));
+
+        // staff need the setup permission
+        $staff = $this->admin('staff', ['sheet.view']);
+        $this->act($staff)->get(route('admin.sheet-setup.statuses.index'))->assertForbidden();
+    }
+
+    /** A row with more cells than the header leaves a blank strip on the right, so every row must add up to the header. */
+    public function test_every_ledger_row_has_as_many_columns_as_the_header_in_both_extras_modes(): void
+    {
+        $x = $this->filterFixture();
+        $this->stay($x['vacant'], ['guest_name' => 'LEFT EARLIER', 'arrival_date' => today()->subDays(3)->toDateString(), 'status' => 'checked_out', 'checked_out_on' => today()->toDateString()]);
+        $u = $this->admin();
+        foreach (['sum' => 12, 'split' => 14] as $mode => $expected) {
+            $this->act($u)->postJson(route('admin.sheet.preferences.update'), ['extras' => $mode])->assertOk();
+            foreach ([[], ['f' => 'empty'], ['f' => 'owing'], ['sort' => 'due'], ['q' => 'zzzz-nothing']] as $q) {
+                $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id] + $q))->assertOk()->getContent();
+                $table = substr($html, strpos($html, '<table class="cs-t sx-t"'), strpos($html, '</table>', strpos($html, '<table class="cs-t sx-t"')) - strpos($html, '<table class="cs-t sx-t"') + 8);
+                $dom = new \DOMDocument();
+                @$dom->loadHTML('<?xml encoding="utf-8"?>' . $table);
+                foreach ($dom->getElementsByTagName('tr') as $tr) {
+                    $n = 0;
+                    foreach ($tr->childNodes as $c) {
+                        if ($c instanceof \DOMElement && in_array($c->tagName, ['td', 'th'], true)) {
+                            $n += (int) ($c->getAttribute('colspan') ?: 1);
+                        }
+                    }
+                    $this->assertSame($expected, $n, "$mode " . json_encode($q) . ' row: ' . substr(trim(preg_replace('/\s+/', ' ', $tr->textContent)), 0, 50));
+                }
+            }
+        }
+    }
+
+    public function test_the_floor_map_leaves_out_floors_without_rooms_and_scrolls(): void
+    {
+        $x = $this->filterFixture();
+        foreach (range(1, 6) as $n) {
+            $x['b']->floors()->create(['number' => 40 + $n]);
+        }
+        $html = $this->act($this->admin())->get(route('admin.sheet.index', ['building' => $x['b']->id]))->assertOk()->getContent();
+        $map = substr($html, strpos($html, 'id="sxMapCard"'), strpos($html, 'Quick filters') - strpos($html, 'id="sxMapCard"'));
+        $this->assertStringNotContainsString('No rooms yet', $map);
+        $this->assertStringContainsString('6 floors without rooms yet', $map);
+        $this->assertStringContainsString('class="sx-map"', $map);
+        $this->assertStringContainsString('max-height:230px', $html);
+    }
+
+    public function test_the_chosen_sort_is_remembered_and_reopened_with_the_sidebar_link(): void
+    {
+        $x = $this->filterFixture();
+        $u = $this->admin();
+        $area = 'admin.sheet.index';
+        $b = (string) $x['b']->id;
+
+        $this->act($u)->get(route($area, ['building' => $b, 'sort' => 'due', 'dir' => 'desc']))->assertOk();
+        $this->assertSame(['building' => $b, 'dir' => 'desc', 'sort' => 'due'], collect(UserPreference::read($u, $area))->sortKeys()->all());
+        // the sidebar / top-bar link reopens the list in that order
+        $this->act($u)->get(route($area, ['restore' => 1]))->assertRedirect(route($area, ['building' => $b, 'dir' => 'desc', 'sort' => 'due']));
+        // choosing another column replaces it; clearing the sort forgets it but keeps the other filters
+        $this->act($u)->get(route($area, ['building' => $b, 'sort' => 'guest']))->assertOk();
+        $this->assertSame('guest', UserPreference::read($u, $area)['sort']);
+        $this->act($u)->get(route($area, ['building' => $b, 'f' => 'owing']))->assertOk();
+        $this->assertArrayNotHasKey('sort', UserPreference::read($u, $area));
+        $this->assertSame('owing', UserPreference::read($u, $area)['f']);
+    }
+
+    public function test_each_view_keeps_its_own_filters_and_sorting_and_everything_keeps_its_own(): void
+    {
+        $x = $this->filterFixture();
+        $u = $this->admin();
+        $area = 'admin.sheet.index';
+        $b = (string) $x['b']->id;
+
+        // Everything: filter + sort, remembered for Everything
+        $this->act($u)->get(route($area, ['building' => $b, 'f' => 'owing', 'sort' => 'due', 'dir' => 'desc']))->assertOk();
+        $this->assertSame(['building' => $b, 'dir' => 'desc', 'f' => 'owing', 'sort' => 'due'], collect(UserPreference::read($u, $area))->sortKeys()->all());
+
+        // save two views out of different filters
+        $this->act($u)->post(route('admin.sheet.views.store'), ['name' => 'Owing', 'query' => ['building' => $b, 'f' => 'owing', 'sort' => 'due', 'dir' => 'desc']])->assertRedirect();
+        $this->act($u)->post(route('admin.sheet.views.store'), ['name' => 'By guest', 'query' => ['building' => $b, 'sort' => 'guest']])->assertRedirect();
+        [$owing, $byGuest] = UserPreference::read($u, $area, 'views');
+
+        // changing filters and sorting inside a view is saved in that view only
+        $this->act($u)->get(route($area, ['view' => $owing['id'], 'sync' => 1, 'building' => $b, 'f' => 'leaving', 'sort' => 'room']))->assertOk();
+        $views = collect(UserPreference::read($u, $area, 'views'))->keyBy('name');
+        $this->assertSame(['building' => $b, 'f' => 'leaving', 'sort' => 'room'], $views['Owing']['query']);
+        $this->assertSame(['building' => $b, 'sort' => 'guest'], $views['By guest']['query'], 'the other view is untouched');
+        $this->assertSame(['building' => $b, 'dir' => 'desc', 'f' => 'owing', 'sort' => 'due'], collect(UserPreference::read($u, $area))->sortKeys()->all(), 'Everything is untouched');
+
+        // clearing the filters inside a view clears them in that view (not in Everything)
+        $this->act($u)->get(route($area, ['view' => $owing['id'], 'sync' => 1]))->assertOk();
+        $this->assertSame([], collect(UserPreference::read($u, $area, 'views'))->keyBy('name')['Owing']['query']);
+        $this->assertSame('owing', UserPreference::read($u, $area)['f']);
+
+        // opening a view by its bare address shows it as saved
+        $this->act($u)->get(route($area, ['view' => $byGuest['id']]))->assertRedirect(route($area, ['view' => $byGuest['id'], 'sync' => 1, 'building' => $b, 'sort' => 'guest']));
+
+        // the sidebar link reopens the view that was open last; "Everything" reopens Everything's own filters
+        $this->act($u)->get(route($area, ['view' => $byGuest['id'], 'sync' => 1, 'building' => $b, 'sort' => 'guest']))->assertOk();
+        $this->act($u)->get(route($area, ['restore' => 1]))->assertRedirect(route($area, ['view' => $byGuest['id'], 'sync' => 1, 'building' => $b, 'sort' => 'guest']));
+        $page = $this->act($u)->get(route($area, ['building' => $b, 'dir' => 'desc', 'f' => 'owing', 'sort' => 'due']))->assertOk();
+        $this->assertMatchesRegularExpression('/<a href="[^"]*f=owing[^"]*sort=due[^"]*" class="sx-view on"/', $page->getContent());
+        $this->act($u)->get(route($area, ['restore' => 1]))->assertRedirect(route($area, ['building' => $b, 'dir' => 'desc', 'f' => 'owing', 'sort' => 'due']));
+
+        // another user's views are theirs
+        $this->act($this->admin())->get(route($area, ['view' => $byGuest['id']]))->assertRedirect(route($area));
+    }
+
+    public function test_all_buildings_shows_every_floor(): void
+    {
+        $x = $this->filterFixture();
+        $other = $this->room('201');
+        $this->stay($other, ['guest_name' => 'ELSEWHERE']);
+        $u = $this->admin();
+        $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id]))->assertDontSee('ELSEWHERE');
+        $this->act($u)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee('ELSEWHERE')->assertSee('OVERDUE ONE')->assertSee('All buildings');
+    }
+
+    public function test_filters_are_remembered_but_the_date_is_not_and_saved_views_work(): void
+    {
+        $x = $this->filterFixture();
+        $u = $this->admin();
+        $area = 'admin.sheet.index';
+
+        $this->act($u)->get(route($area, ['building' => $x['b']->id, 'f' => 'owing', 'date' => '2026-12-10']))->assertOk();
+        $this->assertSame(['building' => (string) $x['b']->id, 'f' => 'owing'], UserPreference::read($u, $area)); // no date, no search
+        // the sidebar link reopens them
+        $this->act($u)->get(route($area, ['restore' => 1]))->assertRedirect(route($area, ['building' => $x['b']->id, 'f' => 'owing']));
+
+        // save the current filters as a view
+        $this->act($u)->post(route('admin.sheet.views.store'), ['name' => 'Owing now', 'query' => ['building' => $x['b']->id, 'f' => 'owing', 'junk' => 'x']])
+            ->assertRedirect();
+        $views = UserPreference::read($u, $area, 'views');
+        $this->assertCount(1, $views);
+        $this->assertSame('Owing now', $views[0]['name']);
+        $this->assertSame(['building' => (string) $x['b']->id, 'f' => 'owing'], $views[0]['query']); // junk keys dropped
+
+        // it is listed, highlighted when its filters are on, and clicking it applies them
+        $vid = $views[0]['id'];
+        $page = $this->act($u)->get(route($area, ['view' => $vid, 'sync' => 1] + $views[0]['query']))->assertOk();
+        $page->assertSee('Owing now');
+        $this->assertMatchesRegularExpression('/sx-view on">\s*<a href="[^"]*view=' . $vid . '[^"]*f=owing/', $page->getContent());
+        // plain filters (no view) are "Everything", with the option to save them as a view
+        $this->assertStringContainsString('sx-view add', $this->act($u)->get(route($area, ['building' => $x['b']->id, 'f' => 'action']))->getContent());
+
+        // the same name replaces, other users never see it, delete removes it
+        $this->act($u)->post(route('admin.sheet.views.store'), ['name' => 'owing NOW', 'query' => ['f' => 'credit']]);
+        $views = UserPreference::read($u, $area, 'views');
+        $this->assertCount(1, $views);
+        $this->assertSame(['f' => 'credit'], $views[0]['query']);
+        $other = $this->admin();
+        $this->flushSession(); // the "View saved" toast of the last request is still flashed
+        $this->act($other)->get(route($area, ['building' => $x['b']->id]))->assertDontSee('owing NOW');
+        $this->act($u)->delete(route('admin.sheet.views.destroy', $views[0]['id']))->assertRedirect();
+        $this->act($u)->get(route($area, ['view' => $views[0]['id'], 'sync' => 1]))->assertRedirect(route($area)); // a deleted view just opens the sheet
+        $this->assertSame([], UserPreference::read($u, $area, 'views'));
+
+        // a name is required, and 20 is the limit
+        $this->act($u)->post(route('admin.sheet.views.store'), ['name' => '', 'query' => ['f' => 'owing']])->assertSessionHasErrors('name');
+        foreach (range(1, 20) as $i) {
+            $this->act($u)->post(route('admin.sheet.views.store'), ['name' => "V$i", 'query' => ['f' => 'owing']]);
+        }
+        $this->act($u)->post(route('admin.sheet.views.store'), ['name' => 'One too many', 'query' => ['f' => 'owing']])->assertSessionHas('error');
+        $this->assertCount(20, UserPreference::read($u, $area, 'views'));
+    }
+
+    public function test_screen_preferences_are_saved_per_user_and_applied(): void
+    {
+        $x = $this->filterFixture();
+        $u = $this->admin();
+        $this->act($u)->postJson(route('admin.sheet.preferences.update'), ['density' => 'compact', 'map' => false, 'extras' => 'split'])->assertOk()->assertJson(['density' => 'compact', 'map' => false, 'extras' => 'split']);
+        $this->act($u)->postJson(route('admin.sheet.preferences.update'), ['density' => 'huge'])->assertStatus(422);
+        $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id]))->getContent();
+        $this->assertStringContainsString('class="cs sx sx-compact', $html);
+        $this->assertStringContainsString('<th class="r">Laundry</th>', $html); // split extras columns
+        $this->assertMatchesRegularExpression('/id="sxMapCard"\s+hidden/', $html);
+        // somebody else keeps the defaults
+        $this->assertStringNotContainsString('class="cs sx sx-compact', $this->act($this->admin())->get(route('admin.sheet.index'))->getContent());
+    }
+
+    public function test_staff_with_view_only_can_keep_their_own_views_and_one_click_check_out_works(): void
+    {
+        $x = $this->filterFixture();
+        $staff = $this->admin('staff', ['sheet.view']);
+        $this->act($staff)->post(route('admin.sheet.views.store'), ['name' => 'Mine', 'query' => ['f' => 'owing']])->assertRedirect();
+        $this->act($staff)->postJson(route('admin.sheet.preferences.update'), ['map' => false])->assertOk();
+        // ...but view-only staff get no room status menu (that is how guests are checked in and out)
+        $html = $this->act($staff)->get(route('admin.sheet.index', ['building' => $x['b']->id]))->getContent();
+        $this->assertStringNotContainsString('data-st-menu="{&quot;kind&quot;:&quot;room&quot;', $html);
+
+        // the ledger has no separate Check in / Check out buttons any more: the Rooms status menu does it
+        $u = $this->admin();
+        $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id]))->getContent();
+        $this->assertStringContainsString('data-st-menu="{&quot;kind&quot;:&quot;room&quot;', $html);
+        $this->assertStringNotContainsString('stays/' . $x['over']->id . '/check-out', $html);
+        $this->assertStringNotContainsString('stays/' . $x['late']->id . '/check-in', $html);
+        $this->assertStringNotContainsString('bi-chevron-down', substr($html, strpos($html, 'id="sxTable"'), 6000)); // pills have no arrow
+        $this->act($u)->postJson(route('admin.sheet.stays.status', $x['over']), ['status_id' => $this->sheetStatus('checkout')->id])->assertOk();
+        $this->assertSame('checked_out', $x['over']->fresh()->status);
+    }
+
+    public function test_every_client_sheet_page_shows_the_sheet_links_in_the_top_bar(): void
+    {
+        $r = $this->room();
+        $u = $this->admin();
+        foreach ([route('admin.sheet.index'), route('admin.sheet.companies.index'), route('admin.sheet-setup.buildings.index'), route('admin.sheet-setup.buildings.show', $r->building)] as $url) {
+            $this->act($u)->get($url)->assertOk()->assertSee('class="tn-nav"', false)->assertSee('Company statements')->assertSee('Buildings &amp; rooms', false);
+        }
+        // other sections don't get it, and staff only see the links they may open
+        $this->act($u)->get(route('admin.companies.index'))->assertOk()->assertDontSee('Daily sheet');
+        $links = \App\Support\SheetNav::linksFor($this->admin('staff', ['sheet.view']));
+        $this->assertSame(['admin.sheet.index', 'admin.sheet.companies.index'], array_column($links, 'route'));
+    }
+
+    public function test_every_sheet_route_maps_to_a_permission(): void
+    {
+        $names = collect(\Illuminate\Support\Facades\Route::getRoutes()->getRoutesByName())->keys()->filter(fn ($n) => str_starts_with($n, 'admin.sheet'));
+        $this->assertGreaterThan(25, $names->count());
+        foreach ($names as $n) {
+            $this->assertNotNull(Permissions::forRoute($n), "$n is not mapped to a permission");
+        }
+        $this->assertSame(['sheet', 'payments'], Permissions::forRoute('admin.sheet.payments.store'));
+        $this->assertSame(['sheet_setup', 'create'], Permissions::forRoute('admin.sheet-setup.floors.generate'));
+    }
+
+    public function test_staff_need_the_module_permission(): void
+    {
+        $staff = $this->admin('staff', ['sheet.view']);
+        $r = $this->room();
+        $s = $this->stay($r);
+        $this->act($staff)->get(route('admin.sheet.index'))->assertOk();
+        $this->act($staff)->post(route('admin.sheet.charges.store', $s), ['kind' => 'resto', 'amount' => 5, 'charged_on' => '2026-12-14'])->assertForbidden();
+        $this->act($staff)->get(route('admin.sheet-setup.buildings.index'))->assertForbidden();
+        $this->act($staff)->post(route('admin.sheet.payments.store', $s), ['amount' => 5, 'paid_on' => '2026-12-14', 'method' => 'cash'])->assertForbidden();
+    }
+}

@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Models\Sheet;
+
+use App\Models\BookingPayment;
+use App\Models\Company;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/** Money received. Spread over stays through allocations: one stay, or a company settling many at once. */
+class Payment extends Model
+{
+    protected $table = 'cs_payments';
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return ['paid_on' => 'date', 'amount' => 'decimal:2', 'details' => 'array'];
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(PaymentAllocation::class, 'payment_id');
+    }
+
+    /** Method key => label, the same methods as booking payments. */
+    public static function methods(): array
+    {
+        return collect(BookingPayment::METHODS)->map(fn ($m) => $m['label'] ?? $m)->all();
+    }
+
+    public function hasProof(): bool
+    {
+        return !empty($this->proof_public_id);
+    }
+
+    public function methodLabel(): string
+    {
+        return self::methods()[$this->method] ?? ucfirst(str_replace('_', ' ', (string) $this->method));
+    }
+}
