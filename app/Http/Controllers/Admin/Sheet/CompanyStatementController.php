@@ -6,91 +6,348 @@ use App\Http\Controllers\Admin\Concerns\RecordsPayments;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\Setting;
+use App\Models\Sheet\Building;
 use App\Models\Sheet\Payment;
 use App\Models\Sheet\Stay;
 use App\Services\PaymentProofs;
+use App\Services\Sheet\CompanyStatements;
+use App\Support\Contact;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** Month-end settlement: what each company owes across all its guests, and one payment spread over many stays. */
+/**
+ * Client Sheet → Company Statements: what each company owes across all its guests (list with filters, sorting and insights),
+ * one company's statement (stays, ageing, payments, CSV and print) and one payment spread over many stays.
+ */
 class CompanyStatementController extends Controller
 {
     use RecordsPayments;
 
-    public function __construct(private PaymentProofs $proofs) {}
+    public const PER_PAGE = 25;
+    public const STAY_PER_PAGE = 40;
 
-    private function stays(?Company $company = null)
+    /** Company list: sortable columns and the direction each starts in. */
+    public const SORTS = ['company' => 'asc', 'open' => 'desc', 'stays' => 'desc', 'billed' => 'desc', 'paid' => 'desc', 'outstanding' => 'desc', 'oldest' => 'desc', 'last_paid' => 'desc'];
+    public const STATUSES = ['owing' => 'With a balance', 'overdue' => 'Overdue', 'inhouse' => 'Guests in house', 'credit' => 'In credit', 'settled' => 'Settled'];
+
+    /** One company's stays: sortable columns. */
+    public const STAY_SORTS = ['guest' => 'asc', 'room' => 'asc', 'from' => 'asc', 'to' => 'asc', 'days' => 'desc', 'rate' => 'desc', 'billed' => 'desc', 'paid' => 'desc', 'due' => 'desc', 'age' => 'desc'];
+    public const STAY_STATUSES = ['unsettled' => 'Unsettled', 'owing' => 'With a balance', 'overdue' => 'Overdue', 'inhouse' => 'In house', 'credit' => 'In credit', 'settled' => 'Settled', 'all' => 'All stays'];
+
+    public function __construct(private PaymentProofs $proofs, private CompanyStatements $statements) {}
+
+    // ---- the list
+
+    private function listFilters(Request $r): array
     {
-        return Stay::with(['room.building', 'company', 'charges', 'allocations.payment', 'factures'])
-            ->where('status', '!=', 'cancelled')->where('status', '!=', 'reserved')
-            ->when($company, fn ($q) => $q->where('company_id', $company->id), fn ($q) => $q->whereNotNull('company_id'));
+        $sort = array_key_exists((string) $r->query('sort'), self::SORTS) ? (string) $r->query('sort') : 'outstanding';
+        $dir = in_array($r->query('dir'), ['asc', 'desc'], true) ? (string) $r->query('dir') : self::SORTS[$sort];
+
+        return [
+            'q'        => mb_substr(trim((string) $r->query('q', '')), 0, 80),
+            'status'   => array_key_exists((string) $r->query('status'), self::STATUSES) ? (string) $r->query('status') : ($r->boolean('balance') ? 'owing' : ''),
+            'type'     => in_array($r->query('type'), array_keys(Company::INVOICE_TYPES), true) ? (string) $r->query('type') : '',
+            'building' => ctype_digit((string) $r->query('building', '')) ? (string) $r->query('building') : '',
+            'sort'     => $sort,
+            'dir'      => $dir,
+        ];
+    }
+
+    private function asOf(Request $r): Carbon
+    {
+        try {
+            return $r->query('date') ? Carbon::parse($r->query('date'))->startOfDay() : today();
+        } catch (\Throwable) {
+            return today();
+        }
+    }
+
+    /** One entry per company: its summary plus the company. Search, type and building applied; status not yet. */
+    private function companyRows(array $f, Carbon $asOf): Collection
+    {
+        $stays = $this->statements->query(null, $f['building'] !== '' ? (int) $f['building'] : null)->whereDate('arrival_date', '<=', $asOf)->get();
+
+        return $stays->groupBy('company_id')->map(function (Collection $group) use ($asOf) {
+            $company = $group->first()->company;
+            $rows = $this->statements->rows($group, $asOf);
+
+            return $company ? ['company' => $company, 'sum' => $this->statements->summarise($rows)] : null;
+        })->filter()
+            ->filter(function ($r) use ($f) {
+                if ($f['type'] !== '' && $r['company']->invoice_type !== $f['type']) {
+                    return false;
+                }
+                if ($f['q'] !== '') {
+                    $hay = mb_strtolower($r['company']->name . ' ' . $r['company']->legal_name . ' ' . $r['company']->contact_name);
+
+                    return str_contains($hay, mb_strtolower($f['q']));
+                }
+
+                return true;
+            })->values();
+    }
+
+    private static function matchesStatus(array $r, string $status): bool
+    {
+        $s = $r['sum'];
+
+        return match ($status) {
+            'owing'   => $s['outstanding'] > 0.004,
+            'overdue' => $s['overdue'] > 0.004,
+            'inhouse' => $s['open'] > 0,
+            'credit'  => $s['credit'] > 0.004,
+            'settled' => $s['outstanding'] <= 0.004 && $s['credit'] <= 0.004,
+            default   => true,
+        };
+    }
+
+    private function sortCompanies(Collection $rows, string $sort, string $dir): Collection
+    {
+        $key = fn ($r) => match ($sort) {
+            'company'   => mb_strtolower($r['company']->name),
+            'open'      => $r['sum']['open'],
+            'stays'     => $r['sum']['stays'],
+            'billed'    => $r['sum']['billed'],
+            'paid'      => $r['sum']['paid'],
+            'oldest'    => $r['sum']['oldest_age'] ?? -1,
+            'last_paid' => $r['sum']['last_paid']?->timestamp ?? 0,
+            default     => $r['sum']['outstanding'],
+        };
+
+        return ($dir === 'desc' ? $rows->sortByDesc($key, SORT_NATURAL | SORT_FLAG_CASE) : $rows->sortBy($key, SORT_NATURAL | SORT_FLAG_CASE))->values();
     }
 
     public function index(Request $request)
     {
-        $today = today();
-        $rows = $this->stays()->get()->groupBy('company_id')->map(function ($stays) use ($today) {
-            $figs = $stays->map(fn (Stay $s) => $s->figures($today));
-            $lastPaid = $stays->flatMap->allocations->map->payment->filter()->max('paid_on');
+        $f = $this->listFilters($request);
+        $asOf = $this->asOf($request);
+        $base = $this->companyRows($f, $asOf);
+        $counts = ['' => $base->count()] + collect(self::STATUSES)->map(fn ($l, $k) => $base->filter(fn ($r) => self::matchesStatus($r, $k))->count())->all();
+        $rows = $f['status'] !== '' ? $base->filter(fn ($r) => self::matchesStatus($r, $f['status']))->values() : $base;
+        $rows = $this->sortCompanies($rows, $f['sort'], $f['dir']);
 
-            return [
-                'company'     => $stays->first()->company,
-                'open'        => $stays->where('status', 'in_house')->count(),
-                'stays'       => $stays->count(),
-                'billed'      => round($figs->sum('total'), 2),
-                'paid'        => round($figs->sum('paid'), 2),
-                'outstanding' => round($figs->sum(fn ($f) => max(0, $f['due'])), 2),
-                'oldest'      => $stays->filter(fn ($s) => $s->figures($today)['due'] > 0.004)->min('arrival_date'),
-                'last_paid'   => $lastPaid,
-            ];
-        })->filter(fn ($r) => $r['company'])->sortByDesc('outstanding')->values();
-
-        if ($request->query('balance')) {
-            $rows = $rows->filter(fn ($r) => $r['outstanding'] > 0.004)->values();
+        $totals = [
+            'companies'   => $rows->count(),
+            'billed'      => round($rows->sum(fn ($r) => $r['sum']['billed']), 2),
+            'paid'        => round($rows->sum(fn ($r) => $r['sum']['paid']), 2),
+            'outstanding' => round($rows->sum(fn ($r) => $r['sum']['outstanding']), 2),
+            'overdue'     => round($rows->sum(fn ($r) => $r['sum']['overdue']), 2),
+            'credit'      => round($rows->sum(fn ($r) => $r['sum']['credit']), 2),
+            'open'        => $rows->sum(fn ($r) => $r['sum']['open']),
+            'owing'       => $rows->filter(fn ($r) => $r['sum']['outstanding'] > 0.004)->count(),
+        ];
+        $buckets = array_fill_keys(array_keys(CompanyStatements::BUCKETS), 0.0);
+        foreach ($rows as $r) {
+            foreach ($r['sum']['buckets'] as $k => $v) {
+                $buckets[$k] += $v;
+            }
         }
+        $page = min(max(1, (int) $request->query('page', 1)), max(1, (int) ceil($rows->count() / self::PER_PAGE)));
+        $pager = new LengthAwarePaginator($rows->forPage($page, self::PER_PAGE)->values(), $rows->count(), self::PER_PAGE, $page, [
+            'path'  => route('admin.sheet.companies.index'),
+            'query' => collect($request->query())->except(['page', 'restore'])->all(),
+        ]);
 
         return view('admin.sheet.companies', [
-            'rows'     => $rows,
-            'currency' => Setting::get('currency_symbol', '$'),
-            'totals'   => ['billed' => $rows->sum('billed'), 'paid' => $rows->sum('paid'), 'outstanding' => $rows->sum('outstanding')],
+            'rows'      => $pager,
+            'f'         => $f,
+            'asOf'      => $asOf,
+            'counts'    => $counts,
+            'totals'    => $totals,
+            'buckets'   => array_map(fn ($v) => round($v, 2), $buckets),
+            'top'       => $rows->filter(fn ($r) => $r['sum']['outstanding'] > 0.004)->sortByDesc(fn ($r) => $r['sum']['outstanding'])->take(5)->values(),
+            'collected' => $this->statements->collectedByMonth($f['q'] === '' && $f['type'] === '' ? null : $rows->pluck('company.id')->all(), 6, $asOf),
+            'buildings' => Building::active()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'code']),
+            'types'     => Company::INVOICE_TYPES,
+            'currency'  => Setting::get('currency_symbol', '$'),
         ]);
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        $f = $this->listFilters($request);
+        $asOf = $this->asOf($request);
+        $rows = $this->companyRows($f, $asOf);
+        if ($f['status'] !== '') {
+            $rows = $rows->filter(fn ($r) => self::matchesStatus($r, $f['status']));
+        }
+        $rows = $this->sortCompanies($rows, $f['sort'], $f['dir']);
+
+        return $this->download('company-statements-' . $asOf->format('Y-m-d') . '.csv',
+            ['Company', 'Invoicing', 'In house', 'Stays', 'Billed', 'Room', 'Extras', 'Paid', 'Outstanding', 'Credit', 'Overdue (over ' . CompanyStatements::OVERDUE_DAYS . ' days)', 'Oldest unpaid (days since check-out)', 'Last payment'],
+            $rows->map(fn ($r) => [$r['company']->name, Company::INVOICE_TYPES[$r['company']->invoice_type]['short'] ?? $r['company']->invoice_type, $r['sum']['open'], $r['sum']['stays'], $r['sum']['billed'], $r['sum']['room'], $r['sum']['extras'], $r['sum']['paid'], $r['sum']['outstanding'], $r['sum']['credit'], $r['sum']['overdue'], $r['sum']['oldest_age'], $r['sum']['last_paid']?->format('Y-m-d')])->all());
+    }
+
+    // ---- one company
+
+    private function stayFilters(Request $r): array
+    {
+        $sort = array_key_exists((string) $r->query('sort'), self::STAY_SORTS) ? (string) $r->query('sort') : 'from';
+        $dir = in_array($r->query('dir'), ['asc', 'desc'], true) ? (string) $r->query('dir') : self::STAY_SORTS[$sort];
+        $status = (string) $r->query('status', $r->boolean('all') ? 'all' : 'unsettled');
+        $date = fn ($v) => ($v && strtotime((string) $v)) ? Carbon::parse($v)->toDateString() : '';
+
+        return [
+            'q'        => mb_substr(trim((string) $r->query('q', '')), 0, 80),
+            'status'   => array_key_exists($status, self::STAY_STATUSES) ? $status : 'unsettled',
+            'building' => ctype_digit((string) $r->query('building', '')) ? (string) $r->query('building') : '',
+            'from'     => $date($r->query('from')),
+            'to'       => $date($r->query('to')),
+            'sort'     => $sort,
+            'dir'      => $dir,
+        ];
+    }
+
+    /** Statement rows for a company: all of them (as of the day), then the filtered and sorted ones. */
+    private function statement(Company $company, Request $request): array
+    {
+        $f = $this->stayFilters($request);
+        $asOf = $this->asOf($request);
+        $stays = $this->statements->query($company, $f['building'] !== '' ? (int) $f['building'] : null)->whereDate('arrival_date', '<=', $asOf)
+            ->when($f['from'] !== '', fn ($q) => $q->whereDate('arrival_date', '>=', $f['from']))
+            ->when($f['to'] !== '', fn ($q) => $q->whereDate('arrival_date', '<=', $f['to']))
+            ->orderBy('arrival_date')->get();
+        $all = $this->statements->rows($stays, $asOf);
+
+        $counts = ['all' => $all->count()];
+        foreach (array_keys(self::STAY_STATUSES) as $k) {
+            $counts[$k] = $all->filter(fn ($r) => $this->rowMatches($r, $k))->count();
+        }
+        $rows = $all->filter(fn ($r) => $this->rowMatches($r, $f['status']))
+            ->filter(function ($r) use ($f) {
+                if ($f['q'] === '') {
+                    return true;
+                }
+                $s = $r['stay'];
+                $hay = mb_strtolower($s->guest_name . ' ' . $s->room->number . ' ' . $s->factures->pluck('number')->implode(' '));
+
+                return str_contains($hay, mb_strtolower($f['q']));
+            });
+        $key = fn ($r) => match ($f['sort']) {
+            'guest'  => mb_strtolower($r['stay']->guest_name),
+            'room'   => $r['stay']->room->number,
+            'to'     => $r['stay']->countedUntil($this->asOf($request))->timestamp,
+            'days'   => $r['fig']['days'],
+            'rate'   => (float) $r['stay']->rate,
+            'billed' => $r['fig']['total'],
+            'paid'   => $r['fig']['paid'],
+            'due'    => $r['fig']['due'],
+            'age'    => $r['age'] ?? -1,
+            default  => $r['stay']->arrival_date->timestamp,
+        };
+        $rows = ($f['dir'] === 'desc' ? $rows->sortByDesc($key, SORT_NATURAL | SORT_FLAG_CASE) : $rows->sortBy($key, SORT_NATURAL | SORT_FLAG_CASE))->values();
+
+        return [$f, $asOf, $all, $rows, $counts];
+    }
+
+    private function rowMatches(array $r, string $status): bool
+    {
+        return match ($status) {
+            'unsettled' => abs($r['fig']['due']) > 0.004 || $r['stay']->status === 'in_house',
+            'owing'     => $r['fig']['due'] > 0.004,
+            'overdue'   => $r['state'] === 'overdue',
+            'inhouse'   => $r['stay']->status === 'in_house',
+            'credit'    => $r['fig']['due'] < -0.004,
+            'settled'   => abs($r['fig']['due']) <= 0.004,
+            default     => true,
+        };
     }
 
     public function show(Request $request, Company $company)
     {
-        $asOf = $request->query('date') ? Carbon::parse($request->query('date'))->startOfDay() : today();
-        $all = $request->boolean('all');
-        $stays = $this->stays($company)->whereDate('arrival_date', '<=', $asOf)->orderBy('arrival_date')->get()
-            ->map(fn (Stay $s) => ['stay' => $s, 'fig' => $s->figures($asOf)])
-            ->filter(fn ($r) => $all || abs($r['fig']['due']) > 0.004 || $r['stay']->status === 'in_house')
-            ->values();
-
-        $payments = Payment::where('company_id', $company->id)->with('allocations.stay')->orderByDesc('paid_on')->orderByDesc('id')->limit(15)->get();
+        [$f, $asOf, $all, $rows, $counts] = $this->statement($company, $request);
+        $sum = $this->statements->summarise($all);
+        $shownSum = $this->statements->summarise($rows);
+        $page = min(max(1, (int) $request->query('page', 1)), max(1, (int) ceil($rows->count() / self::STAY_PER_PAGE)));
+        $pager = new LengthAwarePaginator($rows->forPage($page, self::STAY_PER_PAGE)->values(), $rows->count(), self::STAY_PER_PAGE, $page, [
+            'path'  => route('admin.sheet.companies.show', $company),
+            'query' => collect($request->query())->except(['page', 'restore'])->all(),
+        ]);
+        $payments = Payment::where('company_id', $company->id)->with('allocations.stay')->orderByDesc('paid_on')->orderByDesc('id')->limit(50)->get();
 
         return view('admin.sheet.company', [
-            'company'  => $company,
-            'asOf'     => $asOf,
-            'all'      => $all,
-            'rows'     => $stays,
-            'payments' => $payments,
-            'methods'  => Payment::methods(),
-            'currency' => Setting::get('currency_symbol', '$'),
+            'company'    => $company,
+            'asOf'       => $asOf,
+            'f'          => $f,
+            'rows'       => $pager,
+            'shown'      => $shownSum,
+            'sum'        => $sum,
+            'counts'     => $counts,
+            'owing'      => $all->filter(fn ($r) => $r['fig']['due'] > 0.004)->sortBy(fn ($r) => $r['stay']->arrival_date->timestamp)->values(),
+            'payments'   => $payments,
+            'collected'  => $this->statements->collectedByMonth($company, 12, $asOf),
+            'buildings'  => Building::active()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'code']),
+            'methods'    => Payment::methods(),
+            'currency'   => Setting::get('currency_symbol', '$'),
+            'buckets'    => CompanyStatements::BUCKETS,
+            'sortable'   => array_keys(self::STAY_SORTS),
+            'statuses'   => self::STAY_STATUSES,
         ]);
     }
+
+    public function csv(Request $request, Company $company): StreamedResponse
+    {
+        [, $asOf, , $rows] = $this->statement($company, $request);
+
+        return $this->download(\Illuminate\Support\Str::slug($company->name) . '-statement-' . $asOf->format('Y-m-d') . '.csv',
+            ['Guest', 'Room', 'Building', 'From', 'To', 'Days', 'Rate', 'Room total', 'Resto', 'Laundry', 'Other', 'Billed', 'Paid', 'Due', 'Status', 'Days since check-out', 'Factures'],
+            $rows->map(function ($r) use ($asOf) {
+                $s = $r['stay'];
+                $f = $r['fig'];
+
+                return [$s->guest_name, $s->room->number, $s->room->building->tabLabel(), $s->arrival_date->format('Y-m-d'), $s->countedUntil($asOf)->format('Y-m-d'), $f['days'], $s->rate, $f['room'], $f['resto'], $f['laundry'], $f['other'], $f['total'], $f['paid'], $f['due'], $r['state'], $r['age'], $s->factures->pluck('number')->implode(' ')];
+            })->all());
+    }
+
+    public function print(Request $request, Company $company)
+    {
+        [$f, $asOf, $all, $rows] = $this->statement($company, $request);
+
+        return view('admin.sheet.company-print', [
+            'company'  => $company,
+            'asOf'     => $asOf,
+            'f'        => $f,
+            'rows'     => $rows,
+            'sum'      => $this->statements->summarise($rows),
+            'payments' => Payment::where('company_id', $company->id)->whereDate('paid_on', '<=', $asOf)->with('allocations.stay')->orderByDesc('paid_on')->limit(30)->get(),
+            'hotel'    => Setting::hotelProfile(),
+            'currency' => Setting::get('currency_symbol', '$'),
+            'buckets'  => CompanyStatements::BUCKETS,
+            'statuses' => self::STAY_STATUSES,
+        ]);
+    }
+
+    private function download(string $name, array $head, array $lines): StreamedResponse
+    {
+        return response()->streamDownload(function () use ($head, $lines) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // so Excel opens accents correctly
+            fputcsv($out, $head);
+            foreach ($lines as $l) {
+                fputcsv($out, $l);
+            }
+            fclose($out);
+        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    // ---- payments
 
     /** One payment from the company, spread over its stays. The spread must add up to the amount received. */
     public function storePayment(Request $request, Company $company)
     {
         $today = today();
-        $owing = $this->stays($company)->get()->mapWithKeys(fn (Stay $s) => [$s->id => max(0, $s->figures($today)['due'])]);
+        $owing = $this->statements->query($company)->get()->mapWithKeys(fn (Stay $s) => [$s->id => max(0, $s->figures($today)['due'])]);
         [$attrs, $stored] = $this->paymentInput($request, round($owing->sum(), 2)); // errors go to the "payment" bag and reopen the dialog
 
         try {
             $request->validateWithBag('payment', ['apply' => ['required', 'array'], 'apply.*' => ['nullable', 'numeric', 'min:0']]);
             $apply = collect($request->input('apply'))->map(fn ($v) => round((float) $v, 2))->filter(fn ($v) => $v > 0);
-            $stays = $this->stays($company)->whereIn('id', $apply->keys())->get()->keyBy('id');
+            $stays = $this->statements->query($company)->whereIn('id', $apply->keys())->get()->keyBy('id');
             if ($apply->keys()->diff($stays->keys())->isNotEmpty()) {
                 throw ValidationException::withMessages(['apply' => 'One of the stays does not belong to this company.'])->errorBag('payment');
             }
@@ -119,5 +376,21 @@ class CompanyStatementController extends Controller
         }
 
         return redirect()->route('admin.sheet.companies.show', $company)->with('success', 'Payment of ' . Setting::get('currency_symbol', '$') . number_format($attrs['amount'], 2) . ' recorded across ' . $apply->count() . ' ' . ($apply->count() === 1 ? 'stay' : 'stays') . '.');
+    }
+
+    public function destroyPayment(Company $company, Payment $payment)
+    {
+        abort_unless($payment->company_id === $company->id, 404);
+        $payment->delete(); // its allocations go with it
+
+        return redirect()->route('admin.sheet.companies.show', $company)->with('success', 'Payment removed.');
+    }
+
+    /** Open a payment's proof through a short-lived signed link (never a public URL). */
+    public function proof(Company $company, Payment $payment)
+    {
+        abort_unless($payment->company_id === $company->id && $payment->hasProof(), 404);
+
+        return redirect()->away($this->proofs->signedLink($payment->proof_public_id, (string) $payment->proof_format, $payment->proof_resource_type ?: 'image'));
     }
 }

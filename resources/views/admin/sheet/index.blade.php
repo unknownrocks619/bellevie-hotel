@@ -8,6 +8,7 @@
     $me = auth()->user();
     $canCreate = $me->canRoute('admin.sheet.stays.store');
     $canEdit   = $me->canRoute('admin.sheet.stays.update');
+    $canStatus = $me->canRoute('admin.sheet.stays.status');
     $canPay    = $me->canRoute('admin.sheet.payments.store');
     $back      = request()->getRequestUri();
     $m   = fn ($v) => abs($v) < 0.005 ? new \Illuminate\Support\HtmlString('<span class="z">–</span>') : number_format($v, 2);
@@ -62,7 +63,11 @@
                     <div class="cs-small cs-muted mb-2">Saved for you, on every device.</div>
                     <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefMap" @checked($ui['map'])><label class="form-check-label" for="sxPrefMap">Floor map</label></div>
                     <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefCompact" @checked($ui['density'] === 'compact')><label class="form-check-label" for="sxPrefCompact">Compact rows</label></div>
-                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="sxPrefSplit" @checked($ui['extras'] === 'split')><label class="form-check-label" for="sxPrefSplit">Show resto, laundry and other separately</label></div>
+                    <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefSplit" @checked($ui['extras'] === 'split')><label class="form-check-label" for="sxPrefSplit">Show resto, laundry and other separately</label></div>
+                    <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefEmpty" @checked($ui['empty'])><label class="form-check-label" for="sxPrefEmpty">Show empty rooms</label></div>
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="sxPrefMerge" @checked($ui['merge'])><label class="form-check-label" for="sxPrefMerge">Merge floors when sorting<div class="cs-small cs-muted">Off: each floor is sorted on its own</div></label></div>
+                    <hr class="my-2">
+                    <div class="d-flex gap-2"><button type="button" class="cs-btn sm" data-floors="open"><i class="bi bi-arrows-expand"></i>Expand floors</button><button type="button" class="cs-btn sm" data-floors="close"><i class="bi bi-arrows-collapse"></i>Collapse floors</button></div>
                 </div>
             </div>
         </div>
@@ -170,7 +175,7 @@
     {{-- Ledger --}}
     <div class="cs-card" id="sxLedger">
         @if($filters['sort'] !== '')
-        <div class="sx-sortbar"><i class="bi bi-sort-down"></i>Sorted by <b>{{ strtolower($sortLabels[$filters['sort']]) }}</b>, {{ $filters['dir'] === 'desc' ? 'high to low' : 'low to high' }} · floors are not grouped, each room shows its floor<a href="{{ $u(['sort' => '', 'dir' => '']) }}" class="cs-btn sm"><i class="bi bi-x-lg"></i>Clear sort</a></div>
+        <div class="sx-sortbar"><i class="bi bi-sort-down"></i>Sorted by <b>{{ strtolower($sortLabels[$filters['sort']]) }}</b>, {{ $filters['dir'] === 'desc' ? 'high to low' : 'low to high' }} · {{ $ui['merge'] ? 'floors are merged, each room shows its floor' : 'each floor is sorted on its own' }}<a href="{{ $u(['sort' => '', 'dir' => '']) }}" class="cs-btn sm"><i class="bi bi-x-lg"></i>Clear sort</a></div>
         @endif
         <div class="cs-tw">
         <table class="cs-t sx-t" id="sxTable">
@@ -179,11 +184,12 @@
                 @if($split)<th class="r">Resto</th><th class="r">Laundry</th><th class="r">Other</th>@else<th class="r">{{ $sortLink('extras') }}</th>@endif
                 <th class="r">{{ $sortLink('paid') }}</th><th class="r">{{ $sortLink('due') }}</th><th>{{ $sortLink('status') }}</th><th>{{ $sortLink('rooms') }}</th><th class="r"></th>
             </tr></thead>
-            <tbody>
             @forelse($pageBlocks as $blk)
+                @unless($loop->first)<tbody class="sx-gapb" aria-hidden="true"><tr class="sx-gap"><td colspan="{{ $cols }}"></td></tr></tbody>@endunless
+                <tbody class="sx-fl" @if(empty($blk['flat'])) data-floor="{{ $blk['floor']->id }}" @endif>
                 @unless(!empty($blk['flat']))
-                <tr class="sx-grp"><td colspan="{{ $cols }}">
-                    <span class="g"><i class="bi bi-layers"></i>@if($allBuildings)<span class="cs-muted">{{ $blk['building']->tabLabel() }} ·</span> @endif{{ $blk['floor']->heading() }}</span>
+                <tr class="sx-grp" data-floor-toggle tabindex="0" role="button" aria-expanded="true" title="Show or hide this floor"><td colspan="{{ $cols }}">
+                    <span class="g"><i class="bi bi-chevron-down sx-chev"></i><i class="bi bi-layers"></i>@if($allBuildings)<span class="cs-muted">{{ $blk['building']->tabLabel() }} ·</span> @endif{{ $blk['floor']->heading() }}</span>
                 </td></tr>
                 @endunless
                 @foreach($blk['rooms'] as $r)
@@ -223,7 +229,7 @@
                                 <td class="r due {{ $f['pay'] }}">{{ $m0($f['due']) }}@if($f['pay'] === 'credit')<div class="cs-small">credit</div>@elseif($f['pay'] === 'paid')<div class="cs-small">paid</div>@endif</td>
                                 <td><button type="button" class="rs rs-btn" style="{{ $pst->style() }}" data-st-menu="{{ json_encode($payMenu) }}" @if($f['pay'] === 'credit') title="Paid in advance: credit of {{ $currency }}{{ number_format(-$f['due'], 2) }}" @endif>{{ $pst->name }}</button></td>
                                 <td>
-                                    @if($canEdit && $isToday)<button type="button" class="rs rs-btn" style="{{ $rst->style() }}" data-st-menu="{{ json_encode($roomMenu) }}">{{ $rst->name }}</button>
+                                    @if($canStatus && $isToday)<button type="button" data-rooms-status class="rs rs-btn" style="{{ $rst->style() }}" data-st-menu="{{ json_encode($roomMenu) }}">{{ $rst->name }}</button>
                                     @else<span class="rs" style="{{ $rst->style() }}">{{ $rst->name }}</span>@endif
                                     @if($issue && in_array($row['state'], ['overdue', 'noshow'], true))<div class="rs-note">{{ $issue[1] }}</div>@endif
                                 </td>
@@ -248,11 +254,11 @@
                         <td colspan="3"></td>
                     </tr>
                 @endif
+                </tbody>
             @empty
-                <tr><td colspan="{{ $cols }}"><div class="cs-empty"><div class="ic"><i class="bi bi-funnel"></i></div><h3>Nothing matches</h3><div>No room fits these filters on {{ $day->format('d F') }}.</div>
-                    <a href="{{ route('admin.sheet.index', $keepQ) }}" class="cs-btn mt-3">Show everything</a></div></td></tr>
+                <tbody><tr><td colspan="{{ $cols }}"><div class="cs-empty"><div class="ic"><i class="bi bi-funnel"></i></div><h3>Nothing matches</h3><div>No room fits these filters on {{ $day->format('d F') }}.</div>
+                    <a href="{{ route('admin.sheet.index', $keepQ) }}" class="cs-btn mt-3">Show everything</a></div></td></tr></tbody>
             @endforelse
-            </tbody>
             @if($rowsShown->isNotEmpty())
             <tfoot><tr><td colspan="5" class="fw-semibold">{{ $rowsShown->count() }} {{ Str::plural('stay', $rowsShown->count()) }} shown</td><td class="r fw-semibold">{{ $m0($tot['total']) }}</td><td @if($split) colspan="3" @endif></td><td class="r fw-semibold">{{ $m0($tot['paid']) }}</td><td class="r fw-bold" style="color:#B91C1C;">{{ $m0($tot['due']) }}</td><td colspan="3"></td></tr></tfoot>
             @endif
@@ -415,6 +421,11 @@
     .rs-note { font-size:.7rem; color:#B91C1C; margin-top:2px; font-weight:600; }
     .cs-t td.r, .cs-t th.r { border-left:1px solid #F1F3F5; } .cs-t th.r { border-left-color:#EDEFF2; }
     .cs-t .z { color:#CBD2D9; font-weight:400; }
+    .sx-gap td { height:14px; padding:0 !important; border:0 !important; background:#F1F2F4; }
+    .sx-grp { cursor:pointer; user-select:none; } .sx-grp:focus-visible { outline:2px solid var(--gold); outline-offset:-2px; }
+    .sx-grp .sx-chev { display:inline-block; margin-right:6px; font-size:.7rem; transition:transform .15s; color:var(--ink3); }
+    tbody.sx-fl.collapsed .sx-chev { transform:rotate(-90deg); }
+    tbody.sx-fl.collapsed tr:not(.sx-grp):not(.sx-sub) { display:none; }
     .sx-sub td { background:#FAF7EC; border-top:1px solid #EFE6C8; border-bottom:2px solid #E7DDB8; font-weight:700; font-size:.82rem; }
     .sx-sub td:first-child b { color:var(--gold7); text-transform:uppercase; letter-spacing:.04em; font-size:.76rem; }
     .sx-sub td.r.due { color:#B91C1C; }
@@ -447,7 +458,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var b = e.target.closest('[data-open-stay]'); if (b) { e.preventDefault(); openStay(b.dataset.openStay); return; }
         var cell = e.target.closest('[data-cell-room]');
         if (cell) {
-            var go = function () { var row = document.getElementById('room-' + cell.dataset.cellRoom); if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('flash'); setTimeout(function () { row.classList.remove('flash'); }, 1700); } };
+            var go = function () { var row = document.getElementById('room-' + cell.dataset.cellRoom); if (row) { var tb = row.closest('tbody.sx-fl.collapsed'); if (tb) toggleFloor(tb); row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('flash'); setTimeout(function () { row.classList.remove('flash'); }, 1700); } };
             if (cell.classList.contains('dim')) { if (cell.dataset.cellStay) openStay(cell.dataset.cellStay); return; }
             if (document.getElementById('room-' + cell.dataset.cellRoom)) go();
             else if (cell.dataset.roomPage) { var pu = new URL(location.href); pu.searchParams.set('page', cell.dataset.roomPage); load(pu.toString(), { after: go }); }
@@ -491,6 +502,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var nsv = doc.querySelector('#sxSaveView .modal-dialog'), osv = $('#sxSaveView .modal-dialog'); if (nsv && osv) osv.innerHTML = nsv.innerHTML;
             document.title = doc.title || document.title;
             closeMenu();
+            if (window.sxApplyFloors) window.sxApplyFloors();
             if (!opt.noPush && res.url !== location.href) history.pushState({ sx: 1 }, '', res.url);
             $$('input[name=_back]').forEach(function (i) { if (!main.contains(i)) i.value = location.pathname + location.search; });
             if (opt.scroll) { var lg = $('#sxLedger'); if (lg) lg.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -588,7 +600,34 @@ document.addEventListener('DOMContentLoaded', function () {
     function pref(data) {
         return fetch(@json(route('admin.sheet.preferences.update')), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify(data) });
     }
-    var pm = $('#sxPrefMap'), pc = $('#sxPrefCompact'), ps = $('#sxPrefSplit');
+    // floors fold up; the state is kept on this device, per floor
+    var FK = 'sxCollapsedFloors';
+    function folded() { try { return JSON.parse(localStorage.getItem(FK) || '[]'); } catch (e) { return []; } }
+    function saveFolded(a) { try { localStorage.setItem(FK, JSON.stringify(a)); } catch (e) {} }
+    function setFloor(tb, shut) {
+        tb.classList.toggle('collapsed', shut);
+        var g = $('.sx-grp', tb); if (g) g.setAttribute('aria-expanded', shut ? 'false' : 'true');
+    }
+    function applyFloors() { var f = folded(); $$('tbody.sx-fl[data-floor]').forEach(function (tb) { setFloor(tb, f.indexOf(tb.dataset.floor) > -1); }); }
+    function toggleFloor(tb) {
+        var shut = !tb.classList.contains('collapsed'), f = folded().filter(function (x) { return x !== tb.dataset.floor; });
+        if (shut) f.push(tb.dataset.floor); saveFolded(f); setFloor(tb, shut);
+    }
+    document.addEventListener('click', function (e) {
+        var g = e.target.closest('[data-floor-toggle]'); if (g) { toggleFloor(g.closest('tbody.sx-fl')); return; }
+        var a = e.target.closest('[data-floors]'); if (a) {
+            var shut = a.dataset.floors === 'close';
+            saveFolded(shut ? $$('tbody.sx-fl[data-floor]').map(function (tb) { return tb.dataset.floor; }) : []); applyFloors();
+        }
+    });
+    document.addEventListener('keydown', function (e) {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-floor-toggle]')) { e.preventDefault(); toggleFloor(e.target.closest('tbody.sx-fl')); }
+    });
+    applyFloors(); window.sxApplyFloors = applyFloors;
+
+    var pm = $('#sxPrefMap'), pc = $('#sxPrefCompact'), ps = $('#sxPrefSplit'), pe = $('#sxPrefEmpty'), pg = $('#sxPrefMerge');
+    if (pe) pe.addEventListener('change', function () { busy(true); pref({ empty: pe.checked }).then(function () { load(location.href, { noPush: true }); }); });
+    if (pg) pg.addEventListener('change', function () { busy(true); pref({ merge: pg.checked }).then(function () { load(location.href, { noPush: true }); }); });
     if (pm) pm.addEventListener('change', function () { $('#sxMapCard').hidden = !pm.checked; pref({ map: pm.checked }); });
     if (pc) pc.addEventListener('change', function () { page.classList.toggle('sx-compact', pc.checked); pref({ density: pc.checked ? 'compact' : 'comfortable' }); });
     if (ps) ps.addEventListener('change', function () { busy(true); pref({ extras: ps.checked ? 'split' : 'sum' }).then(function () { load(location.href, { noPush: true }); }); });

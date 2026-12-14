@@ -51,6 +51,8 @@ class SheetViewController extends Controller
             'map'     => ['sometimes', 'boolean'],
             'density' => ['sometimes', 'in:comfortable,compact'],
             'extras'  => ['sometimes', 'in:sum,split'],
+            'merge'   => ['sometimes', 'boolean'],
+            'empty'   => ['sometimes', 'boolean'],
         ]);
         $ui = array_merge(SheetController::UI_DEFAULTS, UserPreference::read($request->user(), SheetController::AREA, 'ui', []) ?: [], $data);
         UserPreference::write($request->user(), SheetController::AREA, $ui, 'ui');

@@ -14,6 +14,9 @@ use Illuminate\Support\Carbon;
  */
 class WorkbookParser
 {
+    /** ROOMS STATUS words the sheet derives by itself (spaces ignored); anything else is a custom status. */
+    private const KNOWN_STATUS = ['', 'CHECKIN', 'CONTINUE', 'CHECKOUT', 'EMPTY', 'BLOCK', 'OVERDUE', 'NOTARRIVED'];
+
     /** @return array{buildings: array, warnings: string[]} */
     public function parse(array $sheets): array
     {
@@ -102,11 +105,25 @@ class WorkbookParser
             'paid'       => $this->money($r['N'] ?? ''),
             'factures'   => preg_match_all('/\d+/', $r['R'] ?? '', $m) ? $m[0] : [],
             'excel_due'  => isset($r['O']) ? $this->money($r['O']) : null,
+            // a ROOMS STATUS word that is not one the sheet already works out (CHECKIN, CONTINUE…): kept so it can map to a status of that name
+            'status_word' => in_array(strtoupper(preg_replace('/\s+/', '', $status)), self::KNOWN_STATUS, true) ? null : mb_substr(strtoupper(trim($status)), 0, 30),
         ];
         $until = $checkedOut ? $stay['out_on'] : ($to ?? $asOf);
         $days = max(1, (int) $from->diffInDays($until) + 1);
         $stay['days'] = $days;
         $stay['due'] = round($days * $stay['rate'] + $stay['resto'] + $stay['laundry'] + $stay['other'] - $stay['paid'], 2);
+
+        // Marked PAID in the sheet's STATUS column but with no (or too small a) PAYMENT amount: it is imported as paid in full,
+        // so the amount shows in the Paid column instead of leaving a balance the sheet itself says is settled.
+        $stay['paid_assumed'] = 0.0;
+        if (strtoupper(trim($r['P'] ?? '')) === 'PAID' && $stay['due'] > 0.004) {
+            $stay['paid_assumed'] = $stay['due'];
+            $stay['paid'] = round($stay['paid'] + $stay['due'], 2);
+            $stay['due'] = 0.0;
+            if (isset($r['O']) && abs($this->money($r['O'])) > 0.5) {
+                $warnings[] = "Room {$room}: {$r['B']} is marked PAID but the sheet's AMT DUE says {$r['O']}; imported as paid in full.";
+            }
+        }
 
         return $stay;
     }

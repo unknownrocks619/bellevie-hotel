@@ -470,6 +470,7 @@ class ClientSheetTest extends TestCase
     {
         $x = $this->filterFixture();
         $u = $this->admin();
+        UserPreference::write($u, 'admin.sheet.index', ['merge' => true], 'ui'); // "Merge floors when sorting": one flat table
         $order = function (array $q) use ($u, $x) {
             $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id] + $q))->assertOk()->getContent();
             $t = substr($html, strpos($html, 'id="sxTable"'), strpos($html, 'id="sxLoader"') - strpos($html, 'id="sxTable"'));
@@ -714,6 +715,67 @@ class ClientSheetTest extends TestCase
         $this->act($this->admin())->get(route($area, ['view' => $byGuest['id']]))->assertRedirect(route($area));
     }
 
+    public function test_sorting_works_inside_each_floor_unless_floors_are_merged(): void
+    {
+        $x = $this->filterFixture();
+        $f2 = $x['b']->floors()->create(['number' => 2]);
+        $r2 = $f2->rooms()->create(['building_id' => $x['b']->id, 'number' => '201']);
+        $this->stay($r2, ['guest_name' => 'AAA UPSTAIRS', 'arrival_date' => '2026-12-13', 'rate' => 10]);
+        $u = $this->admin();
+        $q = ['building' => $x['b']->id, 'sort' => 'guest'];
+        $table = function () use ($u, $q) {
+            $html = $this->act($u)->get(route('admin.sheet.index', $q))->assertOk()->getContent();
+
+            return substr($html, strpos($html, 'id="sxTable"'), strpos($html, 'id="sxLoader"') - strpos($html, 'id="sxTable"'));
+        };
+
+        // default: every floor is its own block (heading + totals), sorted inside, and the floors keep their order
+        $t = $table();
+        $this->assertSame(2, substr_count($t, '<tbody class="sx-fl"'), 'one body per floor');
+        $this->assertSame(2, substr_count($t, 'data-floor-toggle'));
+        $this->assertSame(2, substr_count($t, 'class="sx-sub"'));
+        $this->assertStringContainsString('each floor is sorted on its own', $t . $this->act($u)->get(route('admin.sheet.index', $q))->getContent());
+        preg_match_all('/LATE THREE|OVERDUE ONE|SETTLED TWO|AAA UPSTAIRS/', $t, $m);
+        $this->assertSame(['LATE THREE', 'OVERDUE ONE', 'SETTLED TWO', 'AAA UPSTAIRS'], array_values(array_unique($m[0])), 'floor 2 guest is not pulled up into floor 1');
+        $this->assertStringContainsString('class="sx-gap"', $t); // a gap between the floors
+
+        // merged: one flat table, A first
+        UserPreference::write($u, 'admin.sheet.index', ['merge' => true], 'ui');
+        $t = $table();
+        $this->assertSame(0, substr_count($t, 'data-floor-toggle'));
+        preg_match_all('/LATE THREE|OVERDUE ONE|SETTLED TWO|AAA UPSTAIRS/', $t, $m);
+        $this->assertSame('AAA UPSTAIRS', array_values(array_unique($m[0]))[0]);
+
+        // the setting is saved from the Display menu
+        $this->act($u)->postJson(route('admin.sheet.preferences.update'), ['merge' => false, 'empty' => false])->assertOk()->assertJson(['merge' => false, 'empty' => false]);
+        $this->assertFalse(UserPreference::read($u, 'admin.sheet.index', 'ui')['merge']);
+    }
+
+    public function test_empty_rooms_can_be_hidden_but_blocked_rooms_and_searches_still_show(): void
+    {
+        $x = $this->filterFixture();
+        $u = $this->admin();
+        $rows = function (array $q = []) use ($u, $x) {
+            $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id] + $q))->assertOk()->getContent();
+            $t = substr($html, strpos($html, 'id="sxTable"'), strpos($html, 'id="sxLoader"') - strpos($html, 'id="sxTable"'));
+            preg_match_all('/id="room-(\d+)"/', $t, $m);
+
+            return array_unique($m[1]);
+        };
+        $this->assertContains((string) $x['vacant']->id, $rows(), 'shown by default');
+
+        UserPreference::write($u, 'admin.sheet.index', ['empty' => false], 'ui');
+        $hidden = $rows();
+        $this->assertNotContains((string) $x['vacant']->id, $hidden);
+        $this->assertContains((string) $x['blocked']->id, $hidden, 'a blocked room is information, it stays');
+        $this->assertContains((string) $x['over']->room_id, $hidden);
+        $this->assertContains((string) $x['vacant']->id, $rows(['f' => 'empty']), 'the Empty filter still lists them');
+        $this->assertContains((string) $x['vacant']->id, $rows(['q' => '104']), 'so does a search');
+        // the floor map keeps every room
+        $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id]))->getContent();
+        $this->assertStringContainsString('data-cell-room="' . $x['vacant']->id . '"', $html);
+    }
+
     public function test_all_buildings_shows_every_floor(): void
     {
         $x = $this->filterFixture();
@@ -802,7 +864,7 @@ class ClientSheetTest extends TestCase
         $this->assertStringContainsString('data-st-menu="{&quot;kind&quot;:&quot;room&quot;', $html);
         $this->assertStringNotContainsString('stays/' . $x['over']->id . '/check-out', $html);
         $this->assertStringNotContainsString('stays/' . $x['late']->id . '/check-in', $html);
-        $this->assertStringNotContainsString('bi-chevron-down', substr($html, strpos($html, 'id="sxTable"'), 6000)); // pills have no arrow
+        $this->assertDoesNotMatchRegularExpression('/class="rs rs-btn"[^>]*>[^<]*<i class="bi bi-chevron/', $html); // pills have no arrow
         $this->act($u)->postJson(route('admin.sheet.stays.status', $x['over']), ['status_id' => $this->sheetStatus('checkout')->id])->assertOk();
         $this->assertSame('checked_out', $x['over']->fresh()->status);
     }
@@ -816,8 +878,10 @@ class ClientSheetTest extends TestCase
         }
         // other sections don't get it, and staff only see the links they may open
         $this->act($u)->get(route('admin.companies.index'))->assertOk()->assertDontSee('Daily sheet');
-        $links = \App\Support\SheetNav::linksFor($this->admin('staff', ['sheet.view']));
+        $links = \App\Support\SheetNav::linksFor($this->admin('staff', ['sheet.view', 'sheet_companies.view']));
         $this->assertSame(['admin.sheet.index', 'admin.sheet.companies.index'], array_column($links, 'route'));
+        $this->assertSame(['admin.sheet.index'], array_column(\App\Support\SheetNav::linksFor($this->admin('staff', ['sheet.view'])), 'route'));
+        $this->assertSame(['admin.sheet-setup.buildings.index', 'admin.sheet-setup.data.index', 'admin.sheet-setup.statuses.index'], array_column(\App\Support\SheetNav::linksFor($this->admin('staff', ['sheet_setup.view', 'sheet_statuses.view', 'sheet_data.view'])), 'route'));
     }
 
     public function test_every_sheet_route_maps_to_a_permission(): void

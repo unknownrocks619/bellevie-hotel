@@ -11,6 +11,7 @@ use App\Models\Sheet\Payment;
 use App\Models\Sheet\PaymentAllocation;
 use App\Models\Sheet\Room;
 use App\Models\Sheet\SeedLog;
+use App\Models\Sheet\Status;
 use App\Models\Sheet\Stay;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,7 +28,7 @@ use Illuminate\Validation\ValidationException;
 class SheetSeeder
 {
     /** Row kinds in the order they are removed (children first). */
-    private const KINDS = ['facture', 'charge', 'allocation', 'payment', 'stay', 'room', 'floor', 'building', 'company'];
+    private const KINDS = ['facture', 'charge', 'allocation', 'payment', 'stay', 'status', 'room', 'floor', 'building', 'company'];
 
     public function __construct(private StayService $stays, private XlsxReader $reader, private WorkbookParser $parser)
     {
@@ -37,7 +38,7 @@ class SheetSeeder
     public function preview(string $file): array
     {
         $parsed = $this->parser->parse($this->reader->read($file));
-        $r = ['buildings' => 0, 'floors' => 0, 'rooms' => 0, 'blocked' => 0, 'stays' => 0, 'checked_out' => 0, 'companies' => [], 'payments' => 0, 'charges' => 0, 'factures' => 0, 'due_mismatch' => [], 'warnings' => $parsed['warnings']];
+        $r = ['buildings' => 0, 'floors' => 0, 'rooms' => 0, 'blocked' => 0, 'stays' => 0, 'checked_out' => 0, 'companies' => [], 'spellings' => [], 'payments' => 0, 'charges' => 0, 'factures' => 0, 'due_mismatch' => [], 'warnings' => $parsed['warnings']];
         foreach ($parsed['buildings'] as $b) {
             $r['buildings']++;
             $r['floors'] += count(array_unique(array_column($b['rooms'], 'floor')));
@@ -47,16 +48,26 @@ class SheetSeeder
                 if ($s = $room['stay']) {
                     $r['stays']++;
                     $r['checked_out'] += $s['status'] === 'checked_out' ? 1 : 0;
-                    $s['company'] && $r['companies'][mb_strtolower($s['company'])] = $s['company'];
+                    $s['company'] && $r['companies'][self::companyKey($s['company'])] ??= $s['company'];
+                    $s['company'] && ($r['spellings'][self::companyKey($s['company'])][$s['company']] = true);
                     $r['payments'] += $s['paid'] > 0 ? 1 : 0;
                     $r['charges'] += ($s['resto'] > 0) + ($s['laundry'] > 0) + ($s['other'] > 0);
                     $r['factures'] += count($s['factures']);
-                    if ($s['excel_due'] !== null && abs($s['due'] - $s['excel_due']) > 0.5) {
+                    if ($s['excel_due'] !== null && $s['paid_assumed'] <= 0 && abs($s['due'] - $s['excel_due']) > 0.5) {
                         $r['due_mismatch'][] = "{$b['name']} room {$room['number']}: sheet {$s['excel_due']}, computed {$s['due']}";
                     }
                 }
             }
         }
+        $known = [];
+        foreach (Company::query()->get() as $c) {
+            foreach (array_filter([$c->name, $c->legal_name]) as $n) {
+                $known[self::companyKey($n)] = true;
+            }
+        }
+        $r['companies_existing'] = array_values(array_filter($r['companies'], fn ($n) => isset($known[self::companyKey($n)])));
+        $r['companies_merged'] = array_values(array_map(fn ($v) => implode('  =  ', array_keys($v)), array_filter($r['spellings'] ?? [], fn ($v) => count($v) > 1)));
+        unset($r['spellings']);
         $r['companies'] = array_values($r['companies']);
 
         return $r;
@@ -70,9 +81,22 @@ class SheetSeeder
         $made = array_fill_keys(self::KINDS, 0);
         $reused = array_fill_keys(['building', 'floor', 'room', 'company'], 0);
         $skipped = [];
+        $spellings = [];
 
         DB::transaction(function () use ($parsed, $batch, &$made, &$reused, &$skipped) {
             $companies = [];
+            $spellings = [];
+            $statuses = [];
+            foreach (Status::query()->where('kind', 'room')->orderBy('id')->get() as $st) {
+                $statuses[self::companyKey($st->name)] ??= $st;
+            }
+            // every company already in the system, by a spelling-proof key (name and legal name)
+            $known = [];
+            foreach (Company::query()->orderBy('id')->get() as $c) {
+                foreach (array_filter([$c->name, $c->legal_name]) as $n) {
+                    $known[self::companyKey($n)] ??= $c;
+                }
+            }
             $mark = function (string $kind, $model) use ($batch, &$made) {
                 SeedLog::mark($batch, $kind, (int) $model->id);
                 $made[$kind]++;
@@ -119,15 +143,31 @@ class SheetSeeder
 
                     $company = null;
                     if ($s['company']) {
-                        $key = mb_strtolower($s['company']);
+                        $key = self::companyKey($s['company']);
                         if (!array_key_exists($key, $companies)) {
-                            $existing = Company::query()->whereRaw('lower(name) = ?', [$key])->first();
+                            $existing = $known[$key] ?? null;
                             if ($existing) {
                                 $reused['company']++;
                             }
                             $companies[$key] = $existing ?? $mark('company', Company::create(['name' => $s['company'], 'invoice_type' => 'individual', 'is_active' => true]));
+                            $known[$key] = $companies[$key];
                         }
+                        $spellings[$key] ??= [];
+                        in_array($s['company'], $spellings[$key], true) || $spellings[$key][] = $s['company'];
                         $company = $companies[$key];
+                    }
+
+                    // a custom ROOMS STATUS word maps to the status of that name (system or custom, spelling ignored); it is created once if missing
+                    $statusId = null;
+                    if ($s['status_word'] && $s['status'] === 'in_house') {
+                        $sk = self::companyKey($s['status_word']);
+                        $statusRow = $statuses[$sk] ?? null;
+                        if (!$statusRow) {
+                            $statusRow = $mark('status', Status::create(['kind' => 'room', 'key' => null, 'name' => $s['status_word'], 'color' => '#6B7280', 'is_default' => false, 'is_active' => true, 'sort_order' => (int) Status::max('sort_order') + 1]));
+                            $statuses[$sk] = $statusRow;
+                            Status::flush();
+                        }
+                        $statusId = $statusRow->key === null ? $statusRow->id : null; // a system status is worked out from the dates, so no label is stored
                     }
 
                     $stay = $mark('stay', Stay::create([
@@ -139,6 +179,7 @@ class SheetSeeder
                         'planned_departure' => null,
                         'checked_out_on' => $s['out_on'],
                         'status'         => $s['status'],
+                        'status_id'      => $statusId,
                         'rate'           => $s['rate'],
                     ]));
                     foreach (['resto', 'laundry', 'other'] as $kind) {
@@ -147,7 +188,7 @@ class SheetSeeder
                         }
                     }
                     if ($s['paid'] > 0) {
-                        $pay = $mark('payment', Payment::create(['amount' => $s['paid'], 'paid_on' => $b['as_of'], 'method' => 'other', 'reference' => 'Excel sheet']));
+                        $pay = $mark('payment', Payment::create(['amount' => $s['paid'], 'paid_on' => $b['as_of'], 'method' => 'other', 'reference' => 'Excel sheet', 'notes' => $s['paid_assumed'] > 0 ? 'Marked PAID in the Excel sheet without a payment amount: imported as paid in full.' : null]));
                         $mark('allocation', PaymentAllocation::create(['payment_id' => $pay->id, 'stay_id' => $stay->id, 'amount' => $s['paid']]));
                     }
                     foreach ($s['factures'] as $no) {
@@ -157,7 +198,23 @@ class SheetSeeder
             }
         });
 
-        return ['batch' => $batch, 'created' => $made, 'reused' => $reused, 'skipped' => $skipped, 'warnings' => $parsed['warnings']];
+        $merged = [];
+        foreach ($spellings as $names) {
+            if (count($names) > 1) {
+                $merged[] = implode('  =  ', $names);
+            }
+        }
+
+        return ['batch' => $batch, 'created' => $made, 'reused' => $reused, 'skipped' => $skipped, 'warnings' => $parsed['warnings'], 'merged' => $merged];
+    }
+
+    /**
+     * Spelling-proof key of a company name: case, accents, spaces and punctuation are ignored, so "MSF (FRANCE)", "msf(france)"
+     * and "M.S.F. France" are one company and are never created twice.
+     */
+    public static function companyKey(string $name): string
+    {
+        return preg_replace('/[^a-z0-9]+/', '', Str::lower(Str::ascii($name)));
     }
 
     /** What is still marked as seeded, by kind. */
@@ -197,6 +254,8 @@ class SheetSeeder
             $drop('allocation', PaymentAllocation::query());
             $drop('payment', Payment::query()->whereDoesntHave('allocations'));
             $drop('stay', Stay::query()->whereDoesntHave('charges')->whereDoesntHave('allocations')->whereDoesntHave('factures'));
+            // statuses the loader created, once no guest carries them any more (system statuses are never touched)
+            $drop('status', Status::query()->whereNull('key')->whereNotIn('id', DB::table('cs_stays')->whereNotNull('status_id')->select('status_id')));
             $drop('room', Room::query()->whereDoesntHave('stays'));
             $drop('floor', Floor::query()->whereDoesntHave('rooms'));
             $drop('building', Building::query()->whereDoesntHave('floors'));
