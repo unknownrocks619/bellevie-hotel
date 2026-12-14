@@ -31,7 +31,7 @@ class SheetController extends Controller
     /** Columns the ledger can be sorted by. */
     public const SORTS = ['room', 'guest', 'company', 'stay', 'rent', 'total', 'extras', 'paid', 'due', 'status', 'rooms'];
 
-    public const UI_DEFAULTS = ['map' => true, 'density' => 'comfortable', 'extras' => 'sum', 'merge' => false, 'empty' => true];
+    public const UI_DEFAULTS = ['map' => true, 'density' => 'compact', 'extras' => 'sum', 'merge' => false, 'empty' => false];
 
     public function index(Request $request, SheetService $sheet)
     {

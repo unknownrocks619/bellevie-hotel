@@ -394,6 +394,7 @@ class ClientSheetTest extends TestCase
     {
         $x = $this->filterFixture();
         $u = $this->admin();
+        UserPreference::write($u, 'admin.sheet.index', ['empty' => true], 'ui'); // empty rooms are hidden by default
         // the floor map lists every room whatever the filter, so look at the ledger only
         $get = function (array $q) use ($u, $x) {
             $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id] + $q))->assertOk()->getContent();
@@ -435,6 +436,7 @@ class ClientSheetTest extends TestCase
         }
         $last = $f2->rooms()->create(['building_id' => $b->id, 'number' => '201']);
         $u = $this->admin();
+        UserPreference::write($u, 'admin.sheet.index', ['empty' => true], 'ui'); // empty rooms are hidden by default; this test counts them
         $get = fn (array $q = []) => $this->act($u)->get(route('admin.sheet.index', ['building' => $b->id] + $q))->assertOk();
         $table = fn ($r) => substr($r->getContent(), strpos($r->getContent(), 'id="sxTable"'), strpos($r->getContent(), 'id="sxLoader"') - strpos($r->getContent(), 'id="sxTable"'));
 
@@ -762,10 +764,11 @@ class ClientSheetTest extends TestCase
 
             return array_unique($m[1]);
         };
-        $this->assertContains((string) $x['vacant']->id, $rows(), 'shown by default');
-
-        UserPreference::write($u, 'admin.sheet.index', ['empty' => false], 'ui');
         $hidden = $rows();
+        $this->assertNotContains((string) $x['vacant']->id, $hidden, 'hidden by default');
+        UserPreference::write($u, 'admin.sheet.index', ['empty' => true], 'ui');
+        $this->assertContains((string) $x['vacant']->id, $rows(), 'shown once switched on');
+        UserPreference::write($u, 'admin.sheet.index', ['empty' => false], 'ui');
         $this->assertNotContains((string) $x['vacant']->id, $hidden);
         $this->assertContains((string) $x['blocked']->id, $hidden, 'a blocked room is information, it stays');
         $this->assertContains((string) $x['over']->room_id, $hidden);
@@ -838,14 +841,15 @@ class ClientSheetTest extends TestCase
     {
         $x = $this->filterFixture();
         $u = $this->admin();
-        $this->act($u)->postJson(route('admin.sheet.preferences.update'), ['density' => 'compact', 'map' => false, 'extras' => 'split'])->assertOk()->assertJson(['density' => 'compact', 'map' => false, 'extras' => 'split']);
+        $this->act($u)->postJson(route('admin.sheet.preferences.update'), ['density' => 'comfortable', 'map' => false, 'extras' => 'split'])->assertOk()->assertJson(['density' => 'comfortable', 'map' => false, 'extras' => 'split']);
         $this->act($u)->postJson(route('admin.sheet.preferences.update'), ['density' => 'huge'])->assertStatus(422);
         $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id]))->getContent();
-        $this->assertStringContainsString('class="cs sx sx-compact', $html);
+        $this->assertStringNotContainsString('class="cs sx sx-compact', $html);
         $this->assertStringContainsString('<th class="r">Laundry</th>', $html); // split extras columns
         $this->assertMatchesRegularExpression('/id="sxMapCard"\s+hidden/', $html);
-        // somebody else keeps the defaults
-        $this->assertStringNotContainsString('class="cs sx sx-compact', $this->act($this->admin())->get(route('admin.sheet.index'))->getContent());
+        // somebody else keeps the defaults: compact rows on, empty rooms hidden
+        $this->assertStringContainsString('class="cs sx sx-compact', $this->act($this->admin())->get(route('admin.sheet.index'))->getContent());
+        $this->assertSame(['map' => true, 'density' => 'compact', 'extras' => 'sum', 'merge' => false, 'empty' => false], \App\Http\Controllers\Admin\Sheet\SheetController::UI_DEFAULTS);
     }
 
     public function test_staff_with_view_only_can_keep_their_own_views_and_one_click_check_out_works(): void
