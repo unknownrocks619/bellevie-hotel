@@ -144,8 +144,10 @@ class LeadActivityFilesTest extends TestCase
         $lead = $this->lead();
         $this->log($lead, ['body' => 'Photo of the hall', 'files' => [UploadedFile::fake()->image('hall.jpg')]]);
         $f = $lead->activities()->first()->files()->first();
+        // The composer is on the Overview (under the enquiry card); the timeline is the Activity tab, fetched when it is opened.
         $this->actingAs($this->user())->get(route('admin.leads.show', $lead))->assertOk()
-            ->assertSee('Attach files')->assertSee('multipart/form-data', false)
+            ->assertSee('Attach files')->assertSee('multipart/form-data', false);
+        $this->actingAs($this->user())->get(route('admin.leads.tab-activity', $lead))->assertOk()
             ->assertSee('hall.jpg')->assertSee(route('admin.leads.activity-files.show', [$lead, $f]), false);
     }
 }

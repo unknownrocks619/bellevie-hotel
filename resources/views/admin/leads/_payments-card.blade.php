@@ -15,8 +15,8 @@
     .ld-pay .ic { flex:none; width:34px; height:34px; border-radius:9px; background:var(--lx-gold50); color:var(--lx-gold700); display:flex; align-items:center; justify-content:center; }
 </style>
 @endonce
-<div class="lx-sec" id="lead-payments">
-    <div class="lx-sec-h"><div class="t">Payments</div>
+<div class="ld-card" id="lead-payments">
+    <div class="ld-card-h"><h3><i class="bi bi-cash-stack"></i>Payments</h3>
         <div class="d-flex align-items-center gap-2">
             @if($payDue > 0 && $leadPayments->isNotEmpty())
                 @php $full = $paidSum + 0.009 >= $payDue; @endphp
@@ -25,7 +25,7 @@
             @if($canRecordPay)<button type="button" class="lx-btn gold sm" data-bs-toggle="modal" data-bs-target="#paymentModal"><i class="bi bi-plus-lg"></i>Record payment</button>@endif
         </div>
     </div>
-
+    <div class="ld-card-b">
     @if($payBlocker && $leadPayments->isEmpty())
         <div class="lx-muted lx-small">{{ $payBlocker }}</div>
     @else
@@ -65,4 +65,5 @@
         @endforelse
         @if($payBlocker)<div class="lx-muted lx-small mt-2">{{ $payBlocker }}</div>@endif
     @endif
+    </div>
 </div>

@@ -338,6 +338,15 @@ class Lead extends Model
         return round((float) $total, 2);
     }
 
+    /**
+     * A tax-exempt lead (or one whose latest proforma is exempt): the exemption holds only when the company pays, so whoever
+     * invoices it, or sends it to Normalisée, must confirm that payment is made through company billing.
+     */
+    public function needsExemptionConsent(): bool
+    {
+        return (bool) $this->tax_exempt || (bool) $this->proformas()->reorder()->latest('id')->value('tax_exempt');
+    }
+
     /** Normalisée (DGI) is only done once money has come in: why a number can't be recorded yet, or null. */
     public function normaliseeBlocker(): ?string
     {

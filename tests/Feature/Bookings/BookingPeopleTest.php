@@ -191,8 +191,31 @@ class BookingPeopleTest extends TestCase
             ->patch(route('admin.bookings.people.dates', [$b, $ben]), ['check_in' => '2027-03-11', 'check_out' => '2027-03-12'])->assertSessionHasNoErrors();
         $this->assertSame(1, (int) $ben->fresh()->nights);
 
-        $this->actingAs($this->admin())->patch(route('admin.bookings.people.dates', [$b, $ben]), ['check_in' => '2027-03-12', 'check_out' => '2027-03-12'])
-            ->assertSessionHasErrors('check_out');
+        $this->actingAs($this->admin())->patch(route('admin.bookings.people.dates', [$b, $ben]), ['check_in' => '2027-03-11', 'check_out' => '2027-03-10'])
+            ->assertSessionHasErrors('check_out');   // check-out can't be before the (unchanged) check-in
+    }
+
+    public function test_moving_check_in_past_check_out_keeps_the_length_of_the_stay(): void
+    {
+        [$b, $ana, $ben] = $this->group();
+        $ben->update(['check_in' => '2027-03-10', 'check_out' => '2027-03-15']);   // 5 nights
+        $this->actingAs($this->admin())->patch(route('admin.bookings.people.dates', [$b, $ben]), ['check_in' => '2027-04-20', 'check_out' => '2027-03-15'])->assertSessionHasNoErrors();
+        $ben->refresh();
+        $this->assertSame('2027-04-20', $ben->check_in->toDateString());
+        $this->assertSame('2027-04-25', $ben->check_out->toDateString());
+        $this->assertSame(5, (int) $ben->nights);
+    }
+
+    public function test_moving_a_stay_without_changing_the_amount_raises_no_alert_but_a_new_length_does(): void
+    {
+        [$b, $ana, $ben] = $this->group();
+        $ben->update(['check_in' => '2027-03-10', 'check_out' => '2027-03-15']);
+        $b->refresh()->syncFromPeople();   // bring the booking's totals in line with the 5-night stay first
+        BookingAlert::where('booking_id', $b->id)->delete();
+        $this->actingAs($this->admin())->patch(route('admin.bookings.people.dates', [$b, $ben]), ['check_in' => '2027-05-01', 'check_out' => '2027-05-06'])->assertSessionHasNoErrors();   // same 5 nights
+        $this->assertSame(0, BookingAlert::where('booking_id', $b->id)->count());
+        $this->actingAs($this->admin())->patch(route('admin.bookings.people.dates', [$b, $ben->fresh()]), ['check_in' => '2027-05-01', 'check_out' => '2027-05-09'])->assertSessionHasNoErrors();   // 8 nights
+        $this->assertSame(1, BookingAlert::where('booking_id', $b->id)->count());
     }
 
     public function test_a_person_of_another_booking_cannot_be_reached_through_this_one(): void
@@ -437,7 +460,7 @@ class BookingPeopleTest extends TestCase
         $this->assertSame('waiting', $ana->fresh()->stayState());   // Ana is still not arrived
 
         $this->actingAs($admin)->patch(route('admin.bookings.people.check-in', [$b, $ben]))->assertSessionHasErrors('person'); // twice
-        $this->actingAs($admin)->get(route('admin.bookings.show', $b))->assertOk()->assertSee('Not arrived')->assertSee('In house')->assertSee('1 of 2 in house');
+        $this->actingAs($admin)->get(route('admin.bookings.show', $b))->assertOk()->assertSee('Not arrived')->assertSee('In house')->assertSee('1 of 2');
     }
 
     public function test_the_stay_completes_only_when_everyone_is_checked_out(): void

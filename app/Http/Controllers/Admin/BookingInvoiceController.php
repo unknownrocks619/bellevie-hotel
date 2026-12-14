@@ -32,6 +32,7 @@ class BookingInvoiceController extends Controller
             'normalisee_number'   => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9][A-Za-z0-9\-\/\.\s]*$/'],
             'normalisee_date'     => 'nullable|date|before_or_equal:today|required_with:normalisee_number',
             'email_after'         => 'nullable|boolean',
+            'exempt_consent'      => 'nullable|boolean',
         ], ['normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.'], [
             'items.*.category'    => 'item type',
             'items.*.description' => 'item description',
@@ -69,6 +70,9 @@ class BookingInvoiceController extends Controller
             if ($why = $booking->exemptionProblem()) {
                 return $why;
             }
+            if ($booking->needsExemptionConsent() && empty($data['exempt_consent'])) {
+                throw ValidationException::withMessages(['exempt_consent' => 'Confirm that the payment is made through the company\'s billing: the tax exemption only applies then.']);
+            }
             $draft = Invoice::draftFor($booking);
             $exempt = (bool) $draft['tax_exempt'];
             $lines = [...$draft['lines'], ...$extras];
@@ -96,6 +100,8 @@ class BookingInvoiceController extends Controller
                 'service_charge_rate' => $data['service_charge_rate'] ?? 0,
                 'tax_rate'            => $taxRate,
                 'tax_exempt'          => $exempt,
+                'exempt_consent_by'   => $booking->needsExemptionConsent() ? auth()->id() : null,
+                'exempt_consent_at'   => $booking->needsExemptionConsent() ? now() : null,
                 'tax_label'           => Setting::vatLabel(),
                 'notes'               => $data['notes'] ?? null,
                 'terms'               => $data['terms'] ?? null,

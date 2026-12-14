@@ -60,6 +60,7 @@ class HistoryRecorder
         'admin.bookings.people.update'      => 'Updated a person on',
         'admin.bookings.people.dates'       => 'Changed a person\'s stay dates on',
         'admin.bookings.people.room'        => 'Changed a person\'s room on',
+        'admin.bookings.notes'              => 'Edited the notes of',
         'admin.bookings.people.stay'        => 'Changed a person\'s stay on',
         'admin.bookings.people.price'       => 'Changed a person\'s rate on',
         'admin.bookings.people.primary'     => 'Changed the primary contact of',

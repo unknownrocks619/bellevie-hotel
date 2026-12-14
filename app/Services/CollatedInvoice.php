@@ -92,6 +92,11 @@ class CollatedInvoice
                 throw ValidationException::withMessages(['booking_ids' => 'Some of the stays changed in the meantime (invoiced, collated or moved). Load the list again.']);
             }
             $t = $p['totals'];
+            // A tax-exempt stay with several people is exempt only when the company pays: the user must confirm that.
+            $consent = $p['bookings']->contains(fn (Booking $b) => $b->needsExemptionConsent());
+            if ($consent && empty($data['exempt_consent'])) {
+                throw ValidationException::withMessages(['exempt_consent' => 'Confirm that the payment for the tax-exempt stays is made through the company\'s billing.']);
+            }
 
             $invoice = Invoice::create([
                 'type'                => 'collated',
@@ -108,6 +113,8 @@ class CollatedInvoice
                 'tax_rate'            => $t['tax_rate'],
                 'tax'                 => $t['tax'],
                 'tax_label'           => Setting::vatLabel(),
+                'exempt_consent_by'   => $consent ? auth()->id() : null,
+                'exempt_consent_at'   => $consent ? now() : null,
                 'total'               => $t['total'],
                 'notes'               => $data['notes'] ?? null,
                 'terms'               => $data['terms'] ?? null,

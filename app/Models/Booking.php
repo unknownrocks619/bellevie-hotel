@@ -73,6 +73,26 @@ class Booking extends Model
         'total_amount'    => 'Total',
     ];
 
+    /**
+     * "Amount changes" are about money. Moving a stay without changing what it costs (same nights, same rate: dates,
+     * check-in / check-out and night counts differ but the amounts don't) is not reported.
+     */
+    public static function hasMoneyChange(array $changes): bool
+    {
+        foreach ($changes as $label => $pair) {
+            if (in_array($label, ['Check-in', 'Check-out', 'Nights'], true) || str_starts_with((string) $label, 'Stay —')) {
+                continue;
+            }
+            [$from, $to] = array_values((array) $pair) + [null, null];
+            if (is_numeric($from) && is_numeric($to) && (float) $from === (float) $to) {
+                continue;
+            }
+            return true;
+        }
+
+        return false;
+    }
+
     /** The only things that may still change once the booking is invoiced (emails and review links). */
     /** Payments can still be recorded on an invoiced booking (they don't change its amounts), so its payment status follows. */
     private const EDITABLE_WHEN_INVOICED = ['thank_you_sent_at', 'review_token', 'updated_at', 'payment_status', 'payment_method', 'collate_queued_at', 'collate_queued_by'];
@@ -157,7 +177,9 @@ class Booking extends Model
             if ($changes && !$b->skipAlert) {
                 $changes += $b->personChanges;   // room / date / rate changes of individual people travel with it
                 $b->personChanges = [];
-                BookingAlert::raise($b, 'amount', $changes);
+                if (self::hasMoneyChange($changes)) {
+                    BookingAlert::raise($b, 'amount', $changes);
+                }
             }
             if (array_intersect(['status', 'total_amount', 'guest_id'], array_keys($b->getChanges()))) {
                 $b->recalculateGuestStats();
@@ -309,7 +331,9 @@ class Booking extends Model
             self::$summarising = false;
         }
         if ($this->personChanges && !$this->skipAlert) { // the booking's own columns didn't change, so the alert hook didn't run
-            BookingAlert::raise($this, 'amount', $this->personChanges);
+            if (self::hasMoneyChange($this->personChanges)) {
+                BookingAlert::raise($this, 'amount', $this->personChanges);
+            }
             $this->personChanges = [];
         }
     }
@@ -648,6 +672,15 @@ class Booking extends Model
         }
 
         return 'Choose the company this stay is billed to first: only companies can be tax exempt.';
+    }
+
+    /**
+     * A tax-exempt booking (marked exempt, or made from an exempt lead), however many people it has: the exemption holds
+     * only when the company pays, so whoever invoices it must confirm that payment is made through company billing.
+     */
+    public function needsExemptionConsent(): bool
+    {
+        return (bool) $this->tax_exempt || (bool) $this->sourceLead()?->tax_exempt;
     }
 
     /** An exempt stay whose exemption papers have gone missing (e.g. the certificate was cancelled): can't be invoiced or paid. */

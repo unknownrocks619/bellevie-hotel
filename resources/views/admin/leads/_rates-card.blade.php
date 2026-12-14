@@ -18,8 +18,8 @@
     // Stay dates belong to the lead (they drive the booking); shown here beside the room lines.
     $hasRooms = $lead->items->contains('category', 'room');
 @endphp
-<div class="ov-card wide" data-section="rates" id="{{ $ctx }}-rates">
-    <div class="ov-card-h">
+<div class="ld-card ov-card" data-section="rates" id="{{ $ctx }}-rates">
+    <div class="ld-card-h">
         <div>
             <h3><i class="bi bi-list-check"></i>Requirements and rates</h3>
             @if($v > 1 || $locked)
@@ -46,6 +46,7 @@
         </div>
     </div>
 
+    <div class="ld-card-b">
     <div class="ov-view">
         @if($hasRooms)
             <div class="d-flex flex-wrap gap-4 lx-small mb-2">
@@ -172,4 +173,5 @@
         <div class="actions"><button type="submit" class="lx-btn gold sm"><i class="bi bi-check2"></i>Save</button><button type="button" class="lx-btn sm" data-ov-cancel>Cancel</button><span class="lx-muted lx-small ms-auto ov-status" aria-live="polite"></span></div>
     </form>
     @endif
+    </div>
 </div>

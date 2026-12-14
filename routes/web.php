@@ -122,6 +122,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/bookings/{booking}/send-confirmation-email', [BookingAdminController::class, 'sendConfirmationEmail'])->name('bookings.send-confirmation-email');
         Route::post('/bookings/{booking}/send-complete-email', [BookingAdminController::class, 'sendCompleteEmail'])->name('bookings.send-complete-email');
         Route::post('/bookings/{booking}/email-preview', [BookingAdminController::class, 'previewEmail'])->name('bookings.email-preview');
+        Route::get('/bookings/{booking}/tab/emails', [BookingAdminController::class, 'tabEmails'])->name('bookings.tab-emails');
+        Route::get('/bookings/{booking}/tab/history', [BookingAdminController::class, 'tabHistory'])->name('bookings.tab-history');
+        Route::patch('/bookings/{booking}/notes', [BookingAdminController::class, 'updateNotes'])->name('bookings.notes');
         Route::get('/bookings/{booking}/email-composer', [BookingAdminController::class, 'composer'])->name('bookings.email-composer');
         Route::get('/bookings/{booking}/emails/{email}', [BookingAdminController::class, 'showEmail'])->name('bookings.emails.show');
         Route::patch('/bookings/{booking}/payment', [BookingAdminController::class, 'updatePayment'])->name('bookings.payment');
@@ -162,6 +165,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Leads / enquiry pipeline
         Route::patch('/leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
         Route::post('/leads/{lead}/activity', [LeadController::class, 'addActivity'])->name('leads.activity');
+        Route::get('/leads/{lead}/tab/activity', [LeadController::class, 'tabActivity'])->name('leads.tab-activity');   // lead page tabs loaded when first opened
+        Route::get('/leads/{lead}/tab/stays', [LeadController::class, 'tabStays'])->name('leads.tab-stays');
+        Route::get('/leads/{lead}/tab/journey', [LeadController::class, 'tabJourney'])->name('leads.tab-journey');
         Route::get('/leads/{lead}/activity-files/{file}', [LeadController::class, 'activityFile'])->name('leads.activity-files.show'); // signed link to a private file
         Route::patch('/leads/{lead}/quick', [LeadController::class, 'quickUpdate'])->name('leads.quick-update');
         Route::post('/leads/{lead}/emails', [LeadEmailController::class, 'store'])->name('leads.emails.store');

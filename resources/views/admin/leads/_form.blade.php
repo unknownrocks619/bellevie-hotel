@@ -449,7 +449,7 @@
     <tr>
         <td>
             <input type="hidden" data-name="category" value="room">
-            <select class="form-select rm-room" data-name="room_id" required aria-label="Room">
+            <select class="form-select rm-room" data-name="room_id" aria-label="Room">
                 <option value="">Select a room…</option>
                 @foreach($roomsByType as $type => $list)
                     <optgroup label="{{ $type }}">
@@ -591,6 +591,11 @@
 
     document.querySelectorAll('[name=enquiry_type]').forEach(r => r.addEventListener('change', () => {
         if (wantsRooms() && !roomsBody.children.length) addRow({ category: 'room', duration: nights() || 1 });
+        // A room line nobody filled in is dropped when the enquiry isn't about rooms (the server ignores blank lines anyway).
+        if (!wantsRooms()) {
+            roomsBody.querySelectorAll('tr').forEach(tr => { if (!tr.querySelector('.rm-room').value && !parseFloat(tr.querySelector('.it-price').value)) tr.remove(); });
+            recalc();
+        }
         if (['conference', 'rooms_conference', 'event'].includes(enqValue())) {
             const c = document.getElementById('needsConference');
             if (!c.checked) { c.checked = true; c.dispatchEvent(new Event('change')); }

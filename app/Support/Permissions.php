@@ -208,6 +208,8 @@ class Permissions
         'admin.bookings.people.dates'    => 'dates',          // each person's own dates (same permission)
         'admin.bookings.people.room'     => 'room',           // needs "Change a person's room"
         'admin.bookings.people.price'    => 'price',
+        'admin.bookings.tab-emails'      => 'view',           // Emails / History tabs of the booking page (loaded on demand)
+        'admin.bookings.tab-history'     => 'view',
         'admin.bookings.people.stay'     => 'view',           // inline editor: the controller checks room / dates / rate permissions itself
         'admin.bookings.people.store'    => 'edit',           // add / edit / remove people, make one primary
         'admin.bookings.people.destroy'  => 'edit',
@@ -235,6 +237,9 @@ class Permissions
         'admin.invoices.booking-normalisee'=> 'normalisee',
         'admin.invoices.lead-normalisee'   => 'normalisee', // also needs leads.invoice_create (checked in the controller)
         'admin.leads.assign'           => 'assign', // change the owner (needs "Assign to staff")
+        'admin.leads.tab-activity'     => 'view',   // Activity / Stays / Website journey tabs of the lead page (loaded on demand)
+        'admin.leads.tab-stays'        => 'view',
+        'admin.leads.tab-journey'      => 'view',
         'admin.leads.claim'            => 'view',   // take an unassigned lead: anyone who can see leads
         'admin.leads.spam.purge'       => 'delete', // delete all spam at once
         'admin.email-design.preview'   => 'view',

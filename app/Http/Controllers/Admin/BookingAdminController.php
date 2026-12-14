@@ -217,14 +217,15 @@ class BookingAdminController extends Controller
 
     public function show(Booking $booking)
     {
-        $booking->load(['room.roomType', 'people.room.roomType', 'people.guest', 'people.checkedInBy:id,name', 'people.checkedOutBy:id,name', 'guest', 'review', 'emails.user:id,name', 'invoice.creator:id,name', 'invoice.normaliseeUser:id,name', 'noShowUser:id,name',
+        // The Overview needs only this much: the Emails and History tabs load their own data when they are opened
+        // (tabEmails / tabHistory), so sent emails, deleted invoices / payments and the timeline are not queried here.
+        $booking->load(['room.roomType', 'people.room.roomType', 'people.guest', 'people.checkedInBy:id,name', 'people.checkedOutBy:id,name', 'guest', 'review', 'invoice.creator:id,name', 'invoice.normaliseeUser:id,name', 'noShowUser:id,name',
             'company', 'queuedBy:id,name', 'payments.creator:id,name']);
 
-        // Every invoice ever issued for it, its own and collated ones (deleted ones show in the timeline), and the super admin's open alerts.
-        $invoices = \App\Models\Invoice::withTrashed()->where(fn ($q) => $q->where('booking_id', $booking->id)
+        // The invoices of this booking, its own and collated ones, and the super admin's open alerts.
+        $invoices = \App\Models\Invoice::where(fn ($q) => $q->where('booking_id', $booking->id)
                 ->orWhereIn('id', \Illuminate\Support\Facades\DB::table('invoice_booking')->where('booking_id', $booking->id)->select('invoice_id')))
-            ->with(['creator:id,name', 'deleter:id,name', 'normaliseeUser:id,name'])->get();
-        $deletedPayments = $booking->payments()->onlyTrashed()->with('deleter:id,name')->get();
+            ->with(['creator:id,name', 'normaliseeUser:id,name'])->get();
         $alerts = auth()->user()->isSuperAdmin()
             ? \App\Models\BookingAlert::unreviewed()->where('booking_id', $booking->id)->with('user:id,name')->latest('id')->get()
             : collect();
@@ -244,7 +245,42 @@ class BookingAdminController extends Controller
 
         $rooms = \App\Models\Room::active()->orderBy('name')->get(['id', 'name', 'room_number', 'price_per_night']);
 
-        return view('admin.bookings.show', compact('booking', 'composers', 'otherStays', 'currency', 'invoices', 'alerts', 'noShowReasons', 'deletedPayments', 'rooms'));
+        return view('admin.bookings.show', compact('booking', 'composers', 'otherStays', 'currency', 'invoices', 'alerts', 'noShowReasons', 'rooms'));
+    }
+
+    /** Emails tab, loaded the first time it is opened: write buttons, the emails sent so far, the guest review card. */
+    public function tabEmails(Booking $booking)
+    {
+        $booking->load(['emails.user:id,name', 'people', 'review']);
+
+        return response(view('admin.bookings.tabs.emails', [
+            'booking' => $booking, 'people' => $booking->people, 'currency' => \App\Models\Setting::get('currency_symbol', '$'),
+        ])->render());
+    }
+
+    /** History tab, loaded the first time it is opened: the booking's timeline (including deleted invoices and payments). */
+    public function tabHistory(Booking $booking)
+    {
+        $booking->load(['people.checkedInBy:id,name', 'people.checkedOutBy:id,name', 'review', 'noShowUser:id,name', 'queuedBy:id,name', 'payments.creator:id,name']);
+        $invoices = \App\Models\Invoice::withTrashed()->where(fn ($q) => $q->where('booking_id', $booking->id)
+                ->orWhereIn('id', \Illuminate\Support\Facades\DB::table('invoice_booking')->where('booking_id', $booking->id)->select('invoice_id')))
+            ->with(['creator:id,name', 'deleter:id,name', 'normaliseeUser:id,name'])->get();
+
+        return response(view('admin.bookings.tabs.history', [
+            'booking' => $booking, 'invoices' => $invoices,
+            'deletedPayments' => $booking->payments()->onlyTrashed()->with('deleter:id,name')->get(),
+            'currency' => \App\Models\Setting::get('currency_symbol', '$'),
+        ])->render());
+    }
+
+    /** Special requests and staff notes, edited in place on the Overview (blocked once invoiced, like any booking change). */
+    public function updateNotes(Request $request, Booking $booking)
+    {
+        $data = $request->validate(['special_requests' => 'nullable|string|max:5000', 'internal_notes' => 'nullable|string|max:5000']);
+        $booking->assertNotInvoiced();
+        $booking->update(['special_requests' => $data['special_requests'] ?? null, 'internal_notes' => $data['internal_notes'] ?? null]);
+
+        return redirect()->to(route('admin.bookings.show', $booking) . '#overview')->with('success', 'Notes saved.');
     }
 
     /**
@@ -399,14 +435,18 @@ class BookingAdminController extends Controller
         ], ['reason.required' => 'Pick the reason for the no-show.', 'reason_other.required_if' => 'Type the reason.']);
 
         $booking->assertNotInvoiced();
-        if (in_array($booking->status, ['checked_out', 'no_show'], true)) {
-            return back()->with('error', $booking->status === 'no_show' ? 'This booking is already a no-show.' : 'A completed stay can\'t be marked as a no-show.');
+        if ($booking->status === 'no_show') {
+            return back()->with('error', 'This booking is already a no-show.');
         }
+        $wasCheckedOut = $booking->status === 'checked_out';
 
         $reason = $data['reason'] === '__other' ? trim($data['reason_other']) : $data['reason'];
         $sendEmail = $request->boolean('send_email') && $booking->guest_email;
 
         $booking->update(['status' => 'no_show', 'no_show_reason' => $reason, 'no_show_at' => now(), 'no_show_by' => auth()->id()]);
+        if ($wasCheckedOut) {
+            $booking->update(['completed_at' => null]);   // status is free: leaving "checked out" reopens the stay like any other change
+        }
         if (!empty($data['notes'])) {
             $booking->update(['internal_notes' => trim(($booking->internal_notes ? $booking->internal_notes . "\n\n" : '') . 'No-show: ' . $data['notes'])]);
         }
@@ -675,6 +715,11 @@ class BookingAdminController extends Controller
     public function personDates(Request $request, Booking $booking, BookingPerson $person)
     {
         $this->ownPerson($booking, $person);
+        // Check-in moved on or past check-out: check-out follows, keeping the length of the stay.
+        $in = strtotime((string) $request->input('check_in')); $out = strtotime((string) $request->input('check_out'));
+        if ($in && $out && $in >= $out && $request->input('check_in') !== $person->check_in->toDateString()) {
+            $request->merge(['check_out' => \Illuminate\Support\Carbon::parse($request->input('check_in'))->addDays(max(1, (int) $person->nights))->toDateString()]);
+        }
         $data = $request->validate(self::DATE_RULES, self::DATE_MESSAGES);
         $changed = app(BookingPeople::class)->changeDates($booking, $person, $data['check_in'], $data['check_out']);
 

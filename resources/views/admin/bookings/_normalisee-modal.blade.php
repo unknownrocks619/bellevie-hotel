@@ -42,6 +42,17 @@
                         @if($which === $nrmKind && $ne->has('amount'))<div class="invalid-feedback">{{ $ne->first('amount') }}</div>@endif
                         <div class="form-text">Incl. {{ \App\Models\Setting::vatLabel() }}. Prefilled with what our invoice would say.</div></div>
                 </div>
+                @if($nrmConsent ?? false)
+                    <div class="alert alert-warning small mt-3 mb-0">
+                        <div class="fw-semibold mb-1"><i class="bi bi-shield-exclamation me-1"></i>Tax exemption: confirm who pays</div>
+                        This booking is tax exempt, and the exemption applies only to payments made through the company's billing, never as a personal payment.
+                        <div class="form-check mt-2">
+                            <input class="form-check-input {{ $which === $nrmKind && $ne->has('exempt_consent') ? 'is-invalid' : '' }}" type="checkbox" name="exempt_consent" value="1" id="nrmConsent" required @checked($which === $nrmKind && old('exempt_consent'))>
+                            <label class="form-check-label fw-semibold" for="nrmConsent">I have checked that the payment for this booking is made through the company's billing.</label>
+                            @if($which === $nrmKind && $ne->has('exempt_consent'))<div class="invalid-feedback d-block">{{ $ne->first('exempt_consent') }}</div>@endif
+                        </div>
+                    </div>
+                @endif
                 <div class="alert alert-info small mt-3 mb-0"><i class="bi bi-lock me-1"></i>Recording it locks the {{ $nrmSubject }}, like an invoice. You can still generate our own invoice afterwards; it keeps this number.</div>
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn text-white" style="background:#15803D;"><i class="bi bi-check2 me-1"></i>Save Normalisée number</button></div>
