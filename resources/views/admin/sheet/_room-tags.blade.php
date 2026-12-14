@@ -1,0 +1,1 @@
+@if($room->tags->isNotEmpty())<span class="rt">@foreach($room->tags as $t)<span class="cs-tag" style="background:{{ $t->color }}14;color:{{ $t->color }};border-color:{{ $t->color }}33;">{{ $t->name }}</span>@endforeach</span>@endif

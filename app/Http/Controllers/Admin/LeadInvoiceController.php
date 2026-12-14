@@ -30,12 +30,17 @@ class LeadInvoiceController extends Controller
             'terms'      => 'nullable|string|max:5000',
             'normalisee_number' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9][A-Za-z0-9\-\/\.\s]*$/'],
             'normalisee_date'   => 'nullable|date|before_or_equal:today|required_with:normalisee_number',
+            'exempt_consent'    => 'nullable|boolean',
         ], ['normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.'], [
             'normalisee_number' => 'Normalisée invoice number', 'normalisee_date' => 'Normalisée invoice date',
         ]);
 
         // An optional official number goes with the invoice (needs "Normalisée numbers"). A lead that already has a
         // Normalisée-only record keeps that number: the record becomes our invoice.
+        $consent = $lead->needsExemptionConsent();
+        if ($consent && empty($data['exempt_consent']) && !$lead->invoiceBlocker()) {   // a blocker (e.g. the certificate is missing) is reported first
+            throw ValidationException::withMessages(['exempt_consent' => 'Confirm that the payment is made through the company\'s billing, not as a personal payment: the tax exemption only applies then.']);
+        }
         $normalisee = trim((string) ($data['normalisee_number'] ?? ''));
         if ($normalisee !== '') {
             abort_unless($request->user()->isSuperAdmin() || $request->user()->hasPermission('invoices', 'normalisee'), 403);
@@ -48,7 +53,7 @@ class LeadInvoiceController extends Controller
         }
 
         try {
-            $invoice = DB::transaction(function () use ($lead, $data, $normalisee) {
+            $invoice = DB::transaction(function () use ($lead, $data, $normalisee, $consent) {
                 // Lock the lead row so two clicks can't issue two invoices.
                 $lead = Lead::whereKey($lead->id)->lockForUpdate()->firstOrFail();
                 if ($why = $lead->invoiceBlocker()) {
@@ -73,6 +78,8 @@ class LeadInvoiceController extends Controller
                     'tax'                 => $proforma->tax,
                     'tax_label'           => $proforma->tax_label ?: Setting::vatLabel(),
                     'tax_exempt'          => $proforma->tax_exempt,
+                    'exempt_consent_by'   => $consent ? auth()->id() : null,
+                    'exempt_consent_at'   => $consent ? now() : null,
                     'total'               => $proforma->total,
                     'notes'               => $data['notes'] ?? null,
                     'terms'               => $data['terms'] ?? null,

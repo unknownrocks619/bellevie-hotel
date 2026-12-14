@@ -78,6 +78,17 @@ class NoShowTest extends TestCase
         $this->assertSame(0, $b->emails()->count());
     }
 
+    public function test_no_show_is_available_from_any_status_including_checked_out(): void
+    {
+        $b = $this->booking(['status' => 'checked_out', 'completed_at' => now()]);
+        $admin = $this->user('super_admin');
+        $this->actingAs($admin)->get(route('admin.bookings.show', $b))->assertOk()->assertSee('id="noShowModal"', false);
+        $this->actingAs($admin)->post(route('admin.bookings.no-show', $b), ['reason' => 'Booked elsewhere', 'send_email' => '0'])->assertSessionHasNoErrors();
+        $b->refresh();
+        $this->assertSame('no_show', $b->status);
+        $this->assertNull($b->completed_at);
+    }
+
     public function test_no_show_requires_a_listed_reason(): void
     {
         $b = $this->booking();

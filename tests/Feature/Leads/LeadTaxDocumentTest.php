@@ -126,6 +126,31 @@ class LeadTaxDocumentTest extends TestCase
         $this->assertNull($lead->fresh()->paymentBlocker());
     }
 
+    public function test_exempt_lead_invoice_and_normalisee_need_the_company_payment_consent(): void
+    {
+        $admin = $this->admin();
+        $lead = $this->lead(true, 'won');
+        $this->document($lead);
+        $this->assertTrue($lead->needsExemptionConsent());
+        $this->assertFalse($this->lead(false, 'won')->needsExemptionConsent());
+
+        $this->actingAs($admin)->get(route('admin.leads.show', $lead))->assertOk()->assertSee('name="exempt_consent"', false);
+
+        // Invoice: refused without the confirmation (nothing is issued, so no PDF is made).
+        $this->actingAs($admin)->post(route('admin.leads.invoices.store', $lead), ['issue_date' => today()->toDateString()])->assertSessionHasErrors('exempt_consent');
+        $this->assertSame(0, $lead->invoices()->count());
+
+        // Normalisée record: needs a payment first, then the confirmation.
+        \App\Models\BookingPayment::create(['lead_id' => $lead->id, 'amount' => 10, 'paid_at' => today(), 'method' => 'cash', 'reference' => uniqid('PV-')]);
+        $send = ['normalisee_number' => 'LX-1', 'normalisee_date' => today()->toDateString(), 'amount' => 500];
+        $this->actingAs($admin)->post(route('admin.invoices.lead-normalisee', $lead), $send)->assertSessionHasErrorsIn('normalisee', ['exempt_consent']);
+        $this->assertSame(0, $lead->invoices()->count());
+        $this->actingAs($admin)->post(route('admin.invoices.lead-normalisee', $lead), $send + ['exempt_consent' => 1])->assertSessionHas('success');
+        $rec = $lead->invoices()->firstOrFail();
+        $this->assertSame($admin->id, (int) $rec->exempt_consent_by);
+        $this->assertNotNull($rec->exempt_consent_at);
+    }
+
     public function test_new_exempt_lead_cannot_start_as_won(): void
     {
         $admin = $this->admin();
@@ -146,9 +171,9 @@ class LeadTaxDocumentTest extends TestCase
         $admin = $this->admin();
         $lead = $this->lead();
         $this->actingAs($admin)->get(route('admin.leads.show', $lead))->assertOk()
-            ->assertSee('Back to leads')->assertSee("exemption document isn't uploaded", false)->assertSee('Tax exemption certificate');
+            ->assertSee('Back to leads')->assertSee("exemption document isn&#039;t uploaded", false)->assertSee('Tax exemption certificate');
         $this->actingAs($admin)->get(route('admin.leads.edit', $lead))->assertOk()->assertSee('Back to lead');
         $this->document($lead);
-        $this->actingAs($admin)->get(route('admin.leads.show', $lead))->assertOk()->assertDontSee("exemption document isn't uploaded", false)->assertSee('exemption document on file');
+        $this->actingAs($admin)->get(route('admin.leads.show', $lead))->assertOk()->assertDontSee("exemption document isn&#039;t uploaded", false)->assertSee('exemption document on file');
     }
 }

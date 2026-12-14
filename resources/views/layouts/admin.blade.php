@@ -212,7 +212,7 @@
         @php
             $__navUser = Auth::user();
             $__navShow = [];
-            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.reviews.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index', 'admin.invoices.index'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index', 'admin.documents.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'Inventory' => ['admin.inventory.stock.index', 'admin.inventory.items.index', 'admin.inventory.purchase-orders.index', 'admin.inventory.entries.index', 'admin.inventory.counts.index', 'admin.inventory.bar-sheet.index', 'admin.inventory.reports.index', 'admin.inventory.setup.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.email-design.index', 'admin.settings.index', 'admin.companies.index']] as $__sec => $__routes) {
+            foreach (['Main' => ['admin.dashboard'], 'Rooms' => ['admin.rooms.index', 'admin.room-types.index', 'admin.amenities.index', 'admin.reviews.index', 'admin.pricing.index'], 'Reservations' => ['admin.bookings.index', 'admin.invoices.index'], 'Client Sheet' => ['admin.sheet.index', 'admin.sheet.companies.index', 'admin.sheet-setup.buildings.index'], 'Analytics' => ['admin.analytics.index', 'admin.analytics.sessions', 'admin.analytics.leads'], 'CRM' => ['admin.leads.index', 'admin.guests.index', 'admin.documents.index'], 'Content' => ['admin.blog.index', 'admin.blog-categories.index', 'admin.pages.index', 'admin.gallery.index', 'admin.testimonials.index', 'admin.faqs.index', 'admin.events.index', 'admin.restaurant.edit', 'admin.conference.edit', 'admin.menus.index'], 'Inventory' => ['admin.inventory.stock.index', 'admin.inventory.items.index', 'admin.inventory.purchase-orders.index', 'admin.inventory.entries.index', 'admin.inventory.counts.index', 'admin.inventory.bar-sheet.index', 'admin.inventory.reports.index', 'admin.inventory.setup.index'], 'System' => ['admin.builder.editHome', 'admin.builder.editContact', 'admin.email-templates.index', 'admin.email-design.index', 'admin.settings.index', 'admin.companies.index']] as $__sec => $__routes) {
                 $__navShow[$__sec] = collect($__routes)->contains(fn ($r) => $__navUser->canRoute($r));
             }
             $__navShow['System'] = $__navShow['System'] || $__navUser->isSuperAdmin() || $__navUser->canViewHistory();
@@ -289,6 +289,13 @@
             @if($alertCount > 0)<span class="badge bg-danger ms-auto">{{ $alertCount }}</span>@endif
         </a>
         @endif
+
+        @if(!empty($__navShow['Client Sheet']))<div class="nav-section-title">Client Sheet</div>@endif
+        @foreach(App\Support\SheetNav::linksFor($__navUser) as $__l)
+        <a href="{{ $__l['url'] }}" class="nav-link {{ $__l['active'] ? 'active' : '' }}" title="{{ $__l['title'] }}">
+            <i class="bi {{ $__l['icon'] }}"></i> {{ $__l['label'] }}
+        </a>
+        @endforeach
 
         @if(!empty($__navShow['Analytics']))<div class="nav-section-title">Analytics</div>@endif
         @if($__navUser->canRoute('admin.analytics.index'))
@@ -482,7 +489,7 @@
             <i class="bi bi-list"></i>
         </button>
         <h5 class="ms-3 mb-0 text-nowrap">@yield('page-title', 'Dashboard')</h5>
-        @if(request()->routeIs('admin.inventory.*') || (request()->routeIs('admin.history.index') && str_starts_with((string) request('module'), 'inventory_')))@include('admin.inventory._topnav')@endif
+        @include('admin._topnav')
     </div>
 
     <div class="main-content">

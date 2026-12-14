@@ -20,6 +20,17 @@
             @csrf
             <div class="modal-header"><h5 class="modal-title" id="invoiceModalTitle"><i class="bi bi-receipt me-2"></i>Generate invoice</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body">
+                @if($booking->needsExemptionConsent())
+                    <div class="alert alert-warning py-3 mb-3" id="invConsentBox" role="alert">
+                        <div class="fw-semibold mb-1"><i class="bi bi-shield-exclamation me-1"></i>Tax exemption: confirm who pays</div>
+                        <p class="small mb-2">This booking is invoiced with the {{ $vatName }} exemption{{ $booking->company ? ' for ' . $booking->company->name : '' }}. The exemption is valid only when the payment is made through the company's billing, never as a personal payment{{ $booking->hasSeveralPeople() ? ' by any of the ' . $booking->people->count() . ' people' : '' }}.</p>
+                        <div class="form-check">
+                            <input class="form-check-input @error('exempt_consent') is-invalid @enderror" type="checkbox" name="exempt_consent" value="1" id="invConsent" @checked(old('exempt_consent'))>
+                            <label class="form-check-label small fw-semibold" for="invConsent">I have checked that the payment for this booking is made through the company's billing.</label>
+                            @error('exempt_consent')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                        </div>
+                    </div>
+                @endif
                 @if($draft['from'])<div class="alert alert-info small py-2">Filled in from the deleted invoice {{ $draft['from'] }}. Check the lines before generating.</div>@endif
                 @if($draft['lead'])<div class="alert alert-info small py-2">Filled in from lead {{ $draft['lead'] }}. Remove anything that wasn't provided.</div>@endif
                 @if($rejected = \App\Models\InvoiceDisparity::where('status', 'rejected')->where('lead_id', $booking->sourceLead()?->id)->latest('handled_at')->first())
@@ -154,7 +165,9 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     rows.querySelectorAll('tr').forEach(setType);
     f.addEventListener('input', total);
-    f.addEventListener('submit', function () { document.getElementById('invSubmit').disabled = true; });
+    var consent = document.getElementById('invConsent'), go = document.getElementById('invSubmit');
+    if (consent) { go.disabled = !consent.checked; consent.addEventListener('change', function () { go.disabled = !consent.checked; }); }
+    f.addEventListener('submit', function () { go.disabled = true; });
     total();
 });
 </script>

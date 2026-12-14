@@ -14,14 +14,15 @@
     $__taxCat = \App\Models\Document::TAX_CATEGORY;
 @endphp
 @if(($part ?? 'pane') === 'pane')
-<div class="lx-sec">
-    <div class="lx-sec-h">
-        <div class="t">Documents <span class="lx-muted lx-small fw-normal">· contracts and agreements for this lead</span></div>
+<div class="ld-card">
+    <div class="ld-card-h">
+        <h3><i class="bi bi-folder2-open"></i>Documents <span class="ld-sm fw-normal text-lowercase" style="letter-spacing:0;">· contracts and agreements for this lead</span></h3>
         <div class="d-flex gap-2">
             @if($__canAttach)<button type="button" class="lx-btn sm" data-bs-toggle="modal" data-bs-target="#leadDocAttachModal"><i class="bi bi-link-45deg"></i>Add existing</button>@endif
             @if($__canCreate)<button type="button" class="lx-btn gold sm" data-bs-toggle="modal" data-bs-target="#leadDocCreateModal"><i class="bi bi-plus-lg"></i>New document</button>@endif
         </div>
     </div>
+    <div class="ld-card-b">
     @if($__taxMissing)
         <div class="lx-alert warn mb-3"><i class="bi bi-file-earmark-lock"></i><div><b>{{ \App\Models\Setting::vatLabel() }} exemption document needed.</b>
             @if($lead->taxDetailsMissing())Fill in the {{ implode(' and ', $lead->taxDetailsMissing()) }} on the lead first (only companies are exempt). @endif
@@ -57,6 +58,7 @@
     @empty
         <div class="lx-muted lx-small">No documents for this lead yet.@if($__canCreate) Use <b>New document</b> to add a contract and get it signed.@endif</div>
     @endforelse
+    </div>
 </div>
 @else
 @if($__canCreate)

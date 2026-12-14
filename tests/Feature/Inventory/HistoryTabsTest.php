@@ -50,7 +50,7 @@ class HistoryTabsTest extends InventoryTestCase
         $doc = $this->doc('bar_sheet', 'Bar');
         $sheetUrl = route('admin.inventory.bar-sheet.show', [$this->loc('Bar'), '2026-12-05']);
         $this->actingAs($this->admin)->get($this->historyUrl($doc))
-            ->assertOk()->assertSee('href="' . $sheetUrl . '"', false)->assertSee('iv-topnav', false);
+            ->assertOk()->assertSee('href="' . $sheetUrl . '"', false)->assertSee('tn-nav', false);
         $this->get($sheetUrl)->assertOk();
     }
 
@@ -63,6 +63,6 @@ class HistoryTabsTest extends InventoryTestCase
 
     public function test_other_history_pages_have_no_inventory_links(): void
     {
-        $this->actingAs($this->admin)->get(route('admin.history.index', ['module' => 'rooms']))->assertOk()->assertDontSee('iv-topnav', false);
+        $this->actingAs($this->admin)->get(route('admin.history.index', ['module' => 'rooms']))->assertOk()->assertDontSee('aria-label="Inventory"', false);
     }
 }

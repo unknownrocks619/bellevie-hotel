@@ -1,0 +1,70 @@
+<?php
+
+/*
+ * Client Sheet (spec: docs/superpowers/specs/2026-12-14-client-sheet-design.md).
+ * Required inside the admin route group of routes/web.php, so names get the `admin.` prefix.
+ *   admin.sheet-setup.*  buildings, floors, rooms and their tags   (permission module sheet_setup)
+ *   admin.sheet.*        the daily sheet, stays, charges, payments  (permission module sheet)
+ */
+
+use App\Http\Controllers\Admin\Sheet\BuildingController;
+use App\Http\Controllers\Admin\Sheet\FloorController;
+use App\Http\Controllers\Admin\Sheet\RoomController;
+use App\Http\Controllers\Admin\Sheet\CompanyStatementController;
+use App\Http\Controllers\Admin\Sheet\DataController;
+use App\Http\Controllers\Admin\Sheet\LedgerController;
+use App\Http\Controllers\Admin\Sheet\SheetController;
+use App\Http\Controllers\Admin\Sheet\SheetViewController;
+use App\Http\Controllers\Admin\Sheet\StatusController;
+use App\Http\Controllers\Admin\Sheet\StayController;
+use Illuminate\Support\Facades\Route;
+
+// Setup: buildings → floors → rooms
+Route::get('/sheet/setup', [BuildingController::class, 'index'])->name('sheet-setup.buildings.index');
+Route::post('/sheet/setup/buildings', [BuildingController::class, 'store'])->name('sheet-setup.buildings.store');
+Route::get('/sheet/setup/buildings/{building}', [BuildingController::class, 'show'])->name('sheet-setup.buildings.show');
+Route::put('/sheet/setup/buildings/{building}', [BuildingController::class, 'update'])->name('sheet-setup.buildings.update');
+Route::delete('/sheet/setup/buildings/{building}', [BuildingController::class, 'destroy'])->name('sheet-setup.buildings.destroy');
+Route::post('/sheet/setup/buildings/{building}/floors/generate', [FloorController::class, 'generate'])->name('sheet-setup.floors.generate');
+Route::put('/sheet/setup/floors/{floor}', [FloorController::class, 'update'])->name('sheet-setup.floors.update');
+Route::delete('/sheet/setup/floors/{floor}', [FloorController::class, 'destroy'])->name('sheet-setup.floors.destroy');
+Route::post('/sheet/setup/floors/{floor}/rooms/generate', [RoomController::class, 'generate'])->name('sheet-setup.rooms.generate');
+Route::post('/sheet/setup/buildings/{building}/rooms/tags', [RoomController::class, 'bulkTags'])->name('sheet-setup.rooms.bulk-tags');
+Route::put('/sheet/setup/rooms/{room}', [RoomController::class, 'update'])->name('sheet-setup.rooms.update');
+Route::delete('/sheet/setup/rooms/{room}', [RoomController::class, 'destroy'])->name('sheet-setup.rooms.destroy');
+
+// Excel data: load the client's workbook, remove only what was loaded
+Route::get('/sheet/setup/data', [DataController::class, 'index'])->name('sheet-setup.data.index');
+Route::post('/sheet/setup/data/preview', [DataController::class, 'preview'])->name('sheet-setup.data.preview');
+Route::post('/sheet/setup/data/import', [DataController::class, 'import'])->name('sheet-setup.data.import');
+Route::post('/sheet/setup/data/cancel', [DataController::class, 'cancel'])->name('sheet-setup.data.cancel');
+Route::delete('/sheet/setup/data/seeded', [DataController::class, 'remove'])->name('sheet-setup.data.remove');
+
+Route::get('/sheet/setup/statuses', [StatusController::class, 'index'])->name('sheet-setup.statuses.index');
+Route::post('/sheet/setup/statuses', [StatusController::class, 'store'])->name('sheet-setup.statuses.store');
+Route::put('/sheet/setup/statuses', [StatusController::class, 'update'])->name('sheet-setup.statuses.update');
+Route::delete('/sheet/setup/statuses/{status}', [StatusController::class, 'destroy'])->name('sheet-setup.statuses.destroy');
+
+// Daily sheet
+Route::get('/sheet', [SheetController::class, 'index'])->name('sheet.index');
+Route::post('/sheet/views', [SheetViewController::class, 'store'])->name('sheet.views.store');
+Route::delete('/sheet/views/{view}', [SheetViewController::class, 'destroy'])->name('sheet.views.destroy');
+Route::post('/sheet/preferences', [SheetViewController::class, 'preferences'])->name('sheet.preferences.update');
+Route::get('/sheet/stays/{stay}', [StayController::class, 'show'])->name('sheet.stays.show');
+Route::post('/sheet/rooms/{room}/stays', [StayController::class, 'store'])->name('sheet.stays.store');
+Route::put('/sheet/stays/{stay}', [StayController::class, 'update'])->name('sheet.stays.update');
+Route::post('/sheet/stays/{stay}/check-in', [StayController::class, 'checkIn'])->name('sheet.stays.check-in');
+Route::post('/sheet/stays/{stay}/status', [StayController::class, 'setStatus'])->name('sheet.stays.status');
+Route::post('/sheet/stays/{stay}/check-out', [StayController::class, 'checkOut'])->name('sheet.stays.check-out');
+Route::post('/sheet/stays/{stay}/reopen', [StayController::class, 'reopen'])->name('sheet.stays.reopen');
+Route::delete('/sheet/stays/{stay}', [StayController::class, 'destroy'])->name('sheet.stays.destroy');
+Route::post('/sheet/stays/{stay}/charges', [LedgerController::class, 'storeCharge'])->name('sheet.charges.store');
+Route::delete('/sheet/charges/{charge}', [LedgerController::class, 'destroyCharge'])->name('sheet.charges.destroy');
+Route::post('/sheet/stays/{stay}/payments', [LedgerController::class, 'storePayment'])->name('sheet.payments.store');
+Route::delete('/sheet/payments/{payment}', [LedgerController::class, 'destroyPayment'])->name('sheet.payments.destroy');
+Route::get('/sheet/payments/{payment}/proof', [LedgerController::class, 'proof'])->name('sheet.payments.proof');
+Route::post('/sheet/stays/{stay}/factures', [LedgerController::class, 'storeFacture'])->name('sheet.factures.store');
+Route::delete('/sheet/factures/{facture}', [LedgerController::class, 'destroyFacture'])->name('sheet.factures.destroy');
+Route::get('/sheet/companies', [CompanyStatementController::class, 'index'])->name('sheet.companies.index');
+Route::get('/sheet/companies/{company}', [CompanyStatementController::class, 'show'])->name('sheet.companies.show');
+Route::post('/sheet/companies/{company}/payments', [CompanyStatementController::class, 'storePayment'])->name('sheet.companies.payments.store');

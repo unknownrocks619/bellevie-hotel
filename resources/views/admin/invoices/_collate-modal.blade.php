@@ -80,6 +80,17 @@
                     </div>
                 </div>
             </div>
+            <div class="px-3 pb-2" id="clConsentBox" hidden>
+                <div class="alert alert-warning small mb-0">
+                    <div class="fw-semibold mb-1"><i class="bi bi-shield-exclamation me-1"></i>Tax exemption: confirm who pays</div>
+                    <span id="clConsentWho"></span> tax exempt. The exemption applies only to payments made through the company's billing, never as a personal payment.
+                    <div class="form-check mt-2">
+                        <input class="form-check-input @error('exempt_consent') is-invalid @enderror" type="checkbox" name="exempt_consent" value="1" id="clConsent">
+                        <label class="form-check-label fw-semibold" for="clConsent">I have checked that the payment is made through the company's billing.</label>
+                        @error('exempt_consent')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                    </div>
+                </div>
+            </div>
             <div class="modal-footer">
                 <span class="me-auto small text-muted"><i class="bi bi-lock me-1"></i>The stays are locked once the collated invoice is issued.
                     @canroute('admin.invoices.email-composer')<label class="d-block mt-1 text-dark"><input class="form-check-input me-1" type="checkbox" name="email_after" value="1"> Email it to the company after generating</label>@endcanroute</span>
@@ -142,7 +153,11 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('clTax').textContent = money(sum('tax'));
         document.getElementById('clTotal').textContent = money(sum('total'));
         document.getElementById('clPaid').textContent = money(sum('paid'));
-        submit.disabled = on.length === 0;
+        const need = on.filter(l => l.consent), box = document.getElementById('clConsentBox'), ok = document.getElementById('clConsent');
+        box.hidden = need.length === 0;
+        document.getElementById('clConsentWho').textContent = need.length ? (need.map(l => l.ref).join(', ') + (need.length === 1 ? ' is' : ' are')) : '';
+        if (!need.length) ok.checked = false;
+        submit.disabled = on.length === 0 || (need.length > 0 && !ok.checked);
         all.checked = on.length === lines.length && lines.length > 0;
         all.indeterminate = on.length > 0 && on.length < lines.length;
     }
@@ -187,6 +202,7 @@ document.addEventListener('DOMContentLoaded', function () {
         tbody.querySelectorAll('input[type=checkbox]').forEach((c, i) => { c.checked = all.checked; lines[i].on = all.checked; c.closest('tr').classList.toggle('off', !all.checked); });
         totals();
     });
+    document.getElementById('clConsent').addEventListener('change', totals);
     document.getElementById('clLoad').addEventListener('click', load);
     [from, to].forEach(el => el.addEventListener('change', reset));
     form.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { if (!result.hidden) load(); }));

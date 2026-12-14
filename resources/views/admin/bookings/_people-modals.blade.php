@@ -50,16 +50,23 @@ document.addEventListener('DOMContentLoaded', function () {
         form.querySelectorAll('input.bk-fp').forEach(function (i) { inputs[i.name] = i; });
         function day(v) { return new Date(v + 'T00:00:00'); }
         function plus(v, n) { var d = day(v); d.setDate(d.getDate() + n); return d; }
+        var stayNights = Math.max(1, Math.round((day(inputs.check_out.value) - day(inputs.check_in.value)) / 86400000));   // the stay's length when the page loaded
         form.querySelectorAll('[data-date-tile]').forEach(function (tile) {
             var field = tile.dataset.dateTile, input = inputs[field];
             var fp = flatpickr(input, {
                 dateFormat: 'Y-m-d', defaultDate: input.value, positionElement: tile, clickOpens: false, disableMobile: true,
                 onOpen: function (sel, str, inst) {
-                    // check-in must stay before check-out and the other way round
-                    if (field === 'check_in') inst.set('maxDate', plus(inputs.check_out.value, -1)); else inst.set('minDate', plus(inputs.check_in.value, 1));
+                    // Check-in is free: pick any date. Check-out can't be on or before check-in.
+                    if (field === 'check_out') inst.set('minDate', plus(inputs.check_in.value, 1));
                 },
                 onChange: function (sel, str) {
-                    if (str && str !== input.dataset.original) { form.submit(); }
+                    if (!str || str === input.dataset.original) return;
+                    // Check-in moved on or past check-out: keep the length of the stay, so check-out follows.
+                    if (field === 'check_in' && day(str) >= day(inputs.check_out.value)) {
+                        var d = plus(str, stayNights), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+                        inputs.check_out.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+                    }
+                    form.submit();
                 }
             });
             tile.addEventListener('click', function () { fp.open(); });
@@ -93,7 +100,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function fmtMoney(v) { return curSym + ' ' + (Math.round(v * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function dayNum(v) { return Math.round(new Date(v + 'T00:00:00').getTime() / 86400000); }
     document.querySelectorAll('tr[data-stay-form]').forEach(function (row) {
-        var id = row.dataset.stayForm, view = document.querySelector('tr[data-stay-view="' + id + '"]');
+        var id = row.dataset.stayForm, view = row.previousElementSibling;   // the same person's read-only line sits just above
         var f = {}; row.querySelectorAll('[data-f]').forEach(function (el) { f[el.dataset.f] = el; });
         var errBox = row.querySelector('[data-stay-errors]');
         var start = {};
@@ -105,9 +112,17 @@ document.addEventListener('DOMContentLoaded', function () {
             row.querySelector('[data-live-rate]').textContent = fmtMoney(rate);
             row.querySelector('[data-live-amount]').textContent = fmtMoney(n * rate);
         }
+        var rowNights = Math.max(1, dayNum(start.check_out) - dayNum(start.check_in));
         ['check_in', 'check_out'].forEach(function (k) {
             if (f[k].readOnly) return;
-            flatpickr(f[k], { dateFormat: 'Y-m-d', disableMobile: true, allowInput: false, onChange: live });
+            flatpickr(f[k], { dateFormat: 'Y-m-d', disableMobile: true, allowInput: false, onChange: function (sel, str) {
+                // Check-in on or past check-out: check-out follows, keeping the stay's length.
+                if (k === 'check_in' && f.check_out._flatpickr && dayNum(str) >= dayNum(f.check_out.value)) {
+                    var d = new Date(str + 'T00:00:00'); d.setDate(d.getDate() + rowNights);
+                    f.check_out._flatpickr.setDate(d, false);
+                }
+                live();
+            } });
         });
         f.room_id.addEventListener('change', function () {
             var o = f.room_id.options[f.room_id.selectedIndex];
@@ -152,11 +167,15 @@ document.addEventListener('DOMContentLoaded', function () {
             if (e.key === 'Escape') { e.preventDefault(); close(); }
             else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); save(); }
         });
-        document.querySelectorAll('[data-stay-edit="' + id + '"]').forEach(function (b) {
-            b.addEventListener('click', function () {
-                if (row.hidden) open();
-                row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-            });
+        row._open = function () { if (row.hidden) open(); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+    });
+    // Pencils: open the editor on the same tab, or on Stay and guests when this tab has none (Overview).
+    document.querySelectorAll('[data-stay-edit]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var id = b.dataset.stayEdit, pane = b.closest('[data-pane]');
+            var row = pane && pane.querySelector('tr[data-stay-form="' + id + '"]');
+            if (!row) { if (window.bkShowTab) window.bkShowTab('stay'); row = document.querySelector('#pane-stay tr[data-stay-form="' + id + '"]'); }
+            if (row && row._open) row._open();
         });
     });
     // after a save the page reloads: put the scroll back where it was

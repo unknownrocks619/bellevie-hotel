@@ -33,12 +33,16 @@
             }).join('') + '</ul>'
             : '';
         var many = count > 1 ? count + ' bookings' : 'booking';
+        var inv = info.invoice
+            ? '<div class="alert alert-info small py-2 px-3 mb-3 text-start"><b>Already invoiced (' + esc(info.invoice) + ').</b> The booking is added as a record: the invoice is attached to it, any payments move to it, and the stay is marked checked out.</div>'
+            : '';
         var r = await appPopup({
             icon: 'question', title: title,
             html: '<div class="swal-form text-start">'
                 + (count > 1
                     ? '<p class="mb-2">This creates <b>' + count + ' separate bookings</b> for ' + esc(info.name) + (different ? ', with different stay dates' : '') + '. Room availability is checked first.</p>'
                     : '<p class="mb-3">Create the room booking too? Room availability is checked first.</p>')
+                + inv
                 + list
                 + (needs ? '<div class="row g-2">'
                     + '<div class="col-6"><label class="form-label small" for="wonIn">Check-in</label><input type="date" id="wonIn" class="form-control" value="' + esc(info.checkIn || '') + '"></div>'

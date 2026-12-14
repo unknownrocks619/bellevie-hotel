@@ -63,6 +63,13 @@ class Invoice extends Model
             $i->afterIssued();
         });
         static::deleted(function (Invoice $i) {
+            if ($i->lead_id && !$i->booking_id) {
+                // A lead's invoice attached to its bookings: they are unlocked now, so their figures go back to the booking total.
+                $i->bookings()->get()->each(function (Booking $b) {
+                    $b->refreshPaymentStatus();
+                    $b->recalculateGuestStats();
+                });
+            }
             if ($i->booking) {
                 BookingAlert::raise($i->booking, 'invoice_deleted', ['Invoice ' . $i->displayNumber() => [$i->total, null]]);
                 $i->booking->guest?->recalculateStats();

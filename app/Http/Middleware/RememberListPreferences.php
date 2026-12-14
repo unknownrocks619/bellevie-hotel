@@ -28,7 +28,7 @@ class RememberListPreferences
     private const EXTRA_ROUTES = ['admin.analytics.sessions', 'admin.analytics.leads', 'admin.bookings.calendar'];
 
     /** Extra query keys not remembered on one page (e.g. the month being looked at). */
-    private const IGNORED_ON = ['admin.bookings.calendar' => ['m'], 'admin.documents.index' => ['deleted']];
+    private const IGNORED_ON = ['admin.bookings.calendar' => ['m'], 'admin.documents.index' => ['deleted'], 'admin.sheet.index' => ['date', 'open', 'focus', 'view', 'sync']];
 
     /** List pages that should not remember (their filters are links to one record). */
     private const EXCLUDED_ROUTES = ['admin.history.index'];
@@ -38,7 +38,14 @@ class RememberListPreferences
         $route = (string) optional($request->route())->getName();
         $user = $request->user();
 
-        if (!$user || !$request->isMethod('GET') || $request->ajax() || $request->expectsJson()
+        // The Daily Sheet loads in place (ajax) and its filters must still be remembered; a saved view keeps its own filters, so
+        // while one is selected nothing is remembered here (SheetController saves them into the view).
+        $sheet = $route === 'admin.sheet.index';
+        if ($sheet && $request->has('view')) {
+            return $next($request);
+        }
+
+        if (!$user || !$request->isMethod('GET') || ($request->ajax() && !$sheet) || $request->expectsJson()
             || in_array($route, self::EXCLUDED_ROUTES, true)
             || !(str_starts_with($route, 'admin.') && (str_ends_with($route, '.index') || in_array($route, self::EXTRA_ROUTES, true)))) {
             return $next($request);
@@ -50,10 +57,13 @@ class RememberListPreferences
                 return redirect()->to($request->url());
             }
 
-            if ($request->has('restore')) {
+            if ($request->has('restore') && !$request->ajax()) {
                 $saved = UserPreference::read($user, $route);
                 $rest = collect($request->query())->except('restore')->all();
                 $target = $saved && !$rest ? $saved : $rest;
+                if ($sheet && !array_intersect_key($rest, array_flip(\App\Services\Sheet\SheetService::FILTER_KEYS)) && ($last = \App\Http\Controllers\Admin\Sheet\SheetController::lastViewQuery($user))) {
+                    $target = $last + array_intersect_key($rest, ['date' => 1]); // reopen the view that was open last
+                }
                 return redirect()->to($request->url() . ($target ? '?' . http_build_query($target) : ''));
             }
 
@@ -75,6 +85,8 @@ class RememberListPreferences
                 $fromSamePage = parse_url((string) $request->headers->get('referer'), PHP_URL_PATH) === parse_url($request->url(), PHP_URL_PATH);
                 if ($fromSamePage) {
                     UserPreference::forget($user, $route);
+                } elseif ($sheet && ($last = \App\Http\Controllers\Admin\Sheet\SheetController::lastViewQuery($user))) {
+                    return redirect()->to($request->url() . '?' . http_build_query($last));
                 } elseif ($saved = UserPreference::read($user, $route)) {
                     return redirect()->to($request->url() . '?' . http_build_query($saved));
                 }

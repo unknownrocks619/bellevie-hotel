@@ -201,6 +201,11 @@ class BookingPayment extends Model
             }
             $taken = self::query()->with(['booking:id,booking_reference', 'lead:id,reference'])->where('method', $method)
                 ->whereRaw('LOWER(TRIM(reference)) = ?', [mb_strtolower($value)])->first();
+            if (!$taken && \App\Models\Sheet\Payment::where('method', $method)->whereRaw('LOWER(TRIM(reference)) = ?', [mb_strtolower($value)])->exists()) {
+                $fail('Voucher number ' . $value . ' is already used on the Client Sheet.');
+
+                return;
+            }
             if ($taken) {
                 $on = $taken->booking ? ' on booking ' . $taken->booking->booking_reference : ($taken->lead ? ' on lead ' . $taken->lead->reference : '');
                 $fail('Voucher number ' . $value . ' is already used' . $on . '.');

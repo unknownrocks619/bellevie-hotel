@@ -26,14 +26,15 @@ class LeadBooking
         if ($existing = $lead->activeBookings()->pluck('booking_reference')->join(', ')) {
             $this->fail(["This lead already has a booking ({$existing})."]);
         }
-        if ($number = $lead->invoices()->first()?->displayNumber()) {
-            $this->fail(["This lead was invoiced directly ({$number}). Delete that invoice before creating a booking, so the stay isn't invoiced twice."]);
-        }
+        // A lead that was invoiced directly (from its proforma, before any booking) can still get its booking, as a record of the stay:
+        // the invoice is attached to it and the stay is marked checked out, so nothing is invoiced twice.
+        $invoices = $lead->invoices()->get();
+        $record = $invoices->isNotEmpty();
 
         if ($why = $lead->taxDocumentBlocker()) {
             $this->fail([$why]);
         }
-        if ($lead->payments()->exists()) {
+        if (!$record && $lead->payments()->exists()) {
             $this->fail(['Payments were recorded on this lead. Remove them before creating a booking, so they are not left behind.']);
         }
 
@@ -58,6 +59,9 @@ class LeadBooking
         }
 
         $plan = $this->plan($lead, $lines);
+        if ($record && count($plan) > 1 && $lead->payments()->exists()) {
+            $this->fail(['Payments were recorded on this lead and it would become ' . count($plan) . ' separate bookings: a payment can\'t be split between them. Remove the payments or book the rooms together first.']);
+        }
 
         $parts = preg_split('/\s+/', trim($lead->contact_name), 2);
         $guest = $lead->guest ?? Guest::firstOrCreate(['email' => $lead->email], [
@@ -70,7 +74,7 @@ class LeadBooking
         $adults = $this->share(max((int) $lead->adults, count($plan)), count($plan));
         $children = $this->share((int) $lead->children, count($plan));
 
-        $bookings = collect($plan)->map(function (array $p, int $i) use ($lead, $guest, $parts, $notes, $adults, $children) {
+        $bookings = collect($plan)->map(function (array $p, int $i) use ($lead, $guest, $parts, $notes, $adults, $children, $record) {
             [$room, $price, $in, $out] = $p;
             $nights = (int) $in->diffInDays($out);
             $subtotal = round($nights * $price, 2);
@@ -91,7 +95,7 @@ class LeadBooking
                 'subtotal'         => $subtotal,
                 'tax_amount'       => 0,
                 'total_amount'     => $subtotal,
-                'status'           => 'confirmed',
+                'status'           => $record ? 'checked_out' : 'confirmed',   // an invoiced lead's stay is already over: the booking is a record
                 'payment_status'   => 'pending',
                 'special_requests' => $lead->special_requirements,
                 'internal_notes'   => $notes,
@@ -102,15 +106,50 @@ class LeadBooking
                 $booking->fill($booking->exempted()); // an exempt lead's stay carries no tax (an inclusive room price has it taken out)
             }
             $booking->save();
+            if ($record) {
+                $booking->onCheckedOut(); // completed_at, guest stats; before the invoice is attached, because an invoiced booking is frozen
+            }
 
             return $booking;
         });
 
+        if ($record) {
+            $this->attachInvoices($lead, $bookings, $invoices);
+        }
+
         $lead->update(['guest_id' => $guest->id, 'booking_id' => $lead->booking_id ?? $bookings->first()->id]);
         $lead->log('system', 'Booked: ' . $bookings->map(fn (Booking $b) => "{$b->booking_reference} ({$b->room->name}"
-            . ', ' . LeadItem::stayText($b->check_in, $b->check_out) . ')')->join(', '));
+            . ', ' . LeadItem::stayText($b->check_in, $b->check_out) . ')')->join(', ')
+            . ($record ? "\nAlready invoiced ({$invoices->map->displayNumber()->join(', ')}): the invoice is attached and the stay is recorded as checked out." : ''));
 
         return $bookings;
+    }
+
+    /**
+     * The lead's own invoice(s) now cover the new booking(s) (the same link a collated invoice uses, so the bookings are frozen
+     * like any invoiced stay), the payments recorded on the lead move to the booking, and the payment status is recalculated.
+     */
+    private function attachInvoices(Lead $lead, Collection $bookings, Collection $invoices): void
+    {
+        foreach ($invoices as $invoice) {
+            $weights = $bookings->map(fn (Booking $b) => (float) $b->subtotal);
+            $sum = $weights->sum();
+            $left = round((float) $invoice->total, 2);
+            foreach ($bookings->values() as $i => $b) {
+                $last = $i === $bookings->count() - 1;
+                $share = $last ? $left : round((float) $invoice->total * ($sum > 0 ? $weights[$i] / $sum : 1 / $bookings->count()), 2);
+                $left = round($left - $share, 2);
+                $invoice->bookings()->syncWithoutDetaching([$b->id => ['amount' => $share]]);
+            }
+        }
+
+        $first = $bookings->first();
+        \App\Models\BookingPayment::withTrashed()->where('lead_id', $lead->id)->update(['booking_id' => $first->id, 'lead_id' => null]);
+
+        foreach ($bookings as $b) {
+            $b->refresh()->refreshPaymentStatus();
+            $b->recalculateGuestStats();
+        }
     }
 
     /** One [room, nightly price, check-in, check-out] per room needed. Rooms asked for by number are taken first. */

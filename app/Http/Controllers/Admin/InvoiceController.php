@@ -316,6 +316,10 @@ class InvoiceController extends Controller
         if ($locking = $booking->lockingInvoice()) {
             return back()->with('error', "This stay is billed on collated invoice {$locking->number}: record the Normalisée number on that invoice.");
         }
+        $consent = $booking->needsExemptionConsent();
+        if ($consent && !$request->boolean('exempt_consent')) {
+            throw ValidationException::withMessages(['exempt_consent' => 'Confirm that the payment is made through the company\'s billing, not as a personal payment: the tax exemption only applies then.'])->errorBag('normalisee');
+        }
         $this->assertUniqueNormalisee($data['normalisee_number']);
 
         $draft = Invoice::draftFor($booking);
@@ -324,7 +328,7 @@ class InvoiceController extends Controller
         $total = round((float) $data['amount'], 2);
         $tax = round(max(0, $total - max(0, $subtotal - $discount)), 2);
 
-        $invoice = $this->saveNormalisee(fn () => DB::transaction(function () use ($booking, $data, $draft, $subtotal, $discount, $total, $tax) {
+        $invoice = $this->saveNormalisee(fn () => DB::transaction(function () use ($booking, $data, $draft, $subtotal, $discount, $total, $tax, $consent) {
             $b = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
             if ($b->isInvoiced()) {
                 throw ValidationException::withMessages(['normalisee_number' => 'This booking was invoiced in the meantime. Reload the page.']);
@@ -339,6 +343,8 @@ class InvoiceController extends Controller
                 'normalisee_date'     => $data['normalisee_date'],
                 'normalisee_by'       => auth()->id(),
                 'normalisee_at'       => now(),
+                'exempt_consent_by'   => $consent ? auth()->id() : null,
+                'exempt_consent_at'   => $consent ? now() : null,
                 'items'               => $draft['lines'],
                 'subtotal'            => $subtotal,
                 'discount'            => $discount,
@@ -375,9 +381,13 @@ class InvoiceController extends Controller
         if ($why = $lead->invoiceBlocker() ?? $lead->normaliseeBlocker()) {
             return back()->with('error', $why);
         }
+        $consent = $lead->needsExemptionConsent();
+        if ($consent && !$request->boolean('exempt_consent')) {
+            throw ValidationException::withMessages(['exempt_consent' => 'Confirm that the payment is made through the company\'s billing, not as a personal payment: the tax exemption only applies then.'])->errorBag('normalisee');
+        }
         $this->assertUniqueNormalisee($data['normalisee_number']);
 
-        $invoice = $this->saveNormalisee(fn () => DB::transaction(function () use ($lead, $data) {
+        $invoice = $this->saveNormalisee(fn () => DB::transaction(function () use ($lead, $data, $consent) {
             $l = Lead::whereKey($lead->id)->lockForUpdate()->firstOrFail();
             if ($why = $l->invoiceBlocker() ?? ($l->invoices()->exists() ? 'This lead was invoiced in the meantime. Reload the page.' : null)) {
                 throw ValidationException::withMessages(['normalisee_number' => $why])->errorBag('normalisee');
@@ -397,6 +407,8 @@ class InvoiceController extends Controller
                 'normalisee_date'     => $data['normalisee_date'],
                 'normalisee_by'       => auth()->id(),
                 'normalisee_at'       => now(),
+                'exempt_consent_by'   => $consent ? auth()->id() : null,
+                'exempt_consent_at'   => $consent ? now() : null,
                 'items'               => $pf->items,
                 'subtotal'            => $pf->subtotal,
                 'discount'            => $pf->discount,
@@ -460,6 +472,7 @@ class InvoiceController extends Controller
                 'dates' => Carbon::parse($l['check_in'])->format('d M') . ' – ' . Carbon::parse($l['check_out'])->format('d M Y'),
                 'nights' => $l['qty_label'], 'total' => $l['money']['total'], 'paid' => $l['paid'],
                 'own' => $l['own_invoice'], 'queued' => $l['queued'], 'money' => $l['money'],
+                'consent' => (bool) $p['bookings']->firstWhere('id', $l['booking_id'])?->needsExemptionConsent(),
                 'url' => route('admin.bookings.show', $l['booking_id']),
             ], $p['lines']),
             'totals'   => $p['totals'],
@@ -480,6 +493,7 @@ class InvoiceController extends Controller
             'normalisee_number' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9][A-Za-z0-9\-\/\.\s]*$/'],
             'normalisee_date'   => 'nullable|date|required_with:normalisee_number',
             'email_after'       => 'nullable|boolean',
+            'exempt_consent'    => 'nullable|boolean',
         ], ['booking_ids.required' => 'Tick at least one stay.', 'normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.']);
         if (!empty($data['normalisee_number'])) {
             abort_unless($request->user()->isSuperAdmin() || $request->user()->hasPermission('invoices', 'normalisee'), 403);

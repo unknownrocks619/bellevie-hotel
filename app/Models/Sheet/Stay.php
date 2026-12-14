@@ -1,0 +1,202 @@
+<?php
+
+namespace App\Models\Sheet;
+
+use App\Models\Company;
+use App\Models\Setting;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * One guest in one room: arrival, planned departure, rate. The sheet's TOTAL / RESTO / LAUNDRY / OTHER / PAYMENT /
+ * AMT DUE columns are computed from the room rate and the charge and payment entries as of a day.
+ */
+class Stay extends Model
+{
+    protected $table = 'cs_stays';
+    protected $guarded = ['id'];
+
+    public const KINDS = [
+        'resto'   => ['label' => 'Restaurant', 'short' => 'Resto',   'icon' => 'bi-cup-hot'],
+        'laundry' => ['label' => 'Laundry',    'short' => 'Laundry', 'icon' => 'bi-basket3'],
+        'other'   => ['label' => 'Other',      'short' => 'Other',   'icon' => 'bi-three-dots'],
+    ];
+
+    /** Row states on the sheet for a day (see state()). */
+    public const STATES = [
+        'expected'  => ['label' => 'Check-in',        'tone' => 'blue'],
+        'noshow'    => ['label' => 'Not arrived',     'tone' => 'red'],
+        'checkin'   => ['label' => 'Check-in',        'tone' => 'green'],
+        'continue'  => ['label' => 'Continue',        'tone' => 'grey'],
+        'departing' => ['label' => 'Check-out',       'tone' => 'amber'],
+        'overdue'   => ['label' => 'Overdue to leave', 'tone' => 'red'],
+        'checkout'  => ['label' => 'Check-out',       'tone' => 'navy'],
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'arrival_date'      => 'date',
+            'planned_departure' => 'date',
+            'checked_out_on'    => 'date',
+            'rate'              => 'decimal:2',
+        ];
+    }
+
+    public function room(): BelongsTo
+    {
+        return $this->belongsTo(Room::class, 'room_id');
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function charges(): HasMany
+    {
+        return $this->hasMany(Charge::class, 'stay_id')->orderBy('charged_on')->orderBy('id');
+    }
+
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(PaymentAllocation::class, 'stay_id');
+    }
+
+    public function factures(): HasMany
+    {
+        return $this->hasMany(Facture::class, 'stay_id')->orderBy('id');
+    }
+
+    public function scopeActive($q)
+    {
+        return $q->whereIn('status', ['reserved', 'in_house']);
+    }
+
+    /** Stays that appear on the sheet of a day: in house that day, left that day or later, or expected that day. */
+    public function scopeOnSheet($q, Carbon $day)
+    {
+        return $q->where(function ($w) use ($day) {
+            $w->where(fn ($x) => $x->whereIn('status', ['in_house', 'checked_out'])
+                ->whereDate('arrival_date', '<=', $day)
+                ->where(fn ($y) => $y->whereNull('checked_out_on')->orWhereDate('checked_out_on', '>=', $day)))
+              ->orWhere(fn ($x) => $x->where('status', 'reserved')->whereDate('arrival_date', '<=', $day));
+        });
+    }
+
+    public static function inclusiveDays(): bool
+    {
+        return Setting::get('sheet_inclusive_days', '1') !== '0';
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this->status, ['reserved', 'in_house'], true);
+    }
+
+    /** Last day the guest is counted on, as of a day: the check-out day once left, otherwise the day looked at. */
+    public function countedUntil(Carbon $asOf): Carbon
+    {
+        return ($this->checked_out_on && $this->checked_out_on->lt($asOf) ? $this->checked_out_on : $asOf)->copy()->startOfDay();
+    }
+
+    /** Days (or nights) billed as of a day. Their sheet counts both the arrival day and the day looked at. */
+    public function days(Carbon $asOf): int
+    {
+        $from = $this->arrival_date->copy()->startOfDay();
+        $to = $this->countedUntil($asOf);
+        if ($this->status === 'cancelled' || $to->lt($from) || ($this->status === 'reserved' && $from->gt($asOf))) {
+            return 0;
+        }
+
+        return (int) $from->diffInDays($to) + (self::inclusiveDays() ? 1 : 0);
+    }
+
+    public function roomTotal(Carbon $asOf): float
+    {
+        return round($this->days($asOf) * (float) $this->rate, 2);
+    }
+
+    /** Charges up to a day, by kind: ['resto' => x, 'laundry' => y, 'other' => z]. */
+    public function chargeTotals(Carbon $asOf): array
+    {
+        $out = array_fill_keys(array_keys(self::KINDS), 0.0);
+        foreach ($this->charges as $c) {
+            if ($c->charged_on->lte($asOf)) {
+                $out[$c->kind] = ($out[$c->kind] ?? 0) + (float) $c->amount;
+            }
+        }
+
+        return array_map(fn ($v) => round($v, 2), $out);
+    }
+
+    public function paidTotal(Carbon $asOf): float
+    {
+        return round($this->allocations->filter(fn ($a) => $a->payment && $a->payment->paid_on->lte($asOf))->sum('amount'), 2);
+    }
+
+    /** Everything the sheet shows for this stay as of a day. */
+    public function figures(Carbon $asOf): array
+    {
+        $room = $this->roomTotal($asOf);
+        $c = $this->chargeTotals($asOf);
+        $paid = $this->paidTotal($asOf);
+        $total = round($room + array_sum($c), 2);
+        $due = round($total - $paid, 2);
+
+        return [
+            'days'    => $this->days($asOf),
+            'room'    => $room,
+            'resto'   => $c['resto'],
+            'laundry' => $c['laundry'],
+            'other'   => $c['other'],
+            'charges' => round(array_sum($c), 2),
+            'total'   => $total,
+            'paid'    => $paid,
+            'due'     => $due,
+            'pay'     => $due > 0.004 ? 'due' : ($due < -0.004 ? 'credit' : 'paid'),
+        ];
+    }
+
+    /** Row state for a day (CHECKIN / CONTINUE / CHECKOUT on their sheet, plus the cases they had to spot by eye). */
+    public function state(Carbon $day): string
+    {
+        $day = $day->copy()->startOfDay();
+        if ($this->status === 'reserved') {
+            return $this->arrival_date->isSameDay($day) ? 'expected' : 'noshow';
+        }
+        if ($this->status === 'checked_out' && $this->checked_out_on?->isSameDay($day)) {
+            return 'checkout';
+        }
+        if ($this->arrival_date->isSameDay($day)) {
+            return 'checkin';
+        }
+        if ($this->status === 'in_house' && $this->planned_departure) {
+            if ($this->planned_departure->isSameDay($day)) {
+                return 'departing';
+            }
+            if ($this->planned_departure->lt($day) && $day->isSameDay(today())) {
+                return 'overdue';
+            }
+        }
+
+        return 'continue';
+    }
+
+    /** A stable pastel colour for the company (their sheet colours rows by company). */
+    public function companyColor(): array
+    {
+        $name = $this->company?->name ?? 'INDIVIDUAL';
+        $palette = [['#FEF3C7', '#92400E'], ['#DBEAFE', '#1E40AF'], ['#FCE7F3', '#9D174D'], ['#DCFCE7', '#166534'], ['#EDE9FE', '#5B21B6'], ['#FFEDD5', '#9A3412'], ['#CCFBF1', '#115E59'], ['#E0E7FF', '#3730A3'], ['#FEE2E2', '#991B1B'], ['#ECFCCB', '#3F6212']];
+
+        return $this->company ? $palette[abs(crc32(mb_strtolower($name))) % count($palette)] : ['#F3F4F6', '#4B5563'];
+    }
+}

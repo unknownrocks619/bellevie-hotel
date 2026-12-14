@@ -1,19 +1,19 @@
 {{-- One room line on the Payment card. The pencil turns the line into inputs right where it is (room, check-in, check-out, rate);
-     Save posts to bookings.people.stay (JSON), Cancel / Esc puts it back. Needs $person, $multi, $canStayEdit. --}}
+     Save posts to bookings.people.stay (JSON), Cancel / Esc puts it back. Needs $person, $multi; $editable (default $canStayEdit) = show the pencil / editor. --}}
 @php
     $nightsTxt = $person->nights . ' ' . \Illuminate\Support\Str::plural('night', (int) $person->nights);
-    $canR = $canRoom; $canD = $canDates; $canP = $canPrice;
+    $canR = $canRoom; $canD = $canDates; $canP = $canPrice; $editable = $editable ?? $canStayEdit;
 @endphp
 <tr data-stay-view="{{ $person->id }}">
     <td>
         @if($multi){{ $person->full_name }} <span class="bk-muted bk-small">· {{ $person->roomLabel() }}, {{ $person->check_in->format('d M') }} – {{ $person->check_out->format('d M') }}, {{ $nightsTxt }} × {{ $money($person->price_per_night) }}</span>
         @else{{ $nightsTxt }} × {{ $money($person->price_per_night) }}
         @endif
-        @if($canStayEdit)<button type="button" class="bk-pencil" data-stay-edit="{{ $person->id }}" title="Edit this stay" aria-label="Edit {{ $person->full_name }}'s stay: room, dates and rate"><i class="bi bi-pencil"></i></button>@endif
+        @if($editable)<button type="button" class="bk-pencil" data-stay-edit="{{ $person->id }}" title="Edit this stay" aria-label="Edit {{ $person->full_name }}'s stay: room, dates and rate"><i class="bi bi-pencil"></i></button>@endif
     </td>
     <td>{{ $money($multi ? $person->subtotal : $booking->subtotal) }}</td>
 </tr>
-@if($canStayEdit)
+@if($editable)
 <tr data-stay-form="{{ $person->id }}" data-url="{{ route('admin.bookings.people.stay', [$booking, $person]) }}" data-price-gate="{{ $canP ? 1 : 0 }}" hidden>
     <td colspan="2" class="bk-stay-edit">
         <div class="bk-small fw-semibold mb-2">{{ $person->full_name }}</div>

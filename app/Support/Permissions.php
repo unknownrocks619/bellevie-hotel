@@ -41,6 +41,13 @@ class Permissions
             'payment_delete' => ['label' => 'Delete payments',       'hint' => 'Remove a payment recorded by mistake (on an invoiced booking: super admin only).'],
             'payment_refund' => ['label' => 'Mark refunded',         'hint' => 'Mark a booking\'s payment as refunded, or clear it.'],
         ],
+        'sheet_setup' => [
+            'import'         => ['label' => 'Load the Excel sheet',   'hint' => 'Upload the client\'s Excel workbook and load its buildings, floors, rooms and guests into the sheet.'],
+            'remove_seeded'  => ['label' => 'Remove loaded Excel data', 'hint' => 'Delete everything that was loaded from the Excel workbook (anything staff added afterwards is kept).'],
+        ],
+        'sheet' => [
+            'payments' => ['label' => 'Record payments', 'hint' => 'Record or remove money received against a guest or a company on the Daily Sheet.'],
+        ],
         'invoices' => [
             'print'            => ['label' => 'Open / download collated invoices', 'hint' => 'Open a collated invoice to print it, or download its PDF.'],
             'collate'          => ['label' => 'Generate collated invoices', 'hint' => 'Bill a company once for a period: its queued stays, or all its stays.'],
@@ -122,6 +129,10 @@ class Permissions
         'Reservations' => [
             'bookings'   => ['label' => 'Bookings & Calendar', 'actions' => self::CRUD, 'routes' => ['admin.bookings.']],
             'invoices'   => ['label' => 'Invoices', 'hint' => 'Every invoice (internal, Normalisée, collated), its insights and the collate action', 'actions' => ['view', 'delete'], 'routes' => ['admin.invoices.']],
+        ],
+        'Client Sheet' => [
+            'sheet'       => ['label' => 'Daily Sheet',        'hint' => 'Who is in which room, their charges, payments and factures, and company statements', 'actions' => self::CRUD, 'routes' => ['admin.sheet.']],
+            'sheet_setup' => ['label' => 'Buildings & Rooms',  'hint' => 'Buildings, floors, rooms and room tags used by the Daily Sheet', 'actions' => self::CRUD, 'routes' => ['admin.sheet-setup.buildings.index', 'admin.sheet-setup.']],
         ],
         'Analytics' => [
             'analytics_traffic'  => ['label' => 'Traffic Overview', 'actions' => ['view'], 'routes' => ['admin.analytics.index']],
@@ -208,6 +219,8 @@ class Permissions
         'admin.bookings.people.dates'    => 'dates',          // each person's own dates (same permission)
         'admin.bookings.people.room'     => 'room',           // needs "Change a person's room"
         'admin.bookings.people.price'    => 'price',
+        'admin.bookings.tab-emails'      => 'view',           // Emails / History tabs of the booking page (loaded on demand)
+        'admin.bookings.tab-history'     => 'view',
         'admin.bookings.people.stay'     => 'view',           // inline editor: the controller checks room / dates / rate permissions itself
         'admin.bookings.people.store'    => 'edit',           // add / edit / remove people, make one primary
         'admin.bookings.people.destroy'  => 'edit',
@@ -225,6 +238,21 @@ class Permissions
         // Invoices
         'admin.invoices.show'              => 'print',
         'admin.invoices.pdf'               => 'print',
+        // Client Sheet
+        'admin.sheet-setup.data.preview'    => 'import',
+        'admin.sheet-setup.data.import'     => 'import',
+        'admin.sheet-setup.data.cancel'     => 'import',
+        'admin.sheet-setup.data.remove'     => 'remove_seeded',
+        'admin.sheet-setup.floors.generate' => 'create',
+        'admin.sheet-setup.rooms.generate'  => 'create',
+        'admin.sheet.stays.check-in'        => 'edit',
+        'admin.sheet.payments.store'        => 'payments',
+        'admin.sheet.payments.destroy'      => 'payments',
+        'admin.sheet.payments.proof'        => 'payments',
+        'admin.sheet.views.store'           => 'view',   // a user's own saved views and screen preferences
+        'admin.sheet.views.destroy'         => 'view',
+        'admin.sheet.preferences.update'    => 'view',
+        'admin.sheet.companies.payments.store' => 'payments',
         'admin.invoices.export'            => 'export',
         'admin.invoices.collate'           => 'collate',
         'admin.invoices.collate-preview'   => 'collate',
@@ -235,6 +263,9 @@ class Permissions
         'admin.invoices.booking-normalisee'=> 'normalisee',
         'admin.invoices.lead-normalisee'   => 'normalisee', // also needs leads.invoice_create (checked in the controller)
         'admin.leads.assign'           => 'assign', // change the owner (needs "Assign to staff")
+        'admin.leads.tab-activity'     => 'view',   // Activity / Stays / Website journey tabs of the lead page (loaded on demand)
+        'admin.leads.tab-stays'        => 'view',
+        'admin.leads.tab-journey'      => 'view',
         'admin.leads.claim'            => 'view',   // take an unassigned lead: anyone who can see leads
         'admin.leads.spam.purge'       => 'delete', // delete all spam at once
         'admin.email-design.preview'   => 'view',

@@ -153,7 +153,13 @@ class LeadController extends Controller
 
     public function show(Lead $lead)
     {
-        $lead->load(['items.roomType', 'items.room', 'activities.user', 'activities.files', 'proformas', 'assignee', 'creator', 'guest', 'booking', 'visitorSession.pageViews']);
+        // The page itself needs only this much. The timeline, sent emails, stays and website journey are loaded by their own
+        // tabs the first time they are opened (tabActivity / tabStays / tabJourney), so they are not queried here.
+        $lead->load(['items.roomType', 'items.room', 'proformas', 'assignee', 'creator', 'guest', 'booking', 'visitorSession']);
+        if ($lead->status === 'lost') {
+            // "Lost at <stage>" comes from the status entries only, never the whole timeline.
+            $lead->setRelation('activities', $lead->activities()->where('type', 'status')->get());
+        }
 
         $mailer = app(\App\Services\LeadMailer::class);
         $user = auth()->user();
@@ -168,7 +174,10 @@ class LeadController extends Controller
             'docMessages'    => $mailer->documentMessages($lead, $user, $docs),
             'replySubject'   => fn ($activity = null) => $mailer->suggestedSubject($lead, $activity),
             'replyable'      => fn ($activity) => $mailer->replyable($activity),
-            'stays'    => $lead->relatedBookings()->with(['room', 'review'])->latest('check_in')->limit(10)->get(),
+            // The customer's first message (a website enquiry's text, or the first note): one row, not the timeline.
+            'enquiryNote'   => $lead->activities()->where('type', 'note')->with('user:id,name')->orderBy('created_at')->orderBy('id')->first(),
+            'activityCount' => $lead->activities()->count(),
+            'staysCount'    => $lead->relatedBookings()->count(),
             'currency' => Setting::get('currency_symbol', '$'),
             'users'    => User::orderBy('name')->get(['id', 'name']),
             'defaults' => [
@@ -177,6 +186,37 @@ class LeadController extends Controller
                 'terms'               => Setting::get('proforma_terms', "1. This is a proforma invoice and not a tax invoice.\n2. Rates are subject to availability at the time of confirmation.\n3. 50% advance payment is required to confirm the reservation."),
             ],
         ]);
+    }
+
+    /** Activity tab, loaded the first time it is opened: the composer and the timeline. Same lead visibility rules as show(). */
+    public function tabActivity(Lead $lead)
+    {
+        $lead->load(['activities.user', 'activities.files']);
+        $mailer = app(\App\Services\LeadMailer::class);
+
+        return response(view('admin.leads.tabs.activity', [
+            'lead'         => $lead,
+            'replySubject' => fn ($activity = null) => $mailer->suggestedSubject($lead, $activity),
+            'replyable'    => fn ($activity) => $mailer->replyable($activity),
+        ])->render());
+    }
+
+    /** Stays and reviews tab, loaded on demand. */
+    public function tabStays(Lead $lead)
+    {
+        return response(view('admin.leads.tabs.stays', [
+            'lead'  => $lead,
+            'stays' => $lead->relatedBookings()->with(['room', 'review'])->latest('check_in')->limit(10)->get(),
+        ])->render());
+    }
+
+    /** Website journey tab, loaded on demand. */
+    public function tabJourney(Lead $lead)
+    {
+        $lead->load('visitorSession.pageViews');
+        abort_unless($lead->visitorSession, 404);
+
+        return response(view('admin.leads.tabs.journey', ['lead' => $lead, 'vs' => $lead->visitorSession])->render());
     }
 
     public function edit(Lead $lead)
@@ -321,7 +361,7 @@ class LeadController extends Controller
             return $bookings;
         });
 
-        $message = "Stage changed to {$lead->status_label}." . $this->bookedMessage($bookings);
+        $message = "Status changed to {$lead->status_label}." . $this->bookedMessage($bookings);
         if ($request->expectsJson()) {
             session()->flash('success', $message);
             return response()->json(['ok' => true, 'status' => $lead->status, 'label' => $lead->status_label, 'message' => $message]);
@@ -627,7 +667,7 @@ class LeadController extends Controller
             && !in_array($status, $lead->invoicedStatusChoices(), true)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'status' => 'This lead is invoiced (' . $numbers->join(', ') . '), so '
-                    . ($lead->invoicedStatusChoices() ? 'it can only be marked Confirmed or Lost.' : 'its stage is locked.')
+                    . ($lead->invoicedStatusChoices() ? 'it can only be marked Confirmed or Lost.' : 'its status is locked.')
                     . ' Delete the invoice to change it.',
             ]);
         }
