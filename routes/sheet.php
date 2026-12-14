@@ -66,5 +66,10 @@ Route::get('/sheet/payments/{payment}/proof', [LedgerController::class, 'proof']
 Route::post('/sheet/stays/{stay}/factures', [LedgerController::class, 'storeFacture'])->name('sheet.factures.store');
 Route::delete('/sheet/factures/{facture}', [LedgerController::class, 'destroyFacture'])->name('sheet.factures.destroy');
 Route::get('/sheet/companies', [CompanyStatementController::class, 'index'])->name('sheet.companies.index');
+Route::get('/sheet/companies/export', [CompanyStatementController::class, 'export'])->name('sheet.companies.export');
 Route::get('/sheet/companies/{company}', [CompanyStatementController::class, 'show'])->name('sheet.companies.show');
 Route::post('/sheet/companies/{company}/payments', [CompanyStatementController::class, 'storePayment'])->name('sheet.companies.payments.store');
+Route::get('/sheet/companies/{company}/statement.csv', [CompanyStatementController::class, 'csv'])->name('sheet.companies.csv');
+Route::get('/sheet/companies/{company}/print', [CompanyStatementController::class, 'print'])->name('sheet.companies.print');
+Route::delete('/sheet/companies/{company}/payments/{payment}', [CompanyStatementController::class, 'destroyPayment'])->name('sheet.companies.payments.destroy');
+Route::get('/sheet/companies/{company}/payments/{payment}/proof', [CompanyStatementController::class, 'proof'])->name('sheet.companies.payments.proof');

@@ -11,6 +11,7 @@ use App\Models\Sheet\Payment;
 use App\Models\Sheet\Room;
 use App\Models\Sheet\SeedLog;
 use App\Models\Sheet\Stay;
+use App\Models\Sheet\Status;
 use App\Models\User;
 use App\Services\Sheet\SheetSeeder;
 use App\Services\TwoFactor;
@@ -53,7 +54,7 @@ class SheetExcelDataTest extends TestCase
     }
 
     /** A small workbook in the client's layout: tab "TB9" with a header, rooms 101–103 and 201, one blocked, one empty. */
-    private function workbook(string $tab = 'TB9'): string
+    private function workbook(string $tab = 'TB9', string $word = 'CONTINUE'): string
     {
         $cell = fn (string $ref, $v) => is_numeric($v) ? "<c r=\"{$ref}\"><v>{$v}</v></c>" : "<c r=\"{$ref}\" t=\"inlineStr\"><is><t>" . htmlspecialchars((string) $v) . '</t></is></c>';
         $row = function (int $n, array $cells) use ($cell) {
@@ -76,7 +77,9 @@ class SheetExcelDataTest extends TestCase
             $row(7, ['B' => 'ROOMS OCCUPIED', 'C' => 2]),
             $row(9, ['A' => 'R.NO.', 'B' => 'CLIENT NAME']),
             $row(10, ['A' => 201, 'B' => 'Mr. GAMMA', 'D' => 1, 'E' => 'ACME LTD', 'F' => $this->serial('2026-12-14'), 'G' => $this->serial('2026-12-14'), 'H' => 90, 'Q' => 'CHECKIN']),
-            $row(11, ['B' => 'ROOMS OCCUPIED']),
+            // marked PAID, but nothing typed in PAYMENT: 2 days × 90 = 180 is imported as paid
+            $row(12, ['A' => 202, 'B' => 'Mr. DELTA PAID', 'D' => 1, 'F' => $this->serial('2026-12-13'), 'G' => $this->serial('2026-12-14'), 'H' => 90, 'P' => 'PAID', 'Q' => $word]),
+            $row(13, ['B' => 'ROOMS OCCUPIED']),
             // loose notes typed far from the table must never be read
             $row(40, ['A' => 777, 'B' => 'NOT A ROOM', 'T' => 'secret-note']),
         ];
@@ -108,7 +111,7 @@ class SheetExcelDataTest extends TestCase
 
         $b = Building::where('code', 'TB9')->firstOrFail();
         $this->assertEqualsCanonicalizing([1, 2], $b->floors()->pluck('number')->all());
-        $this->assertEqualsCanonicalizing(['101', '102', '103', '104', '201'], $b->rooms()->pluck('number')->all());
+        $this->assertEqualsCanonicalizing(['101', '102', '103', '104', '201', '202'], $b->rooms()->pluck('number')->all());
         $this->assertNull(Room::where('number', '777')->first(), 'a note far from the table is not a room');
 
         $this->assertSame('blocked', Room::where('number', '103')->first()->status);
@@ -130,17 +133,29 @@ class SheetExcelDataTest extends TestCase
         $this->assertSame('2026-12-14', $beta->checked_out_on->toDateString());
         $this->assertSame(1, Company::where('name', 'ACME LTD')->count(), 'one company for two guests');
 
-        $this->assertSame(3, $r['created']['stay']);
-        $this->assertSame(5, $r['created']['room']);
+        $this->assertSame(4, $r['created']['stay']);
+        $this->assertSame(6, $r['created']['room']);
         $this->assertSame($r['created']['room'] + $r['created']['stay'] + $r['created']['floor'] + $r['created']['building'] + $r['created']['company'] + $r['created']['charge'] + $r['created']['payment'] + $r['created']['allocation'] + $r['created']['facture'], array_sum(SeedLog::counts()));
+    }
+
+    public function test_a_stay_marked_paid_without_a_payment_amount_is_imported_as_paid_in_full(): void
+    {
+        app(SheetSeeder::class)->seed($this->workbook());
+        $delta = Stay::where('guest_name', 'Mr. DELTA PAID')->firstOrFail();
+        $f = $delta->figures(Carbon::parse('2026-12-14'));
+        $this->assertEquals(180, $f['paid']);
+        $this->assertEquals(0, $f['due']);
+        $this->assertSame('Excel sheet', Payment::whereHas('allocations', fn ($q) => $q->where('stay_id', $delta->id))->first()->reference);
+        // a row with a real payment keeps exactly that amount
+        $this->assertEquals(100, Stay::where('guest_name', 'Mr. ALPHA GUEST')->first()->figures(Carbon::parse('2026-12-14'))['paid']);
     }
 
     public function test_the_preview_reports_counts_and_writes_nothing(): void
     {
         $p = app(SheetSeeder::class)->preview($this->workbook());
         $this->assertSame(1, $p['buildings']);
-        $this->assertSame(5, $p['rooms']);
-        $this->assertSame(3, $p['stays']);
+        $this->assertSame(6, $p['rooms']);
+        $this->assertSame(4, $p['stays']);
         $this->assertSame(1, $p['blocked']);
         $this->assertSame([], $p['due_mismatch'], 'the sheet\'s AMT DUE agrees with the computed figure');
         $this->assertSame(0, Building::where('code', 'TB9')->count());
@@ -153,8 +168,8 @@ class SheetExcelDataTest extends TestCase
         $second = app(SheetSeeder::class)->seed($file);
 
         $this->assertSame(1, Building::where('code', 'TB9')->count());
-        $this->assertSame(5, Room::whereHas('building', fn ($q) => $q->where('code', 'TB9'))->count());
-        $this->assertSame(3, Stay::count() - Stay::whereNotIn('guest_name', ['Mr. ALPHA GUEST', 'MRS BETA', 'Mr. GAMMA'])->count());
+        $this->assertSame(6, Room::whereHas('building', fn ($q) => $q->where('code', 'TB9'))->count());
+        $this->assertSame(4, Stay::count() - Stay::whereNotIn('guest_name', ['Mr. ALPHA GUEST', 'MRS BETA', 'Mr. GAMMA', 'Mr. DELTA PAID'])->count());
         $this->assertSame(0, $second['created']['stay']);
         $this->assertNotEmpty($second['skipped'], 'the guests already in their rooms are reported as skipped');
     }
@@ -215,6 +230,56 @@ class SheetExcelDataTest extends TestCase
         $this->assertNotNull(Company::find($acme->id));
     }
 
+    public function test_company_names_that_differ_only_in_spelling_are_one_company_and_never_duplicated(): void
+    {
+        $this->assertSame(SheetSeeder::companyKey('MSF (FRANCE)'), SheetSeeder::companyKey('msf(france)'));
+        $this->assertSame(SheetSeeder::companyKey('Société  Générale'), SheetSeeder::companyKey('SOCIETE GENERALE'));
+        $this->assertNotSame(SheetSeeder::companyKey('MSF/ESPANGE'), SheetSeeder::companyKey('MSF'));
+
+        // already in the system under another spelling (and under its legal name)
+        $before = Company::count();
+        $acme = Company::create(['name' => 'Acme  Ltd.', 'invoice_type' => 'individual', 'is_active' => true]);
+        $r1 = app(SheetSeeder::class)->seed($this->workbook());
+        $this->assertSame($acme->id, Stay::where('guest_name', 'Mr. ALPHA GUEST')->first()->company_id);
+        $this->assertSame($acme->id, Stay::where('guest_name', 'Mr. GAMMA')->first()->company_id, 'both guests share it');
+        $this->assertSame($before + 1, Company::count(), 'no second Acme');
+        $this->assertSame(0, $r1['created']['company']);
+
+        // loading again never creates one either
+        app(SheetSeeder::class)->seed($this->workbook());
+        $this->assertSame($before + 1, Company::count());
+        $p = app(SheetSeeder::class)->preview($this->workbook());
+        $this->assertSame(['ACME LTD'], $p['companies_existing']);
+    }
+
+    public function test_a_custom_rooms_status_word_never_duplicates_a_status(): void
+    {
+        $roomStatuses = fn () => Status::where('kind', 'room')->count();
+        $start = $roomStatuses();
+
+        // the sheet's own words (CHECKIN, CONTINUE…) are the existing statuses: nothing is created
+        app(SheetSeeder::class)->seed($this->workbook('TB9'));
+        $this->assertSame($start, $roomStatuses());
+        app(SheetSeeder::class)->remove();
+
+        // a status that already exists under another spelling is reused, whatever its case and spacing
+        $existing = Status::create(['kind' => 'room', 'key' => null, 'name' => 'Vip  arrival', 'color' => '#7C3AED', 'is_active' => true, 'sort_order' => 99]);
+        app(SheetSeeder::class)->seed($this->workbook('TB9', 'VIP ARRIVAL'));
+        $this->assertSame($start + 1, $roomStatuses());
+        $this->assertSame($existing->id, Stay::where('guest_name', 'Mr. DELTA PAID')->first()->status_id);
+        app(SheetSeeder::class)->remove();
+        $this->assertNotNull(Status::find($existing->id), 'a status that was already there is never removed');
+        $existing->delete();
+
+        // a new word creates one status, loading again reuses it, and removing the loaded data removes it again
+        $r = app(SheetSeeder::class)->seed($this->workbook('TB9', 'VIP ARRIVAL'));
+        $this->assertSame($start + 1, $roomStatuses());
+        $this->assertSame(1, $r['created']['status']);
+        $this->assertSame('VIP ARRIVAL', Status::find(Stay::where('guest_name', 'Mr. DELTA PAID')->first()->status_id)->name);
+        app(SheetSeeder::class)->remove();
+        $this->assertSame($start, $roomStatuses());
+    }
+
     public function test_the_page_flow_upload_preview_import_and_remove(): void
     {
         $u = $this->admin();
@@ -243,35 +308,41 @@ class SheetExcelDataTest extends TestCase
 
     public function test_loading_and_removing_have_their_own_permissions_in_the_staff_matrix(): void
     {
-        $extras = Permissions::EXTRAS['sheet_setup'] ?? [];
+        $extras = Permissions::EXTRAS['sheet_data'] ?? [];
         $this->assertArrayHasKey('import', $extras);
         $this->assertArrayHasKey('remove_seeded', $extras);
-        $this->assertSame(['sheet_setup', 'import'], Permissions::forRoute('admin.sheet-setup.data.import'));
-        $this->assertSame(['sheet_setup', 'remove_seeded'], Permissions::forRoute('admin.sheet-setup.data.remove'));
-        $this->assertSame(['sheet_setup', 'view'], Permissions::forRoute('admin.sheet-setup.data.index'));
+        $this->assertSame(['sheet_data', 'import'], Permissions::forRoute('admin.sheet-setup.data.import'));
+        $this->assertSame(['sheet_data', 'remove_seeded'], Permissions::forRoute('admin.sheet-setup.data.remove'));
+        $this->assertSame(['sheet_data', 'view'], Permissions::forRoute('admin.sheet-setup.data.index'));
 
-        $viewer = $this->admin('staff', ['sheet_setup.view']);
+        $viewer = $this->admin('staff', ['sheet_data.view']);
         $this->act($viewer)->get(route('admin.sheet-setup.data.index'))->assertOk()->assertDontSee('Load the Excel workbook')->assertDontSee('Remove loaded Excel data');
         $this->act($viewer)->delete(route('admin.sheet-setup.data.remove'))->assertForbidden();
         $this->act($viewer)->post(route('admin.sheet-setup.data.import'))->assertForbidden();
 
-        $loader = $this->admin('staff', ['sheet_setup.view', 'sheet_setup.import']);
+        $loader = $this->admin('staff', ['sheet_data.view', 'sheet_data.import']);
         $this->act($loader)->post(route('admin.sheet-setup.data.cancel'))->assertRedirect();
         $this->act($loader)->delete(route('admin.sheet-setup.data.remove'))->assertForbidden();
 
-        $remover = $this->admin('staff', ['sheet_setup.view', 'sheet_setup.remove_seeded']);
+        $remover = $this->admin('staff', ['sheet_data.view', 'sheet_data.remove_seeded']);
         $this->act($remover)->delete(route('admin.sheet-setup.data.remove'))->assertRedirect();
+
+        // Buildings & Rooms access alone does not open the Excel page or the statuses
+        $setup = $this->admin('staff', ['sheet_setup.view', 'sheet_setup.edit']);
+        $this->act($setup)->get(route('admin.sheet-setup.data.index'))->assertForbidden();
+        $this->act($setup)->get(route('admin.sheet-setup.statuses.index'))->assertForbidden();
     }
 
     public function test_every_sheet_screen_has_view_create_edit_delete_in_the_permission_matrix(): void
     {
-        foreach (['sheet', 'sheet_setup'] as $module) {
+        foreach (['sheet', 'sheet_setup', 'sheet_statuses'] as $module) {
             $this->assertSame(['view', 'create', 'edit', 'delete'], array_slice(Permissions::modules()[$module]['actions'], 0, 4));
         }
+        $this->assertSame(['view'], array_slice(Permissions::modules()['sheet_companies']['actions'], 0, 1));
         foreach ([
             'admin.sheet-setup.buildings.store' => ['sheet_setup', 'create'], 'admin.sheet-setup.buildings.update' => ['sheet_setup', 'edit'], 'admin.sheet-setup.buildings.destroy' => ['sheet_setup', 'delete'],
             'admin.sheet-setup.floors.generate' => ['sheet_setup', 'create'], 'admin.sheet-setup.rooms.update' => ['sheet_setup', 'edit'], 'admin.sheet-setup.rooms.destroy' => ['sheet_setup', 'delete'],
-            'admin.sheet-setup.statuses.store' => ['sheet_setup', 'create'], 'admin.sheet-setup.statuses.update' => ['sheet_setup', 'edit'], 'admin.sheet-setup.statuses.destroy' => ['sheet_setup', 'delete'],
+            'admin.sheet-setup.statuses.store' => ['sheet_statuses', 'create'], 'admin.sheet-setup.statuses.update' => ['sheet_statuses', 'edit'], 'admin.sheet-setup.statuses.destroy' => ['sheet_statuses', 'delete'],
             'admin.sheet.stays.store' => ['sheet', 'create'], 'admin.sheet.stays.update' => ['sheet', 'edit'], 'admin.sheet.stays.destroy' => ['sheet', 'delete'],
         ] as $route => $expected) {
             $this->assertSame($expected, Permissions::forRoute($route), $route);

@@ -31,7 +31,7 @@ class SheetController extends Controller
     /** Columns the ledger can be sorted by. */
     public const SORTS = ['room', 'guest', 'company', 'stay', 'rent', 'total', 'extras', 'paid', 'due', 'status', 'rooms'];
 
-    public const UI_DEFAULTS = ['map' => true, 'density' => 'comfortable', 'extras' => 'sum'];
+    public const UI_DEFAULTS = ['map' => true, 'density' => 'comfortable', 'extras' => 'sum', 'merge' => false, 'empty' => true];
 
     public function index(Request $request, SheetService $sheet)
     {
@@ -63,12 +63,22 @@ class SheetController extends Controller
         $isToday = $day->isSameDay(today());
 
         $filters = self::filtersFrom($request->query());
+        $ui = array_merge(self::UI_DEFAULTS, UserPreference::read($user, self::AREA, 'ui', []) ?: []);
         $blocks = $selected->flatMap(fn ($b) => collect($sheet->board($b, $day, $stays))->map(fn ($blk) => $blk + ['building' => $b]))->all();
         $base = $sheet->filter($blocks, array_diff_key($filters, ['f' => 1]));
         $visible = $filters['f'] ? $sheet->filter($base, ['f' => $filters['f']]) : $base;
         $matchIds = collect($visible)->flatMap(fn ($b) => collect($b['rooms'])->pluck('room.id'))->flip();
 
-        [$pageBlocks, $pager, $pageOf] = $this->paginate($visible, $request, $sheet, $filters);
+        // "Show empty rooms" off: vacant rooms leave the ledger (blocked rooms stay), unless the person is looking for them
+        if (!$ui['empty'] && $filters['f'] !== 'empty' && $filters['q'] === '') {
+            $visible = collect($visible)->map(function ($b) {
+                $b['rooms'] = array_values(array_filter($b['rooms'], fn ($r) => !empty($r['rows']) || $r['room']->isBlocked()));
+
+                return $b;
+            })->filter(fn ($b) => $b['rooms'])->values()->all();
+        }
+
+        [$pageBlocks, $pager, $pageOf] = $this->paginate($visible, $request, $sheet, $filters, (bool) $ui['merge']);
 
         if ($activeView && self::normalise($filters) != self::normalise($activeView['query'])) {
             $activeView['query'] = self::normalise($filters);
@@ -95,7 +105,7 @@ class SheetController extends Controller
             'views'       => $views,
             'activeView'  => $activeView,
             'everything'  => $this->everythingQuery($user),
-            'ui'          => array_merge(self::UI_DEFAULTS, UserPreference::read($user, self::AREA, 'ui', []) ?: []),
+            'ui'          => $ui,
             'summary'     => $sheet->summary($stays, $day, $roomsTotal),
             'movement'    => $sheet->movement($day),
             'sheet'       => $sheet,
@@ -116,7 +126,7 @@ class SheetController extends Controller
      *
      * @return array{0: array, 1: LengthAwarePaginator, 2: array<int,int>} blocks for this page, the paginator, room id => page number
      */
-    private function paginate(array $visible, Request $request, SheetService $sheet, array $filters): array
+    private function paginate(array $visible, Request $request, SheetService $sheet, array $filters, bool $merge = false): array
     {
         $sorted = $filters['sort'] !== '';
         $entries = [];
@@ -125,9 +135,19 @@ class SheetController extends Controller
                 $entries[] = [$bi, $r + ['floor' => $blk['floor'], 'building' => $blk['building'] ?? null]];
             }
         }
-        if ($sorted) {
+        if ($sorted && $merge) { // one table for every floor
             $entries = $this->sortEntries($entries, $filters['sort'], $filters['dir'] ?: 'asc', $sheet);
+        } elseif ($sorted) { // each floor is sorted on its own and stays in its own block
+            $by = [];
+            foreach ($entries as $e) {
+                $by[$e[0]][] = $e;
+            }
+            $entries = [];
+            foreach ($by as $group) {
+                $entries = array_merge($entries, $this->sortEntries($group, $filters['sort'], $filters['dir'] ?: 'asc', $sheet));
+            }
         }
+        $flat = $sorted && $merge;
         $last = max(1, (int) ceil(count($entries) / self::PER_PAGE));
         $page = min(max(1, (int) $request->query('page', 1)), $last);
 
@@ -142,8 +162,8 @@ class SheetController extends Controller
         }
         $out = [];
         foreach (array_slice($entries, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true) as $i => [$bi, $r]) {
-            if ($sorted) {
-                // sorted lists are flat: no floor headings or floor totals, each room says which floor it is on
+            if ($flat) {
+                // merged sorted lists are flat: no floor headings or floor totals, each room says which floor it is on
                 $out[0] ??= ['floor' => null, 'building' => null, 'rooms' => [], 'last' => false, 'flat' => true, 'sum' => null, 'occupied' => 0, 'pax' => 0, 'due' => 0.0];
                 $out[0]['rooms'][] = $r;
                 continue;

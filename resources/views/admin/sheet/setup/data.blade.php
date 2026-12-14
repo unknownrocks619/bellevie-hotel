@@ -25,6 +25,7 @@
                 <div class="d-flex flex-wrap gap-2 mb-2">
                     @foreach($result['created'] as $k => $n)@if($n)<span class="cs-chip">{{ $labels[$k] ?? $k }}: <b>{{ $n }}</b></span>@endif @endforeach
                 </div>
+                @foreach($result['merged'] ?? [] as $w)<div class="cs-small" style="color:#B45309;"><i class="bi bi-intersect me-1"></i>Treated as one company: {{ $w }}</div>@endforeach
                 @if(array_sum($result['reused']))<div class="cs-small cs-muted mb-1">Already in the system and left as they were: @foreach($result['reused'] as $k => $n)@if($n){{ $n }} {{ strtolower($labels[$k] ?? $k) }}@if(!$loop->last), @endif @endif @endforeach</div>@endif
                 @foreach($result['skipped'] as $w)<div class="cs-small" style="color:#B45309;"><i class="bi bi-exclamation-triangle me-1"></i>Skipped: {{ $w }}</div>@endforeach
                 @foreach($result['warnings'] as $w)<div class="cs-small cs-muted"><i class="bi bi-info-circle me-1"></i>{{ $w }}</div>@endforeach
@@ -46,7 +47,9 @@
                     <span class="cs-chip">Charges: <b>{{ $preview['charges'] }}</b></span>
                     <span class="cs-chip">Factures: <b>{{ $preview['factures'] }}</b></span>
                 </div>
-                @if($preview['companies'])<div class="cs-small cs-muted mb-2">Companies: {{ implode(', ', $preview['companies']) }}</div>@endif
+                @if($preview['companies'])<div class="cs-small cs-muted mb-1">Companies: {{ implode(', ', $preview['companies']) }}</div>@endif
+                @if(!empty($preview['companies_existing']))<div class="cs-small mb-1" style="color:#15803D;"><i class="bi bi-check2-circle me-1"></i>Already in the system, so they are reused and not created again: {{ implode(', ', $preview['companies_existing']) }}</div>@endif
+                @if(!empty($preview['companies_merged']))<div class="cs-small mb-2" style="color:#B45309;"><i class="bi bi-intersect me-1"></i>Spelled differently in the file but treated as one company: {{ implode(' · ', $preview['companies_merged']) }}</div>@endif
                 @if($preview['due_mismatch'])
                     <div class="cs-small mb-2" style="color:#B45309;"><i class="bi bi-exclamation-triangle me-1"></i>{{ count($preview['due_mismatch']) }} guest(s) where the sheet's own AMT DUE differs from what is worked out here (days × rent + extras − paid):
                         <ul class="mb-0">@foreach(array_slice($preview['due_mismatch'], 0, 8) as $m)<li>{{ $m }}</li>@endforeach @if(count($preview['due_mismatch']) > 8)<li>… and {{ count($preview['due_mismatch']) - 8 }} more</li>@endif</ul>

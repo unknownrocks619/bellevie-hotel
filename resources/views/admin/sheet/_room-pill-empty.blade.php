@@ -7,7 +7,7 @@
     ]];
 @endphp
 @if(!$room->isBlocked() && $canCreate && $isToday)
-    <button type="button" class="rs rs-btn" style="{{ $kk->style() }}" data-st-menu="{{ json_encode($menu) }}">{{ $kk->name }}<i class="bi bi-chevron-down"></i></button>
+    <button type="button" class="rs rs-btn" style="{{ $kk->style() }}" data-st-menu="{{ json_encode($menu) }}">{{ $kk->name }}</button>
 @else
     <span class="rs" style="{{ $kk->style() }}">{{ $kk->name }}</span>
 @endif

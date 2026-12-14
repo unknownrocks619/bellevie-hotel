@@ -2,6 +2,7 @@
     use App\Models\Sheet\Stay;
     $me = auth()->user();
     $canEdit   = $me->canRoute('admin.sheet.stays.update');
+    $canStatus = $me->canRoute('admin.sheet.stays.status');
     $canCharge = $me->canRoute('admin.sheet.charges.store');
     $canFact   = $me->canRoute('admin.sheet.factures.store');
     $canPay    = $me->canRoute('admin.sheet.payments.store');
@@ -39,7 +40,7 @@
         <div class="cs-small cs-muted mt-2">{{ $dt($stay->arrival_date) }} → {{ $stay->checked_out_on ? $dt($stay->checked_out_on) : ($stay->planned_departure ? 'plans ' . $dt($stay->planned_departure) : 'open') }} · figures as of {{ $day->format('d/m/Y') }}</div>
     </div>
 
-    @if($canEdit)
+    @if($canStatus)
     <div class="cp-actions">
         @if($stay->status === 'reserved')
             <form method="POST" action="{{ route('admin.sheet.stays.check-in', $stay) }}">@csrf<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn gold"><i class="bi bi-box-arrow-in-right"></i>Guest has arrived</button></form>
