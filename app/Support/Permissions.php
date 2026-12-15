@@ -281,6 +281,7 @@ class Permissions
         'admin.sheet.views.store'           => 'view',   // a user's own saved views and screen preferences
         'admin.sheet.views.destroy'         => 'view',
         'admin.sheet.preferences.update'    => 'view',
+        'admin.sheet.pulse'                 => 'view',   // the open Daily Sheet asks "did the Google Sheet sync change anything?"
         'admin.sheet.companies.payments.store'   => 'payments',
         'admin.sheet.companies.payments.destroy' => 'payment_delete',
         'admin.sheet.companies.payments.proof'   => 'payments',

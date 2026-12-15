@@ -2,10 +2,7 @@
 @if($syncInfo['on'])
 @php
     $canSyncNow = auth()->user()->canRoute('admin.sheet-setup.data.sync.run');
-    $when = collect([$syncInfo['checked'], $syncInfo['ran']])->filter()->map(fn ($t) => \Illuminate\Support\Carbon::parse($t))->sortDesc()->first();
-    $bad = $syncInfo['error'] !== '';
-    $tip = $bad ? 'Last Google Sheet sync failed: ' . $syncInfo['error'] . ($canSyncNow ? ' Click to try again.' : '')
-        : ($when ? 'Google Sheet synced ' . $when->diffForHumans() . ($canSyncNow ? '. Click to sync now.' : '.') : 'Google Sheet connected, not synced yet' . ($canSyncNow ? '. Click to sync now.' : '.'));
+    [$tip, $bad] = \App\Http\Controllers\Admin\Sheet\SheetController::syncTip($syncInfo, $canSyncNow);
 @endphp
 @if($canSyncNow)
     <form method="POST" action="{{ route('admin.sheet-setup.data.sync.run') }}" class="sx-sync-form d-inline-block m-0 align-middle">@csrf<input type="hidden" name="back" value="1"><button class="sx-sync {{ $bad ? 'bad' : '' }}" title="{{ $tip }}" aria-label="Sync with the Google Sheet now"><i class="bi bi-arrow-repeat"></i></button></form>

@@ -41,7 +41,7 @@
     $tone = ['overdue' => 'bad', 'noshow' => 'bad', 'departing' => 'warn', 'checkin' => 'soon', 'expected' => 'soon'];
 @endphp
 
-<div class="cs sx {{ $ui['density'] === 'compact' ? 'sx-compact' : '' }} " id="sxPage" data-date="{{ $day->toDateString() }}">
+<div class="cs sx {{ $ui['density'] === 'compact' ? 'sx-compact' : '' }} " id="sxPage" data-date="{{ $day->toDateString() }}" data-sync-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken() }}">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
         <div id="sxTitle">
             <h1 class="cs-title"><i class="bi bi-grid-3x3-gap" style="color:var(--gold)"></i>Daily Sheet
@@ -83,7 +83,7 @@
     @else
 
     <div class="sx-wrap"><div id="sxMain">
-    @include('admin.sheet._sync-warnings')
+    <div id="sxWarnings">@include('admin.sheet._sync-warnings')</div>
     <div class="cs-card"><div class="cs-kpis k6">
         <div class="cs-kpi"><div class="l"><i class="bi bi-door-closed"></i>Rooms occupied</div><div class="v">{{ $summary['occupied'] }}<span class="cs-muted" style="font-size:.9rem;font-weight:500;"> / {{ $summary['rooms'] }}</span></div><div class="t">{{ $summary['pax'] }} {{ Str::plural('guest', $summary['pax']) }}</div></div>
         <a class="cs-kpi" href="{{ $u(['f' => 'arriving']) }}"><div class="l"><i class="bi bi-box-arrow-in-right"></i>Check-in</div><div class="v">{{ $summary['arrivals'] }}</div></a>
@@ -504,7 +504,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             main.replaceChildren.apply(main, Array.prototype.slice.call(nm.childNodes));
             ['#sxTitle', '#sxDateNav'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o) o.innerHTML = n.innerHTML; });
-            var np = doc.querySelector('#sxPage'); if (np) pageEl.dataset.date = np.dataset.date;
+            var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.date = np.dataset.date; pageEl.dataset.syncToken = np.dataset.syncToken || ''; }
             var nsv = doc.querySelector('#sxSaveView .modal-dialog'), osv = $('#sxSaveView .modal-dialog'); if (nsv && osv) osv.innerHTML = nsv.innerHTML;
             document.title = doc.title || document.title;
             closeMenu();
@@ -631,6 +631,119 @@ document.addEventListener('DOMContentLoaded', function () {
         if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-floor-toggle]')) { e.preventDefault(); toggleFloor(e.target.closest('tbody.sx-fl')); }
     });
     applyFloors(); window.sxApplyFloors = applyFloors;
+
+    // ---- quiet refresh: when the Google Sheet sync changed something, fetch the sheet in the background and patch only what differs
+    // (rows, floor totals, KPI figures, map cells). No loader, no reload; the open guest panel, dialogs, menus and typing are never disturbed.
+    (function () {
+        var pulseUrl = @json(route('admin.sheet.pulse')), working = false, timer = null;
+        var AJAX = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' };
+        function norm(h) { return h.replace(/ flash(?=[" ])/g, '').replace(/ aria-expanded="(true|false)"/g, ''); }
+        function same(a, b) { return norm(a.outerHTML) === norm(b.outerHTML); }
+        function imp(n) { return document.importNode(n, true); }
+        function arr(l) { return Array.prototype.slice.call(l); }
+        function sig(e) { return e.tagName + '#' + e.id + (e.id ? '' : '.' + e.className); }
+        function userBusy() {
+            return document.body.classList.contains('modal-open') || $('.offcanvas.show') || menuEl || inflight || $('.sx-sync.spin') || $('.sx-busy');
+        }
+        function glow(el) {
+            el.classList.add('flash');
+            setTimeout(function () { el.classList.remove('flash'); }, 1800);
+        }
+        function patchRows(ob, nb, stats) {
+            var oc = arr(ob.children), nc = arr(nb.children), changed = [];
+            if (oc.length === nc.length) {
+                nc.forEach(function (n, i) { if (!same(oc[i], n)) { var c = imp(n); oc[i].replaceWith(c); changed.push(c); } });
+            } else {   // a room gained or lost its row: keep every row that is identical, build only the new ones
+                var pool = {};
+                oc.forEach(function (r) { var k = norm(r.outerHTML); (pool[k] = pool[k] || []).push(r); });
+                var built = nc.map(function (n) {
+                    var k = norm(n.outerHTML), hit = pool[k] && pool[k].shift();
+                    if (hit) return hit;
+                    var c = imp(n); changed.push(c); return c;
+                });
+                ob.replaceChildren.apply(ob, built);
+            }
+            changed.forEach(function (r) { if (r.matches('tr.stay, tr.vac')) { stats.rows++; glow(r); } });
+        }
+        function patchLedger(o, n, stats) {
+            var ok = true;
+            ['.sx-sortbar', '.sx-pager'].forEach(function (sel) {
+                var a = $(sel, o), b = $(sel, n);
+                if (!a && !b) return;
+                if (!a || !b) { ok = false; return; }
+                if (!same(a, b)) a.replaceWith(imp(b));
+            });
+            var ot = $('#sxTable', o), nt = $('#sxTable', n);
+            if (!ok || !ot || !nt) { o.replaceWith(imp(n)); stats.full = true; return; }
+            ['thead', 'tfoot'].forEach(function (t) {
+                var a = $(t, ot), b = $(t, nt);
+                if (a && b) { if (!same(a, b)) a.replaceWith(imp(b)); } else if (a || b) { ok = false; }
+            });
+            var ob = $$('tbody', ot), nb = $$('tbody', nt);
+            var tsig = function (tb) { return (tb.className || '').replace(/\bcollapsed\b/, '').trim() + '|' + (tb.dataset.floor || ''); };
+            if (!ok || ob.length !== nb.length || ob.some(function (tb, i) { return tsig(tb) !== tsig(nb[i]); })) {
+                ot.replaceChildren.apply(ot, arr(nt.childNodes).map(imp)); stats.full = true; return;
+            }
+            ob.forEach(function (tb, i) { if (!tb.classList.contains('sx-gapb') && norm(tb.innerHTML) !== norm(nb[i].innerHTML)) patchRows(tb, nb[i], stats); });
+        }
+        function patchMap(o, n) {
+            var skel = function (el) { var c = el.cloneNode(true); $$('[data-cell-room]', c).forEach(function (b) { b.textContent = ''; b.removeAttribute('title'); b.className = ''; }); return c.outerHTML; };
+            if (skel(o) !== skel(n)) { o.replaceWith(imp(n)); return; }
+            var nc = $$('[data-cell-room]', n);
+            $$('[data-cell-room]', o).forEach(function (b, i) { if (!same(b, nc[i])) { var c = imp(nc[i]); b.replaceWith(c); glow(c); } });
+        }
+        function patchMain(nm, stats) {
+            var oc = arr(main.children), nc = arr(nm.children);
+            if (oc.length !== nc.length || oc.some(function (e, i) { return sig(e) !== sig(nc[i]); })) { main.replaceChildren.apply(main, nc.map(imp)); stats.full = true; return; }
+            oc.forEach(function (o, i) {
+                var n = nc[i];
+                if (o.id === 'sxLoader' || same(o, n)) return;
+                var f = $('#sxFilter', o);
+                if (f) { if (!f.contains(document.activeElement)) o.replaceWith(imp(n)); return; }  // never under the person typing or choosing a filter
+                if (o.id === 'sxLedger') patchLedger(o, n, stats);
+                else if (o.id === 'sxMapCard') patchMap(o, n);
+                else if (o.tagName === 'DETAILS') {   // keep it open or closed as the person left it
+                    var ob = $('tbody', o), nb = $('tbody', n), os = $('summary', o), ns = $('summary', n);
+                    if (ob && nb) ob.innerHTML = nb.innerHTML;
+                    if (os && ns && os.innerHTML !== ns.innerHTML) os.innerHTML = ns.innerHTML;
+                } else o.replaceWith(imp(n));
+            });
+        }
+        function refresh() {
+            return fetch(location.href, { headers: AJAX, credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+                if (!r.ok || (r.redirected && !/\/admin\/sheet/.test(r.url))) throw 0;
+                return r.text();
+            }).then(function (h) {
+                var doc = new DOMParser().parseFromString(h, 'text/html'), nm = doc.querySelector('#sxMain');
+                if (!nm || userBusy()) return false;     // not now: the token stays as it was, so the next tick tries again
+                var stats = { rows: 0, full: false };
+                patchMain(nm, stats);
+                var nt = doc.querySelector('#sxTitle'), ot = $('#sxTitle');
+                if (nt && ot && ot.innerHTML !== nt.innerHTML) ot.innerHTML = nt.innerHTML;
+                var np = doc.querySelector('#sxPage'); if (np) pageEl.dataset.syncToken = np.dataset.syncToken || '';
+                if (window.sxApplyFloors) window.sxApplyFloors();
+                if ((stats.rows || stats.full) && window.appToast) appToast(stats.rows ? 'Updated from the Google Sheet: ' + stats.rows + (stats.rows === 1 ? ' room' : ' rooms') : 'Updated from the Google Sheet', 'success');
+                return true;
+            });
+        }
+        function tick() {
+            if (document.hidden || working || userBusy()) return;
+            working = true;
+            fetch(pulseUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+                if (!r.ok || r.redirected) throw 0;
+                return r.json();
+            }).then(function (j) {
+                var ic = $('.sx-sync');
+                if (ic && j.tip) { ic.title = j.tip; if (ic.tagName === 'SPAN') ic.setAttribute('aria-label', j.tip); ic.classList.toggle('bad', !!j.bad); }
+                if (!j.on) return;
+                if (!pageEl.dataset.syncToken) { pageEl.dataset.syncToken = j.token; return; }
+                if (j.token !== pageEl.dataset.syncToken) return refresh();
+            }).catch(function () { clearInterval(timer); }).then(function () { working = false; });   // signed out or offline: stop asking
+        }
+        timer = setInterval(tick, 15000);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
+        window.sxQuietRefresh = refresh;   // for tests
+    })();
 
     var pm = $('#sxPrefMap'), pc = $('#sxPrefCompact'), ps = $('#sxPrefSplit'), pe = $('#sxPrefEmpty'), pg = $('#sxPrefMerge');
     if (pe) pe.addEventListener('change', function () { busy(true); pref({ empty: pe.checked }).then(function () { load(location.href, { noPush: true }); }); });

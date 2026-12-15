@@ -59,6 +59,7 @@ Route::delete('/sheet/setup/statuses/{status}', [StatusController::class, 'destr
 Route::get('/sheet', [SheetController::class, 'index'])->name('sheet.index');
 Route::post('/sheet/views', [SheetViewController::class, 'store'])->name('sheet.views.store');
 Route::delete('/sheet/views/{view}', [SheetViewController::class, 'destroy'])->name('sheet.views.destroy');
+Route::get('/sheet/pulse', [SheetController::class, 'pulse'])->name('sheet.pulse');
 Route::post('/sheet/preferences', [SheetViewController::class, 'preferences'])->name('sheet.preferences.update');
 Route::get('/sheet/rooms/{room}/history', [RoomHistoryController::class, 'show'])->name('sheet.rooms.history');
 Route::get('/sheet/rooms/{room}/history.csv', [RoomHistoryController::class, 'csv'])->name('sheet.rooms.history.csv');

@@ -764,4 +764,52 @@ class SheetSyncTest extends TestCase
         $this->assertNull($this->sync());
         $this->assertSame('Rita Sharma', Setting::get('sheet_last_editor'));
     }
+
+    // ---- quiet refresh of the open Daily Sheet
+
+    public function test_the_pulse_token_moves_only_when_a_sync_changed_something(): void
+    {
+        $u = $this->admin();
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $first = $this->act($u)->getJson(route('admin.sheet.pulse'))->assertOk()->json();
+        $this->assertTrue($first['on']);
+
+        $this->sync();
+        $after = $this->act($u)->getJson(route('admin.sheet.pulse'))->json('token');
+        $this->assertNotSame($first['token'], $after, 'a sync that changed rows moves the token');
+
+        $this->assertNull($this->sync()); // the same file: nothing to apply
+        $this->assertSame($after, $this->act($u)->getJson(route('admin.sheet.pulse'))->json('token'));
+
+        $this->sheet([101 => $this->guest('ALPHA GUEST'), 102 => $this->guest('BETA GUEST')]);
+        $this->sync();
+        $this->assertNotSame($after, $this->act($u)->getJson(route('admin.sheet.pulse'))->json('token'));
+    }
+
+    public function test_the_pulse_carries_the_icon_text_and_needs_only_the_view_permission(): void
+    {
+        Setting::set('sheet_sync_checked_at', now()->subMinutes(3)->toDateTimeString(), 'sheet');
+        $viewer = $this->admin('staff', ['sheet.view']);
+        $j = $this->act($viewer)->getJson(route('admin.sheet.pulse'))->assertOk()->json();
+        $this->assertSame('Google Sheet synced 3 minutes ago.', $j['tip']);
+        $this->assertFalse($j['bad']);
+        $this->act($this->admin('staff', ['rooms.view']))->getJson(route('admin.sheet.pulse'))->assertForbidden();
+
+        Setting::set('sheet_sync_error', 'Google refused access.', 'sheet');
+        $bad = $this->act($this->admin())->getJson(route('admin.sheet.pulse'))->json();
+        $this->assertTrue($bad['bad']);
+        $this->assertStringContainsString('Google refused access.', $bad['tip']);
+    }
+
+    public function test_the_page_carries_the_token_and_the_polling_hook(): void
+    {
+        $b = Building::create(['name' => 'BV' . uniqid()]);
+        $b->floors()->create(['number' => 1])->rooms()->create(['building_id' => $b->id, 'number' => '9201']);
+        $u = $this->admin();
+        $html = $this->act($u)->get(route('admin.sheet.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-sync-token="' . \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken() . '"', $html);
+        $this->assertStringContainsString('id="sxWarnings"', $html);
+        $this->assertStringContainsString(json_encode(route('admin.sheet.pulse')), $html);
+        $this->assertStringContainsString('window.sxQuietRefresh', $html);
+    }
 }

@@ -29,7 +29,7 @@ use Throwable;
  * One-way sync: the client's Google Sheet → the Client Sheet. See docs/superpowers/specs/2026-12-15-google-sheet-sync-design.md.
  *
  * A row is identified by building (tab) + room number + arrival date. A field is only applied when the SHEET's value changed since
- * the last sync (or the stay is new / adopted), so a correction made by staff in the system is not undone every five minutes;
+ * the last sync (or the stay is new / adopted), so a correction made by staff in the system is not undone every three minutes;
  * the next time the sheet changes that field the sheet wins. Rows that vanish: after a check-out they just leave the room empty;
  * without check-out information the stay is kept and a warning is raised. Every change is written to cs_sync_changes.
  */
@@ -148,7 +148,7 @@ class SheetSync
         return !empty($this->editor['at']) ? Carbon::parse($this->editor['at'])->setTimezone(config('app.timezone')) : null;
     }
 
-    /** The same failure over and over (Google down, wrong sharing) is one run with a repeat counter, not one per five minutes. */
+    /** The same failure over and over (Google down, wrong sharing) is one run with a repeat counter, not one per three minutes. */
     private function dedupe(SyncRun $run): void
     {
         $prev = SyncRun::query()->where('id', '<', $run->id)->orderByDesc('id')->first();

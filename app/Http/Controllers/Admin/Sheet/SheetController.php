@@ -108,7 +108,7 @@ class SheetController extends Controller
             'ui'          => $ui,
             'summary'     => $sheet->summary($stays, $day, $roomsTotal),
             'movement'    => $sheet->movement($day),
-            'syncInfo'    => ['on' => Setting::get('sheet_google_id', '') !== '', 'checked' => Setting::get('sheet_sync_checked_at', ''), 'error' => (string) Setting::get('sheet_sync_error', ''), 'editor' => (string) Setting::get('sheet_last_editor', ''), 'edited_at' => Setting::get('sheet_last_edited_at', ''), 'ran' => \App\Models\Sheet\SyncRun::where('status', 'ok')->latest('id')->value('started_at')],
+            'syncInfo'    => self::syncInfo(),
             'sheet'       => $sheet,
             'syncWarnings' => \App\Models\Sheet\SyncWarning::open()->whereHas('stay', fn ($q) => $q->whereIn('status', ['reserved', 'in_house']))->with(['stay.room.building', 'stay.company'])->orderBy('raised_at')->get(),
             'hotel'       => Setting::get('hotel_name', 'Bellevie Hotel'),
@@ -308,5 +308,40 @@ class SheetController extends Controller
         } catch (\Throwable) {
             return today();
         }
+    }
+
+    /** What the sync icon and the header line need (also served by pulse()). */
+    public static function syncInfo(): array
+    {
+        return ['on' => Setting::get('sheet_google_id', '') !== '', 'checked' => Setting::get('sheet_sync_checked_at', ''), 'error' => (string) Setting::get('sheet_sync_error', ''), 'editor' => (string) Setting::get('sheet_last_editor', ''), 'edited_at' => Setting::get('sheet_last_edited_at', ''), 'ran' => \App\Models\Sheet\SyncRun::where('status', 'ok')->latest('id')->value('started_at')];
+    }
+
+    /** Hover text of the sync icon and whether it is in its "failed" state. @return array{0: string, 1: bool} */
+    public static function syncTip(array $info, bool $canSyncNow): array
+    {
+        $when = collect([$info['checked'], $info['ran']])->filter()->map(fn ($t) => Carbon::parse($t))->sortDesc()->first();
+        $bad = $info['error'] !== '';
+        $tip = $bad ? 'Last Google Sheet sync failed: ' . $info['error'] . ($canSyncNow ? ' Click to try again.' : '')
+            : ($when ? 'Google Sheet synced ' . $when->diffForHumans() . ($canSyncNow ? '. Click to sync now.' : '.') : 'Google Sheet connected, not synced yet' . ($canSyncNow ? '. Click to sync now.' : '.'));
+
+        return [$tip, $bad];
+    }
+
+    /**
+     * Polled by the open Daily Sheet every few seconds: a cheap "did the Google Sheet sync change anything?" answer.
+     * The token moves when a sync wrote a change or the sheet's last editor changed; the page then fetches itself once and patches only
+     * the rows that differ. Also carries the icon's hover text so "synced 3 minutes ago" does not go stale on a page left open.
+     */
+    public function pulse(Request $request)
+    {
+        $info = self::syncInfo();
+        [$tip, $bad] = self::syncTip($info, $request->user()->canRoute('admin.sheet-setup.data.sync.run'));
+
+        return response()->json(['token' => self::pulseToken(), 'tip' => $tip, 'bad' => $bad, 'on' => $info['on']])->header('Cache-Control', 'no-store');
+    }
+
+    public static function pulseToken(): string
+    {
+        return (\App\Models\Sheet\SyncChange::max('id') ?? 0) . '|' . Setting::get('sheet_last_edited_at', '');
     }
 }
