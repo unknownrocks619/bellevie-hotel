@@ -3,6 +3,8 @@
 @section('content')
 @include('admin.sheet._ui')
 @include('admin.sheet._company-ui')
+@include('admin.invoices._ui')
+@include('admin.bookings._email-composer-js')
 @php
     $me = auth()->user();
     $sortLink = fn (string $key, string $label, array $f, array $natural, string $route, array $args = []) => \App\Support\SheetUi::sortLink($key, $label, $f, $natural, $route, $args);
@@ -13,6 +15,13 @@
     $canDelPay = $me->canRoute('admin.sheet.companies.payments.destroy');
     $canExport = $me->canRoute('admin.sheet.companies.csv');
     $canPrint = $me->canRoute('admin.sheet.companies.print');
+    // Invoicing from the statement: the same collated invoice the Invoices menu makes, so its own permissions apply.
+    $canInvoice = $me->canRoute('admin.invoices.collate') && $company->collates();
+    $canInvView = $me->canRoute('admin.invoices.show');
+    $canInvPdf = $me->canRoute('admin.invoices.pdf');
+    $canInvEmail = $me->canRoute('admin.invoices.email-composer');
+    $canNrm = $me->canRoute('admin.invoices.normalisee');
+    $mailer = app(\App\Services\InvoiceMailer::class);
     $natural = \App\Http\Controllers\Admin\Sheet\CompanyStatementController::STAY_SORTS;
     $isToday = $asOf->isSameDay(today());
     $owed = round($owing->sum(fn ($r) => $r['fig']['due']), 2);
@@ -20,7 +29,10 @@
     $bucketTotal = array_sum($sum['buckets']);
     $keep = request()->except(['page', 'restore']);
     $tabUrl = fn ($s) => route('admin.sheet.companies.show', [$company] + array_merge($keep, ['status' => $s]));
-    $filtered = $f['q'] !== '' || $f['building'] !== '' || $f['from'] !== '' || $f['to'] !== '' || $f['status'] !== 'unsettled' || !$isToday;
+    $filtered = $f['q'] !== '' || $f['building'] !== '' || $f['from'] !== '' || $f['to'] !== '' || $f['period'] !== '' || $f['status'] !== 'unsettled' || !$isToday;
+    $canPick = ($canPay || $canInvoice) && $isToday;
+    $invColors = ['paid' => 'green', 'part' => 'amber', 'unpaid' => 'red'];
+    $invLabels = ['paid' => 'Paid', 'part' => 'Part paid', 'unpaid' => 'Unpaid'];
     $maxCollected = max(1, collect($collected)->max('amount'));
     $pct = $sum['billed'] > 0 ? min(100, round($sum['paid'] / $sum['billed'] * 100)) : 0;
     $type = \App\Models\Company::INVOICE_TYPES[$company->invoice_type] ?? null;
@@ -36,6 +48,7 @@
             <a href="{{ route('admin.sheet.companies.index', ['restore' => 1]) }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back</a>
             @if($canExport)<a href="{{ route('admin.sheet.companies.csv', [$company] + $keep) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>@endif
             @if($canPrint)<a href="{{ route('admin.sheet.companies.print', [$company] + $keep) }}" target="_blank" class="cs-btn"><i class="bi bi-printer"></i>Print statement</a>@endif
+            @if($canInvoice && $isToday && count($invoiceStayIds))<button type="button" class="cs-btn dark" data-collate data-company="{{ $company->id }}" data-company-name="{{ $company->name }}" data-stays='@json($invoiceStayIds)' title="Invoice the stays in the list below"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
             @if($canPay && $isToday && $owed > 0.004)<button type="button" class="cs-btn gold" id="cpPayAll" data-bs-toggle="modal" data-bs-target="#paymentModal"><i class="bi bi-cash-coin"></i>Record payment</button>@endif
         </div>
     </div>
@@ -72,6 +85,48 @@
         </div></div>
     </div>
 
+    @if($canInvView && $invoices->isNotEmpty())
+    <div class="cs-card" id="cpInvoices">
+        <div class="cs-h"><h2><i class="bi bi-receipt"></i>Invoices to {{ $company->name }}</h2></div>
+        <div style="overflow-x:auto;"><table class="cs-t2" style="min-width:980px;">
+            <thead><tr><th>Invoice</th><th>Period</th><th class="c">Stays</th><th>Issued</th><th class="r">Total</th><th class="r">Paid</th><th class="r">Balance</th><th>Normalisée</th><th>Sent</th><th></th></tr></thead>
+            <tbody>
+            @foreach($invoices as $iv)
+                @php $ps = $iv->paidSummary(); $why = $canInvEmail ? $mailer->blocker($iv) : 'You can\'t email invoices.'; @endphp
+                <tr>
+                    <td class="fw-semibold"><a href="{{ route('admin.invoices.show', $iv) }}" class="text-decoration-none">{{ $iv->number }}</a> <span class="cs-pill {{ $invColors[$ps['status']] }} ms-1">{{ $invLabels[$ps['status']] }}</span></td>
+                    <td>{{ $iv->period_from?->format('M Y') }}{{ $iv->period_to && $iv->period_from && !$iv->period_to->isSameMonth($iv->period_from) ? ' – ' . $iv->period_to->format('M Y') : '' }}</td>
+                    <td class="c">{{ $iv->stays_count + $iv->bookings_count }}</td>
+                    <td>{{ $iv->issue_date?->format('d/m/Y') }}</td>
+                    <td class="r">{{ $m($iv->total) }}</td><td class="r">{{ $m($ps['paid']) }}</td>
+                    <td class="r fw-bold" style="color:{{ $dueColor($ps['balance']) }}">{{ $m($ps['balance']) }}</td>
+                    <td>
+                        @if($iv->normalisee_number)<span class="fw-semibold" style="color:#15803D;"><i class="bi bi-patch-check-fill me-1"></i>{{ $iv->normalisee_number }}</span>
+                        @elseif($canNrm && !$iv->normaliseeBlocker())<button type="button" class="cs-btn sm" data-nrm data-action="{{ route('admin.invoices.normalisee', $iv) }}" data-title="Normalisée number for {{ $iv->number }}"><i class="bi bi-patch-check"></i>Send to Normalisée</button>
+                        @elseif($canNrm)<span class="cs-small cs-muted" title="An invoice is sent to Normalisée only after a payment is recorded">Needs a payment first</span>
+                        @else<span class="cs-muted">–</span>@endif
+                    </td>
+                    <td class="cs-small">@if($iv->emails->isNotEmpty())<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-sent-toggle="{{ $iv->id }}"><i class="bi bi-envelope-check me-1"></i>{{ $iv->emails->count() }} sent</button>@else<span class="cs-muted">Not sent</span>@endif</td>
+                    <td class="r text-nowrap">
+                        <a href="{{ route('admin.invoices.show', $iv) }}" target="_blank" class="cs-btn sm icon" title="Open / print" aria-label="Open or print {{ $iv->number }}"><i class="bi bi-printer"></i></a>
+                        @if($canInvPdf)<a href="{{ route('admin.invoices.pdf', $iv) }}" class="cs-btn sm icon" title="Download PDF" aria-label="Download PDF of {{ $iv->number }}"><i class="bi bi-file-earmark-pdf"></i></a>@endif
+                        @if($canInvEmail)<button type="button" class="cs-btn sm icon" @if($why) disabled title="{{ $why }}" @else title="Email invoice" data-invoice-email="{{ route('admin.invoices.email-composer', $iv) }}" @endif aria-label="Email {{ $iv->number }}"><i class="bi bi-envelope-paper"></i></button>@endif
+                    </td>
+                </tr>
+                @if($iv->emails->isNotEmpty())
+                <tr class="d-none" data-sent-row="{{ $iv->id }}"><td colspan="10" style="background:#F7F8FA;">
+                    <div class="cs-small fw-semibold mb-1">What was sent for {{ $iv->number }}</div>
+                    @foreach($iv->emails as $em)
+                        <div class="cs-small d-flex flex-wrap gap-2 py-1"><span>{{ $em->created_at->format('d/m/Y H:i') }}</span><span>to <b>{{ \App\Support\Contact::email($em->to_address) }}</b></span><span class="cs-muted">by {{ $em->user?->name ?? 'unknown' }}</span><span class="cs-muted">“{{ \Illuminate\Support\Str::limit($em->subject, 60) }}”</span><a href="{{ route('admin.invoices.emails.show', [$iv, $em]) }}" target="_blank" rel="noopener">View email</a></div>
+                    @endforeach
+                </td></tr>
+                @endif
+            @endforeach
+            </tbody>
+        </table></div>
+    </div>
+    @endif
+
     <div class="cs-card">
         <div class="cp-tabs">
             @foreach($statuses as $key => $label)<a href="{{ $tabUrl($key) }}" class="cp-tab {{ $f['status'] === $key ? 'on' : '' }}">{{ $label }} <b>{{ $counts[$key] }}</b></a>@endforeach
@@ -80,6 +135,7 @@
             <input type="hidden" name="status" value="{{ $f['status'] }}"><input type="hidden" name="sort" value="{{ $f['sort'] }}"><input type="hidden" name="dir" value="{{ $f['dir'] }}">
             <div style="flex:1 1 200px"><label for="cpQ">Search</label><input id="cpQ" name="q" value="{{ $f['q'] }}" class="form-control" placeholder="Guest, room or facture"></div>
             <div><label>Building</label><select name="building" class="form-select" onchange="this.form.submit()"><option value="">All</option>@foreach($buildings as $b)<option value="{{ $b->id }}" @selected($f['building'] === (string) $b->id)>{{ $b->name }}</option>@endforeach</select></div>
+            <div><label for="cpPeriod">Stays in</label><select id="cpPeriod" name="period" class="form-select" onchange="this.form.submit()"><option value="">Any time</option>@foreach($periods as $pk => $pl)<option value="{{ $pk }}" @selected($f['period'] === (string) $pk)>{{ $pl }}</option>@endforeach</select></div>
             <div><label>Arrived from</label><input type="date" name="from" value="{{ $f['from'] }}" class="form-control" onchange="this.form.submit()"></div>
             <div><label>Arrived to</label><input type="date" name="to" value="{{ $f['to'] }}" class="form-control" onchange="this.form.submit()"></div>
             <div><label>As of</label><input type="date" name="date" value="{{ $asOf->toDateString() }}" max="{{ today()->toDateString() }}" class="form-control" onchange="this.form.submit()"></div>
@@ -87,10 +143,13 @@
             @if($filtered)<a href="{{ route('admin.sheet.companies.show', $company) }}" class="cs-btn" style="height:34px">Clear</a>@endif
         </form>
 
-        @if($canPay && $isToday)
+        @if($canPick)
         <div id="cpSelBar" class="d-none align-items-center justify-content-between gap-3 px-3 py-2" style="background:#FFFBEB;border-top:1px solid var(--line);border-bottom:1px solid var(--line);">
             <span class="cs-small"><b id="cpSelN">0</b> stays selected · owed <b id="cpSelDue">0.00</b></span>
-            <button type="button" class="cs-btn gold sm" id="cpPaySel"><i class="bi bi-cash-coin"></i>Record payment for selected</button>
+            <span class="d-flex gap-2">
+                @if($canInvoice)<button type="button" class="cs-btn dark sm" id="cpInvSel" data-collate data-company="{{ $company->id }}" data-company-name="{{ $company->name }}"><i class="bi bi-receipt"></i>Generate invoice for selected</button>@endif
+                @if($canPay)<button type="button" class="cs-btn gold sm" id="cpPaySel"><i class="bi bi-cash-coin"></i>Record payment for selected</button>@endif
+            </span>
         </div>
         @endif
 
@@ -99,7 +158,7 @@
         @else
         <div style="overflow-x:auto;"><table class="cs-t2">
             <thead><tr>
-                @if($canPay && $isToday)<th style="width:34px"></th>@endif
+                @if($canPick)<th style="width:34px"><input type="checkbox" class="form-check-input" id="cpPickAll" aria-label="Select every stay on this page"></th>@endif
                 <th>{!! $sortLink('guest', 'Guest', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
                 <th>{!! $sortLink('room', 'Room', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
                 <th>{!! $sortLink('from', 'From', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
@@ -115,9 +174,11 @@
             <tbody>
             @foreach($rows as $r)
                 @php $s = $r['stay']; $fg = $r['fig']; @endphp
-                <tr data-stay="{{ $s->id }}" data-due="{{ $fg['due'] > 0.004 ? round($fg['due'], 2) : 0 }}">
-                    @if($canPay && $isToday)<td>@if($fg['due'] > 0.004)<input type="checkbox" class="form-check-input cp-pick" aria-label="Select {{ $s->guest_name }}">@endif</td>@endif
-                    <td class="fw-semibold">{{ $s->guest_name }}@if($s->status === 'in_house')<span class="cs-pill green ms-2">In house</span>@endif</td>
+                <tr data-stay="{{ $s->id }}" data-due="{{ $fg['due'] > 0.004 ? round($fg['due'], 2) : 0 }}" data-invoiced="{{ $r['invoice'] ? 1 : 0 }}">
+                    @if($canPick)<td>@if(($canPay && $fg['due'] > 0.004) || ($canInvoice && !$r['invoice']))<input type="checkbox" class="form-check-input cp-pick" aria-label="Select {{ $s->guest_name }}">@endif</td>@endif
+                    <td class="fw-semibold">{{ $s->guest_name }}@if($s->status === 'in_house')<span class="cs-pill green ms-2">In house</span>@endif
+                        @if($r['invoice'])<div class="mt-1">@if($canInvView)<a href="{{ route('admin.invoices.show', $r['invoice']) }}" class="cs-pill navy text-decoration-none" title="Billed on this invoice">@else<span class="cs-pill navy">@endif<i class="bi bi-receipt"></i>Invoiced · {{ $r['invoice']->number }}@if($canInvView)</a>@else</span>@endif
+                            @if($r['invoiced_amount'] !== null && abs($r['invoiced_amount'] - $fg['total']) > 0.004)<span class="cs-small cs-muted ms-1" title="The amount changed after the invoice was issued">invoiced {{ $m($r['invoiced_amount']) }}</span>@endif</div>@endif</td>
                     <td>{{ $s->room->number }} <span class="cs-muted">{{ $s->room->building->tabLabel() }}</span></td>
                     <td>{{ $s->arrival_date->format('d/m/Y') }}</td><td>{{ $s->countedUntil($asOf)->format('d/m/Y') }}</td>
                     <td class="c">{{ $fg['days'] }}</td><td class="r">{{ $m($s->rate) }}</td>
@@ -129,11 +190,12 @@
                 </tr>
             @endforeach
             </tbody>
-            <tfoot><tr><td colspan="{{ ($canPay && $isToday) ? 7 : 6 }}" class="fw-semibold">{{ $shown['stays'] }} {{ $shown['stays'] === 1 ? 'stay' : 'stays' }} shown</td><td class="r fw-semibold">{{ $m($shown['billed']) }}</td><td class="r fw-semibold">{{ $m($shown['paid']) }}</td><td class="r fw-bold">{{ $m($shown['outstanding'] - $shown['credit']) }}</td><td colspan="2"></td></tr></tfoot>
+            <tfoot><tr><td colspan="{{ $canPick ? 7 : 6 }}" class="fw-semibold">{{ $shown['stays'] }} {{ $shown['stays'] === 1 ? 'stay' : 'stays' }} shown</td><td class="r fw-semibold">{{ $m($shown['billed']) }}</td><td class="r fw-semibold">{{ $m($shown['paid']) }}</td><td class="r fw-bold">{{ $m($shown['outstanding'] - $shown['credit']) }}</td><td colspan="2"></td></tr></tfoot>
         </table></div>
         @if($rows->hasPages())<div class="p-3">{{ $rows->links() }}</div>@endif
         @endif
     </div>
+
 
     @if($payments->isNotEmpty())
     <div class="cs-card">
@@ -143,7 +205,7 @@
             <tbody>@foreach($payments as $p)
                 <tr>
                     <td>{{ $p->paid_on->format('d/m/Y') }}</td><td>{{ $p->methodLabel() }}</td>
-                    <td class="cs-small">{{ collect([$p->reference, $p->bank_name, $p->account_holder])->filter()->unique()->implode(' · ') }}@if($p->hasProof()) <a href="{{ route('admin.sheet.companies.payments.proof', [$company, $p]) }}" target="_blank" rel="noopener" class="ms-1"><i class="bi bi-paperclip"></i>Proof</a>@endif</td>
+                    <td class="cs-small">@if($p->invoice)<span class="cs-pill navy me-1"><i class="bi bi-receipt"></i>{{ $p->invoice->number }}</span>@endif{{ collect([$p->reference, $p->bank_name, $p->account_holder])->filter()->unique()->implode(' · ') }}@if($p->hasProof()) <a href="{{ route('admin.sheet.companies.payments.proof', [$company, $p]) }}" target="_blank" rel="noopener" class="ms-1"><i class="bi bi-paperclip"></i>Proof</a>@endif</td>
                     <td class="cs-small">@foreach($p->allocations as $a){{ $a->stay?->guest_name }} <span class="cs-muted">({{ $m($a->amount) }})</span>@if(!$loop->last) · @endif @endforeach</td>
                     <td class="r fw-semibold">{{ $m($p->amount) }}</td>
                     <td class="r">@if($canDelPay)<button type="submit" form="csDel{{ $p->id }}" class="cs-btn sm icon danger" aria-label="Remove payment"><i class="bi bi-trash"></i></button>@endif</td>
@@ -156,32 +218,59 @@
     @endforeach @endif
     @endif
 </div>
+@if($canNrm)
+@include('admin.invoices._nrm-modal')
+@endif
 @if($canPay && $isToday && $owed > 0.004)
-@include('admin.bookings._payment-modal', ['payAction' => route('admin.sheet.companies.payments.store', $company), 'payRef' => $company->name, 'payWhat' => 'everything due', 'balance' => $owed, 'currency' => $currency, 'payExtra' => 'admin.sheet._pay-spread', 'rows' => $owing])
+@include('admin.bookings._payment-modal', ['payAction' => route('admin.sheet.companies.payments.store', $company), 'payRef' => $company->name, 'payWhat' => 'everything due', 'balance' => $owed, 'currency' => $currency, 'payExtra' => 'admin.sheet._pay-spread', 'rows' => $owing, 'openInvoices' => $openInvoices, 'stayInvoice' => $stayInvoice])
+@endif
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var picks = Array.prototype.slice.call(document.querySelectorAll('.cp-pick')), bar = document.getElementById('cpSelBar');
+    var invBtn = document.getElementById('cpInvSel');
     function refresh() {
-        var on = picks.filter(function (c) { return c.checked; }), due = 0;
-        on.forEach(function (c) { var tr = c.closest('tr'); due += parseFloat(tr.dataset.due); tr.classList.add('sel'); });
+        var on = picks.filter(function (c) { return c.checked; }), due = 0, ids = [];
+        on.forEach(function (c) { var tr = c.closest('tr'); due += parseFloat(tr.dataset.due); ids.push(parseInt(tr.dataset.stay, 10)); tr.classList.add('sel'); });
         picks.forEach(function (c) { if (!c.checked) c.closest('tr').classList.remove('sel'); });
+        if (invBtn) invBtn.dataset.stays = JSON.stringify(ids);   // read by the invoice dialog when it opens
         if (!bar) return;
         bar.classList.toggle('d-none', !on.length); bar.classList.toggle('d-flex', !!on.length);
         document.getElementById('cpSelN').textContent = on.length; document.getElementById('cpSelDue').textContent = due.toFixed(2);
     }
     picks.forEach(function (c) { c.addEventListener('change', refresh); });
+    // Header box: ticks / unticks every selectable stay on the page
+    var all = document.getElementById('cpPickAll');
+    function syncAll() {
+        if (!all) return;
+        var n = picks.filter(function (c) { return c.checked; }).length;
+        all.checked = picks.length > 0 && n === picks.length; all.indeterminate = n > 0 && n < picks.length; all.disabled = picks.length === 0;
+    }
+    if (all) all.addEventListener('change', function () { picks.forEach(function (c) { c.checked = all.checked; }); refresh(); syncAll(); });
+    picks.forEach(function (c) { c.addEventListener('change', syncAll); });
+    syncAll();
     var btn = document.getElementById('cpPaySel');
     if (btn) btn.addEventListener('click', function () {
         var chosen = {}, total = 0;
-        picks.forEach(function (c) { if (c.checked) { var tr = c.closest('tr'); chosen[tr.dataset.stay] = parseFloat(tr.dataset.due); total += parseFloat(tr.dataset.due); } });
+        picks.forEach(function (c) { if (c.checked) { var tr = c.closest('tr'), d = parseFloat(tr.dataset.due); if (d > 0) { chosen[tr.dataset.stay] = d; total += d; } } });
         var modal = document.getElementById('paymentModal'), amount = document.getElementById('pmAmount');
+        if (!modal) return;
+        var sel = document.getElementById('spInvoice'); if (sel) { sel.value = ''; sel.dispatchEvent(new Event('change', {bubbles: true})); }
         modal.querySelectorAll('input[name^="apply["]').forEach(function (i) {
             var id = i.name.match(/\[(\d+)\]/)[1]; i.value = chosen[id] ? chosen[id].toFixed(2) : ''; i.dispatchEvent(new Event('input', {bubbles: true}));
         });
         amount.value = total.toFixed(2); amount.dispatchEvent(new Event('input', {bubbles: true}));
         bootstrap.Modal.getOrCreateInstance(modal).show();
     });
+    document.querySelectorAll('[data-sent-toggle]').forEach(function (b) {
+        b.addEventListener('click', function () { var r = document.querySelector('[data-sent-row="' + b.dataset.sentToggle + '"]'); if (r) r.classList.toggle('d-none'); });
+    });
+    document.querySelectorAll('[data-invoice-email]').forEach(function (b) { b.addEventListener('click', function () { bmOpenComposer(b.dataset.invoiceEmail, b); }); });
+    @if(session('open_invoice_email') && $canInvEmail)
+    bmOpenComposer(@json(route('admin.invoices.email-composer', session('open_invoice_email'))));
+    @endif
 });
 </script>
+@if($canInvoice)
+@include('admin.invoices._collate-modal', ['lockCompany' => $company, 'collateCompany' => null])
 @endif
 @endsection

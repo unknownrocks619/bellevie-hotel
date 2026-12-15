@@ -36,7 +36,11 @@ window.bmInitComposer = function (form) {
 window.bmOpenComposer = function (url, trigger) {
     if (trigger) trigger.classList.add('disabled');
     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(function (r) {
+            if (r.ok) return r.text();
+            // a refusal (422) carries the reason, e.g. "The company has no email address"
+            return r.json().catch(function () { return {}; }).then(function (j) { var e = new Error(r.status); e.reason = r.status === 422 ? j.message : ''; throw e; });
+        })
         .then(function (html) {
             var holder = document.getElementById('bmComposerHolder');
             if (!holder) { holder = document.createElement('div'); holder.id = 'bmComposerHolder'; document.body.appendChild(holder); }
@@ -47,7 +51,7 @@ window.bmOpenComposer = function (url, trigger) {
             window.bmInitComposer(modal.querySelector('.bm-form'));
             bootstrap.Modal.getOrCreateInstance(modal).show();
         })
-        .catch(function () { appAlert('Could not open the email composer. Please try again.'); })
+        .catch(function (e) { appAlert((e && e.reason) || 'Could not open the email composer. Please try again.'); })
         .finally(function () { if (trigger) trigger.classList.remove('disabled'); });
 };
 </script>

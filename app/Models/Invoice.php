@@ -131,6 +131,41 @@ class Invoice extends Model
         return $this->belongsToMany(Booking::class, 'invoice_booking')->withPivot('amount')->withTimestamps();
     }
 
+    /** Daily-sheet stays billed on this (collated) invoice, with the amount each had when it was issued. */
+    public function stays(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(\App\Models\Sheet\Stay::class, 'invoice_stay')->withPivot('amount')->withTimestamps();
+    }
+
+    /**
+     * What each sheet stay on this invoice still has to pay against it: the amount invoiced minus everything the stay
+     * has received so far (stay_id => remaining).
+     */
+    public function stayRemaining(): \Illuminate\Support\Collection
+    {
+        $this->loadMissing('stays.allocations.payment');
+
+        return $this->stays->mapWithKeys(fn ($s) => [$s->id => max(0.0, round((float) $s->pivot->amount - $s->paidTotal(today()), 2))]);
+    }
+
+    /**
+     * Paid and balance of a collated invoice: payments on its website bookings plus what its sheet stays have received
+     * (counted per stay up to the amount invoiced). status = paid | part | unpaid.
+     */
+    public function paidSummary(): array
+    {
+        $paid = 0.0;
+        if ($this->type === 'collated') {
+            $this->loadMissing('bookings.payments', 'stays.allocations.payment');
+            $paid += (float) $this->bookings->sum(fn ($b) => (float) $b->payments->sum('amount'));
+            $paid += (float) $this->stays->sum(fn ($s) => min((float) $s->pivot->amount, $s->paidTotal(today())));
+        }
+        $paid = round($paid, 2);
+        $balance = max(0.0, round((float) $this->total - $paid, 2));
+
+        return ['paid' => $paid, 'balance' => $balance, 'status' => $paid <= 0.004 ? 'unpaid' : ($balance <= 0.004 ? 'paid' : 'part')];
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
@@ -180,6 +215,8 @@ class Invoice extends Model
             $paid = $this->relationLoaded('bookings')
                 ? $this->bookings->contains(fn ($b) => $b->relationLoaded('payments') ? $b->payments->isNotEmpty() : $b->payments()->exists())
                 : BookingPayment::whereIn('booking_id', $this->bookings()->pluck('bookings.id'))->exists();
+            // Money received on one of its daily-sheet stays counts the same.
+            $paid = $paid || \App\Models\Sheet\PaymentAllocation::whereIn('stay_id', \Illuminate\Support\Facades\DB::table('invoice_stay')->where('invoice_id', $this->id)->pluck('stay_id'))->exists();
 
             return $paid ? null : 'Record a payment on one of its stays first: an invoice is sent to Normalisée only after a payment is recorded.';
         }

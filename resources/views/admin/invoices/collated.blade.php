@@ -14,8 +14,9 @@
         try { $words = ucfirst((new \NumberFormatter('en', \NumberFormatter::SPELLOUT))->format(floor($invoice->total))); } catch (\Throwable $e) {}
     }
     $billTo = ($co['legal_name'] ?? null) ?: ($co['name'] ?? $invoice->company?->name);
-    $paid = round($invoice->bookings->sum(fn ($b) => (float) $b->payments->sum('amount')), 2);
-    $balance = max(0, round((float) $invoice->total - $paid, 2));
+    $sum = $invoice->paidSummary();
+    $paid = $sum['paid'];
+    $balance = $sum['balance'];
     $font = $pdf ? "'DejaVu Sans', sans-serif" : "'Inter', Arial, sans-serif";
     $period = $invoice->period_from?->format('M Y') . ($invoice->period_from && $invoice->period_to && !$invoice->period_from->isSameMonth($invoice->period_to) ? ' – ' . $invoice->period_to->format('M Y') : '');
     $me = auth()->user();
@@ -142,7 +143,7 @@
                 <td>{{ $i + 1 }}</td>
                 <td><strong>{{ $item['booking_ref'] ?? '' }}</strong>@if(!empty($item['own_invoice']))<div class="cat" style="text-transform:none;">invoice {{ $item['own_invoice'] }}</div>@endif</td>
                 <td>{{ $item['description'] }}</td>
-                <td>{{ \Illuminate\Support\Carbon::parse($item['check_in'])->format('d M') }} – {{ \Illuminate\Support\Carbon::parse($item['check_out'])->format('d M Y') }}<div class="cat" style="text-transform:none;">{{ $item['qty_label'] }} × {{ $money($item['unit_price']) }}</div></td>
+                <td>{{ \Illuminate\Support\Carbon::parse($item['check_in'])->format('d M') }} – {{ \Illuminate\Support\Carbon::parse($item['check_out'])->format('d M Y') }}<div class="cat" style="text-transform:none;">{{ $item['qty_label'] }} × {{ $money($item['unit_price']) }}@if(!empty($item['extras'])) + extras {{ $money($item['extras']) }}@endif</div></td>
                 <td class="num">{{ $money($item['money']['subtotal'] - $item['money']['discount']) }}</td>
                 <td class="num">{{ $money($item['money']['total']) }}</td>
             </tr>

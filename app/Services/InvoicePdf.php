@@ -35,7 +35,7 @@ class InvoicePdf
         }
         $hotel = ['logo' => $this->logoDataUri()] + Setting::hotelProfile();
         if ($invoice->type === 'collated') {
-            $invoice->loadMissing(['company' => fn ($q) => $q->withTrashed(), 'creator', 'bookings.payments']);
+            $invoice->loadMissing(['company' => fn ($q) => $q->withTrashed(), 'creator', 'bookings.payments', 'stays.allocations.payment']);
             $html = view('admin.invoices.collated', [
                 'invoice' => $invoice, 'currency' => Setting::get('currency_symbol', '$'), 'hotel' => $hotel, 'pdf' => true,
             ])->render();

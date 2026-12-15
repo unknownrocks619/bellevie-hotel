@@ -24,6 +24,12 @@ class Payment extends Model
         return $this->belongsTo(Company::class);
     }
 
+    /** The collated invoice this payment was recorded against, if any. */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Invoice::class)->withTrashed();
+    }
+
     public function allocations(): HasMany
     {
         return $this->hasMany(PaymentAllocation::class, 'payment_id');

@@ -97,7 +97,7 @@ class InvoiceController extends Controller
             $invoices = $this->filtered($request)
                 ->with(['booking:id,booking_reference,guest_first_name,guest_last_name,company_id', 'booking.company:id,name', 'booking.payments:id,booking_id', 'lead.payments:id,lead_id', 'bookings.payments:id,booking_id', 'lead:id,reference,organization,contact_name',
                     'company:id,name', 'creator:id,name', 'normaliseeUser:id,name'])
-                ->withCount('bookings')
+                ->withCount(['bookings', 'stays'])
                 ->orderByDesc('issue_date')->orderByDesc('id')
                 ->paginate(25)->withQueryString();
             // Totals of every invoice matching the filters (all pages), shown under the table.
@@ -171,6 +171,31 @@ class InvoiceController extends Controller
             $out[$invId] = ['methods' => $methods->all(), 'last' => $p->max('paid_at'), 'paid' => round((float) $p->sum('amount'), 2)];
         }
 
+        // Collated invoices that also bill daily-sheet stays: what those stays have received, per stay up to the amount invoiced.
+        $stayLinks = DB::table('invoice_stay')->whereIn('invoice_id', $ids)->get(['invoice_id', 'stay_id', 'amount']);
+        if ($stayLinks->isNotEmpty()) {
+            $allocs = \App\Models\Sheet\PaymentAllocation::whereIn('stay_id', $stayLinks->pluck('stay_id')->unique())->with('payment:id,method,paid_on')->get()->groupBy('stay_id');
+            foreach ($stayLinks->groupBy('invoice_id') as $invId => $rows) {
+                $methods = collect();
+                $last = null;
+                $paid = 0.0;
+                foreach ($rows as $r) {
+                    $a = $allocs[$r->stay_id] ?? collect();
+                    $paid += min((float) $r->amount, (float) $a->sum('amount'));
+                    foreach ($a as $x) {
+                        $methods->push($x->payment?->methodLabel());
+                        $last = max($last, $x->payment?->paid_on?->toDateString());
+                    }
+                }
+                $prev = $out[$invId] ?? ['methods' => [], 'last' => null, 'paid' => 0.0];
+                $out[$invId] = [
+                    'methods' => collect($prev['methods'])->merge($methods)->filter()->unique()->values()->all(),
+                    'last'    => $last && (!$prev['last'] || $last > \Illuminate\Support\Carbon::parse($prev['last'])->toDateString()) ? $last : $prev['last'],
+                    'paid'    => round($prev['paid'] + $paid, 2),
+                ];
+            }
+        }
+
         // Invoices of a lead without a booking: the payments recorded on the lead.
         $leadInvoices = $invoices->filter(fn ($i) => $i->lead_id && !$i->booking_id && $i->type !== 'collated');
         if ($leadInvoices->isNotEmpty()) {
@@ -214,7 +239,7 @@ class InvoiceController extends Controller
         if ($invoice->type !== 'collated') {
             return ($url = $invoice->adminUrl()) ? redirect()->to($url) : abort(404);
         }
-        $invoice->load(['company' => fn ($q) => $q->withTrashed(), 'creator:id,name', 'normaliseeUser:id,name', 'bookings.payments']);
+        $invoice->load(['company' => fn ($q) => $q->withTrashed(), 'creator:id,name', 'normaliseeUser:id,name', 'bookings.payments', 'stays.allocations.payment']);
 
         return view('admin.invoices.collated', [
             'invoice'  => $invoice,
@@ -459,23 +484,49 @@ class InvoiceController extends Controller
     /** JSON for the collate dialog: the stays that match, their amounts and the totals. */
     public function collatePreview(Request $request)
     {
-        [$company, $from, $to, $mode] = $this->collateInput($request);
-        $p = $this->collated->preview($company, $from, $to, $mode);
+        [$company, $from, $to, $mode, $bookingIds, $stayIds, $inHouse] = $this->collateInput($request);
+        $gross = $request->boolean('prices_include_tax');
+        $p = $this->collated->preview($company, $from, $to, $mode, $bookingIds, $stayIds, $inHouse, $gross);
         $cur = Setting::get('currency_symbol', '$');
-        $all = $mode === 'B' ? $company->collatableBookings($from, $to, 'A')->whereNull('collate_queued_at')->whereDoesntHave('invoices')->count() : 0;
+        $all = ($mode === 'B' && $bookingIds === null) ? $company->collatableBookings($from, $to, 'A')->whereNull('collate_queued_at')->whereDoesntHave('invoices')->count() : 0;
+
+        $lines = array_map(function ($l) use ($p) {
+            $isStay = !empty($l['stay_id']);
+
+            return [
+                'key' => $isStay ? 's' . $l['stay_id'] : 'b' . $l['booking_id'], 'kind' => $isStay ? 'stay' : 'booking', 'id' => $isStay ? $l['stay_id'] : $l['booking_id'],
+                'ref' => $l['booking_ref'], 'guest' => $l['guest'], 'room' => $isStay ? $l['guest'] : $l['description'],
+                'dates' => Carbon::parse($l['check_in'])->format('d M') . ' – ' . Carbon::parse($l['check_out'])->format('d M Y'),
+                'nights' => $l['qty_label'] . (!empty($l['extras']) ? ' + extras' : ''), 'total' => $l['money']['total'], 'paid' => $l['paid'],
+                'own' => $l['own_invoice'], 'queued' => $l['queued'], 'money' => $l['money'], 'in_house' => !empty($l['in_house']),
+                'invoiced' => null,
+                'consent' => $isStay ? false : (bool) $p['bookings']->firstWhere('id', $l['booking_id'])?->needsExemptionConsent(),
+                'url' => $isStay ? route('admin.sheet.index', ['date' => $l['check_out'], 'open' => $l['stay_id']]) : route('admin.bookings.show', $l['booking_id']),
+            ];
+        }, $p['lines']);
+
+        // A list picked on the statement also shows the stays that are already invoiced, ticked off and labelled.
+        if ($stayIds) {
+            $done = \App\Models\Sheet\Stay::where('company_id', $company->id)->whereIn('id', $stayIds)->whereNotIn('id', $p['stays']->pluck('id'))
+                ->whereHas('invoices')->with(['room.building', 'charges', 'allocations.payment', 'invoices'])->get();
+            foreach ($done as $s) {
+                $l = $this->collated->stayLine($s, today(), $p['stay_tax_rate'], $gross);
+                $lines[] = [
+                    'key' => 's' . $s->id, 'kind' => 'stay', 'id' => $s->id, 'ref' => $l['booking_ref'], 'guest' => $l['guest'], 'room' => $l['guest'],
+                    'dates' => Carbon::parse($l['check_in'])->format('d M') . ' – ' . Carbon::parse($l['check_out'])->format('d M Y'),
+                    'nights' => $l['qty_label'], 'total' => $l['money']['total'], 'paid' => $s->paidTotal(today()), 'own' => null, 'queued' => false,
+                    'money' => $l['money'], 'in_house' => $s->status === 'in_house', 'consent' => false, 'invoiced' => $s->invoices->first()?->displayNumber(),
+                    'url' => route('admin.sheet.index', ['date' => $l['check_out'], 'open' => $s->id]),
+                ];
+            }
+        }
 
         return response()->json([
             'company' => ['id' => $company->id, 'name' => $company->name, 'type' => $company->typeLabel(), 'mode' => $company->defaultCollateMode()],
             'period'  => $from->format('M Y') . ($from->isSameMonth($to) ? '' : ' – ' . $to->format('M Y')),
-            'lines'   => array_map(fn ($l) => [
-                'id' => $l['booking_id'], 'ref' => $l['booking_ref'], 'guest' => $l['guest'], 'room' => $l['description'],
-                'dates' => Carbon::parse($l['check_in'])->format('d M') . ' – ' . Carbon::parse($l['check_out'])->format('d M Y'),
-                'nights' => $l['qty_label'], 'total' => $l['money']['total'], 'paid' => $l['paid'],
-                'own' => $l['own_invoice'], 'queued' => $l['queued'], 'money' => $l['money'],
-                'consent' => (bool) $p['bookings']->firstWhere('id', $l['booking_id'])?->needsExemptionConsent(),
-                'url' => route('admin.bookings.show', $l['booking_id']),
-            ], $p['lines']),
+            'lines'   => $lines,
             'totals'   => $p['totals'],
+            'tax_rate' => $p['stay_tax_rate'],
             'not_queued' => $all, // stays of the period left out of the queue (mode B)
             'currency' => $cur,
         ]);
@@ -485,8 +536,12 @@ class InvoiceController extends Controller
     {
         [$company, $from, $to, $mode] = $this->collateInput($request);
         $data = $request->validate([
-            'booking_ids'   => 'required|array|min:1|max:500',
+            'booking_ids'   => 'nullable|array|max:500',
             'booking_ids.*' => 'integer',
+            'stay_ids'      => 'nullable|array|max:500',
+            'stay_ids.*'    => 'integer',
+            'from_statement' => 'nullable|boolean',
+            'prices_include_tax' => 'nullable|boolean',
             'issue_date'    => 'required|date',
             'notes'         => 'nullable|string|max:3000',
             'terms'         => 'nullable|string|max:5000',
@@ -494,37 +549,78 @@ class InvoiceController extends Controller
             'normalisee_date'   => 'nullable|date|required_with:normalisee_number',
             'email_after'       => 'nullable|boolean',
             'exempt_consent'    => 'nullable|boolean',
-        ], ['booking_ids.required' => 'Tick at least one stay.', 'normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.']);
+        ], ['normalisee_number.regex' => 'Use letters, digits, dashes, slashes or dots.']);
+        $bookingIds = array_values(array_unique(array_map('intval', $data['booking_ids'] ?? [])));
+        $stayIds = array_values(array_unique(array_map('intval', $data['stay_ids'] ?? [])));
+        if (!$bookingIds && !$stayIds) {
+            throw ValidationException::withMessages(['booking_ids' => 'Tick at least one stay.']);
+        }
         if (!empty($data['normalisee_number'])) {
             abort_unless($request->user()->isSuperAdmin() || $request->user()->hasPermission('invoices', 'normalisee'), 403);
-            if (!\App\Models\BookingPayment::whereIn('booking_id', array_map('intval', $data['booking_ids']))->exists()) {
+            if (!\App\Models\BookingPayment::whereIn('booking_id', $bookingIds)->exists() && !\App\Models\Sheet\PaymentAllocation::whereIn('stay_id', $stayIds)->exists()) {
                 throw ValidationException::withMessages(['normalisee_number' => 'None of the stays has a recorded payment yet. Leave the Normalisée number empty and add it from the Invoices list once a payment is recorded.']);
             }
             $data['normalisee_number'] = trim($data['normalisee_number']);
             $this->assertUniqueNormalisee($data['normalisee_number']);
         }
 
-        $invoice = $this->saveNormalisee(fn () => $this->collated->create($company, $from, $to, $mode, array_map('intval', $data['booking_ids']), $data));
+        $invoice = $this->saveNormalisee(fn () => $this->collated->create($company, $from, $to, $mode, $bookingIds, $data, $stayIds));
         $stored = $this->pdf->store($invoice);
 
-        $message = "Collated invoice {$invoice->number} issued for {$company->name} ({$invoice->bookings()->count()} stays)." . ($stored ? '' : ' Its PDF copy couldn\'t be saved: ' . $invoice->pdf_error);
-        // "Email it after generating": the Invoices list opens the composer (to the company's billing contact); nothing is sent until Send.
-        if (!empty($data['email_after']) && $request->user()->canRoute('admin.invoices.email-composer')) {
+        $count = $invoice->bookings()->count() + $invoice->stays()->count();
+        $message = "Collated invoice {$invoice->number} issued for {$company->name} ({$count} stays)." . ($stored ? '' : ' Its PDF copy couldn\'t be saved: ' . $invoice->pdf_error);
+        // "Email it after generating" opens the composer (to the company's billing contact); nothing is sent until Send.
+        // If the invoice can't be emailed (no company email…), say why now instead of opening a composer that fails.
+        $wantsEmail = !empty($data['email_after']) && $request->user()->canRoute('admin.invoices.email-composer');
+        $emailBlocker = $wantsEmail ? app(\App\Services\InvoiceMailer::class)->blocker($invoice) : null;
+        if ($emailBlocker) {
+            $message .= ' It was not opened for emailing: ' . $emailBlocker;
+            $wantsEmail = false;
+        }
+        // Issued from a company statement: go back to it (and open the composer there when asked).
+        if (!empty($data['from_statement']) && $request->user()->canRoute('admin.sheet.companies.show')) {
+            $back = redirect()->route('admin.sheet.companies.show', $company)->with($stored && !$emailBlocker ? 'success' : 'error', $message);
+
+            return $wantsEmail ? $back->with('open_invoice_email', $invoice->id) : $back;
+        }
+        if ($wantsEmail) {
             return redirect()->route('admin.invoices.index', ['view' => 'collated'])->with($stored ? 'success' : 'error', $message)->with('open_invoice_email', $invoice->id);
         }
 
-        return redirect()->route('admin.invoices.show', $invoice)->with($stored ? 'success' : 'error', $message);
+        return redirect()->route('admin.invoices.show', $invoice)->with($stored && !$emailBlocker ? 'success' : 'error', $message);
     }
 
-    /** [company, from (start of month), to (end of month), mode] from the collate form / preview query. */
+    /**
+     * [company, from (start of month), to (end of month), mode, booking ids, stay ids, in house] from the collate form /
+     * preview query. A statement sends `stay_ids` (an exact list, no period); the Invoices menu sends a period and
+     * gets the bookings and sheet stays that fall in it (booking ids and stay ids null = "whatever the period gives").
+     */
     private function collateInput(Request $request): array
     {
+        $listed = $request->has('stay_ids') && !is_array($request->input('stay_ids')) ? preg_split('/[\s,]+/', (string) $request->input('stay_ids'), -1, PREG_SPLIT_NO_EMPTY) : null;
+        if ($listed !== null) {
+            $request->merge(['stay_ids' => array_slice($listed, 0, 500)]);
+        }
+        $list = $request->has('stay_ids') && !$request->filled('from');
         $data = $request->validate([
             'company_id' => ['required', 'integer', Rule::exists('companies', 'id')->whereNull('deleted_at')->where('is_active', true)->whereIn('invoice_type', ['collate', 'collate_individual'])],
-            'from'       => 'required|date_format:Y-m',
-            'to'         => 'required|date_format:Y-m',
-            'mode'       => 'required|in:A,B',
+            'from'       => $list ? 'nullable|date_format:Y-m' : 'required|date_format:Y-m',
+            'to'         => $list ? 'nullable|date_format:Y-m' : 'required|date_format:Y-m',
+            'mode'       => 'nullable|in:A,B',
+            'inhouse'    => 'nullable|boolean',
         ], ['company_id.exists' => 'Pick an active company that is invoiced by collated invoice.']);
+        $company = Company::findOrFail($data['company_id']);
+        $mode = $data['mode'] ?? $company->defaultCollateMode();
+
+        if ($list) {
+            // The exact list of sheet stays picked on the statement: the period is whatever they cover.
+            $stays = \App\Models\Sheet\Stay::where('company_id', $company->id)->whereIn('id', array_map('intval', $request->input('stay_ids')))->get(['arrival_date', 'checked_out_on']);
+            $from = ($stays->min('arrival_date') ?? today())->copy()->startOfMonth();
+            $to = ($stays->map(fn ($s) => $s->checked_out_on ?? today())->max() ?? today())->copy()->endOfMonth()->startOfDay();
+
+            return [$company, $from, $to, $mode, [], array_values(array_unique(array_map('intval', $request->input('stay_ids')))), true];
+        }
+
         $from = Carbon::createFromFormat('!Y-m', $data['from'])->startOfMonth();
         $to = Carbon::createFromFormat('!Y-m', $data['to'])->endOfMonth()->startOfDay();
         if ($to->lt($from)) {
@@ -534,7 +630,8 @@ class InvoiceController extends Controller
             throw ValidationException::withMessages(['from' => 'The period can\'t start in the future.']);
         }
 
-        return [Company::findOrFail($data['company_id']), $from, $to, $data['mode']];
+        // A POSTed collate (issuing) carries the ticked stays itself; here the period alone decides.
+        return [$company, $from, $to, $mode, null, null, (bool) ($data['inhouse'] ?? false)];
     }
 
     private function validateNormalisee(Request $request, bool $withAmount = false): array

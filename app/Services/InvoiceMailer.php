@@ -85,8 +85,7 @@ class InvoiceMailer
         $r = $this->recipient($invoice);
 
         if ($this->kind($invoice) === self::COLLATED) {
-            $invoice->loadMissing('bookings.payments');
-            $paid = round((float) $invoice->bookings->sum(fn ($b) => (float) $b->payments->sum('amount')), 2);
+            $paid = $invoice->paidSummary()['paid'];
             $first = trim(strtok((string) $r['name'], ' ') ?: '');
             $co = $invoice->company_snapshot ?? [];
 

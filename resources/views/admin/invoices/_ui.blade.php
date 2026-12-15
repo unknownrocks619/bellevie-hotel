@@ -1,7 +1,7 @@
 {{-- Shared look of the Invoices and Companies pages (scoped under .fx). Include once per page. --}}
 @once
 <style>
-    .fx { --line:#ECEEF1; --line2:#E3E6EA; --ink2:#4B5563; --ink3:#9CA3AF; --gold:#C9A227; --gold7:#8A6D12; font-size:.86rem; }
+    .fx, .cl { --line:#ECEEF1; --line2:#E3E6EA; --ink2:#4B5563; --ink3:#9CA3AF; --gold:#C9A227; --gold7:#8A6D12; font-size:.86rem; }
     .fx-card { background:#fff; border:1px solid var(--line); border-radius:12px; margin-bottom:16px; }
     .fx-h { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:13px 18px; border-bottom:1px solid var(--line); }
     .fx-h h2 { font-family:'Inter',sans-serif; font-size:.74rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--gold7); margin:0; display:flex; align-items:center; gap:8px; }

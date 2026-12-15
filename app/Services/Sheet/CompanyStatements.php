@@ -24,7 +24,7 @@ class CompanyStatements
     /** Stays that count on a statement: not cancelled and not only booked. */
     public function query(?Company $company = null, ?int $buildingId = null): Builder
     {
-        return Stay::with(['room.building', 'company', 'charges', 'allocations.payment', 'factures'])
+        return Stay::with(['room.building', 'company', 'charges', 'allocations.payment', 'factures', 'invoices'])
             ->whereNotIn('status', ['cancelled', 'reserved'])
             ->when($company, fn ($q) => $q->where('company_id', $company->id), fn ($q) => $q->whereNotNull('company_id'))
             ->when($buildingId, fn ($q) => $q->whereHas('room', fn ($r) => $r->where('building_id', $buildingId)));
@@ -42,7 +42,7 @@ class CompanyStatements
         return [match (true) { $days <= 30 => 'd30', $days <= 60 => 'd60', $days <= 90 => 'd90', default => 'd90p' }, $days];
     }
 
-    /** @return Collection<int, array{stay: Stay, fig: array, bucket: ?string, age: ?int, state: string}> */
+    /** @return Collection<int, array{stay: Stay, fig: array, bucket: ?string, age: ?int, state: string, invoice: mixed, invoiced_amount: ?float}> */
     public function rows(Collection $stays, Carbon $asOf): Collection
     {
         return $stays->map(function (Stay $s) use ($asOf) {
@@ -57,7 +57,10 @@ class CompanyStatements
                 default => 'owing',
             };
 
-            return ['stay' => $s, 'fig' => $fig, 'bucket' => $bucket, 'age' => $age, 'state' => $state];
+            // The collated invoice this stay is billed on (a deleted invoice frees the stay), and what it said then.
+            $inv = $s->relationLoaded('invoices') ? $s->invoices->first() : null;
+
+            return ['stay' => $s, 'fig' => $fig, 'bucket' => $bucket, 'age' => $age, 'state' => $state, 'invoice' => $inv, 'invoiced_amount' => $inv ? (float) $inv->pivot->amount : null];
         })->values();
     }
 

@@ -61,6 +61,12 @@
         <tbody>@foreach($payments as $p)<tr><td>{{ $p->paid_on->format('d/m/Y') }}</td><td>{{ $p->methodLabel() }}</td><td>{{ collect([$p->reference, $p->bank_name])->filter()->unique()->implode(' · ') }}</td><td class="r">{{ $m($p->amount) }}</td></tr>@endforeach</tbody></table>
     @endif
     @if($hotel['bank'])<h2>Pay to</h2><div style="white-space:pre-line">{{ $hotel['bank'] }}</div>@endif
+
+    @php $by = auth()->user(); @endphp
+    <div class="muted" style="margin-top:22px;padding-top:8px;border-top:1px solid #E5E7EB;font-size:11px;">
+        Printed by <strong style="color:#222">{{ $by->name }}</strong>@if($by->job_title), {{ $by->job_title }}@endif
+        ({{ $by->role_label }}) · {{ now()->format('d M Y, H:i') }}
+    </div>
 </div>
 </body>
 </html>

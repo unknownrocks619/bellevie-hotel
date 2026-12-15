@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Sheet;
 use App\Http\Controllers\Admin\Concerns\RecordsPayments;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
+use App\Models\Invoice;
 use App\Models\Setting;
 use App\Models\Sheet\Building;
 use App\Models\Sheet\Payment;
@@ -37,7 +38,10 @@ class CompanyStatementController extends Controller
 
     /** One company's stays: sortable columns. */
     public const STAY_SORTS = ['guest' => 'asc', 'room' => 'asc', 'from' => 'asc', 'to' => 'asc', 'days' => 'desc', 'rate' => 'desc', 'billed' => 'desc', 'paid' => 'desc', 'due' => 'desc', 'age' => 'desc'];
-    public const STAY_STATUSES = ['unsettled' => 'Unsettled', 'owing' => 'With a balance', 'overdue' => 'Overdue', 'inhouse' => 'In house', 'credit' => 'In credit', 'settled' => 'Settled', 'all' => 'All stays'];
+    public const STAY_STATUSES = ['unsettled' => 'Unsettled', 'owing' => 'Unpaid', 'settled' => 'Paid', 'invoiced' => 'Invoiced', 'uninvoiced' => 'Not invoiced', 'overdue' => 'Overdue', 'inhouse' => 'In house', 'credit' => 'In credit', 'all' => 'All stays'];
+
+    /** "Stays of the last N days" style periods: stays that overlap the window (they were in the house at some point in it). */
+    public const PERIODS = ['7' => 'Last 7 days', '14' => 'Last 14 days', '30' => 'Last 30 days', '60' => 'Last 60 days', '90' => 'Last 90 days', 'this_month' => 'This month', 'last_month' => 'Last month'];
 
     public function __construct(private PaymentProofs $proofs, private CompanyStatements $statements) {}
 
@@ -198,9 +202,21 @@ class CompanyStatementController extends Controller
             'building' => ctype_digit((string) $r->query('building', '')) ? (string) $r->query('building') : '',
             'from'     => $date($r->query('from')),
             'to'       => $date($r->query('to')),
+            'period'   => array_key_exists((string) $r->query('period'), self::PERIODS) ? (string) $r->query('period') : '',
             'sort'     => $sort,
             'dir'      => $dir,
         ];
+    }
+
+    /** [from, to] of a period preset as of a day, or [null, null]. */
+    private function periodRange(string $period, Carbon $asOf): array
+    {
+        return match (true) {
+            $period === 'this_month' => [$asOf->copy()->startOfMonth(), $asOf->copy()],
+            $period === 'last_month' => [$asOf->copy()->subMonthNoOverflow()->startOfMonth(), $asOf->copy()->subMonthNoOverflow()->endOfMonth()->startOfDay()],
+            ctype_digit($period)     => [$asOf->copy()->subDays((int) $period - 1), $asOf->copy()],
+            default                  => [null, null],
+        };
     }
 
     /** Statement rows for a company: all of them (as of the day), then the filtered and sorted ones. */
@@ -211,6 +227,10 @@ class CompanyStatementController extends Controller
         $stays = $this->statements->query($company, $f['building'] !== '' ? (int) $f['building'] : null)->whereDate('arrival_date', '<=', $asOf)
             ->when($f['from'] !== '', fn ($q) => $q->whereDate('arrival_date', '>=', $f['from']))
             ->when($f['to'] !== '', fn ($q) => $q->whereDate('arrival_date', '<=', $f['to']))
+            ->when($f['period'] !== '', function ($q) use ($f, $asOf) {
+                [$pf, $pt] = $this->periodRange($f['period'], $asOf);
+                $q->whereDate('arrival_date', '<=', $pt)->where(fn ($w) => $w->whereNull('checked_out_on')->orWhereDate('checked_out_on', '>=', $pf));
+            })
             ->orderBy('arrival_date')->get();
         $all = $this->statements->rows($stays, $asOf);
 
@@ -254,6 +274,8 @@ class CompanyStatementController extends Controller
             'inhouse'   => $r['stay']->status === 'in_house',
             'credit'    => $r['fig']['due'] < -0.004,
             'settled'   => abs($r['fig']['due']) <= 0.004,
+            'invoiced'  => $r['invoice'] !== null,
+            'uninvoiced' => $r['invoice'] === null,
             default     => true,
         };
     }
@@ -268,9 +290,29 @@ class CompanyStatementController extends Controller
             'path'  => route('admin.sheet.companies.show', $company),
             'query' => collect($request->query())->except(['page', 'restore'])->all(),
         ]);
-        $payments = Payment::where('company_id', $company->id)->with('allocations.stay')->orderByDesc('paid_on')->orderByDesc('id')->limit(50)->get();
+        $payments = Payment::where('company_id', $company->id)->with(['allocations.stay', 'invoice'])->orderByDesc('paid_on')->orderByDesc('id')->limit(50)->get();
+
+        // The company's collated invoices (print / PDF / email / Normalisée / what was sent), and what each still lets a payment settle.
+        $invoices = Invoice::where('company_id', $company->id)->where('type', 'collated')
+            ->with(['stays.allocations.payment', 'bookings.payments', 'emails.user:id,name', 'creator:id,name'])->withCount(['stays', 'bookings'])
+            ->orderByDesc('issue_date')->orderByDesc('id')->limit(30)->get();
+        $stayInvoice = [];   // stay id => [invoice id, still to pay against it]
+        $openInvoices = $invoices->map(function (Invoice $iv) use (&$stayInvoice) {
+            $rem = $iv->stayRemaining();
+            foreach ($rem as $sid => $left) {
+                $stayInvoice[$sid] = ['inv' => $iv->id, 'rem' => $left, 'number' => $iv->displayNumber()];
+            }
+
+            return $rem->sum() > 0.004 ? ['id' => $iv->id, 'number' => $iv->displayNumber(), 'period' => $iv->period_from?->format('M Y') . ($iv->period_to && !$iv->period_to->isSameMonth($iv->period_from) ? ' – ' . $iv->period_to->format('M Y') : ''), 'balance' => round($rem->sum(), 2)] : null;
+        })->filter()->values();
 
         return view('admin.sheet.company', [
+            'invoices'   => $invoices,
+            'openInvoices' => $openInvoices,
+            'stayInvoice' => $stayInvoice,
+            'invoiceStayIds' => $rows->filter(fn ($r) => !$r['invoice'])->pluck('stay.id')->take(500)->values()->all(),
+            'normaliseeUrl' => \App\Http\Controllers\Admin\InvoiceController::normaliseeUrl(),
+            'periods'    => self::PERIODS,
             'company'    => $company,
             'asOf'       => $asOf,
             'f'          => $f,
@@ -342,10 +384,13 @@ class CompanyStatementController extends Controller
     {
         $today = today();
         $owing = $this->statements->query($company)->get()->mapWithKeys(fn (Stay $s) => [$s->id => max(0, $s->figures($today)['due'])]);
-        [$attrs, $stored] = $this->paymentInput($request, round($owing->sum(), 2)); // errors go to the "payment" bag and reopen the dialog
+        // Against an invoice the limit is what that invoice still asks (it may include TVA the sheet does not know about).
+        $against = $request->filled('invoice_id') ? Invoice::where('type', 'collated')->where('company_id', $company->id)->find((int) $request->input('invoice_id')) : null;
+        $room = $against ? round($against->stayRemaining()->sum(), 2) : round($owing->sum(), 2);
+        [$attrs, $stored] = $this->paymentInput($request, $room); // errors go to the "payment" bag and reopen the dialog
 
         try {
-            $request->validateWithBag('payment', ['apply' => ['required', 'array'], 'apply.*' => ['nullable', 'numeric', 'min:0']]);
+            $request->validateWithBag('payment', ['apply' => ['required', 'array'], 'apply.*' => ['nullable', 'numeric', 'min:0'], 'invoice_id' => ['nullable', 'integer']]);
             $apply = collect($request->input('apply'))->map(fn ($v) => round((float) $v, 2))->filter(fn ($v) => $v > 0);
             $stays = $this->statements->query($company)->whereIn('id', $apply->keys())->get()->keyBy('id');
             if ($apply->keys()->diff($stays->keys())->isNotEmpty()) {
@@ -354,16 +399,34 @@ class CompanyStatementController extends Controller
             if (abs($apply->sum() - $attrs['amount']) > 0.009) {
                 throw ValidationException::withMessages(['apply' => 'The amounts applied to the stays (' . number_format($apply->sum(), 2) . ') must add up to the amount received (' . number_format($attrs['amount'], 2) . ').'])->errorBag('payment');
             }
-            foreach ($apply as $id => $amount) {
+            foreach ($against ? [] : $apply as $id => $amount) {
                 if ($amount > $owing[$id] + 0.009) {
                     throw ValidationException::withMessages(['apply' => "{$stays[$id]->guest_name} only owes " . number_format($owing[$id], 2) . '.'])->errorBag('payment');
+                }
+            }
+            // Against an invoice: only its own stays, and no more per stay than the invoice still asks of it.
+            $invoice = null;
+            $left = null;
+            if ($request->filled('invoice_id')) {
+                $invoice = Invoice::where('type', 'collated')->where('company_id', $company->id)->find((int) $request->input('invoice_id'));
+                if (!$invoice) {
+                    throw ValidationException::withMessages(['apply' => 'That invoice does not belong to this company.'])->errorBag('payment');
+                }
+                $left = $invoice->stayRemaining();
+                foreach ($apply as $id => $amount) {
+                    if (!isset($left[$id])) {
+                        throw ValidationException::withMessages(['apply' => "{$stays[$id]->guest_name} is not on invoice {$invoice->displayNumber()}."])->errorBag('payment');
+                    }
+                    if ($amount > $left[$id] + 0.009) {
+                        throw ValidationException::withMessages(['apply' => "Invoice {$invoice->displayNumber()} only asks " . number_format($left[$id], 2) . " more for {$stays[$id]->guest_name}."])->errorBag('payment');
+                    }
                 }
             }
             $attrs['paid_on'] = $attrs['paid_at'];
             unset($attrs['paid_at']);
 
-            DB::transaction(function () use ($attrs, $company, $apply) {
-                $payment = Payment::create($attrs + ['company_id' => $company->id]);
+            DB::transaction(function () use ($attrs, $company, $apply, $invoice) {
+                $payment = Payment::create($attrs + ['company_id' => $company->id, 'invoice_id' => $invoice?->id]);
                 foreach ($apply as $id => $amount) {
                     $payment->allocations()->create(['stay_id' => $id, 'amount' => $amount]);
                 }
@@ -375,7 +438,7 @@ class CompanyStatementController extends Controller
             throw $e;
         }
 
-        return redirect()->route('admin.sheet.companies.show', $company)->with('success', 'Payment of ' . Setting::get('currency_symbol', '$') . number_format($attrs['amount'], 2) . ' recorded across ' . $apply->count() . ' ' . ($apply->count() === 1 ? 'stay' : 'stays') . '.');
+        return redirect()->route('admin.sheet.companies.show', $company)->with('success', 'Payment of ' . Setting::get('currency_symbol', '$') . number_format($attrs['amount'], 2) . ' recorded across ' . $apply->count() . ' ' . ($apply->count() === 1 ? 'stay' : 'stays') . ($invoice ? ' against invoice ' . $invoice->displayNumber() : '') . '.');
     }
 
     public function destroyPayment(Company $company, Payment $payment)
