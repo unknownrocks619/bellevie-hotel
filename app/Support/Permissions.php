@@ -60,6 +60,12 @@ class Permissions
             'export'         => ['label' => 'Export to CSV',             'hint' => 'Download the company list or one company\'s statement as a spreadsheet.'],
             'print'          => ['label' => 'Print statements',          'hint' => 'Open the printable statement of a company.'],
         ],
+        'sheet_audit' => [
+            'insights' => ['label' => 'See insights and trends',       'hint' => 'The Insights tab: occupancy, ADR, RevPAR, revenue, collections, outstanding and payment methods over a period.'],
+            'review'   => ['label' => 'Sign off a day',                'hint' => 'Mark a closed day as reviewed (who checked it and when).'],
+            'schedule' => ['label' => 'Change the automatic close',    'hint' => 'Switch the automatic close on or off and choose its time and time zone.'],
+            'export'   => ['label' => 'Export to CSV',                 'hint' => 'Download a closed day or the list of closes as a spreadsheet.'],
+        ],
         'sheet_data' => [
             'import'         => ['label' => 'Load the Excel sheet',      'hint' => 'Upload the client\'s Excel workbook and load its buildings, floors, rooms and guests into the sheet.'],
             'remove_seeded'  => ['label' => 'Remove loaded Excel data',  'hint' => 'Delete everything that was loaded from the Excel workbook (anything staff added afterwards is kept).'],
@@ -152,6 +158,7 @@ class Permissions
             'sheet'           => ['label' => 'Daily Sheet',          'hint' => 'Who is in which room. Create = check a new guest into a room (the Check in button); Edit = change a stay\'s details; Delete = remove a stay', 'history_hint' => 'also opens Room history (everyone who stayed in a room) and the Google Sheet changes shown on a guest and a room', 'actions' => self::CRUD, 'routes' => ['admin.sheet.']],
             'sheet_companies' => ['label' => 'Company Statements',   'hint' => 'What each company owes, its statement, and settling it', 'actions' => ['view'], 'routes' => ['admin.sheet.companies.']],
             'sheet_setup'     => ['label' => 'Buildings & Rooms',    'hint' => 'Buildings, floors, rooms and room tags used by the Daily Sheet', 'actions' => self::CRUD, 'routes' => ['admin.sheet-setup.buildings.index', 'admin.sheet-setup.']],
+            'sheet_audit'     => ['label' => 'Day Close',            'hint' => 'The night audit: each day is frozen and compared with the day before. Create = close a day by hand; Edit = note, re-take or reopen a day; Delete = delete a close', 'actions' => self::CRUD, 'routes' => ['admin.sheet-audit.']],
             'sheet_statuses'  => ['label' => 'Sheet Statuses',       'hint' => 'Names and colours of the room and payment statuses (rows are tinted by them)', 'actions' => self::CRUD, 'routes' => ['admin.sheet-setup.statuses.']],
             'sheet_data'      => ['label' => 'Excel Data',           'hint' => 'Load the client\'s Excel workbook and follow their Google Sheet', 'history_hint' => 'also opens the Google Sheet history: what every sync changed or sent, and who changed it', 'actions' => ['view'], 'routes' => ['admin.sheet-setup.data.']],
         ],
@@ -295,6 +302,11 @@ class Permissions
         'admin.sheet.views.destroy'         => 'view',
         'admin.sheet.preferences.update'    => 'view',
         'admin.sheet.pulse'                 => 'view',   // the open Daily Sheet asks "did the Google Sheet sync change anything?"
+        'admin.sheet-audit.insights'             => 'insights',
+        'admin.sheet-audit.review'               => 'review',
+        'admin.sheet-audit.schedule'             => 'schedule',
+        'admin.sheet-audit.export'               => 'export',
+        'admin.sheet-audit.compare'              => 'view',      // "compare with live data" only reads
         'admin.sheet.companies.payments.store'   => 'payments',
         'admin.sheet.companies.payments.destroy' => 'payment_delete',
         'admin.sheet.companies.payments.proof'   => 'payments',

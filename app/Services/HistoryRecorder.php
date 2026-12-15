@@ -27,6 +27,8 @@ class HistoryRecorder
         \App\Models\UserPreference::class,
         \App\Models\BookingAlert::class,
         \App\Models\InvMovement::class, // the stock entry is recorded instead
+        \App\Models\Sheet\DayCloseLine::class,     // the close is recorded instead
+        \App\Models\Sheet\DayCloseRevision::class,  // the close page keeps its own revision list
         \App\Models\InvBalance::class,
         \App\Models\UserDevice::class, // device requests / decisions are logged explicitly (UsernameLogin::log)
     ];

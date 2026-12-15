@@ -14,6 +14,7 @@ class SheetNav
     public const LINKS = [
         ['admin.sheet.index', ['admin.sheet.index', 'admin.sheet.stays.*', 'admin.sheet.rooms.*'], 'bi-grid-3x3-gap', 'Daily Sheet', 'Daily sheet', 'Who is in which room, with charges and payments'],
         ['admin.sheet.companies.index', ['admin.sheet.companies.*'], 'bi-journal-check', 'Company Statements', 'Company statements', 'What each company owes, and settling it'],
+        ['admin.sheet-audit.index', ['admin.sheet-audit.*'], 'bi-moon-stars', 'Day Close', 'Day close', 'Night audit: freeze each day and compare it with the day before'],
         ['admin.sheet-setup.buildings.index', ['admin.sheet-setup.buildings.*', 'admin.sheet-setup.floors.*', 'admin.sheet-setup.rooms.*'], 'bi-building', 'Buildings & Rooms', 'Buildings & rooms', 'Buildings, floors, rooms and room tags'],
         ['admin.sheet-setup.data.index', ['admin.sheet-setup.data.*'], 'bi-file-earmark-spreadsheet', 'Excel Data', 'Excel data', 'Load the client\'s Excel workbook, or remove what it loaded'],
         ['admin.sheet-setup.statuses.index', ['admin.sheet-setup.statuses.*'], 'bi-palette', 'Statuses', 'Statuses', 'Names and colours of the room and payment statuses'],
@@ -22,7 +23,7 @@ class SheetNav
     /** True on pages that belong to the Client Sheet (including its History page). */
     public static function isSheetPage(): bool
     {
-        return request()->routeIs('admin.sheet.*', 'admin.sheet-setup.*')
+        return request()->routeIs('admin.sheet.*', 'admin.sheet-setup.*', 'admin.sheet-audit.*')
             || (request()->routeIs('admin.history.index') && str_starts_with((string) request('module'), 'sheet'));
     }
 

@@ -8,6 +8,7 @@
  */
 
 use App\Http\Controllers\Admin\Sheet\BuildingController;
+use App\Http\Controllers\Admin\Sheet\DayCloseController;
 use App\Http\Controllers\Admin\Sheet\FloorController;
 use App\Http\Controllers\Admin\Sheet\RoomController;
 use App\Http\Controllers\Admin\Sheet\RoomHistoryController;
@@ -94,3 +95,17 @@ Route::get('/sheet/companies/{company}/statement.csv', [CompanyStatementControll
 Route::get('/sheet/companies/{company}/print', [CompanyStatementController::class, 'print'])->name('sheet.companies.print');
 Route::delete('/sheet/companies/{company}/payments/{payment}', [CompanyStatementController::class, 'destroyPayment'])->name('sheet.companies.payments.destroy');
 Route::get('/sheet/companies/{company}/payments/{payment}/proof', [CompanyStatementController::class, 'proof'])->name('sheet.companies.payments.proof');
+
+// Day Close (night audit): freeze each business day, compare it with the day before (permission module sheet_audit)
+Route::get('/sheet/day-close', [DayCloseController::class, 'index'])->name('sheet-audit.index');
+Route::get('/sheet/day-close/insights', [DayCloseController::class, 'insights'])->name('sheet-audit.insights');
+Route::get('/sheet/day-close/export.csv', [DayCloseController::class, 'export'])->name('sheet-audit.export');
+Route::post('/sheet/day-close/schedule', [DayCloseController::class, 'schedule'])->name('sheet-audit.schedule');
+Route::post('/sheet/day-close', [DayCloseController::class, 'store'])->name('sheet-audit.store');
+Route::get('/sheet/day-close/{close}', [DayCloseController::class, 'show'])->name('sheet-audit.show');
+Route::get('/sheet/day-close/{close}/compare', [DayCloseController::class, 'compare'])->name('sheet-audit.compare');
+Route::post('/sheet/day-close/{close}/retake', [DayCloseController::class, 'retake'])->name('sheet-audit.retake');
+Route::post('/sheet/day-close/{close}/reopen', [DayCloseController::class, 'reopen'])->name('sheet-audit.reopen');
+Route::post('/sheet/day-close/{close}/review', [DayCloseController::class, 'review'])->name('sheet-audit.review');
+Route::put('/sheet/day-close/{close}/note', [DayCloseController::class, 'note'])->name('sheet-audit.note');
+Route::delete('/sheet/day-close/{close}', [DayCloseController::class, 'destroy'])->name('sheet-audit.destroy');

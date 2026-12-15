@@ -53,3 +53,6 @@ Artisan::command('two-factor:reset {email}', function (string $email, \App\Servi
 \Illuminate\Support\Facades\Schedule::command('sheet:push --scheduled')->everyMinute()->withoutOverlapping(10)->when(fn () => config('sheet.enabled'));
 // Client Sheet: delete sync history (runs and their changes) older than 3 months so the history tables stay small.
 \Illuminate\Support\Facades\Schedule::command('sheet:prune-history')->dailyAt('03:00');
+// Client Sheet: Day Close (night audit). Once a minute it checks whether the close time chosen on the Day Close page has passed
+// and closes the missing days; does nothing while the automatic close is off (one settings read).
+\Illuminate\Support\Facades\Schedule::command('sheet:close-day --scheduled')->everyMinute()->withoutOverlapping(10);
