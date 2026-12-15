@@ -108,7 +108,7 @@ class SheetController extends Controller
             'ui'          => $ui,
             'summary'     => $sheet->summary($stays, $day, $roomsTotal),
             'movement'    => $sheet->movement($day),
-            'syncInfo'    => ['on' => Setting::get('sheet_google_id', '') !== '', 'checked' => Setting::get('sheet_sync_checked_at', ''), 'error' => (string) Setting::get('sheet_sync_error', ''), 'ran' => \App\Models\Sheet\SyncRun::where('status', 'ok')->latest('id')->value('started_at')],
+            'syncInfo'    => ['on' => Setting::get('sheet_google_id', '') !== '', 'checked' => Setting::get('sheet_sync_checked_at', ''), 'error' => (string) Setting::get('sheet_sync_error', ''), 'editor' => (string) Setting::get('sheet_last_editor', ''), 'edited_at' => Setting::get('sheet_last_edited_at', ''), 'ran' => \App\Models\Sheet\SyncRun::where('status', 'ok')->latest('id')->value('started_at')],
             'sheet'       => $sheet,
             'syncWarnings' => \App\Models\Sheet\SyncWarning::open()->whereHas('stay', fn ($q) => $q->whereIn('status', ['reserved', 'in_house']))->with(['stay.room.building', 'stay.company'])->orderBy('raised_at')->get(),
             'hotel'       => Setting::get('hotel_name', 'Bellevie Hotel'),

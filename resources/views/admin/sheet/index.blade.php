@@ -48,7 +48,7 @@
                 @if($isToday)<span class="cs-pill green">Today</span>@else<span class="cs-pill amber"><i class="bi bi-clock-history"></i>Looking back</span>@endif
                 @include('admin.sheet._sync-icon')
             </h1>
-            <div class="cs-sub mt-1">{{ $hotel }} · {{ $day->format('l, d F Y') }}</div>
+            <div class="cs-sub mt-1">{{ $hotel }} · {{ $day->format('l, d F Y') }}@if($syncInfo['on'] && $syncInfo['editor'] !== '' && $syncInfo['edited_at'] !== '') @php $edAt = \Illuminate\Support\Carbon::parse($syncInfo['edited_at']); @endphp · <span title="Who Google says last edited the Google Sheet. The name is the last editor at that moment, not necessarily who changed a given row."><i class="bi bi-person-check"></i> Google Sheet last edited by <b>{{ $syncInfo['editor'] }}</b>, {{ $edAt->isToday() ? $edAt->format('H:i') : $edAt->format('d/m H:i') }}</span>@endif</div>
         </div>
         <div class="d-flex gap-2 flex-wrap align-items-center">
             <form method="GET" action="{{ route('admin.sheet.index') }}" class="d-flex gap-1 align-items-center" id="sxDateNav">

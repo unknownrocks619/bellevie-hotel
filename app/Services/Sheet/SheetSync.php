@@ -87,6 +87,8 @@ class SheetSync
             $path = app(GoogleSheetFetcher::class)->fetch($id);
             $hash = hash_file('sha256', $path) . '#' . self::LOGIC;
             if (!$force && Setting::get('sheet_sync_hash') === $hash) {
+                // the sheet is the same as last time, so its last editor is too; ask once if we never learned it
+                Setting::get('sheet_last_edited_at', '') === '' && $this->rememberEditor(app(GoogleSheetFetcher::class)->lastEditor($id));
                 // nothing to apply. Recorded as "unchanged"; a streak of checks is one row with a counter, so the list stays readable
                 $prev = SyncRun::where('id', '<', $run->id)->orderByDesc('id')->first();
                 if ($prev && $prev->status === 'unchanged') {
@@ -104,6 +106,7 @@ class SheetSync
             }
 
             $this->editor = app(GoogleSheetFetcher::class)->lastEditor($id);
+            $this->rememberEditor($this->editor);
             $run->update(['editor_name' => $this->editor['name'] ?? null, 'edited_at' => $this->editorTime()]);
             $parsed = $this->parser->parse($this->reader->read($path));
             DB::transaction(fn () => $this->apply($parsed, $force));
@@ -129,6 +132,15 @@ class SheetSync
         }
 
         return $this->run?->fresh();
+    }
+
+    /** Kept for the Daily Sheet header ("Google Sheet last edited by …"); a failed lookup keeps what we had. */
+    private function rememberEditor(?array $e): void
+    {
+        if ($e && !empty($e['at'])) {
+            Setting::set('sheet_last_editor', (string) ($e['name'] ?? ''), 'sheet');
+            Setting::set('sheet_last_edited_at', Carbon::parse($e['at'])->setTimezone(config('app.timezone'))->toDateTimeString(), 'sheet');
+        }
     }
 
     private function editorTime(): ?Carbon

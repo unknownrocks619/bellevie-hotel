@@ -732,4 +732,36 @@ class SheetSyncTest extends TestCase
         $this->assertNull($run->editor_name);
         $this->assertSame(1, Stay::count());
     }
+
+    public function test_the_daily_sheet_header_names_who_last_edited_the_google_sheet(): void
+    {
+        $b = Building::create(['name' => 'BV' . uniqid()]);
+        $b->floors()->create(['number' => 1])->rooms()->create(['building_id' => $b->id, 'number' => '9101']);
+        $u = $this->admin();
+        $this->act($u)->get(route('admin.sheet.index'))->assertDontSee('Google Sheet last edited by');
+
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->sync();
+        $this->act($u)->get(route('admin.sheet.index'))->assertSee('Google Sheet last edited by')->assertSee('Rita Sharma')->assertSee('09:58');
+
+        // the same file again: the name stays, even if Google would now answer with someone else
+        $this->editor = ['name' => 'Someone Else', 'at' => '2026-12-14T09:59:00Z'];
+        $this->sync();
+        $this->act($u)->get(route('admin.sheet.index'))->assertSee('Rita Sharma')->assertDontSee('Someone Else');
+
+        // a changed file updates it
+        $this->sheet([101 => $this->guest('ALPHA GUEST'), 102 => $this->guest('BETA GUEST')]);
+        $this->sync();
+        $this->act($u)->get(route('admin.sheet.index'))->assertSee('Someone Else')->assertSee('09:59');
+    }
+
+    public function test_a_sheet_whose_editor_was_never_learned_asks_once_even_when_unchanged(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->sync();
+        Setting::set('sheet_last_editor', '', 'sheet');
+        Setting::set('sheet_last_edited_at', '', 'sheet'); // e.g. synced before this feature existed
+        $this->assertNull($this->sync());
+        $this->assertSame('Rita Sharma', Setting::get('sheet_last_editor'));
+    }
 }
