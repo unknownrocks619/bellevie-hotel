@@ -883,4 +883,122 @@ class SheetPushTest extends TestCase
         $this->assertSame(0, PushItem::count());
         $this->assertNull($this->push());
     }
+
+    // ---- a guest deleted here
+
+    public function test_a_guest_deleted_here_is_cleared_from_their_row_but_the_sheets_formulas_stay(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->guestIn('BV2', '102', 'OTHER GUEST', $this->occupied('OTHER GUEST'));
+        $this->publish();
+        $this->actingAs($this->admin('Rita Staff'));
+
+        $stay->delete();
+        $this->assertSame(1, PushItem::pending()->where('field', 'remove')->count());
+        $run = $this->push();
+
+        $this->assertSame('ok', $run->status, (string) $run->message);
+        foreach (['B', 'D', 'E', 'F', 'G', 'H'] as $col) {
+            $this->assertSame('', $this->cell('BV2', '101', $col), "{$col} is cleared");
+        }
+        $this->assertSame('EMPTY', $this->cell('BV2', '101', 'Q'));
+        $this->assertStringStartsWith('=', $this->cell('BV2', '101', 'I'), 'the days formula is left alone');
+        $this->assertStringStartsWith('=', $this->cell('BV2', '101', 'P'), 'the status formula is left alone');
+        $this->assertSame('OTHER GUEST', $this->cell('BV2', '102', 'B'), 'the next room is untouched');
+        $row = SyncChange::where('run_id', $run->id)->where('field', 'Guest')->first();
+        $this->assertSame('pushed', $row->kind);
+        $this->assertSame('ALPHA GUEST', $row->old_value);
+        $this->assertSame('Rita Staff', $row->user_name);
+        $this->assertSame('BV2!B3', $row->cell);
+        $this->assertNotNull(SyncLink::where('stay_id', $stay->id)->first()->gone_at);
+        $this->assertSame(0, PushItem::pending()->count());
+
+        // the pull then finds an empty room: nothing to flag
+        $file = $this->workbook();
+        app(GoogleSheetFetcher::class)::$file = $file;
+        $pull = app(\App\Services\Sheet\SheetSync::class)->run('manual');
+        @unlink($file);
+        $this->assertSame('ok', $pull->status, (string) $pull->message);
+        $this->assertSame(0, \App\Models\Sheet\SyncWarning::count());
+        $this->assertSame(0, Stay::where('guest_name', 'ALPHA GUEST')->count());
+    }
+
+    public function test_the_pull_does_not_bring_back_a_guest_that_is_waiting_to_be_cleared(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $stay->delete();
+
+        $file = $this->workbook();
+        app(GoogleSheetFetcher::class)::$file = $file;
+        $pull = app(\App\Services\Sheet\SheetSync::class)->run('manual');
+        @unlink($file);
+
+        $this->assertSame('ok', $pull->status, (string) $pull->message);
+        $this->assertSame(0, Stay::where('guest_name', 'ALPHA GUEST')->count(), 'not created again from the sheet row');
+        $this->assertSame(1, PushItem::pending()->where('field', 'remove')->count(), 'still waiting to be cleared');
+
+        $this->push();
+        $this->assertSame('', $this->cell('BV2', '101', 'B'));
+    }
+
+    public function test_a_row_that_now_shows_someone_else_is_not_cleared(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $this->api->grids['BV2'][2][1] = 'NEW PERSON';   // the sheet moved on
+
+        $stay->delete();
+        $run = $this->push();
+
+        $this->assertSame([], $this->api->batches);
+        $note = SyncChange::where('run_id', $run->id)->first();
+        $this->assertSame('push_skipped', $note->kind);
+        $this->assertStringContainsString('now shows NEW PERSON instead of ALPHA GUEST', $note->message);
+    }
+
+    public function test_money_typed_in_the_sheet_since_the_last_read_stops_the_row_from_being_cleared(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $this->api->grids['BV2'][2][10] = 45;   // resto typed in the sheet; the pull has not seen it
+
+        $stay->delete();
+        $run = $this->push();
+
+        $this->assertSame([], $this->api->batches);
+        $this->assertStringContainsString('The sheet wins', SyncChange::where('run_id', $run->id)->first()->message);
+        $this->assertSame('ALPHA GUEST', $this->cell('BV2', '101', 'B'));
+    }
+
+    public function test_an_already_empty_row_is_left_alone_and_preview_only_lists_the_clearing(): void
+    {
+        $gone = $this->guestIn('BV2', '101');
+        $kept = $this->guestIn('BV3', '101', 'BETA GUEST');
+        $this->publish();
+        $this->api->grids['BV2'][2][1] = '';   // someone already cleared it in the sheet
+        $this->api->grids['BV2'][2][5] = '';
+
+        $gone->delete();
+        $this->assertSame('ok', $this->push()->status);
+        $this->assertSame([], $this->api->batches, 'nothing to clear');
+
+        Setting::set('sheet_push_mode', 'preview', 'sheet');
+        $kept->delete();
+        $run = $this->push();
+        $this->assertSame([], $this->api->batches, 'preview writes nothing');
+        $this->assertSame('BETA GUEST', $this->cell('BV3', '101', 'B'));
+        $this->assertSame('push_preview', SyncChange::where('run_id', $run->id)->where('field', 'Guest')->first()->kind);
+    }
+
+    public function test_nothing_is_queued_for_a_deleted_guest_while_the_push_is_off(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        Setting::set('sheet_push_mode', 'off', 'sheet');
+
+        $stay->delete();
+
+        $this->assertSame(0, PushItem::count());
+    }
 }

@@ -44,6 +44,34 @@ class PushQueue
         PushItem::create($data + ['stay_id' => $stayId, 'field' => $field, 'old_value' => $old, 'queued_at' => now()]);
     }
 
+    /**
+     * A guest was deleted here: remember where their row was (the stay itself is about to disappear) so the sheet can be cleared.
+     * Whatever else was waiting for that guest no longer matters.
+     */
+    public static function enqueueRemoval(Stay $s): void
+    {
+        if (self::$paused || self::mode() === 'off') {
+            return;
+        }
+        PushItem::pending()->where('stay_id', $s->id)->delete();
+        $user = auth()->user();
+        PushItem::create([
+            'stay_id' => $s->id, 'field' => 'remove', 'queued_at' => now(),
+            'old_value' => json_encode(['room_id' => $s->room_id, 'guest' => $s->guest_name, 'arrival' => $s->arrival_date?->toDateString()]),
+            'user_id' => $user?->id, 'user_name' => $user ? mb_substr((string) $user->name, 0, 120) : null,
+        ]);
+    }
+
+    /** Is a guest of this room and arrival day still waiting to be cleared from the sheet? The pull must not bring them back meanwhile. */
+    public static function removalPending(int $roomId, \Illuminate\Support\Carbon $arrival): bool
+    {
+        return PushItem::pending()->where('field', 'remove')->get()->contains(function ($i) use ($roomId, $arrival) {
+            $d = json_decode((string) $i->old_value, true) ?: [];
+
+            return (int) ($d['room_id'] ?? 0) === $roomId && !empty($d['arrival']) && $arrival->isSameDay(\Illuminate\Support\Carbon::parse($d['arrival']));
+        });
+    }
+
     public static function pendingCount(): int
     {
         return PushItem::pending()->distinct('stay_id')->count('stay_id');
@@ -53,6 +81,7 @@ class PushQueue
     public static function register(): void
     {
         Stay::created(fn (Stay $s) => self::enqueue($s->id, 'new', null, $s->guest_name));
+        Stay::deleting(fn (Stay $s) => self::enqueueRemoval($s));
         Stay::updated(function (Stay $s) {
             $ch = $s->getChanges();
             $old = fn (string $k) => $s->getOriginal($k);

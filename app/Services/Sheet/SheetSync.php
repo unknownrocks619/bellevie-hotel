@@ -430,6 +430,9 @@ class SheetSync
         $old = $stay ? ($link->last_state ?? null) : null; // null = compare with what the system holds
         $adopted = false;
         if (!$stay) {
+            if (PushQueue::removalPending($room->id, $s['from'])) {   // deleted here, the sheet row is about to be cleared: don't bring the guest back
+                return;
+            }
             $stay = Stay::where('room_id', $room->id)->whereDate('arrival_date', $s['from'])->where('status', '!=', 'cancelled')->first();
             if ($stay) {
                 $adopted = true;

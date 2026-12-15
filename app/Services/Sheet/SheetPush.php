@@ -315,6 +315,11 @@ class SheetPush
     {
         $this->done = array_merge($this->done, $items->pluck('id')->all());
         $stay = Stay::with(['room.building', 'company', 'charges', 'allocations.payment'])->find($stayId);
+        if (!$stay && ($rm = $items->firstWhere('field', 'remove'))) {
+            $this->removeRow($stayId, $rm, $items, $sheetId);
+
+            return;
+        }
         if (!$stay) {
             $this->note(['stay_id' => $stayId, 'message' => 'The guest was removed here before the change was sent.'], $items);
 
@@ -348,6 +353,87 @@ class SheetPush
             return;
         }
         $link ? $this->existingRow($r, $link) : $this->newRow($r);
+    }
+
+    // ---- a guest that was deleted here
+
+    /** Clear the row of a guest deleted in the system, when the sheet still shows that same guest. Formula cells are left alone. */
+    private function removeRow(int $stayId, PushItem $rm, Collection $items, string $sheetId): void
+    {
+        $snap = json_decode((string) $rm->old_value, true) ?: [];
+        $guest = (string) ($snap['guest'] ?? '');
+        $room = \App\Models\Sheet\Room::with('building')->find((int) ($snap['room_id'] ?? 0));
+        if (!$room || empty($snap['arrival'])) {
+            $this->note(['stay_id' => $stayId, 'guest' => $guest, 'message' => "{$guest} was deleted here, but the room is gone too, so the sheet was not changed."], $items);
+
+            return;
+        }
+        $b = $room->building;
+        $arrival = Carbon::parse($snap['arrival'])->startOfDay();
+        $ctx = ['building' => $b->name, 'room' => $room->number, 'room_id' => $room->id, 'stay_id' => $stayId, 'guest' => $guest];
+        $cols = self::enabledColumns();
+        if (!in_array('name', $cols, true) || !in_array('arrival', $cols, true)) {
+            $this->note($ctx + ['message' => 'A deleted guest is only cleared from the sheet when "Guest name" and "Date from" are both switched on.'], $items);
+
+            return;
+        }
+        $tab = $this->tab($sheetId, $b);
+        if (!$tab) {
+            $this->note($ctx + ['message' => "There is no tab called “{$b->code}” in the Google Sheet, so room {$room->number} was not cleared."], $items);
+
+            return;
+        }
+        $row = $tab->findRoom($room->number);
+        if ($row === null) {
+            $this->note($ctx + ['message' => "Room {$room->number} was not found on tab “{$tab->title}” of the Google Sheet."], $items);
+
+            return;
+        }
+        $link = SyncLink::where('kind', 'stay')->where('stay_id', $stayId)->orderByDesc('id')->first();
+        $st = $link?->last_state ?? [];
+
+        $sheetGuest = $this->norm($tab->text($row, 'B'));
+        if ($sheetGuest === '') {   // nothing there (never written, or already cleared)
+            $link && !$link->gone_at && $this->after[] = fn () => $link->update(['gone_at' => now()]);
+
+            return;
+        }
+        $from = $tab->date($row, 'F');
+        if ($sheetGuest !== $this->norm($guest) || !$from || !$from->isSameDay($arrival)) {
+            $this->note($ctx + ['message' => "Room {$room->number} on tab “{$tab->title}” now shows {$sheetGuest} instead of {$guest}, so the row was not cleared."], $items);
+
+            return;
+        }
+        // money typed into the sheet since the last read is not ours to wipe
+        foreach (['K' => 'resto', 'L' => 'laundry', 'M' => 'other', 'N' => 'paid'] as $col => $key) {
+            $now = SheetTab::numOf($tab->raw($row, $col)) ?? 0.0;
+            if (abs($now - (float) ($st[$key] ?? 0)) >= 0.005) {
+                $this->note($ctx + ['message' => "{$tab->label($row, $col)} was changed in the sheet to " . $this->show($tab->raw($row, $col)) . ' since it was last read, so the row was not cleared. The sheet wins.'], $items);
+
+                return;
+            }
+        }
+
+        $r = new PushRow((new Stay)->forceFill(['id' => $stayId, 'guest_name' => $guest, 'room_id' => $room->id]), $tab, $row, $ctx, $items, $cols);
+        $blank = function (string $col, bool $allowFormula = false) use ($r, $tab, $row) {
+            $raw = $tab->raw($row, $col);
+            if ($raw === '' || $raw === null || ($tab->isFormula($raw) && !$allowFormula)) {
+                return;
+            }
+            $r->put($col, 'blank', '', 'remove', $this->show($raw), '');
+        };
+        foreach (['B', 'D', 'E', 'F', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P'] as $col) {
+            $blank($col);
+        }
+        $g = $tab->raw($row, 'G');   // the sheet's own "still here" formula goes too
+        $blank('G', is_string($g) && str_replace(' ', '', strtoupper($g)) === '=$B$1');
+        if ($tab->text($row, 'Q') !== '' && strtoupper($this->norm($tab->text($row, 'Q'))) !== 'EMPTY') {
+            $r->put('Q', 'string', 'EMPTY', 'remove', $tab->text($row, 'Q'), 'EMPTY');
+        }
+
+        $this->commit($r, function () use ($link) {
+            $link && $link->update(['gone_at' => now(), 'last_seen_at' => now()]);
+        });
     }
 
     // ---- a guest that has no row in the sheet yet
