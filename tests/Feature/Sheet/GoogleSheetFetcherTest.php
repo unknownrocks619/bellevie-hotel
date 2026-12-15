@@ -108,4 +108,34 @@ class GoogleSheetFetcherTest extends TestCase
         $this->assertSame('Service account key', $r['steps'][0]['label']);
         \Illuminate\Support\Facades\Http::assertNothingSent();
     }
+
+    public function test_a_slow_download_is_retried_once_and_a_timeout_is_explained(): void
+    {
+        $f = new GoogleSheetFetcher();
+        \Illuminate\Support\Facades\Http::fake([
+            'oauth2.googleapis.com/*' => \Illuminate\Support\Facades\Http::response(['access_token' => 't', 'expires_in' => 3600]),
+            'www.googleapis.com/*' => \Illuminate\Support\Facades\Http::sequence()
+                ->pushFailedConnection('cURL error 28: Operation timed out')
+                ->push("PK\x03\x04fake", 200),
+        ]);
+        $path = $f->fetch('abc123');
+        $this->assertFileExists($path);
+        @unlink($path);
+    }
+
+    public function test_a_download_that_keeps_timing_out_says_what_happened(): void
+    {
+        $f = new GoogleSheetFetcher();
+        \Illuminate\Support\Facades\Http::fake([
+            'oauth2.googleapis.com/*' => \Illuminate\Support\Facades\Http::response(['access_token' => 't2', 'expires_in' => 3600]),
+            'www.googleapis.com/*' => \Illuminate\Support\Facades\Http::failedConnection('cURL error 28: Operation timed out'),
+        ]);
+        try {
+            $f->fetch('abc123');
+            $this->fail('should have thrown');
+        } catch (\App\Services\Sheet\SyncException $e) {
+            $this->assertStringContainsString('did not answer in time', $e->getMessage());
+            $this->assertStringContainsString('next scheduled sync will try again', $e->getMessage());
+        }
+    }
 }

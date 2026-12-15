@@ -3,6 +3,7 @@
 namespace App\Services\Sheet;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -81,7 +82,19 @@ class GoogleSheetFetcher
     public function fetch(string $sheetId): string
     {
         $token = $this->token();
-        $get = fn (string $query) => Http::withToken($token)->timeout(60)->get(self::FILES_URL . $sheetId . $query);
+        // Google builds the .xlsx on the spot, which takes a while for a big workbook: wait up to 4 minutes, and try again once
+        // if the connection drops or times out.
+        $get = fn (string $query) => Http::withToken($token)->connectTimeout(20)->timeout(240)->retry(2, 3000, fn ($e) => $e instanceof ConnectionException, throw: false)->get(self::FILES_URL . $sheetId . $query);
+
+        try {
+            return $this->download($get);
+        } catch (ConnectionException $e) {
+            throw new SyncException('Google did not answer in time (' . (str_contains($e->getMessage(), 'timed out') ? 'the download took longer than 4 minutes' : 'the connection was lost') . '). The next scheduled sync will try again. If it keeps happening, ask the host whether the server can reach www.googleapis.com.');
+        }
+    }
+
+    private function download(callable $get): string
+    {
 
         $res = $get('/export?mimeType=' . urlencode(self::XLSX));
         if ($res->status() === 403 && (str_contains((string) $res->body(), 'ExportNotSupported') || str_contains((string) $res->body(), 'fileNotExportable'))) {
