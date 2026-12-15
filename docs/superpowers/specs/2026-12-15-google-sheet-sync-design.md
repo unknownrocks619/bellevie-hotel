@@ -44,13 +44,13 @@ When a stay the sheet used to have is no longer in it:
 ## Sync history (kept)
 Every change a sync makes is stored, one row per change, and **never pruned** (history is small text; it is the audit trail for "why did this guest change").
 - `cs_sync_changes`: run, time, building, room, stay (if any), kind (`created`, `updated`, `adopted`, `checked_out`, `removed_ok` = left after check-out, `removed_flagged` = left without check-out, `restored`, `reverted` = staff edit put back, `skipped`), and for updates the **field, old value → new value** (guest, company, pax, dates, rate, resto, laundry, other, paid, factures, status).
-- `cs_sync_runs`: one row for every run that changed something, failed, or was stopped by the safety guard (with counts and the error). Runs that found the file identical to the last one only update "last checked", so the history isn't filled with empty rows every 3 minutes.
+- `cs_sync_runs`: one row for every run that changed something, failed, or was stopped by the safety guard (with counts and the error). Runs that found the file identical to the last one only update "last checked", so the history isn't filled with empty rows every few seconds.
 - Where you see it: the Google Sheet card on Excel Data (run list, open a run to see every change, filter by building / room / kind / date, CSV export), a **"Sheet history"** list on each guest's panel and a sync-changes list on the **room history page** (everything the sheet did to that stay). Rooms/stays removed later keep their history.
 - Passwords/keys never appear in it; History (System → History) is not used for this because sync is not an admin user action.
 
 ## System parts
 - Tables: `cs_sync_runs` (when, trigger, status, counts, error), `cs_sync_changes` (the history, see below), `cs_sync_links` (key → stay, last row snapshot, last seen), `cs_sync_warnings` (stay, kind, message, resolved by/at). `cs_charges` / `cs_payments` get a `from_sheet` flag.
-- Services: `GoogleSheetFetcher` (token + export), `SheetSync` (diff + apply, reusing `SheetSeeder` helpers), command `sheet:sync` scheduled every 3 minutes (needs the existing scheduler cron).
+- Services: `GoogleSheetFetcher` (token + export), `SheetSync` (diff + apply, reusing `SheetSeeder` helpers), command `sheet:sync` scheduled every 5 seconds with a one-call "has it changed?" check first (needs the existing scheduler cron).
 - UI: Excel Data page gets a **Google Sheet** card (sheet id, connected / error status, last sync, Sync now, run history with the list of changes); Daily Sheet *Needs attention* shows the removal warnings.
 - Permissions: `sheet_data` extras `sync` (run Sync now) and `connect` (change the sheet id); warnings visible to anyone who can open the Daily Sheet; resolving needs `sheet.status`.
 - Tests with a fake fetcher (including that every change is recorded with old → new values and nothing is pruned) and a made-up workbook: edit, new row, removal after checkout, removal without checkout (warning), row returns, adoption, no duplicates, the 30% guard, staff-added lines untouched, permissions.

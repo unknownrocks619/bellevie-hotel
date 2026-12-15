@@ -49,6 +49,8 @@ class SheetSync
     private ?SyncRun $run = null;
     /** @var array{name: ?string, at: ?string}|null who last edited the sheet when this run read it */
     private ?array $editor = null;
+    /** @var array{name: ?string, at: ?string}|null the file's last-modified marker read before the download */
+    private ?array $preMeta = null;
 
     public function __construct(private GoogleSheetFetcher $google, private XlsxReader $reader, private WorkbookParser $parser, private StayService $stays)
     {
@@ -69,6 +71,12 @@ class SheetSync
         if (!$lock->get()) {
             throw new SyncException('Another sync is running. Try again in a minute.');
         }
+        $this->preMeta = null;
+        if ($trigger === 'schedule' && !$force && $this->quietSkip()) {
+            $lock->release();   // the scheduled check every few seconds is one tiny Google call when nothing changed
+
+            return null;
+        }
         // a run killed half way (Ctrl+C, server restart) is left "running": close it now that we hold the lock
         SyncRun::where('status', 'running')->where('started_at', '<', now()->subMinutes(20))->update(['status' => 'failed', 'finished_at' => now(), 'message' => 'The sync was interrupted before it finished.']);
         $this->changes = [];
@@ -84,6 +92,7 @@ class SheetSync
             if (!$id) {
                 throw new SyncException('No Google Sheet has been chosen yet.');
             }
+            $this->preMeta ??= app(GoogleSheetFetcher::class)->lastEditor($id);
             $path = app(GoogleSheetFetcher::class)->fetch($id);
             $hash = hash_file('sha256', $path) . '#' . self::LOGIC;
             if (!$force && Setting::get('sheet_sync_hash') === $hash) {
@@ -101,6 +110,7 @@ class SheetSync
                 }
                 $this->run = null;
                 Setting::set('sheet_sync_checked_at', now()->toDateTimeString(), 'sheet');
+                $this->markDownloaded();
 
                 return null;
             }
@@ -115,15 +125,19 @@ class SheetSync
             Setting::set('sheet_sync_hash', $hash, 'sheet');
             Setting::set('sheet_sync_checked_at', now()->toDateTimeString(), 'sheet');
             Setting::set('sheet_sync_error', '', 'sheet');
+            $this->markDownloaded();
+            Setting::set('sheet_sync_stopped_modified', '', 'sheet');
         } catch (SyncStopped $e) {
             $run->update(['status' => 'stopped', 'finished_at' => now(), 'counts' => $this->counts, 'message' => $e->getMessage()]);
             Setting::set('sheet_sync_error', $e->getMessage(), 'sheet');
+            Setting::set('sheet_sync_stopped_modified', (string) ($this->preMeta['at'] ?? ''), 'sheet');   // waits for a person: not asked again until the sheet changes
             $this->dedupe($run);
         } catch (Throwable $e) {
             $message = $e instanceof SyncException ? $e->getMessage() : 'The sync failed: ' . mb_substr($e->getMessage(), 0, 200);
             $e instanceof SyncException || Log::warning('Sheet sync failed', ['exception' => $e]);
             $run->update(['status' => 'failed', 'finished_at' => now(), 'counts' => $this->counts, 'message' => $message]);
             Setting::set('sheet_sync_error', $message, 'sheet');
+            Setting::set('sheet_sync_retry_after', now()->addSeconds(60)->toDateTimeString(), 'sheet');   // scheduled checks wait a minute after a failure
             $this->dedupe($run);
         } finally {
             HistoryRecorder::$paused = false;
@@ -132,6 +146,51 @@ class SheetSync
         }
 
         return $this->run?->fresh();
+    }
+
+    /**
+     * The scheduled check, which can run every few seconds. True = nothing to do: no run row is written and the file is not downloaded.
+     * Google tells us the file's modified time in one tiny call; the sheet is only downloaded when that moved, when the last
+     * download is over five minutes old (a safety net in case a change was not reflected in the time yet), or after a stop / failure
+     * has been dealt with. A failed run makes scheduled checks wait a minute; a stopped run waits for a person.
+     */
+    private function quietSkip(): bool
+    {
+        $retry = (string) Setting::get('sheet_sync_retry_after', '');
+        if ($retry !== '' && now()->lt(Carbon::parse($retry))) {
+            return true;
+        }
+        $id = GoogleSheetFetcher::sheetId(Setting::get('sheet_google_id', ''));
+        if (!$id) {
+            return false;
+        }
+        $this->preMeta = app(GoogleSheetFetcher::class)->lastEditor($id);
+        $at = $this->preMeta['at'] ?? null;
+        if (!$at) {
+            return false;
+        }
+        if (Setting::get('sheet_sync_stopped_modified', '') === $at) {
+            return true;
+        }
+        $downloaded = (string) Setting::get('sheet_sync_downloaded_at', '');
+        if ($downloaded !== '' && Carbon::parse($downloaded)->gt(now()->subMinutes(5)) && Setting::get('sheet_sync_modified_at', '') === $at && Setting::get('sheet_sync_hash', '') !== '') {
+            $checked = (string) Setting::get('sheet_sync_checked_at', '');
+            if ($checked === '' || Carbon::parse($checked)->lt(now()->subSeconds(15))) {
+                Setting::set('sheet_sync_checked_at', now()->toDateTimeString(), 'sheet');
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /** Remember what the file looked like (its modified time) when it was last downloaded and read. */
+    private function markDownloaded(): void
+    {
+        Setting::set('sheet_sync_modified_at', (string) ($this->preMeta['at'] ?? ''), 'sheet');
+        Setting::set('sheet_sync_downloaded_at', now()->toDateTimeString(), 'sheet');
+        Setting::set('sheet_sync_retry_after', '', 'sheet');
     }
 
     /** Kept for the Daily Sheet header ("Google Sheet last edited by …"); a failed lookup keeps what we had. */

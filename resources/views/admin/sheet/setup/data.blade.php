@@ -32,7 +32,7 @@
             </div>
         </div>
         <div class="cs-b">
-            <div class="cs-small cs-muted mb-3">Follow the client's own Google Sheet: every three minutes (and on <b>Sync now</b>) changes made in the sheet are applied here. One way only: the sheet is never changed. Rows that disappear after a check-out just empty the room; a row removed <i>without</i> check-out information raises a warning on the Daily Sheet and the guest stays where they are.</div>
+            <div class="cs-small cs-muted mb-3">Follow the client's own Google Sheet: every few seconds (and on <b>Sync now</b>) changes made in the sheet are applied here. One way only: the sheet is never changed. Rows that disappear after a check-out just empty the room; a row removed <i>without</i> check-out information raises a warning on the Daily Sheet and the guest stays where they are.</div>
             @if(!$google['configured'])
                 <div class="cs-small mb-3" style="color:#B45309;"><i class="bi bi-key me-1"></i>The Google service account key is not set up on the server yet. Put the path of its JSON file in <code>GOOGLE_SHEETS_CREDENTIALS</code> in <code>.env</code> (outside the web folder), then share the sheet with that account as Viewer.</div>
             @else
@@ -43,7 +43,7 @@
             <form method="POST" id="gsForm" action="{{ route('admin.sheet-setup.data.sync.settings') }}" class="d-flex gap-2 flex-wrap align-items-end mb-3">
                 @csrf
                 <div style="flex:1 1 360px;"><label class="cs-l">Google Sheet address</label><input name="sheet" value="{{ old('sheet', $google['sheet'] ? 'https://docs.google.com/spreadsheets/d/' . $google['sheet'] . '/edit' : '') }}" class="form-control" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
-                <label class="d-flex gap-2 align-items-center mb-2" style="cursor:pointer;"><input type="checkbox" name="automatic" value="1" @checked($google['automatic'])>Sync automatically every 3 minutes</label>
+                <label class="d-flex gap-2 align-items-center mb-2" style="cursor:pointer;"><input type="checkbox" name="automatic" value="1" @checked($google['automatic'])>Sync automatically (checks every 5 seconds)</label>
                 <button class="cs-btn dark">Save</button>
             </form>
             @elseif($google['sheet'])

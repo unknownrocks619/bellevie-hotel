@@ -740,7 +740,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (j.token !== pageEl.dataset.syncToken) return refresh();
             }).catch(function () { clearInterval(timer); }).then(function () { working = false; });   // signed out or offline: stop asking
         }
-        timer = setInterval(tick, 15000);
+        timer = setInterval(tick, 5000);
         document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
         window.sxQuietRefresh = refresh;   // for tests
     })();

@@ -65,6 +65,9 @@ class SyncController extends Controller
         }
         if ($id !== GoogleSheetFetcher::sheetId(Setting::get('sheet_google_id', ''))) {
             Setting::set('sheet_sync_hash', '', 'sheet'); // a different sheet is always read in full
+            foreach (['sheet_sync_modified_at', 'sheet_sync_downloaded_at', 'sheet_sync_stopped_modified', 'sheet_sync_retry_after'] as $k) {
+                Setting::set($k, '', 'sheet');
+            }
         }
         Setting::set('sheet_google_id', (string) $id, 'sheet');
         Setting::set('sheet_sync_enabled', $request->boolean('automatic') ? '1' : '0', 'sheet');

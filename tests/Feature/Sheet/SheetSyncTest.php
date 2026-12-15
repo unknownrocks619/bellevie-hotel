@@ -31,6 +31,7 @@ class SheetSyncTest extends TestCase
     private ?string $fail = null;
     private ?string $signInFails = null;
     private ?array $editor = ['name' => 'Rita Sharma', 'at' => '2026-12-14T09:58:00Z'];
+    private int $fetched = 0;
 
     protected function setUp(): void
     {
@@ -50,6 +51,7 @@ class SheetSyncTest extends TestCase
             public function lastEditor(string $sheetId): ?array { return $this->t->editorNow(); }
             public function fetch(string $sheetId): string
             {
+                $this->t->downloaded();
                 if ($this->t->failWith()) {
                     throw new SyncException($this->t->failWith());
                 }
@@ -74,6 +76,7 @@ class SheetSyncTest extends TestCase
     public function failWith(): ?string { return $this->fail; }
     public function signInFailure(): ?string { return $this->signInFails; }
     public function editorNow(): ?array { return $this->editor; }
+    public function downloaded(): void { $this->fetched++; }
 
     private function serial(string $date): int
     {
@@ -492,6 +495,7 @@ class SheetSyncTest extends TestCase
 
         Setting::set('sheet_sync_enabled', '1', 'sheet');
         $this->sheet([101 => $this->guest('ALPHA GUEST', '2026-12-10', ['K' => 5])]);
+        $this->editor = ['name' => 'Rita Sharma', 'at' => '2026-12-14T10:01:00Z'];   // Google moves the modified time when the sheet is edited
         $this->artisan('sheet:sync --scheduled')->assertSuccessful();
         $this->assertEquals(5, $this->stay('101')->chargeTotals(today())['resto']);
     }
@@ -811,5 +815,103 @@ class SheetSyncTest extends TestCase
         $this->assertStringContainsString('id="sxWarnings"', $html);
         $this->assertStringContainsString(json_encode(route('admin.sheet.pulse')), $html);
         $this->assertStringContainsString('window.sxQuietRefresh', $html);
+    }
+
+    // ---- the scheduled check every few seconds
+
+    private function scheduled(): ?SyncRun
+    {
+        return app(SheetSync::class)->run('schedule');
+    }
+
+    public function test_a_scheduled_check_of_an_unchanged_sheet_is_one_small_call_and_no_download(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->scheduled();
+        $this->assertSame(1, $this->fetched);
+        $runs = SyncRun::count();
+
+        foreach (range(1, 5) as $i) {
+            $this->assertNull($this->scheduled());
+        }
+        $this->assertSame(1, $this->fetched, 'the file is not downloaded again while Google says it is unchanged');
+        $this->assertSame($runs, SyncRun::count(), 'no run rows for quiet checks');
+    }
+
+    public function test_a_scheduled_check_downloads_when_the_modified_time_moves_or_after_five_minutes(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->scheduled();
+        $this->assertSame(1, $this->fetched);
+
+        $this->editor = ['name' => 'Mohan Thapa', 'at' => '2026-12-14T10:00:30Z'];   // someone edited
+        $this->scheduled();
+        $this->assertSame(2, $this->fetched);
+
+        Carbon::setTestNow(now()->addMinutes(6));                                      // nothing edited, but the safety net
+        $this->scheduled();
+        $this->assertSame(3, $this->fetched);
+        $this->scheduled();
+        $this->assertSame(3, $this->fetched);
+    }
+
+    public function test_a_manual_sync_always_downloads(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->scheduled();
+        $this->sync();
+        $this->assertSame(2, $this->fetched);
+    }
+
+    public function test_after_a_failure_scheduled_checks_wait_a_minute_but_a_manual_sync_does_not(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->fail = 'Google did not answer in time.';
+        $this->assertSame('failed', $this->scheduled()->status);
+        $this->assertSame(1, $this->fetched);
+
+        $this->assertNull($this->scheduled());
+        Carbon::setTestNow(now()->addSeconds(30));
+        $this->assertNull($this->scheduled());
+        $this->assertSame(1, $this->fetched, 'no new attempt within the minute');
+
+        Carbon::setTestNow(now()->addSeconds(40));
+        $this->scheduled();
+        $this->assertSame(2, $this->fetched, 'tries again after a minute');
+
+        $this->fail = null;
+        $this->assertSame('ok', $this->sync()->status);   // Sync now is never held back
+        $this->assertSame('', (string) Setting::get('sheet_sync_retry_after'));
+    }
+
+    public function test_a_stopped_run_is_not_asked_again_until_the_sheet_changes(): void
+    {
+        foreach (range(101, 112) as $n) {
+            $rooms[$n] = $this->guest("GUEST {$n}", '2026-12-10');
+        }
+        $this->sheet($rooms);
+        $this->scheduled();
+        $this->sheet([101 => $this->guest('GUEST 101', '2026-12-10')]);   // 11 of 12 rows vanish at once
+        $this->editor = ['name' => 'Mohan Thapa', 'at' => '2026-12-14T10:05:00Z'];
+        $this->assertSame('stopped', $this->scheduled()->status);
+        $fetched = $this->fetched;
+
+        $this->assertNull($this->scheduled());
+        $this->assertNull($this->scheduled());
+        $this->assertSame($fetched, $this->fetched, 'waits for a person instead of asking Google every few seconds');
+
+        $this->editor = ['name' => 'Mohan Thapa', 'at' => '2026-12-14T10:06:00Z'];   // the sheet is edited again
+        $this->scheduled();
+        $this->assertSame($fetched + 1, $this->fetched);
+    }
+
+    public function test_changing_the_sheet_address_forgets_the_markers(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->scheduled();
+        $this->assertNotSame('', Setting::get('sheet_sync_modified_at'));
+        $this->act($this->admin())->post(route('admin.sheet-setup.data.sync.settings'), ['sheet' => 'https://docs.google.com/spreadsheets/d/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/edit', 'automatic' => 1])->assertSessionHasNoErrors();
+        $this->assertSame('', (string) Setting::get('sheet_sync_modified_at'));
+        $this->assertSame('', (string) Setting::get('sheet_sync_hash'));
     }
 }

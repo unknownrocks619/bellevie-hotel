@@ -48,4 +48,4 @@ Artisan::command('two-factor:reset {email}', function (string $email, \App\Servi
 })->purpose('Reset one person\'s authenticator app (lost phone)');
 
 // Client Sheet: follow the client's Google Sheet (does nothing until a sheet and the service account key are set up).
-\Illuminate\Support\Facades\Schedule::command('sheet:sync --scheduled')->cron('*/3 * * * *')->withoutOverlapping();
+\Illuminate\Support\Facades\Schedule::command('sheet:sync --scheduled')->everyFiveSeconds()->withoutOverlapping(10);   // sub-minute: the cron job must run schedule:run every minute
