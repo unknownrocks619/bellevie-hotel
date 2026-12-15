@@ -159,4 +159,22 @@ class GoogleSheetFetcherTest extends TestCase
         ]);
         $this->assertNull($f->lastEditor('abc'));
     }
+
+    public function test_a_limited_download_gives_up_after_one_try_and_is_marked_transient(): void
+    {
+        $f = new GoogleSheetFetcher();
+        \Illuminate\Support\Facades\Http::fake([
+            'oauth2.googleapis.com/*' => \Illuminate\Support\Facades\Http::response(['access_token' => 't3', 'expires_in' => 3600]),
+            'www.googleapis.com/*' => \Illuminate\Support\Facades\Http::failedConnection('cURL error 28: Operation timed out'),
+        ]);
+        try {
+            $f->fetch('abc', 30);
+            $this->fail('should have thrown');
+        } catch (\App\Services\Sheet\SyncException $e) {
+            $this->assertTrue($e->transient);
+            $this->assertStringContainsString('longer than 30 seconds', $e->getMessage());
+        }
+        $drive = collect(\Illuminate\Support\Facades\Http::recorded())->filter(fn ($p) => str_contains($p[0]->url(), 'drive/v3/files/abc'))->count();
+        $this->assertSame(1, $drive, 'no second try: the next scheduled check is the retry');
+    }
 }

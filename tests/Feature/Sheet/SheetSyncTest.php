@@ -32,6 +32,7 @@ class SheetSyncTest extends TestCase
     private ?string $signInFails = null;
     private ?array $editor = ['name' => 'Rita Sharma', 'at' => '2026-12-14T09:58:00Z'];
     private int $fetched = 0;
+    private bool $failTransient = false;
 
     protected function setUp(): void
     {
@@ -49,11 +50,11 @@ class SheetSyncTest extends TestCase
             public function checkSignIn(): void { if ($this->t->signInFailure()) { throw new SyncException($this->t->signInFailure()); } }
             public function serviceEmail(): ?string { return 'sync@example.iam.gserviceaccount.com'; }
             public function lastEditor(string $sheetId): ?array { return $this->t->editorNow(); }
-            public function fetch(string $sheetId): string
+            public function fetch(string $sheetId, ?int $limit = null): string
             {
-                $this->t->downloaded();
+                $this->t->downloaded($limit);
                 if ($this->t->failWith()) {
-                    throw new SyncException($this->t->failWith());
+                    throw $this->t->failIsTransient() ? SyncException::transient($this->t->failWith()) : new SyncException($this->t->failWith());
                 }
                 $copy = tempnam(sys_get_temp_dir(), 'sy') . '.xlsx';
                 copy($this->t->served(), $copy);
@@ -74,9 +75,12 @@ class SheetSyncTest extends TestCase
 
     public function served(): string { return $this->serve; }
     public function failWith(): ?string { return $this->fail; }
+    public function failIsTransient(): bool { return $this->failTransient; }
     public function signInFailure(): ?string { return $this->signInFails; }
     public function editorNow(): ?array { return $this->editor; }
-    public function downloaded(): void { $this->fetched++; }
+    public function downloaded(?int $limit = null): void { $this->fetched++; $this->limits[] = $limit; }
+    private array $limits = [];
+    public function limits(): array { return $this->limits; }
 
     private function serial(string $date): int
     {
@@ -913,5 +917,27 @@ class SheetSyncTest extends TestCase
         $this->act($this->admin())->post(route('admin.sheet-setup.data.sync.settings'), ['sheet' => 'https://docs.google.com/spreadsheets/d/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/edit', 'automatic' => 1])->assertSessionHasNoErrors();
         $this->assertSame('', (string) Setting::get('sheet_sync_modified_at'));
         $this->assertSame('', (string) Setting::get('sheet_sync_hash'));
+    }
+
+    public function test_a_scheduled_download_gets_thirty_seconds_and_a_manual_one_is_patient(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->scheduled();
+        $this->sync(true);
+        $this->assertSame([30, null], $this->limits());
+    }
+
+    public function test_a_slow_google_is_tried_again_at_the_next_scheduled_check_not_after_a_minute(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->failTransient = true;
+        $this->fail = 'Google did not answer in time (the download took longer than 30 seconds).';
+        $this->assertSame('failed', $this->scheduled()->status);
+        $this->assertSame('', (string) Setting::get('sheet_sync_retry_after'), 'no waiting period for a timeout');
+
+        Carbon::setTestNow(now()->addSeconds(5));
+        $this->fail = null;
+        $this->failTransient = false;
+        $this->assertSame('ok', $this->scheduled()->status, 'the very next check runs');
     }
 }

@@ -81,18 +81,26 @@ class GoogleSheetFetcher
         return $this->key()['client_email'] ?? null;
     }
 
-    /** Download the sheet; returns the path of a temporary .xlsx file the caller must delete. */
-    public function fetch(string $sheetId): string
+    /**
+     * Download the sheet; returns the path of a temporary .xlsx file the caller must delete.
+     *
+     * @param int|null $limit seconds to wait at most, with no second try (the scheduled sync passes 30 so a slow Google never holds up
+     *                        the next scheduled check); null = patient: up to 4 minutes and one retry (Sync now, the terminal)
+     */
+    public function fetch(string $sheetId, ?int $limit = null): string
     {
         $token = $this->token();
-        // Google builds the .xlsx on the spot, which takes a while for a big workbook: wait up to 4 minutes, and try again once
-        // if the connection drops or times out.
-        $get = fn (string $query) => Http::withToken($token)->withOptions(self::NET)->connectTimeout(20)->timeout(240)->retry(2, 3000, fn ($e) => $e instanceof ConnectionException, throw: false)->get(self::FILES_URL . $sheetId . $query);
+        // Google builds the .xlsx on the spot, which can take a while for a big workbook.
+        $get = fn (string $query) => $limit
+            ? Http::withToken($token)->withOptions(self::NET)->connectTimeout(min(10, $limit))->timeout($limit)->get(self::FILES_URL . $sheetId . $query)
+            : Http::withToken($token)->withOptions(self::NET)->connectTimeout(20)->timeout(240)->retry(2, 3000, fn ($e) => $e instanceof ConnectionException, throw: false)->get(self::FILES_URL . $sheetId . $query);
 
         try {
             return $this->download($get);
         } catch (ConnectionException $e) {
-            throw new SyncException('Google did not answer in time (' . (str_contains($e->getMessage(), 'timed out') ? 'the download took longer than 4 minutes' : 'the connection was lost') . '). The next scheduled sync will try again. If it keeps happening, ask the host whether the server can reach www.googleapis.com.');
+            $waited = $limit ? "{$limit} seconds" : '4 minutes';
+
+            throw SyncException::transient('Google did not answer in time (' . (str_contains($e->getMessage(), 'timed out') ? "the download took longer than {$waited}" : 'the connection was lost') . '). The next scheduled sync will try again. If it keeps happening, ask the host whether the server can reach www.googleapis.com.');
         }
     }
 

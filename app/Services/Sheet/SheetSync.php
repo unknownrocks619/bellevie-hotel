@@ -39,6 +39,8 @@ class SheetSync
     public const GUARD_MIN = 10;     // …but only once at least this many stays are synced
     /** Bump when the rules change: an unchanged file is then read again once, so the new rules reach rows that did not change. */
     private const LOGIC = 2;
+    /** A scheduled run gives Google this many seconds to hand over the file, then gives up so the next scheduled check can run. */
+    public const SCHEDULED_LIMIT = 30;
 
     private array $changes = [];
     private array $counts = [];
@@ -93,7 +95,7 @@ class SheetSync
                 throw new SyncException('No Google Sheet has been chosen yet.');
             }
             $this->preMeta ??= app(GoogleSheetFetcher::class)->lastEditor($id);
-            $path = app(GoogleSheetFetcher::class)->fetch($id);
+            $path = app(GoogleSheetFetcher::class)->fetch($id, $trigger === 'schedule' ? self::SCHEDULED_LIMIT : null);
             $hash = hash_file('sha256', $path) . '#' . self::LOGIC;
             if (!$force && Setting::get('sheet_sync_hash') === $hash) {
                 // the sheet is the same as last time, so its last editor is too; ask once if we never learned it
@@ -137,7 +139,8 @@ class SheetSync
             $e instanceof SyncException || Log::warning('Sheet sync failed', ['exception' => $e]);
             $run->update(['status' => 'failed', 'finished_at' => now(), 'counts' => $this->counts, 'message' => $message]);
             Setting::set('sheet_sync_error', $message, 'sheet');
-            Setting::set('sheet_sync_retry_after', now()->addSeconds(60)->toDateTimeString(), 'sheet');   // scheduled checks wait a minute after a failure
+            // scheduled checks wait a minute after a refusal; a slow or unreachable Google is simply tried again at the next check
+            ($e instanceof SyncException && $e->transient) || Setting::set('sheet_sync_retry_after', now()->addSeconds(60)->toDateTimeString(), 'sheet');
             $this->dedupe($run);
         } finally {
             HistoryRecorder::$paused = false;
