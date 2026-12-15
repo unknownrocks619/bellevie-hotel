@@ -660,4 +660,15 @@ class SheetSyncTest extends TestCase
         $this->assertNotNull($this->stay('106', 'KPANDIA SAMA'), 'the guest is no longer refused');
         $this->assertSame(1, SyncChange::where('run_id', $run->id)->where('kind', 'room_unblocked')->count());
     }
+
+    public function test_a_run_left_running_by_a_killed_process_is_closed_at_the_next_sync(): void
+    {
+        $old = SyncRun::create(['trigger' => 'command', 'status' => 'running', 'started_at' => now()->subHour()]);
+        $recent = SyncRun::create(['trigger' => 'command', 'status' => 'running', 'started_at' => now()->subMinutes(2)]);
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->sync();
+        $this->assertSame('failed', $old->fresh()->status);
+        $this->assertSame('The sync was interrupted before it finished.', $old->fresh()->message);
+        $this->assertSame('running', $recent->fresh()->status, 'a run that may still be going is left alone');
+    }
 }

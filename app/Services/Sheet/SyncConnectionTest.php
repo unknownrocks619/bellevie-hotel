@@ -19,8 +19,11 @@ class SyncConnectionTest
     public function run(?string $address = null): array
     {
         $steps = [];
-        $step = function (bool $ok, string $label, string $detail = '') use (&$steps) {
-            $steps[] = ['ok' => $ok, 'label' => $label, 'detail' => $detail];
+        $t0 = $last = microtime(true);
+        $step = function (bool $ok, string $label, string $detail = '') use (&$steps, &$last) {
+            $now = microtime(true);
+            $steps[] = ['ok' => $ok, 'label' => $label, 'detail' => $detail, 'seconds' => round($now - $last, 2)];
+            $last = $now;
 
             return $ok;
         };

@@ -42,6 +42,9 @@ class GoogleSheetFetcher
         return is_array($json) && !empty($json['client_email']) && !empty($json['private_key']) ? $json : null;
     }
 
+    /** Some shared hosts stall command-line PHP on IPv6 or HTTP/2 while the website is fine: use plain IPv4 + HTTP/1.1. */
+    private const NET = ['force_ip_resolve' => 'v4', 'version' => 1.1];
+
     public function configured(): bool
     {
         return $this->key() !== null;
@@ -84,7 +87,7 @@ class GoogleSheetFetcher
         $token = $this->token();
         // Google builds the .xlsx on the spot, which takes a while for a big workbook: wait up to 4 minutes, and try again once
         // if the connection drops or times out.
-        $get = fn (string $query) => Http::withToken($token)->connectTimeout(20)->timeout(240)->retry(2, 3000, fn ($e) => $e instanceof ConnectionException, throw: false)->get(self::FILES_URL . $sheetId . $query);
+        $get = fn (string $query) => Http::withToken($token)->withOptions(self::NET)->connectTimeout(20)->timeout(240)->retry(2, 3000, fn ($e) => $e instanceof ConnectionException, throw: false)->get(self::FILES_URL . $sheetId . $query);
 
         try {
             return $this->download($get);
@@ -145,7 +148,7 @@ class GoogleSheetFetcher
             if (!@openssl_sign($input, $sig, $key['private_key'], OPENSSL_ALGO_SHA256)) {
                 throw new SyncException('The service account key could not be used to sign in (is the JSON file complete?).');
             }
-            $res = Http::asForm()->timeout(30)->post(self::TOKEN_URL, ['grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion' => $input . '.' . $b64($sig)]);
+            $res = Http::asForm()->withOptions(self::NET)->connectTimeout(20)->timeout(30)->post(self::TOKEN_URL, ['grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion' => $input . '.' . $b64($sig)]);
             if (!$res->successful() || !$res->json('access_token')) {
                 throw new SyncException('Google did not accept the service account sign-in' . ($res->json('error_description') ? ': ' . mb_substr((string) $res->json('error_description'), 0, 160) : '.'));
             }

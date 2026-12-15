@@ -67,6 +67,8 @@ class SheetSync
         if (!$lock->get()) {
             throw new SyncException('Another sync is running. Try again in a minute.');
         }
+        // a run killed half way (Ctrl+C, server restart) is left "running": close it now that we hold the lock
+        SyncRun::where('status', 'running')->where('started_at', '<', now()->subMinutes(20))->update(['status' => 'failed', 'finished_at' => now(), 'message' => 'The sync was interrupted before it finished.']);
         $this->changes = [];
         $this->counts = ['created' => 0, 'updated' => 0, 'checked_out' => 0, 'removed_ok' => 0, 'removed_flagged' => 0, 'restored' => 0, 'skipped' => 0, 'rooms' => 0];
         $this->companies = $this->statuses = $this->links = $this->touched = [];
