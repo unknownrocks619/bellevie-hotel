@@ -1001,4 +1001,33 @@ class SheetPushTest extends TestCase
 
         $this->assertSame(0, PushItem::count());
     }
+
+    public function test_the_history_keeps_only_the_newest_runs_of_each_direction_and_their_changes(): void
+    {
+        $make = function (string $dir, int $n) {
+            $ids = [];
+            for ($i = 0; $i < $n; $i++) {
+                $r = SyncRun::create(['trigger' => 'schedule', 'direction' => $dir, 'status' => 'ok', 'started_at' => now()]);
+                SyncChange::insert([['run_id' => $r->id, 'occurred_at' => now(), 'kind' => $dir === 'push' ? 'pushed' : 'updated', 'direction' => $dir]]);
+                $ids[] = $r->id;
+            }
+
+            return $ids;
+        };
+        $pull = $make('pull', 7);
+        $push = $make('push', 3);
+
+        $this->assertSame(['runs' => 0, 'changes' => 0], SyncRun::prune(500), 'under the limit: nothing goes');
+
+        $gone = SyncRun::prune(5);
+
+        $this->assertSame(['runs' => 2, 'changes' => 2], $gone);
+        $this->assertSame(array_slice($pull, 2), SyncRun::where('direction', 'pull')->orderBy('id')->pluck('id')->all(), 'the newest 5 pull runs stay');
+        $this->assertSame($push, SyncRun::where('direction', 'push')->orderBy('id')->pluck('id')->all(), 'push runs are counted on their own');
+        $this->assertSame(0, SyncChange::whereIn('run_id', array_slice($pull, 0, 2))->count());
+        $this->assertSame(5, SyncChange::whereIn('run_id', array_slice($pull, 2))->count());
+
+        $this->artisan('sheet:prune-history', ['--keep' => 3])->assertSuccessful();
+        $this->assertSame(3, SyncRun::where('direction', 'pull')->count());
+    }
 }
