@@ -10,6 +10,7 @@
     $st = Stay::STATES[$state];
     [$bg, $fg] = $stay->companyColor();
     $m = fn ($v) => number_format((float) $v, 2);
+    $cur = fn ($v) => ((float) $v < 0 ? '−' : '') . $currency . number_format(abs((float) $v), 2);   // amount with the currency symbol
     $dt = fn ($c) => $c ? $c->format('d/m/Y') : '—';
 @endphp
 <div class="cs cs-panel">
@@ -30,10 +31,10 @@
     <div class="cp-fig">
         <div class="cp-big {{ $fig['pay'] }}"><div class="l">{{ $fig['pay'] === 'credit' ? 'In credit' : ($fig['pay'] === 'paid' ? 'Settled' : 'Amount due') }}</div><div class="v">{{ $currency }}{{ $m(abs($fig['due'])) }}</div></div>
         <div class="cp-grid">
-            <div><span>Room</span><b>{{ $currency }}{{ $m($fig['room']) }}</b><small>{{ $fig['days'] }} × {{ $m($stay->rate) }}</small></div>
-            <div><span>Resto</span><b>{{ $m($fig['resto']) }}</b></div>
-            <div><span>Laundry</span><b>{{ $m($fig['laundry']) }}</b></div>
-            <div><span>Other</span><b>{{ $m($fig['other']) }}</b></div>
+            <div><span>Room</span><b>{{ $currency }}{{ $m($fig['room']) }}</b><small>{{ $fig['days'] }} × {{ $cur($stay->rate) }}</small></div>
+            <div><span>Resto</span><b>{{ $cur($fig['resto']) }}</b></div>
+            <div><span>Laundry</span><b>{{ $cur($fig['laundry']) }}</b></div>
+            <div><span>Other</span><b>{{ $cur($fig['other']) }}</b></div>
             <div><span>Total billed</span><b>{{ $currency }}{{ $m($fig['total']) }}</b></div>
             <div><span>Paid</span><b>{{ $currency }}{{ $m($fig['paid']) }}</b></div>
         </div>
@@ -60,7 +61,7 @@
                 <span class="cs-pill">{{ Stay::KINDS[$c->kind]['short'] }}</span>
                 <span class="cp-d">{{ $c->charged_on->format('d/m') }}</span>
                 <span class="cp-t">{{ $c->description }}</span>
-                <b>{{ $m($c->amount) }}</b>
+                <b>{{ $cur($c->amount) }}</b>
                 @if($canCharge)<form method="POST" action="{{ route('admin.sheet.charges.destroy', $c) }}" data-confirm="Remove this {{ $m($c->amount) }} charge?">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cp-x" aria-label="Remove charge"><i class="bi bi-x-lg"></i></button></form>@endif
             </div>
         @empty
@@ -71,7 +72,7 @@
             @csrf<input type="hidden" name="_back" value="{{ $back }}">
             <div class="cp-add-t">Add a charge</div>
             <div class="cp-f c4"><label class="cs-l">Type</label><select name="kind" class="form-select">@foreach(Stay::KINDS as $k => $v)<option value="{{ $k }}">{{ $v['label'] }}</option>@endforeach</select></div>
-            <div class="cp-f c4"><label class="cs-l">Amount</label><input type="number" step="0.01" min="0.01" name="amount" class="form-control" placeholder="0.00" required></div>
+            <div class="cp-f c4"><label class="cs-l">Amount</label><div class="input-group"><span class="input-group-text">{{ $currency }}</span><input type="number" step="0.01" min="0.01" name="amount" class="form-control" placeholder="0.00" required></div></div>
             <div class="cp-f c4"><label class="cs-l">Date</label><input type="date" name="charged_on" value="{{ today()->toDateString() }}" class="form-control" required></div>
             <div class="cp-f c8"><label class="cs-l">What for <span class="cs-muted fw-normal">(optional)</span></label><input type="text" name="description" class="form-control" placeholder="e.g. dinner for two" maxlength="200"></div>
             <div class="cp-f c4 end"><button class="cs-btn gold w-100 justify-content-center"><i class="bi bi-plus-lg"></i>Add charge</button></div>
@@ -89,7 +90,7 @@
                 <span class="cs-pill green">{{ $p->methodLabel() }}</span>
                 <span class="cp-d">{{ $p->paid_on->format('d/m') }}</span>
                 <span class="cp-t">{{ collect([$p->reference, $p->bank_name])->filter()->unique()->implode(' · ') }}@if($p->hasProof()) <a href="{{ route('admin.sheet.payments.proof', $p) }}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i></a>@endif @if($p->company_id) <span class="cs-muted">· company payment {{ $currency }}{{ $m($p->amount) }}</span>@endif</span>
-                <b>{{ $m($a->amount) }}</b>
+                <b>{{ $cur($a->amount) }}</b>
                 @if($canDelPay)<form method="POST" action="{{ route('admin.sheet.payments.destroy', $p) }}" data-confirm="Remove this payment{{ $p->company_id ? ' of ' . $currency . $m($p->amount) . ' for the whole company (all its stays)' : '' }}?">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cp-x" aria-label="Remove payment"><i class="bi bi-x-lg"></i></button></form>@endif
             </div>
             @endif
@@ -109,7 +110,7 @@
                 <span class="cs-pill navy">#{{ $fa->number }}</span>
                 <span class="cp-d">{{ $fa->issued_on?->format('d/m') }}</span>
                 <span class="cp-t">{{ $fa->note }}</span>
-                <b>{{ $fa->amount !== null ? $m($fa->amount) : '' }}</b>
+                <b>{{ $fa->amount !== null ? $cur($fa->amount) : '' }}</b>
                 @if($canFact)<form method="POST" action="{{ route('admin.sheet.factures.destroy', $fa) }}" data-confirm="Remove facture {{ $fa->number }}?">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cp-x" aria-label="Remove facture"><i class="bi bi-x-lg"></i></button></form>@endif
             </div>
         @empty
@@ -120,7 +121,7 @@
             @csrf<input type="hidden" name="_back" value="{{ $back }}">
             <div class="cp-add-t">Add a facture</div>
             <div class="cp-f c4"><label class="cs-l">Facture no.</label><input type="text" name="number" class="form-control" required maxlength="60"></div>
-            <div class="cp-f c4"><label class="cs-l">Amount <span class="cs-muted fw-normal">(optional)</span></label><input type="number" step="0.01" min="0" name="amount" class="form-control" placeholder="0.00"></div>
+            <div class="cp-f c4"><label class="cs-l">Amount <span class="cs-muted fw-normal">(optional)</span></label><div class="input-group"><span class="input-group-text">{{ $currency }}</span><input type="number" step="0.01" min="0" name="amount" class="form-control" placeholder="0.00"></div></div>
             <div class="cp-f c4"><label class="cs-l">Issued on</label><input type="date" name="issued_on" value="{{ today()->toDateString() }}" class="form-control"></div>
             <div class="cp-f c8"><label class="cs-l">Note <span class="cs-muted fw-normal">(optional)</span></label><input type="text" name="note" class="form-control" placeholder="e.g. extra pax from 17/07" maxlength="255"></div>
             <div class="cp-f c4 end"><button class="cs-btn gold w-100 justify-content-center"><i class="bi bi-plus-lg"></i>Add facture</button></div>
@@ -177,7 +178,7 @@
                     </div></div>
                 <div class="cp-f c4"><label class="cs-l">Arrival</label><input type="date" name="arrival_date" class="form-control" value="{{ $stay->arrival_date->toDateString() }}" required></div>
                 <div class="cp-f c4"><label class="cs-l">Planned departure</label><input type="date" name="planned_departure" class="form-control" value="{{ $stay->planned_departure?->toDateString() }}"></div>
-                <div class="cp-f c4"><label class="cs-l">Rate per night</label><input type="number" step="0.01" min="0" name="rate" class="form-control" value="{{ $stay->rate }}" required></div>
+                <div class="cp-f c4"><label class="cs-l">Rate per night</label><div class="input-group"><span class="input-group-text">{{ $currency }}</span><input type="number" step="0.01" min="0" name="rate" class="form-control" value="{{ $stay->rate }}" required></div></div>
                 <div class="cp-f c12"><label class="cs-l">Notes</label><input name="notes" class="form-control" value="{{ $stay->notes }}" maxlength="500"></div>
                 <div class="cp-f c12 cs-small cs-muted" style="margin-top:-4px;"><i class="bi bi-info-circle me-1"></i>Changing the rate or the dates recalculates the whole stay.</div>
                 <div class="cp-f c12"><button class="cs-btn gold"><i class="bi bi-check-lg"></i>Save changes</button></div>

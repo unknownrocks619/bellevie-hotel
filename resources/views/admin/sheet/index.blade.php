@@ -13,8 +13,8 @@
     $canStatus = $me->canRoute('admin.sheet.stays.status');
     $canPay    = $me->canRoute('admin.sheet.payments.store');
     $back      = request()->getRequestUri();
-    $m   = fn ($v) => abs($v) < 0.005 ? new \Illuminate\Support\HtmlString('<span class="z">–</span>') : number_format($v, 2);
-    $m0  = fn ($v) => number_format($v, 2);
+    $m0  = fn ($v) => ((float) $v < 0 ? '−' : '') . $currency . number_format(abs((float) $v), 2);   // the hotel's currency symbol before every amount
+    $m   = fn ($v) => abs($v) < 0.005 ? new \Illuminate\Support\HtmlString('<span class="z">–</span>') : $m0($v);
     $dd  = fn ($c) => $c ? $c->format('d/m') : '';
     $short = fn ($v) => $currency . ($v >= 1000 ? rtrim(rtrim(number_format($v / 1000, 1), '0'), '.') . 'k' : number_format($v, 0));
     $prevDay = $day->copy()->subDay()->toDateString();
@@ -322,7 +322,7 @@
             <div class="col-4"><label class="cs-l">Guests</label><input type="number" name="pax" class="form-control" min="1" max="20" value="{{ old('pax', 1) }}" required></div>
             <div class="col-4"><label class="cs-l">Arrival</label><input type="date" name="arrival_date" id="csNSFrom" class="form-control" value="{{ old('arrival_date', $day->toDateString()) }}" required></div>
             <div class="col-4"><label class="cs-l">Planned departure</label><input type="date" name="planned_departure" class="form-control" value="{{ old('planned_departure') }}"></div>
-            <div class="col-4"><label class="cs-l">Rate / night</label><input type="number" step="0.01" min="0" name="rate" id="csNSRate" class="form-control" value="{{ old('rate') }}" required></div>
+            <div class="col-4"><label class="cs-l">Rate / night</label><div class="input-group"><span class="input-group-text">{{ $currency }}</span><input type="number" step="0.01" min="0" name="rate" id="csNSRate" class="form-control" value="{{ old('rate') }}" required></div></div>
             <div class="col-12"><div class="d-flex gap-2">
                 <label class="cs-btn flex-fill" style="cursor:pointer;"><input type="radio" name="arrived" value="1" class="me-1" checked>Has arrived</label>
                 <label class="cs-btn flex-fill" style="cursor:pointer;"><input type="radio" name="arrived" value="0" class="me-1">Expected later</label>

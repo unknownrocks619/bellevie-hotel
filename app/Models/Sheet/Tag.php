@@ -5,7 +5,7 @@ namespace App\Models\Sheet;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-/** A free label put on rooms ("Double bed", "Balcony"…). */
+/** A label put on rooms: one of the hotel's rooms ("Executive Suite → 101, 120"). Older free-text tags keep working until they are removed. */
 class Tag extends Model
 {
     protected $table = 'cs_tags';
@@ -16,6 +16,39 @@ class Tag extends Model
     public function rooms(): BelongsToMany
     {
         return $this->belongsToMany(Room::class, 'cs_room_tag', 'tag_id', 'room_id');
+    }
+
+    /** The names a room may be tagged with: the hotel's own rooms list (Executive Suite, Deluxe Room…), so tags are never typed freehand. */
+    public static function choices(): array
+    {
+        return \App\Models\Room::orderBy('name')->pluck('name')->map(fn ($n) => trim(preg_replace('/\s+/', ' ', (string) $n)))->filter()->unique()->values()->all();
+    }
+
+    /** The listed spelling of a name (case and spacing ignored), or the name as typed when it is not on the list. */
+    public static function canonical(string $name, array $list): string
+    {
+        $key = mb_strtolower(trim(preg_replace('/\s+/', ' ', $name)));
+        foreach ($list as $n) {
+            if (mb_strtolower($n) === $key) {
+                return $n;
+            }
+        }
+
+        return $name;
+    }
+
+    /** A posted tag list in the listed spellings, without duplicates. */
+    public static function canonicalList($names, array $list): array
+    {
+        $out = [];
+        foreach ((array) $names as $n) {
+            if (is_string($n)) {
+                $c = static::canonical($n, $list);
+                $out[mb_strtolower($c)] = $c;
+            }
+        }
+
+        return array_values($out);
     }
 
     /** Find a tag by name (case ignored) or create it with the next colour in the palette. */

@@ -43,6 +43,7 @@
     .cs-tag { display:inline-flex; align-items:center; gap:4px; height:20px; padding:0 8px; border-radius:999px; font-size:.7rem; font-weight:600; border:1px solid transparent; white-space:nowrap; }
     .cs-taginput { display:flex; flex-wrap:wrap; gap:5px; align-items:center; border:1px solid var(--line2); border-radius:8px; padding:5px 7px; min-height:38px; background:#fff; cursor:text; }
     .cs-taginput:focus-within { border-color:var(--gold); box-shadow:0 0 0 3px rgba(201,162,39,.15); }
+    .cs-taginput select { border:0; outline:0; flex:1 1 170px; min-width:170px; font-size:.84rem; padding:3px 2px; background:transparent; color:var(--ink2); cursor:pointer; }
     .cs-taginput input { border:0; outline:0; flex:1 1 90px; min-width:90px; font-size:.84rem; padding:2px; background:transparent; }
     .cs-taginput .cs-tag button { border:0; background:none; padding:0; line-height:1; color:inherit; opacity:.65; cursor:pointer; } .cs-taginput .cs-tag button:hover { opacity:1; }
 

@@ -199,13 +199,13 @@
                     <td class="cs-small {{ $l->company_name ? '' : 'mute' }}" data-v="{{ mb_strtolower($l->company_name ?? '') }}">{{ $l->company_name ?: 'Individual' }}</td>
                     <td data-v="{{ $l->stateLabel() }}"><span class="cs-pill {{ $l->stateTone() }}">{{ $l->stateLabel() }}</span></td>
                     <td class="r num" data-v="{{ $l->days }}">{{ $l->days }}</td>
-                    <td class="r num mute" data-v="{{ $l->rate }}">{{ $m($l->rate) }}</td>
-                    <td class="r num" data-v="{{ $l->room }}">{{ $m($l->room) }}</td>
-                    <td class="r num {{ $ex > 0 ? '' : 'mute' }}" data-v="{{ $ex }}">{{ $ex > 0 ? $m($ex) : '–' }}</td>
-                    <td class="r num" data-v="{{ $l->total }}">{{ $m($l->total) }}</td>
-                    <td class="r num" data-v="{{ $l->paid }}">{{ $l->paid > 0 ? $m($l->paid) : '–' }}</td>
-                    <td class="r num {{ $l->due > 0.004 ? 'au-diff-bad' : ($l->due < -0.004 ? 'au-diff-ok' : 'mute') }}" data-v="{{ $l->due }}">{{ abs($l->due) < 0.005 ? '–' : $m($l->due) }}</td>
-                    <td class="r num {{ $l->day_billed > 0 ? '' : 'mute' }}" data-v="{{ $l->day_billed }}">{{ $l->day_billed > 0 ? $m($l->day_billed) : '–' }}</td>
+                    <td class="r num mute" data-v="{{ $l->rate }}">{{ $sm($l->rate) }}</td>
+                    <td class="r num" data-v="{{ $l->room }}">{{ $sm($l->room) }}</td>
+                    <td class="r num {{ $ex > 0 ? '' : 'mute' }}" data-v="{{ $ex }}">{{ $ex > 0 ? $sm($ex) : '–' }}</td>
+                    <td class="r num" data-v="{{ $l->total }}">{{ $sm($l->total) }}</td>
+                    <td class="r num" data-v="{{ $l->paid }}">{{ $l->paid > 0 ? $sm($l->paid) : '–' }}</td>
+                    <td class="r num {{ $l->due > 0.004 ? 'au-diff-bad' : ($l->due < -0.004 ? 'au-diff-ok' : 'mute') }}" data-v="{{ $l->due }}">{{ abs($l->due) < 0.005 ? '–' : $sm($l->due) }}</td>
+                    <td class="r num {{ $l->day_billed > 0 ? '' : 'mute' }}" data-v="{{ $l->day_billed }}">{{ $l->day_billed > 0 ? $sm($l->day_billed) : '–' }}</td>
                 </tr>
             @endforeach
             <tr id="auNone" style="display:none"><td colspan="13" class="au-empty-row">No guest matches.</td></tr>
@@ -213,7 +213,7 @@
             <tfoot><tr id="auTotals">
                 <td colspan="5"><b id="auTotLabel">Total</b> <span class="mute" id="auTotCount"></span></td>
                 <td></td><td></td>
-                <td class="r num" data-t="roomamt">0.00</td><td class="r num" data-t="extras">0.00</td><td class="r num" data-t="total">0.00</td><td class="r num" data-t="paid">0.00</td><td class="r num" data-t="due">0.00</td><td class="r num" data-t="billed">0.00</td>
+                <td class="r num" data-t="roomamt"></td><td class="r num" data-t="extras"></td><td class="r num" data-t="total"></td><td class="r num" data-t="paid"></td><td class="r num" data-t="due"></td><td class="r num" data-t="billed"></td>
             </tr></tfoot>
         </table></div>
     </div>
@@ -282,7 +282,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var st = {f: 'all', q: '', b: '', fl: '', co: '', s: '', d: '', due: '', sort: '', dir: 1};
     var cols = ['room', 'floor', 'guest', 'company', 'status', 'days', 'rate', 'roomamt', 'extras', 'total', 'paid', 'due', 'billed'];
     var numeric = {floor: 1, days: 1, rate: 1, roomamt: 1, extras: 1, total: 1, paid: 1, due: 1, billed: 1};
-    var money = function (n) { return n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}).replace('-', '−'); };
+    var CUR = @json($currency);
+    var money = function (n) { return (n < 0 ? '−' : '') + CUR + Math.abs(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
 
     function match(r) {
         var d = r.dataset;

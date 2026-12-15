@@ -33,6 +33,7 @@ class BuildingController extends Controller
             'building' => $building,
             'hotel'    => Setting::get('hotel_name', 'Bellevie Hotel'),
             'allTags'  => Tag::orderBy('name')->get(),
+            'tagChoices' => Tag::choices(),
             'inUse'    => Stay::active()->whereIn('room_id', $building->rooms()->pluck('id'))->pluck('room_id')->flip()->all(),
         ]);
     }

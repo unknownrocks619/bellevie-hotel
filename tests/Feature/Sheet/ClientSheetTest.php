@@ -108,8 +108,18 @@ class ClientSheetTest extends TestCase
         $this->assertSame('Floor 2', $b->floors()->where('number', 2)->first()->heading());
     }
 
+    /** The hotel's own rooms list (website Rooms): the only names a sheet room may be tagged with. */
+    private function hotelRooms(array $names): void
+    {
+        $type = \App\Models\RoomType::first() ?? \App\Models\RoomType::create(['name' => 'Test type', 'slug' => 'test-type-' . uniqid()]);
+        foreach ($names as $i => $n) {
+            \Illuminate\Support\Facades\DB::table('rooms')->insert(['room_type_id' => $type->id, 'name' => $n, 'slug' => \Illuminate\Support\Str::slug($n) . '-' . uniqid(), 'room_number' => 'T' . $i, 'description' => 'x', 'price_per_night' => 90, 'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+
     public function test_floors_belong_to_a_building_and_rooms_are_generated_with_tags(): void
     {
+        $this->hotelRooms(['Double bed', 'Balcony']);
         $b = Building::create(['name' => 'B']);
         $f = $b->floors()->create(['number' => 1]);
         $this->act($this->admin())->post(route('admin.sheet-setup.rooms.generate', $f), ['first' => 101, 'count' => 4, 'tags' => ['Double bed', 'double bed', 'Balcony'], 'default_rate' => 95])->assertRedirect();
@@ -127,6 +137,7 @@ class ClientSheetTest extends TestCase
 
     public function test_a_room_can_be_retagged_and_bulk_tagged(): void
     {
+        $this->hotelRooms(['Double bed', 'Twin']);
         $r = $this->room('101');
         $r2 = $r->floor->rooms()->create(['building_id' => $r->building_id, 'number' => '102']);
         $this->act($this->admin())->put(route('admin.sheet-setup.rooms.update', $r), ['number' => '101', 'status' => 'active', 'tags' => ['Double bed']])->assertRedirect();
@@ -137,6 +148,37 @@ class ClientSheetTest extends TestCase
         $this->assertCount(1, $r2->fresh()->tags);
         $this->act($this->admin())->post(route('admin.sheet-setup.rooms.bulk-tags', $r->building), ['rooms' => [$r->id], 'tag' => 'twin', 'mode' => 'remove']);
         $this->assertSame(['Double bed'], $r->fresh()->tags->pluck('name')->all());
+    }
+
+    public function test_amounts_carry_the_currency_symbol_on_the_sheet_and_in_the_guest_panel(): void
+    {
+        \App\Models\Setting::set('currency_symbol', '€');
+        $s = $this->stay($this->room('101'), ['rate' => 80, 'arrival_date' => today()->toDateString(), 'status' => 'in_house']);
+        $page = $this->act($this->admin())->get(route('admin.sheet.index'))->assertOk();
+        $page->assertSee('€80.00', false)->assertDontSee('<td class="r">80.00</td>', false);
+        $panel = $this->act($this->admin())->get(route('admin.sheet.stays.show', $s))->assertOk();
+        $panel->assertSee('<span class="input-group-text">€</span>', false);
+    }
+
+    public function test_tags_can_only_come_from_the_hotels_rooms_list(): void
+    {
+        $this->hotelRooms(['Executive Suite']);
+        $a = $this->room('101');
+        $b = $a->floor->rooms()->create(['building_id' => $a->building_id, 'number' => '120']);
+        // typing anything else is refused everywhere
+        $this->act($this->admin())->put(route('admin.sheet-setup.rooms.update', $a), ['number' => '101', 'status' => 'active', 'tags' => ['Made up']])->assertSessionHasErrors('tags.0');
+        $this->act($this->admin())->post(route('admin.sheet-setup.rooms.bulk-tags', $a->building), ['rooms' => [$a->id], 'tag' => 'Made up', 'mode' => 'add'])->assertSessionHas('error');
+        $this->assertCount(0, $a->fresh()->tags);
+        // several rooms in one go: Executive Suite → 101, 120 (any case)
+        $this->act($this->admin())->post(route('admin.sheet-setup.rooms.bulk-tags', $a->building), ['rooms' => [$a->id, $b->id], 'tag' => 'executive suite', 'mode' => 'add'])->assertSessionHas('success');
+        $this->assertSame(['Executive Suite'], $a->fresh()->tags->pluck('name')->all());
+        $this->assertSame(['Executive Suite'], $b->fresh()->tags->pluck('name')->all());
+        // an older free-text tag the room already has may stay when the room is saved
+        $a->tags()->attach(\App\Models\Sheet\Tag::named('Balcony')->id);
+        $this->act($this->admin())->put(route('admin.sheet-setup.rooms.update', $a), ['number' => '101', 'status' => 'active', 'tags' => ['Executive Suite', 'Balcony']])->assertSessionHasNoErrors();
+        $this->assertCount(2, $a->fresh()->tags);
+        // the building page offers the list in the bulk bar
+        $this->act($this->admin())->get(route('admin.sheet-setup.buildings.show', $a->building))->assertOk()->assertSee('<option value="Executive Suite">', false)->assertDontSee('placeholder="Tag, e.g. Double bed"', false);
     }
 
     public function test_a_room_with_a_guest_cannot_be_blocked_or_deleted(): void

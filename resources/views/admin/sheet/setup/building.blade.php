@@ -58,7 +58,8 @@
             <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="csFilter">
                 <span class="cs-small cs-muted me-1"><i class="bi bi-funnel"></i> Show rooms tagged</span>
                 @foreach($tagIds->sortBy('name') as $t)
-                    <button type="button" class="cs-tag" data-filter="{{ mb_strtolower($t->name) }}" style="background:{{ $t->color }}14;color:{{ $t->color }};border-color:{{ $t->color }}33;cursor:pointer;">{{ $t->name }}</button>
+                    @php $nums = $building->floors->flatMap->rooms->filter(fn ($r) => $r->tags->contains('id', $t->id))->pluck('number')->values(); @endphp
+                    <button type="button" class="cs-tag" data-filter="{{ mb_strtolower($t->name) }}" title="{{ $t->name }}: {{ $nums->implode(', ') }}" style="background:{{ $t->color }}14;color:{{ $t->color }};border-color:{{ $t->color }}33;cursor:pointer;">{{ $t->name }} <b style="font-weight:600;opacity:.75">· {{ $nums->count() }}</b></button>
                 @endforeach
                 <button type="button" class="cs-btn sm" id="csFilterClear" hidden>Show all</button>
             </div>
@@ -182,9 +183,9 @@
     .cs-sel { position:absolute; right:7px; top:6px; margin:0; opacity:0; transition:opacity .1s; line-height:1; }
     .cs-room:hover .cs-sel, .cs-room.selected .cs-sel, body.cs-selecting .cs-sel { opacity:1; }
     .cs-sel input { width:16px; height:16px; accent-color:var(--gold); cursor:pointer; }
-    #csBulk { position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(30px); background:var(--navy); color:#fff; border-radius:14px; padding:10px 12px 10px 16px; display:flex; align-items:center; gap:10px; box-shadow:0 12px 34px rgba(13,27,42,.35); opacity:0; pointer-events:none; transition:all .18s; z-index:1040; flex-wrap:wrap; max-width:calc(100vw - 24px); }
+    #csBulk { --line:#ECEEF1; --line2:#E3E6EA; --ink:#111827; --ink2:#4B5563; --ink3:#9CA3AF; --gold:#C9A227; --gold7:#8A6D12; --navy:#0D1B2A; font-size:.86rem; position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(30px); background:var(--navy); color:#fff; border-radius:14px; padding:10px 12px 10px 16px; display:flex; align-items:center; gap:10px; box-shadow:0 12px 34px rgba(13,27,42,.35); opacity:0; pointer-events:none; transition:all .18s; z-index:1040; flex-wrap:wrap; max-width:calc(100vw - 24px); }
     #csBulk.on { opacity:1; transform:translateX(-50%); pointer-events:auto; }
-    #csBulk input.form-control { height:32px; width:170px; font-size:.82rem; border-radius:8px; }
+    #csBulk select.form-select { height:32px; width:230px; padding-top:0; padding-bottom:0; font-size:.82rem; border-radius:8px; }
     #csBulk .cs-btn { height:32px; }
 </style>
 
@@ -193,15 +194,19 @@
     <form method="POST" action="{{ route('admin.sheet-setup.rooms.bulk-tags', $building) }}" class="d-flex align-items-center gap-2 flex-wrap" id="csBulkForm">
         @csrf
         <span><b id="csBulkN">0</b> selected</span>
-        <input type="text" name="tag" class="form-control" list="csTagList" placeholder="Tag, e.g. Double bed" maxlength="60" autocomplete="off" required>
-        <button class="cs-btn gold" name="mode" value="add"><i class="bi bi-plus-lg"></i>Add tag</button>
-        <button class="cs-btn" name="mode" value="remove">Remove tag</button>
+        <select name="tag" class="form-select" required>
+            <option value="">Choose a room…</option>
+            @foreach($tagChoices as $n)<option value="{{ $n }}">{{ $n }}</option>@endforeach
+            @foreach($allTags->pluck('name')->reject(fn ($n) => in_array($n, $tagChoices, true)) as $n)<option value="{{ $n }}" data-old="1">{{ $n }} (older tag, can only be removed)</option>@endforeach
+        </select>
+        <button class="cs-btn gold" name="mode" value="add"><i class="bi bi-plus-lg"></i>Add to these rooms</button>
+        <button class="cs-btn" name="mode" value="remove">Remove</button>
         <button type="button" class="cs-btn" id="csBulkClear" title="Clear selection"><i class="bi bi-x-lg"></i></button>
     </form>
 </div>
 @endif
 
-<datalist id="csTagList">@foreach($allTags as $t)<option value="{{ $t->name }}">@endforeach</datalist>
+<script>window.csTagChoices = @json($tagChoices);</script>
 
 @if($canFloors)
 <div class="modal fade cs-modal" id="csFloorGen" tabindex="-1" aria-hidden="true">
@@ -245,7 +250,7 @@
             <div class="col-4"><label class="cs-l">First number</label><input type="number" name="first" id="csRFirst" class="form-control" min="0" required placeholder="101"></div>
             <div class="col-4"><label class="cs-l">How many</label><input type="number" name="count" id="csRCount" class="form-control" min="1" max="100" value="1" required></div>
             <div class="col-12"><div class="cs-small cs-sub" id="csRPrev"></div></div>
-            <div class="col-12"><label class="cs-l">Tags for these rooms <span class="cs-muted fw-normal">(optional)</span></label><div class="cs-taginput" data-taginput></div><div class="cs-hint">Type a tag and press Enter. You can change tags room by room afterwards.</div></div>
+            <div class="col-12"><label class="cs-l">Room type for these rooms <span class="cs-muted fw-normal">(optional)</span></label><div class="cs-taginput" data-taginput></div><div class="cs-hint">Pick from the hotel’s rooms list, as many as you like. You can change them room by room afterwards.</div></div>
             <div class="col-6"><label class="cs-l">Usual rate per night <span class="cs-muted fw-normal">(optional)</span></label><input type="number" step="0.01" min="0" name="default_rate" class="form-control"></div>
         </div></div>
         <div class="modal-footer"><button type="button" class="cs-btn" data-bs-dismiss="modal">Cancel</button><button class="cs-btn gold">Add rooms</button></div>
@@ -262,7 +267,7 @@
             <div class="modal-body"><div class="row g-3">
                 <div class="col-6"><label class="cs-l">Room number</label><input name="number" id="csRNumber" class="form-control" required maxlength="30"></div>
                 <div class="col-6"><label class="cs-l">Usual rate per night</label><input type="number" step="0.01" min="0" name="default_rate" id="csRRate" class="form-control"></div>
-                <div class="col-12"><label class="cs-l">Tags</label><div class="cs-taginput" data-taginput id="csRTags"></div><div class="cs-hint">e.g. Double bed, Twin beds, Balcony. Type and press Enter.</div></div>
+                <div class="col-12"><label class="cs-l">Room type</label><div class="cs-taginput" data-taginput id="csRTags"></div><div class="cs-hint">Pick from the hotel’s rooms list (Executive Suite, Deluxe Room…).</div></div>
                 <div class="col-12"><label class="cs-l">Room is</label>
                     <div class="d-flex gap-2">
                         <label class="cs-btn flex-fill" style="cursor:pointer;"><input type="radio" name="status" value="active" class="me-1">Available</label>
@@ -311,8 +316,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ---- tag input (chips + hidden inputs named tags[])
     function tagInput(root) {
-        var tags = [], text = document.createElement('input');
-        text.type = 'text'; text.setAttribute('list', 'csTagList'); text.placeholder = 'Add a tag…'; text.maxLength = 60; text.autocomplete = 'off';
+        var tags = [], text = document.createElement('select');
+        text.innerHTML = '<option value="">Choose a room…</option>' + (window.csTagChoices || []).map(function (n) { return '<option>' + n.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</option>'; }).join('');
         root.appendChild(text);
         function color(n) { return COLORS[n.toLowerCase()] || '#6B7280'; }
         function render() {
@@ -330,13 +335,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (v && !tags.some(function (t) { return t.toLowerCase() === v.toLowerCase(); })) { tags.push(v); render(); }
             text.value = '';
         }
-        text.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(text.value); }
-            else if (e.key === 'Backspace' && !text.value && tags.length) { tags.pop(); render(); }
-        });
-        text.addEventListener('change', function () { add(text.value); });
-        text.addEventListener('blur', function () { add(text.value); });
-        root.addEventListener('click', function () { text.focus(); });
+        text.addEventListener('change', function () { add(text.value); text.value = ''; });
         root.csSet = function (a) { tags = (a || []).slice(); render(); };
         return root;
     }
