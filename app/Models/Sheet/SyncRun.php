@@ -22,26 +22,24 @@ class SyncRun extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** How many runs of each direction (pull / push) the history keeps, with all their changes. */
-    public const KEEP = 500;
+    /** How many months of Google Sheet history (runs and their changes) are kept. */
+    public const KEEP_MONTHS = 3;
 
     /**
-     * Delete the runs older than the newest $keep of each direction, together with their changes (who changed what stays in System →
-     * History, so the sheet's own log only needs the recent past). Returns how many runs and changes were removed.
+     * Delete the runs (and their changes) older than $months months. A run counts from when it finished (a long streak of
+     * "unchanged" checks is one row, so it counts from its latest check). Who changed what in the system stays in System → History;
+     * the sheet's own log only needs the recent past. Returns how many runs and changes were removed.
      */
-    public static function prune(int $keep = self::KEEP): array
+    public static function prune(int $months = self::KEEP_MONTHS): array
     {
-        $runs = $changes = 0;
-        foreach (['pull', 'push'] as $direction) {
-            $cutoff = static::query()->where('direction', $direction)->orderByDesc('id')->skip(max(1, $keep) - 1)->take(1)->value('id');
-            if (!$cutoff) {
-                continue;   // fewer than $keep runs
-            }
-            static::query()->where('direction', $direction)->where('id', '<', $cutoff)->orderBy('id')->pluck('id')->chunk(1000)->each(function ($ids) use (&$runs, &$changes) {
-                $changes += SyncChange::whereIn('run_id', $ids)->delete();
-                $runs += static::whereIn('id', $ids)->delete();
-            });
-        }
+        $cutoff = now()->subMonthsNoOverflow(max(1, $months));
+        $runs = 0;
+        $changes = SyncChange::where('occurred_at', '<', $cutoff)->delete();
+
+        static::query()->whereRaw('COALESCE(finished_at, started_at) < ?', [$cutoff])->orderBy('id')->pluck('id')->chunk(1000)->each(function ($ids) use (&$runs, &$changes) {
+            $changes += SyncChange::whereIn('run_id', $ids)->delete();
+            $runs += static::whereIn('id', $ids)->delete();
+        });
 
         return ['runs' => $runs, 'changes' => $changes];
     }
