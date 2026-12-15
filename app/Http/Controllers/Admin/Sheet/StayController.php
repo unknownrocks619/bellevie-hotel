@@ -35,6 +35,8 @@ class StayController extends Controller
             'back'      => $request->query('back', route('admin.sheet.index', [], false)),
             'companies' => Company::active()->orderBy('name')->get(['id', 'name']),
             'rooms'     => Room::with('building', 'floor')->whereHas('building', fn ($q) => $q->where('is_active', true))->get()->sortBy(fn ($r) => $r->building->name . str_pad($r->number, 8, '0', STR_PAD_LEFT)),
+            'syncWarning' => \App\Models\Sheet\SyncWarning::open()->where('stay_id', $stay->id)->first(),
+            'syncChanges' => \App\Models\Sheet\SyncChange::where('stay_id', $stay->id)->orderByDesc('id')->limit(40)->get(),
             'methods'   => Payment::methods(),
             'currency'  => Setting::get('currency_symbol', '$'),
         ]);

@@ -126,7 +126,7 @@
                         <div class="cs-rooms">
                             @foreach($floor->rooms as $room)
                                 @php
-                                    $payload = ['id' => $room->id, 'number' => $room->number, 'status' => $room->status, 'block_reason' => $room->block_reason, 'rate' => $room->default_rate, 'notes' => $room->notes, 'tags' => $room->tags->pluck('name')->all(), 'url' => route('admin.sheet-setup.rooms.update', $room), 'del' => route('admin.sheet-setup.rooms.destroy', $room), 'busy' => isset($inUse[$room->id])];
+                                    $payload = ['id' => $room->id, 'number' => $room->number, 'status' => $room->status, 'block_reason' => $room->block_reason, 'rate' => $room->default_rate, 'notes' => $room->notes, 'tags' => $room->tags->pluck('name')->all(), 'url' => route('admin.sheet-setup.rooms.update', $room), 'history' => auth()->user()->canRoute('admin.sheet.rooms.history') ? route('admin.sheet.rooms.history', $room) : '', 'del' => route('admin.sheet-setup.rooms.destroy', $room), 'busy' => isset($inUse[$room->id])];
                                 @endphp
                                 <div class="cs-room {{ $room->isBlocked() ? 'blocked' : '' }}" data-room-id="{{ $room->id }}" data-room="{{ json_encode($payload) }}" data-tags="{{ $room->tags->pluck('name')->map(fn ($n) => mb_strtolower($n))->implode('|') }}" @if($canEdit) role="button" tabindex="0" @endif>
                                     @if($canEdit)<label class="cs-sel" title="Select"><input type="checkbox" value="{{ $room->id }}" aria-label="Select room {{ $room->number }}"></label>@endif
@@ -273,7 +273,7 @@
                 <div class="col-12"><label class="cs-l">Notes <span class="cs-muted fw-normal">(optional)</span></label><input name="notes" id="csRNotes" class="form-control" maxlength="255"></div>
             </div></div>
             <div class="modal-footer justify-content-between">
-                <span>@if($canDelete)<button type="submit" form="csRoomDelete" class="cs-btn danger"><i class="bi bi-trash"></i>Delete room</button>@endif</span>
+                <span class="d-flex gap-2">@if($canDelete)<button type="submit" form="csRoomDelete" class="cs-btn danger"><i class="bi bi-trash"></i>Delete room</button>@endif<a href="#" id="csRHistory" class="cs-btn"><i class="bi bi-clock-history"></i>History</a></span>
                 <span class="d-flex gap-2"><button type="button" class="cs-btn" data-bs-dismiss="modal">Cancel</button><button class="cs-btn gold">Save</button></span>
             </div>
         </form>
@@ -398,7 +398,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $$('input[name=status]', rf).forEach(function (r) { r.addEventListener('change', syncBlock); });
         function openRoom(card) {
             var d = JSON.parse(card.dataset.room);
-            rf.action = d.url; $('#csRoomNo').textContent = d.number; $('#csRNumber').value = d.number; $('#csRRate').value = d.rate || '';
+            rf.action = d.url; $('#csRoomNo').textContent = d.number; $('#csRHistory').href = d.history || '#'; $('#csRHistory').hidden = !d.history; $('#csRNumber').value = d.number; $('#csRRate').value = d.rate || '';
             $('#csRNotes').value = d.notes || ''; $('#csRReason').value = d.block_reason || ''; rf.status.value = d.status; $('#csRTags').csSet(d.tags);
             var del = $('#csRoomDelete'); if (del) del.action = d.del; syncBlock(); editModal.show();
         }

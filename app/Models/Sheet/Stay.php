@@ -25,6 +25,8 @@ class Stay extends Model
         'other'   => ['label' => 'Other',      'short' => 'Other',   'icon' => 'bi-three-dots'],
     ];
 
+    public const STATUS_LABELS = ['reserved' => 'Reserved', 'in_house' => 'In house', 'checked_out' => 'Checked out', 'cancelled' => 'Cancelled'];
+
     /** Row states on the sheet for a day (see state()). */
     public const STATES = [
         'expected'  => ['label' => 'Check-in',        'tone' => 'blue'],

@@ -15,8 +15,8 @@
 <div class="cs cs-panel">
     <div class="cp-head">
         <div style="min-width:0;">
-            <div class="cs-small cs-muted">{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }} · Room</div>
-            <div class="d-flex align-items-center gap-2 flex-wrap"><span class="cp-room">{{ $stay->room->number }}</span><span class="cp-name">{{ $stay->guest_name }}</span></div>
+            <div class="cs-small cs-muted">{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }} · Room · <a href="{{ route('admin.sheet.rooms.history', $stay->room) }}" style="color:inherit;">history</a></div>
+            <div class="d-flex align-items-center gap-2 flex-wrap"><a href="{{ route('admin.sheet.rooms.history', $stay->room) }}" class="cp-room" style="text-decoration:none;" title="Room history: everyone who has stayed here">{{ $stay->room->number }}</a><span class="cp-name">{{ $stay->guest_name }}</span></div>
             <div class="d-flex gap-2 flex-wrap mt-2">
                 <span class="cs-co" style="background:{{ $bg }};color:{{ $fg }};">{{ $stay->company->name ?? 'Individual' }}</span>
                 <span class="cs-pill {{ $st['tone'] === 'grey' ? '' : $st['tone'] }}">{{ $st['label'] }}</span>
@@ -148,6 +148,20 @@
             @canroute('admin.sheet.stays.destroy')
             <form method="POST" action="{{ route('admin.sheet.stays.destroy', $stay) }}" class="mt-2" data-confirm="Remove the stay of {{ $stay->guest_name }}? Only possible while it has no charges, payments or factures.">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn sm danger"><i class="bi bi-trash"></i>Remove this stay</button></form>
             @endcanroute
+        </details>
+    </section>
+    @endif
+
+    @if($syncWarning && in_array($stay->status, ['reserved', 'in_house'], true))
+    <section class="cp-sec"><div class="cs-small" style="color:#92400E;background:#FFFBF1;border:1px solid #F5D79E;border-radius:9px;padding:9px 11px;"><i class="bi bi-exclamation-triangle me-1"></i>This guest's row was removed from the Google Sheet without check-out information ({{ $syncWarning->raised_at->format('d/m/Y H:i') }}). Check them out if they have left.</div></section>
+    @endif
+    @if($syncChanges->isNotEmpty())
+    <section class="cp-sec">
+        <details>
+            <summary><i class="bi bi-google"></i>Google Sheet history <span class="cs-small cs-muted fw-normal">({{ $syncChanges->count() }})</span></summary>
+            @foreach($syncChanges as $c)
+                <div class="cp-line" style="align-items:flex-start;"><span class="cp-d" style="width:74px;">{{ $c->occurred_at->format('d/m H:i') }}</span><span class="cp-t" style="white-space:normal;"><span class="cs-pill {{ $c->tone() }}">{{ $c->label() }}</span> @if($c->field)<b>{{ $c->field }}</b>: {{ $c->old_value === null || $c->old_value === '' ? '–' : $c->old_value }} → {{ $c->new_value === null || $c->new_value === '' ? '–' : $c->new_value }}@else<span class="cs-small cs-muted">{{ $c->message }}</span>@endif</span></div>
+            @endforeach
         </details>
     </section>
     @endif

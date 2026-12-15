@@ -46,3 +46,6 @@ Artisan::command('two-factor:reset {email}', function (string $email, \App\Servi
     ]);
     $this->info("Two-factor sign-in reset for {$user->name}. At the next sign-in they scan a new QR code.");
 })->purpose('Reset one person\'s authenticator app (lost phone)');
+
+// Client Sheet: follow the client's Google Sheet (does nothing until a sheet and the service account key are set up).
+\Illuminate\Support\Facades\Schedule::command('sheet:sync --scheduled')->everyFiveMinutes()->withoutOverlapping();

@@ -10,6 +10,7 @@
 use App\Http\Controllers\Admin\Sheet\BuildingController;
 use App\Http\Controllers\Admin\Sheet\FloorController;
 use App\Http\Controllers\Admin\Sheet\RoomController;
+use App\Http\Controllers\Admin\Sheet\RoomHistoryController;
 use App\Http\Controllers\Admin\Sheet\CompanyStatementController;
 use App\Http\Controllers\Admin\Sheet\DataController;
 use App\Http\Controllers\Admin\Sheet\LedgerController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Admin\Sheet\SheetController;
 use App\Http\Controllers\Admin\Sheet\SheetViewController;
 use App\Http\Controllers\Admin\Sheet\StatusController;
 use App\Http\Controllers\Admin\Sheet\StayController;
+use App\Http\Controllers\Admin\Sheet\SyncController;
 use Illuminate\Support\Facades\Route;
 
 // Setup: buildings → floors → rooms
@@ -40,6 +42,14 @@ Route::post('/sheet/setup/data/import', [DataController::class, 'import'])->name
 Route::post('/sheet/setup/data/cancel', [DataController::class, 'cancel'])->name('sheet-setup.data.cancel');
 Route::delete('/sheet/setup/data/seeded', [DataController::class, 'remove'])->name('sheet-setup.data.remove');
 
+// Google Sheet sync: connect the sheet, sync now, and the history of every change
+Route::get('/sheet/setup/data/sync', [SyncController::class, 'index'])->name('sheet-setup.data.sync.index');
+Route::get('/sheet/setup/data/sync/changes.csv', [SyncController::class, 'csv'])->name('sheet-setup.data.sync.csv');
+Route::post('/sheet/setup/data/sync/run', [SyncController::class, 'run'])->name('sheet-setup.data.sync.run');
+Route::post('/sheet/setup/data/sync/test', [SyncController::class, 'test'])->name('sheet-setup.data.sync.test');
+Route::post('/sheet/setup/data/sync/settings', [SyncController::class, 'settings'])->name('sheet-setup.data.sync.settings');
+Route::post('/sheet/sync-warnings/{warning}/resolve', [SyncController::class, 'resolve'])->name('sheet.sync-warnings.resolve');
+
 Route::get('/sheet/setup/statuses', [StatusController::class, 'index'])->name('sheet-setup.statuses.index');
 Route::post('/sheet/setup/statuses', [StatusController::class, 'store'])->name('sheet-setup.statuses.store');
 Route::put('/sheet/setup/statuses', [StatusController::class, 'update'])->name('sheet-setup.statuses.update');
@@ -50,6 +60,8 @@ Route::get('/sheet', [SheetController::class, 'index'])->name('sheet.index');
 Route::post('/sheet/views', [SheetViewController::class, 'store'])->name('sheet.views.store');
 Route::delete('/sheet/views/{view}', [SheetViewController::class, 'destroy'])->name('sheet.views.destroy');
 Route::post('/sheet/preferences', [SheetViewController::class, 'preferences'])->name('sheet.preferences.update');
+Route::get('/sheet/rooms/{room}/history', [RoomHistoryController::class, 'show'])->name('sheet.rooms.history');
+Route::get('/sheet/rooms/{room}/history.csv', [RoomHistoryController::class, 'csv'])->name('sheet.rooms.history.csv');
 Route::get('/sheet/stays/{stay}', [StayController::class, 'show'])->name('sheet.stays.show');
 Route::post('/sheet/rooms/{room}/stays', [StayController::class, 'store'])->name('sheet.stays.store');
 Route::put('/sheet/stays/{stay}', [StayController::class, 'update'])->name('sheet.stays.update');

@@ -105,6 +105,8 @@ class WorkbookParser
             'paid'       => $this->money($r['N'] ?? ''),
             'factures'   => preg_match_all('/\d+/', $r['R'] ?? '', $m) ? $m[0] : [],
             'excel_due'  => isset($r['O']) ? $this->money($r['O']) : null,
+            // the ROOMS STATUS word exactly as typed (used by the Google Sheet sync, which mirrors it)
+            'word' => mb_substr(preg_replace('/\s+/', ' ', strtoupper(trim($status))), 0, 30),
             // a ROOMS STATUS word that is not one the sheet already works out (CHECKIN, CONTINUE…): kept so it can map to a status of that name
             'status_word' => in_array(strtoupper(preg_replace('/\s+/', '', $status)), self::KNOWN_STATUS, true) ? null : mb_substr(strtoupper(trim($status)), 0, 30),
         ];

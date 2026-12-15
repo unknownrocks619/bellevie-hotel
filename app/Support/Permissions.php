@@ -57,6 +57,8 @@ class Permissions
         'sheet_data' => [
             'import'         => ['label' => 'Load the Excel sheet',      'hint' => 'Upload the client\'s Excel workbook and load its buildings, floors, rooms and guests into the sheet.'],
             'remove_seeded'  => ['label' => 'Remove loaded Excel data',  'hint' => 'Delete everything that was loaded from the Excel workbook (anything staff added afterwards is kept).'],
+            'sync'           => ['label' => 'Sync the Google Sheet now', 'hint' => 'Run the Google Sheet sync on the spot, and confirm a run the safety guard stopped.'],
+            'connect'        => ['label' => 'Connect the Google Sheet',  'hint' => 'Choose which Google Sheet is followed and switch automatic syncing on or off.'],
         ],
         'invoices' => [
             'print'            => ['label' => 'Open / download collated invoices', 'hint' => 'Open a collated invoice to print it, or download its PDF.'],
@@ -145,7 +147,7 @@ class Permissions
             'sheet_companies' => ['label' => 'Company Statements',   'hint' => 'What each company owes, its statement, and settling it', 'actions' => ['view'], 'routes' => ['admin.sheet.companies.']],
             'sheet_setup'     => ['label' => 'Buildings & Rooms',    'hint' => 'Buildings, floors, rooms and room tags used by the Daily Sheet', 'actions' => self::CRUD, 'routes' => ['admin.sheet-setup.buildings.index', 'admin.sheet-setup.']],
             'sheet_statuses'  => ['label' => 'Sheet Statuses',       'hint' => 'Names and colours of the room and payment statuses (rows are tinted by them)', 'actions' => self::CRUD, 'routes' => ['admin.sheet-setup.statuses.']],
-            'sheet_data'      => ['label' => 'Excel Data',           'hint' => 'Load the client\'s Excel workbook into the sheet, or remove what it loaded', 'actions' => ['view'], 'routes' => ['admin.sheet-setup.data.']],
+            'sheet_data'      => ['label' => 'Excel Data',           'hint' => 'Load the client\'s Excel workbook, follow their Google Sheet, and see what each sync changed', 'actions' => ['view'], 'routes' => ['admin.sheet-setup.data.']],
         ],
         'Analytics' => [
             'analytics_traffic'  => ['label' => 'Traffic Overview', 'actions' => ['view'], 'routes' => ['admin.analytics.index']],
@@ -256,6 +258,11 @@ class Permissions
         'admin.sheet-setup.data.import'     => 'import',
         'admin.sheet-setup.data.cancel'     => 'import',
         'admin.sheet-setup.data.remove'     => 'remove_seeded',
+        'admin.sheet-setup.data.sync.run'      => 'sync',      // Google Sheet: Sync now
+        'admin.sheet-setup.data.sync.settings' => 'connect',   // Google Sheet: choose the sheet, switch automatic sync on / off
+        'admin.sheet-setup.data.sync.test'     => 'connect',   // Google Sheet: Test connection (writes nothing)
+        'admin.sheet-setup.data.sync.csv'      => 'view',
+        'admin.sheet.sync-warnings.resolve'    => 'status',    // "row removed without check-out" warnings
         'admin.sheet-setup.floors.generate' => 'create',
         'admin.sheet-setup.rooms.generate'  => 'create',
         'admin.sheet.stays.check-in'        => 'status',
@@ -269,6 +276,8 @@ class Permissions
         'admin.sheet.payments.store'        => 'payments',
         'admin.sheet.payments.destroy'      => 'payment_delete',
         'admin.sheet.payments.proof'        => 'payments',
+        'admin.sheet.rooms.history'         => 'view',   // who has stayed in a room
+        'admin.sheet.rooms.history.csv'     => 'view',
         'admin.sheet.views.store'           => 'view',   // a user's own saved views and screen preferences
         'admin.sheet.views.destroy'         => 'view',
         'admin.sheet.preferences.update'    => 'view',

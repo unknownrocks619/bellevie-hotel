@@ -3,6 +3,10 @@
 namespace App\Http\Controllers\Admin\Sheet;
 
 use App\Http\Controllers\Controller;
+use App\Models\Setting;
+use App\Models\Sheet\SyncRun;
+use App\Models\Sheet\SyncWarning;
+use App\Services\Sheet\GoogleSheetFetcher;
 use App\Services\Sheet\SheetSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,7 +41,25 @@ class DataController extends Controller
             'preview' => $preview,
             'token'   => $token,
             'result'  => $request->session()->get('sheet_import_result'),
+            'google'  => $this->google(),
         ]);
+    }
+
+    /** What the Google Sheet card shows. */
+    private function google(): array
+    {
+        $fetcher = app(GoogleSheetFetcher::class);
+
+        return [
+            'configured' => $fetcher->configured(),
+            'email'      => $fetcher->serviceEmail(),
+            'sheet'      => Setting::get('sheet_google_id', ''),
+            'automatic'  => Setting::get('sheet_sync_enabled', '1') !== '0',
+            'checked'    => Setting::get('sheet_sync_checked_at', ''),
+            'error'      => Setting::get('sheet_sync_error', ''),
+            'last'       => SyncRun::orderByDesc('id')->first(),
+            'warnings'   => SyncWarning::open()->whereHas('stay', fn ($q) => $q->whereIn('status', ['reserved', 'in_house']))->count(),
+        ];
     }
 
     /** Upload the workbook and show what it holds. Nothing is written yet. */

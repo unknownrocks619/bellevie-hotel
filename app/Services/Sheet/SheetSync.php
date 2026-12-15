@@ -1,0 +1,681 @@
+<?php
+
+namespace App\Services\Sheet;
+
+use App\Models\Company;
+use App\Models\Setting;
+use App\Models\Sheet\Building;
+use App\Models\Sheet\Charge;
+use App\Models\Sheet\Facture;
+use App\Models\Sheet\Floor;
+use App\Models\Sheet\Payment;
+use App\Models\Sheet\PaymentAllocation;
+use App\Models\Sheet\Room;
+use App\Models\Sheet\Stay;
+use App\Models\Sheet\Status;
+use App\Models\Sheet\SyncChange;
+use App\Models\Sheet\SyncLink;
+use App\Models\Sheet\SyncRun;
+use App\Models\Sheet\SyncWarning;
+use App\Services\HistoryRecorder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * One-way sync: the client's Google Sheet → the Client Sheet. See docs/superpowers/specs/2026-12-15-google-sheet-sync-design.md.
+ *
+ * A row is identified by building (tab) + room number + arrival date. A field is only applied when the SHEET's value changed since
+ * the last sync (or the stay is new / adopted), so a correction made by staff in the system is not undone every five minutes;
+ * the next time the sheet changes that field the sheet wins. Rows that vanish: after a check-out they just leave the room empty;
+ * without check-out information the stay is kept and a warning is raised. Every change is written to cs_sync_changes.
+ */
+class SheetSync
+{
+    public const GUARD_SHARE = 0.30; // a run that would remove / flag more than this share of the synced stays is stopped
+    public const GUARD_MIN = 10;     // …but only once at least this many stays are synced
+    /** Bump when the rules change: an unchanged file is then read again once, so the new rules reach rows that did not change. */
+    private const LOGIC = 2;
+
+    private array $changes = [];
+    private array $counts = [];
+    private array $companies = [];
+    private array $statuses = [];
+    private array $links = [];
+    private array $touched = [];
+    private ?SyncRun $run = null;
+
+    public function __construct(private GoogleSheetFetcher $google, private XlsxReader $reader, private WorkbookParser $parser, private StayService $stays)
+    {
+    }
+
+    /** Syncing is on when a sheet is chosen, the key file is in place and automatic sync is not switched off. */
+    public static function automatic(): bool
+    {
+        return Setting::get('sheet_google_id', '') !== '' && Setting::get('sheet_sync_enabled', '1') !== '0' && app(GoogleSheetFetcher::class)->configured();
+    }
+
+    /**
+     * @return SyncRun|null null when the sheet has not changed since the last sync
+     */
+    public function run(string $trigger, ?int $userId = null, bool $force = false): ?SyncRun
+    {
+        $lock = Cache::lock('sheet-sync', 900);
+        if (!$lock->get()) {
+            throw new SyncException('Another sync is running. Try again in a minute.');
+        }
+        $this->changes = [];
+        $this->counts = ['created' => 0, 'updated' => 0, 'checked_out' => 0, 'removed_ok' => 0, 'removed_flagged' => 0, 'restored' => 0, 'skipped' => 0, 'rooms' => 0];
+        $this->companies = $this->statuses = $this->links = $this->touched = [];
+        $path = null;
+        HistoryRecorder::$paused = true;
+
+        $run = $this->run = SyncRun::create(['trigger' => $trigger, 'user_id' => $userId, 'status' => 'running', 'started_at' => now()]);
+        try {
+            $id = GoogleSheetFetcher::sheetId(Setting::get('sheet_google_id', ''));
+            if (!$id) {
+                throw new SyncException('No Google Sheet has been chosen yet.');
+            }
+            $path = app(GoogleSheetFetcher::class)->fetch($id);
+            $hash = hash_file('sha256', $path) . '#' . self::LOGIC;
+            if (!$force && Setting::get('sheet_sync_hash') === $hash) {
+                $run->delete();
+                $this->run = null;
+                Setting::set('sheet_sync_checked_at', now()->toDateTimeString(), 'sheet');
+
+                return null;
+            }
+
+            $parsed = $this->parser->parse($this->reader->read($path));
+            DB::transaction(fn () => $this->apply($parsed, $force));
+
+            $run->update(['status' => 'ok', 'finished_at' => now(), 'file_hash' => substr($hash, 0, 64), 'counts' => $this->counts, 'message' => $this->summary($parsed['warnings'])]);
+            Setting::set('sheet_sync_hash', $hash, 'sheet');
+            Setting::set('sheet_sync_checked_at', now()->toDateTimeString(), 'sheet');
+            Setting::set('sheet_sync_error', '', 'sheet');
+        } catch (SyncStopped $e) {
+            $run->update(['status' => 'stopped', 'finished_at' => now(), 'counts' => $this->counts, 'message' => $e->getMessage()]);
+            Setting::set('sheet_sync_error', $e->getMessage(), 'sheet');
+            $this->dedupe($run);
+        } catch (Throwable $e) {
+            $message = $e instanceof SyncException ? $e->getMessage() : 'The sync failed: ' . mb_substr($e->getMessage(), 0, 200);
+            $e instanceof SyncException || Log::warning('Sheet sync failed', ['exception' => $e]);
+            $run->update(['status' => 'failed', 'finished_at' => now(), 'counts' => $this->counts, 'message' => $message]);
+            Setting::set('sheet_sync_error', $message, 'sheet');
+            $this->dedupe($run);
+        } finally {
+            HistoryRecorder::$paused = false;
+            $path && is_file($path) && @unlink($path);
+            $lock->release();
+        }
+
+        return $this->run?->fresh();
+    }
+
+    /** The same failure over and over (Google down, wrong sharing) is one run with a repeat counter, not one per five minutes. */
+    private function dedupe(SyncRun $run): void
+    {
+        $prev = SyncRun::query()->where('id', '<', $run->id)->orderByDesc('id')->first();
+        if ($prev && $prev->status === $run->status && $prev->message === $run->message && !$run->changes()->exists()) {
+            $counts = $prev->counts ?? [];
+            $counts['repeats'] = ($counts['repeats'] ?? 0) + 1;
+            $prev->update(['counts' => $counts, 'finished_at' => now()]);
+            $run->delete();
+            $this->run = $prev;
+        }
+    }
+
+    private function summary(array $warnings): string
+    {
+        $c = $this->counts;
+        $parts = array_filter([
+            $c['created'] ? "{$c['created']} guest(s) added" : null,
+            $c['updated'] ? "{$c['updated']} change(s)" : null,
+            $c['checked_out'] ? "{$c['checked_out']} checked out" : null,
+            $c['removed_ok'] ? "{$c['removed_ok']} left after check-out" : null,
+            $c['removed_flagged'] ? "{$c['removed_flagged']} removed without check-out" : null,
+            $c['restored'] ? "{$c['restored']} row(s) came back" : null,
+            $c['skipped'] ? "{$c['skipped']} not applied" : null,
+        ]);
+
+        return $parts ? implode(' · ', $parts) : 'Nothing changed in the guest data.';
+    }
+
+    // ---------------------------------------------------------------- apply
+
+    private function apply(array $parsed, bool $force): void
+    {
+        $this->loadLookups();
+        $now = now();
+
+        // what the sheet holds, by key
+        $desired = [];
+        foreach ($parsed['buildings'] as $b) {
+            foreach ($b['rooms'] as $r) {
+                if ($r['stay']) {
+                    $desired[$this->stayKey($b, $r['number'], $r['stay']['from'])] = [$b, $r];
+                }
+            }
+        }
+
+        // rows that were in the sheet before and are not now
+        $missing = collect($this->links)->filter(fn (SyncLink $l) => $l->kind === 'stay' && $l->gone_at === null && !isset($desired[$l->key]))->all();
+        $missing = $this->rekey($missing, $desired);
+
+        $active = collect($this->links)->filter(fn (SyncLink $l) => $l->kind === 'stay' && $l->gone_at === null)->count();
+        if (!$force && $active >= self::GUARD_MIN && count($missing) / $active > self::GUARD_SHARE) {
+            throw new SyncStopped(count($missing) . " of the {$active} guests in the system are no longer in the Google Sheet. That is more than " . (int) (self::GUARD_SHARE * 100) . '% at once, so nothing was changed. If the sheet was changed on purpose, use Sync now and confirm.');
+        }
+
+        foreach ($missing as $link) {
+            $this->gone($link, $now);
+        }
+
+        foreach ($parsed['buildings'] as $b) {
+            $building = $this->building($b);
+            $floors = [];
+            foreach ($b['rooms'] as $r) {
+                $floors[$r['floor']] ??= Floor::where('building_id', $building->id)->where('number', $r['floor'])->first() ?? Floor::create(['building_id' => $building->id, 'number' => $r['floor']]);
+                $room = $this->room($building, $floors[$r['floor']], $b, $r);
+                $this->roomBlock($building, $room, $b, $r);
+                if ($r['stay']) {
+                    $this->stay($building, $room, $b, $r['stay']);
+                }
+            }
+        }
+
+        if ($this->touched) {
+            SyncLink::whereIn('id', array_unique($this->touched))->update(['last_seen_at' => $now]);
+        }
+        foreach (array_chunk($this->changes, 200) as $chunk) {
+            SyncChange::insert($chunk);
+        }
+    }
+
+    private function loadLookups(): void
+    {
+        foreach (SyncLink::all() as $l) {
+            $this->links[$l->key] = $l;
+        }
+        foreach (Company::query()->orderBy('id')->get() as $c) {
+            foreach (array_filter([$c->name, $c->legal_name]) as $n) {
+                $this->companies[SheetSeeder::companyKey($n)] ??= $c;
+            }
+        }
+        foreach (Status::query()->where('kind', 'room')->orderBy('id')->get() as $st) {
+            $this->statuses[SheetSeeder::companyKey($st->name)] ??= $st;
+        }
+    }
+
+    private function stayKey(array $b, string $number, Carbon $from): string
+    {
+        return 's|' . mb_strtolower($b['code']) . '|' . mb_strtolower($number) . '|' . $from->toDateString();
+    }
+
+    private function log(string $kind, array $d): void
+    {
+        $this->changes[] = [
+            'run_id' => $this->run->id, 'occurred_at' => now(), 'kind' => $kind,
+            'building' => $d['building'] ?? null, 'room' => $d['room'] ?? null, 'room_id' => $d['room_id'] ?? null,
+            'stay_id' => $d['stay_id'] ?? null, 'guest' => isset($d['guest']) ? mb_substr($d['guest'], 0, 160) : null,
+            'field' => $d['field'] ?? null, 'old_value' => $d['old'] ?? null, 'new_value' => $d['new'] ?? null,
+            'message' => isset($d['message']) ? mb_substr($d['message'], 0, 255) : null,
+        ];
+    }
+
+    // ---------------------------------------------------------------- buildings, floors, rooms
+
+    private function building(array $b): Building
+    {
+        return Building::query()->whereRaw('lower(code) = ?', [mb_strtolower($b['code'])])->orWhereRaw('lower(name) = ?', [mb_strtolower($b['name'])])->first()
+            ?? Building::create(['name' => $b['name'], 'code' => $b['code'], 'is_active' => true, 'sort_order' => (int) Building::max('sort_order') + 1]);
+    }
+
+    private function room(Building $building, Floor $floor, array $b, array $r): Room
+    {
+        $room = Room::where('building_id', $building->id)->whereRaw('lower(number) = ?', [mb_strtolower($r['number'])])->first();
+        if ($room) {
+            return $room;
+        }
+        $room = Room::create([
+            'building_id' => $building->id, 'floor_id' => $floor->id, 'number' => $r['number'],
+            'status' => $r['blocked'] ? 'blocked' : 'active', 'block_reason' => $r['blocked'], 'default_rate' => ($r['stay']['rate'] ?? null) ?: null,
+        ]);
+        $this->counts['rooms']++;
+        $this->log('room_added', ['building' => $b['name'], 'room' => $room->number, 'room_id' => $room->id, 'message' => "Room {$room->number} was added to {$building->name} from the sheet."]);
+
+        return $room;
+    }
+
+    /** Blocking follows the sheet's BLOCK status, but only when the sheet itself changes it. */
+    private function roomBlock(Building $building, Room $room, array $b, array $r): void
+    {
+        $key = 'r|' . mb_strtolower($b['code']) . '|' . mb_strtolower($r['number']);
+        $link = $this->links[$key] ?? null;
+        $state = ['blocked' => $r['blocked']];
+        if ($r['stay'] && $room->isBlocked()) { // the sheet has a guest in a room blocked here: it is in use
+            $was = $room->block_reason;
+            $room->update(['status' => 'active', 'block_reason' => null]);
+            $this->log('room_unblocked', ['building' => $b['name'], 'room' => $room->number, 'room_id' => $room->id, 'old' => $was, 'message' => "Room {$room->number} was unblocked: the sheet has a guest in it."]);
+        }
+        if (!$link) {
+            $this->links[$key] = SyncLink::create(['kind' => 'room', 'key' => $key, 'room_id' => $room->id, 'last_state' => $state, 'last_seen_at' => now()]);
+
+            return;
+        }
+        $this->touched[] = $link->id;
+        if (($link->last_state['blocked'] ?? null) === $r['blocked']) {
+            return;
+        }
+        $ctx = ['building' => $b['name'], 'room' => $room->number, 'room_id' => $room->id];
+        if ($r['blocked']) {
+            if ($room->stays()->whereIn('status', ['reserved', 'in_house'])->exists()) {
+                $this->skip($ctx + ['message' => "Room {$room->number} is blocked in the sheet but a guest is still in it here; it was not blocked."]);
+
+                return;
+            }
+            $room->update(['status' => 'blocked', 'block_reason' => $r['blocked']]);
+            $this->log('room_blocked', $ctx + ['new' => $r['blocked'], 'message' => "Room {$room->number} was blocked: {$r['blocked']}."]);
+        } elseif ($room->isBlocked()) {
+            $room->update(['status' => 'active', 'block_reason' => null]);
+            $this->log('room_unblocked', $ctx + ['old' => $link->last_state['blocked'] ?? null, 'message' => "Room {$room->number} was unblocked."]);
+        }
+        $link->update(['last_state' => $state]);
+    }
+
+    // ---------------------------------------------------------------- stays
+
+    private function snapshot(array $s): array
+    {
+        $factures = array_values(array_unique(array_map('strval', $s['factures'])));
+        sort($factures);
+
+        return [
+            'guest'   => $s['guest'], 'company' => $s['company'], 'pax' => (int) $s['pax'], 'rate' => round((float) $s['rate'], 2),
+            'status'  => $s['status'], 'out_on' => $s['out_on']?->toDateString(),
+            'resto'   => round((float) $s['resto'], 2), 'laundry' => round((float) $s['laundry'], 2), 'other' => round((float) $s['other'], 2),
+            'paid'    => round((float) $s['paid'], 2), 'factures' => $factures, 'word' => $s['word'] ?? '',
+        ];
+    }
+
+    private function stay(Building $building, Room $room, array $b, array $s): void
+    {
+        $key = $this->stayKey($b, $room->number, $s['from']);
+        $snap = $this->snapshot($s);
+        $hash = sha1(json_encode($snap));
+        $link = $this->links[$key] ?? null;
+        $ctx = ['building' => $b['name'], 'room' => $room->number, 'room_id' => $room->id, 'guest' => $s['guest']];
+
+        $stay = $link?->stay_id ? Stay::find($link->stay_id) : null;
+        $restored = $link && $link->gone_at !== null;
+
+        // nothing changed in this row since the last sync
+        if ($link && $stay && !$restored && $link->row_hash === $hash) {
+            $this->touched[] = $link->id;
+
+            return;
+        }
+
+        $old = $stay ? ($link->last_state ?? null) : null; // null = compare with what the system holds
+        $adopted = false;
+        if (!$stay) {
+            $stay = Stay::where('room_id', $room->id)->whereDate('arrival_date', $s['from'])->where('status', '!=', 'cancelled')->first();
+            if ($stay) {
+                $adopted = true;
+            } else {
+                $stay = $this->createStay($room, $s, $snap, $ctx, $b['as_of']);
+                if (!$stay) {
+                    return;
+                }
+                $this->counts['created']++;
+                $this->log('created', $ctx + ['stay_id' => $stay->id, 'message' => "{$s['guest']} was added to room {$room->number} (arrived {$s['from']->format('d/m/Y')})."]);
+                $this->saveLink($link, $key, $stay, $snap, $hash);
+
+                return;
+            }
+        }
+
+        $ctx['stay_id'] = $stay->id;
+        $adopted && $this->log('adopted', $ctx + ['message' => "{$s['guest']} in room {$room->number} was already in the system and is now kept in step with the sheet."]);
+        if ($restored) {
+            $this->counts['restored']++;
+            $this->log('restored', $ctx + ['message' => "The row of {$s['guest']} came back in the sheet."]);
+            SyncWarning::open()->where('stay_id', $stay->id)->update(['resolved_at' => now(), 'resolution' => 'restored']);
+        }
+
+        $this->applyFields($stay, $room, $s, $snap, $old, $ctx, $b['as_of']);
+        $this->saveLink($link, $key, $stay, $snap, $hash);
+    }
+
+    private function createStay(Room $room, array $s, array $snap, array $ctx, Carbon $asOf): ?Stay
+    {
+        try {
+            $this->stays->assertRoomFree($room, $s['from'], $s['status'] === 'checked_out' ? $s['out_on']->copy()->addDay() : null);
+        } catch (ValidationException $e) {
+            $this->skip($ctx + ['message' => "{$s['guest']} could not be added to room {$room->number}: " . collect($e->errors())->flatten()->first()]);
+
+            return null;
+        }
+        $company = $this->company($s['company'], $ctx);
+        $stay = Stay::create([
+            'room_id' => $room->id, 'company_id' => $company?->id, 'guest_name' => $s['guest'], 'pax' => $s['pax'],
+            'arrival_date' => $s['from'], 'planned_departure' => null, 'checked_out_on' => $s['out_on'], 'status' => $s['status'],
+            'status_id' => $this->statusId($s), 'rate' => $s['rate'],
+        ]);
+        $this->money($stay, $snap, null, $asOf);
+
+        return $stay;
+    }
+
+    private function saveLink(?SyncLink $link, string $key, Stay $stay, array $snap, string $hash): void
+    {
+        $data = ['stay_id' => $stay->id, 'room_id' => $stay->room_id, 'last_state' => $snap, 'row_hash' => $hash, 'last_seen_at' => now(), 'gone_at' => null];
+        if ($link) {
+            $link->update($data);
+        } else {
+            $this->links[$key] = $link = SyncLink::create($data + ['kind' => 'stay', 'key' => $key]);
+        }
+        $this->touched[] = $link->id;
+    }
+
+    /** Put the sheet's changed values on an existing stay. */
+    private function applyFields(Stay $stay, Room $room, array $s, array $snap, ?array $old, array $ctx, Carbon $asOf): void
+    {
+        $changed = fn (string $f) => $old === null || ($old[$f] ?? null) != $snap[$f];
+        $update = [];
+        $note = function (string $field, $from, $to) use ($ctx) {
+            $this->counts['updated']++;
+            $this->log('updated', $ctx + ['field' => $field, 'old' => (string) $from, 'new' => (string) $to, 'message' => "{$field}: {$from} → {$to}"]);
+        };
+
+        if ($changed('guest') && trim($stay->guest_name) !== $snap['guest']) {
+            $note('guest', $stay->guest_name, $snap['guest']);
+            $update['guest_name'] = $snap['guest'];
+        }
+        if ($changed('pax') && (int) $stay->pax !== $snap['pax']) {
+            $note('pax', $stay->pax, $snap['pax']);
+            $update['pax'] = $snap['pax'];
+        }
+        if ($changed('rate') && round((float) $stay->rate, 2) !== $snap['rate']) {
+            $note('rate', number_format((float) $stay->rate, 2, '.', ''), number_format($snap['rate'], 2, '.', ''));
+            $update['rate'] = $snap['rate'];
+        }
+        if ($changed('company')) {
+            $company = $this->company($snap['company'], $ctx);
+            if (($company?->id) !== $stay->company_id) {
+                $note('company', $stay->company->name ?? 'Individual', $company?->name ?? 'Individual');
+                $update['company_id'] = $company?->id;
+            }
+        }
+        $update && $stay->update($update);
+
+        // in the house / checked out
+        if ($changed('status') || $changed('out_on') || $changed('word')) {
+            if ($snap['status'] === 'checked_out') {
+                $on = $s['out_on'];
+                if ($stay->status !== 'checked_out') {
+                    $this->stays->checkOut($stay, $on);
+                    $this->counts['checked_out']++;
+                    $this->log('checked_out', $ctx + ['new' => $on->toDateString(), 'message' => "{$stay->guest_name} was checked out on {$on->format('d/m/Y')} (room {$room->number})."]);
+                } elseif (!$stay->checked_out_on || !$stay->checked_out_on->isSameDay($on)) {
+                    $note('left on', $stay->checked_out_on?->format('d/m/Y') ?? '–', $on->format('d/m/Y'));
+                    $stay->update(['checked_out_on' => $on]);
+                }
+            } else {
+                if ($stay->status === 'reserved') {
+                    $this->stays->checkIn($stay);
+                    $note('status', 'Reserved', 'In house');
+                } elseif ($stay->status === 'checked_out' && $old !== null && ($old['status'] ?? null) === 'checked_out') {
+                    try { // the sheet put the guest back in the room
+                        $this->stays->reopen($stay);
+                        $this->log('reopened', $ctx + ['message' => "{$stay->guest_name} is back in room {$room->number} according to the sheet."]);
+                    } catch (ValidationException $e) {
+                        $this->skip($ctx + ['message' => "{$stay->guest_name} is in the room again in the sheet but it could not be reopened: " . collect($e->errors())->flatten()->first()]);
+                    }
+                }
+                if ($stay->status === 'in_house' && $changed('word')) {
+                    $id = $this->statusId($s);
+                    if ($id !== ($stay->status_id ? (int) $stay->status_id : null)) {
+                        $from = Status::byId($stay->status_id ? (int) $stay->status_id : null);
+                        $to = Status::byId($id);
+                        $stay->update(['status_id' => $id]);
+                        // switching from "worked out by the system" to the default label is not worth a history line
+                        if ($from || ($to && !$to->is_default)) {
+                            $note('room status', $from?->name ?? 'automatic', $to?->name ?? 'automatic');
+                        }
+                    }
+                }
+            }
+        }
+
+        $this->money($stay, $snap, $old, $asOf, $ctx);
+    }
+
+    // ---------------------------------------------------------------- money lines owned by the sheet
+
+    private function money(Stay $stay, array $snap, ?array $old, Carbon $asOf, ?array $ctx = null): void
+    {
+        $changed = fn (string $f) => $old === null || ($old[$f] ?? null) != $snap[$f];
+        $log = $ctx !== null; // a new guest is one 'created' entry, not one per amount
+        $ctx ??= [];
+        foreach (['resto', 'laundry', 'other'] as $kind) {
+            if (!$changed($kind)) {
+                continue;
+            }
+            if (($diff = $this->charge($stay, $kind, $snap[$kind], $asOf)) && $log) {
+                $this->counts['updated']++;
+                $this->log('updated', $ctx + ['field' => $kind, 'old' => number_format($diff[0], 2, '.', ''), 'new' => number_format($diff[1], 2, '.', ''), 'message' => ucfirst($kind) . ": {$diff[0]} → {$diff[1]}"]);
+            }
+        }
+        if ($changed('paid') && ($diff = $this->payment($stay, $snap['paid'], $asOf)) && $log) {
+            $this->counts['updated']++;
+            $this->log('updated', $ctx + ['field' => 'paid', 'old' => number_format($diff[0], 2, '.', ''), 'new' => number_format($diff[1], 2, '.', ''), 'message' => "Paid: {$diff[0]} → {$diff[1]}"]);
+        }
+        if ($changed('factures') && ($diff = $this->factures($stay, $snap['factures'])) && $log) {
+            $this->counts['updated']++;
+            $this->log('updated', $ctx + ['field' => 'factures', 'old' => $diff[0], 'new' => $diff[1], 'message' => "Factures: " . ($diff[0] ?: '–') . ' → ' . ($diff[1] ?: '–')]);
+        }
+    }
+
+    /** @return array{0: float, 1: float}|null */
+    private function charge(Stay $stay, string $kind, float $new, Carbon $asOf): ?array
+    {
+        $line = Charge::where('stay_id', $stay->id)->where('kind', $kind)->where('from_sheet', true)->first()
+            ?? Charge::where('stay_id', $stay->id)->where('kind', $kind)->where('from_sheet', false)->where('description', 'From the Excel sheet')->first(); // loaded earlier by the Excel loader
+        $had = $line ? (float) $line->amount : 0.0;
+        if (abs($had - $new) < 0.005) {
+            $line && !$line->from_sheet && $line->update(['from_sheet' => true]);
+
+            return null;
+        }
+        if ($new <= 0) {
+            $line?->delete();
+        } elseif ($line) {
+            $line->update(['amount' => $new, 'from_sheet' => true]);
+        } else {
+            Charge::create(['from_sheet' => true, 'stay_id' => $stay->id, 'kind' => $kind, 'amount' => $new, 'charged_on' => $asOf, 'description' => 'From the Google Sheet']);
+        }
+
+        return [$had, $new];
+    }
+
+    /** @return array{0: float, 1: float}|null */
+    private function payment(Stay $stay, float $new, Carbon $asOf): ?array
+    {
+        $alloc = PaymentAllocation::where('stay_id', $stay->id)->whereHas('payment', fn ($q) => $q->where('from_sheet', true))->with('payment')->first()
+            ?? PaymentAllocation::where('stay_id', $stay->id)->whereHas('payment', fn ($q) => $q->where('from_sheet', false)->where('reference', 'Excel sheet'))->with('payment')->first();
+        $had = $alloc ? (float) $alloc->amount : 0.0;
+        if (abs($had - $new) < 0.005) {
+            $alloc && !$alloc->payment->from_sheet && $alloc->payment->update(['from_sheet' => true]);
+
+            return null;
+        }
+        if ($new <= 0) {
+            $payment = $alloc?->payment;
+            $alloc?->delete();
+            $payment && !$payment->allocations()->exists() && $payment->delete();
+        } elseif ($alloc) {
+            $alloc->update(['amount' => $new]);
+            $alloc->payment->update(['amount' => $new, 'from_sheet' => true]);
+        } else {
+            $pay = Payment::create(['from_sheet' => true, 'amount' => $new, 'paid_on' => $asOf, 'method' => 'other', 'reference' => 'Google Sheet']);
+            PaymentAllocation::create(['payment_id' => $pay->id, 'stay_id' => $stay->id, 'amount' => $new]);
+        }
+
+        return [$had, $new];
+    }
+
+    /** @return array{0: string, 1: string}|null */
+    private function factures(Stay $stay, array $numbers): ?array
+    {
+        $rows = Facture::where('stay_id', $stay->id)->get();
+        $mine = $rows->filter(fn ($f) => $f->from_sheet);
+        $had = $mine->pluck('number')->map('strval')->sort()->values()->all();
+        $all = $rows->pluck('number')->map('strval')->all();
+        $dropped = array_diff($had, $numbers);
+        $added = array_diff($numbers, $all);
+        if (!$dropped && !$added) {
+            $rows->each(fn ($f) => !$f->from_sheet && in_array((string) $f->number, $numbers, true) && $f->update(['from_sheet' => true])); // loaded earlier by the Excel loader
+
+            return null;
+        }
+        foreach ($mine as $f) {
+            in_array((string) $f->number, $dropped, true) && $f->delete();
+        }
+        foreach ($added as $n) {
+            Facture::create(['from_sheet' => true, 'stay_id' => $stay->id, 'number' => $n]);
+        }
+
+        return [implode(' ', $had), implode(' ', array_values(array_unique(array_merge(array_diff($had, $dropped), $added))))];
+    }
+
+    // ---------------------------------------------------------------- companies and statuses
+
+    private function company(?string $name, array $ctx): ?Company
+    {
+        if (!$name) {
+            return null;
+        }
+        $key = SheetSeeder::companyKey($name);
+        if (!isset($this->companies[$key])) {
+            $this->companies[$key] = Company::create(['name' => $name, 'invoice_type' => 'individual', 'is_active' => true]);
+            $this->log('company_added', array_diff_key($ctx, ['stay_id' => 1]) + ['new' => $name, 'message' => "Company {$name} was added."]);
+        }
+
+        return $this->companies[$key];
+    }
+
+    /**
+     * The sheet's ROOMS STATUS word is mirrored: CHECKIN, CONTINUE, OVERDUE, NOT ARRIVED or a custom word becomes the label of the stay
+     * (a word with no status of that name creates one, once). Blank, EMPTY, BLOCK and CHECKOUT leave the label to the system.
+     */
+    private function statusId(array $s): ?int
+    {
+        $word = $s['word'] ?? '';
+        if ($word === '' || $s['status'] !== 'in_house') {
+            return null;
+        }
+        $k = SheetSeeder::companyKey($word);
+        if (in_array($k, ['empty', 'block', 'checkout'], true)) {
+            return null;
+        }
+        if (!isset($this->statuses[$k])) {
+            $this->statuses[$k] = Status::create(['kind' => 'room', 'key' => null, 'name' => $word, 'color' => '#6B7280', 'is_default' => false, 'is_active' => true, 'sort_order' => (int) Status::max('sort_order') + 1]);
+            Status::flush();
+        }
+
+        return $this->statuses[$k]->id;
+    }
+
+    // ---------------------------------------------------------------- rows that left the sheet
+
+    /**
+     * A guest whose arrival date was corrected in the sheet is the same stay, not a removal plus a new guest:
+     * same room, same name, one missing row and one new row.
+     *
+     * @return array<string, SyncLink> the links that really are missing
+     */
+    private function rekey(array $missing, array $desired): array
+    {
+        foreach ($missing as $key => $link) {
+            $stay = $link->stay_id ? Stay::with('room')->find($link->stay_id) : null;
+            if (!$stay || !in_array($stay->status, ['reserved', 'in_house'], true)) {
+                continue;
+            }
+            foreach ($desired as $newKey => [$b, $r]) {
+                if (isset($this->links[$newKey]) || mb_strtolower(trim($r['stay']['guest'])) !== mb_strtolower(trim($stay->guest_name))) {
+                    continue;
+                }
+                $room = Room::query()->where('id', $stay->room_id)->whereRaw('lower(number) = ?', [mb_strtolower($r['number'])])->first();
+                if (!$room) {
+                    continue;
+                }
+                try {
+                    $this->stays->assertRoomFree($room, $r['stay']['from'], null, $stay->id);
+                } catch (ValidationException) {
+                    continue;
+                }
+                $oldDate = $stay->arrival_date->format('d/m/Y');
+                $stay->update(['arrival_date' => $r['stay']['from']]);
+                $this->counts['updated']++;
+                $this->log('updated', ['building' => $b['name'], 'room' => $room->number, 'room_id' => $room->id, 'stay_id' => $stay->id, 'guest' => $stay->guest_name, 'field' => 'arrival', 'old' => $oldDate, 'new' => $r['stay']['from']->format('d/m/Y'), 'message' => "Arrival: {$oldDate} → {$r['stay']['from']->format('d/m/Y')}"]);
+                unset($this->links[$key]);
+                $link->update(['key' => $newKey]);
+                $this->links[$newKey] = $link;
+                unset($missing[$key]);
+                break;
+            }
+        }
+
+        return $missing;
+    }
+
+    private function gone(SyncLink $link, Carbon $now): void
+    {
+        $stay = $link->stay_id ? Stay::with('room.building')->find($link->stay_id) : null;
+        $link->update(['gone_at' => $now]);
+        if (!$stay || $stay->status === 'cancelled') {
+            return;
+        }
+        $ctx = ['building' => $stay->room->building->name, 'room' => $stay->room->number, 'room_id' => $stay->room_id, 'stay_id' => $stay->id, 'guest' => $stay->guest_name];
+
+        if ($stay->status === 'checked_out') {
+            $this->counts['removed_ok']++;
+            $this->log('removed_ok', $ctx + ['message' => "{$stay->guest_name}'s row left the sheet after check-out; room {$stay->room->number} is empty."]);
+
+            return;
+        }
+        $last = $link->last_state ?? [];
+        if (($last['status'] ?? null) === 'checked_out') { // the sheet had them checked out
+            $on = !empty($last['out_on']) ? Carbon::parse($last['out_on']) : today();
+            $this->stays->checkOut($stay, $on);
+            $this->counts['removed_ok']++;
+            $this->counts['checked_out']++;
+            $this->log('checked_out', $ctx + ['new' => $on->toDateString(), 'message' => "{$stay->guest_name} was checked out on {$on->format('d/m/Y')}: the sheet had them checked out before the row was removed."]);
+            $this->log('removed_ok', $ctx + ['message' => "{$stay->guest_name}'s row left the sheet after check-out; room {$stay->room->number} is empty."]);
+
+            return;
+        }
+
+        $this->counts['removed_flagged']++;
+        $text = "{$stay->guest_name} (room {$stay->room->number}): the row was removed from the Google Sheet without check-out information.";
+        $this->log('removed_flagged', $ctx + ['message' => $text . ' The guest was left in the room here.']);
+        if (!SyncWarning::open()->where('stay_id', $stay->id)->exists()) {
+            SyncWarning::create(['stay_id' => $stay->id, 'kind' => 'removed_without_checkout', 'message' => $text, 'raised_at' => $now]);
+        }
+    }
+
+    /** Not applied: shown in the history once, not again while the same thing keeps being refused. */
+    private function skip(array $d): void
+    {
+        $last = SyncChange::where('kind', 'skipped')->when($d['room_id'] ?? null, fn ($q, $id) => $q->where('room_id', $id))->orderByDesc('id')->first();
+        if ($last && $last->message === ($d['message'] ?? null) && $last->occurred_at->gt(now()->subDay())) {
+            return;
+        }
+        $this->counts['skipped']++;
+        $this->log('skipped', $d);
+    }
+}

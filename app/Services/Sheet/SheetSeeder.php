@@ -184,15 +184,15 @@ class SheetSeeder
                     ]));
                     foreach (['resto', 'laundry', 'other'] as $kind) {
                         if ($s[$kind] > 0) {
-                            $mark('charge', Charge::create(['stay_id' => $stay->id, 'kind' => $kind, 'amount' => $s[$kind], 'charged_on' => $b['as_of'], 'description' => 'From the Excel sheet']));
+                            $mark('charge', Charge::create(['from_sheet' => true, 'stay_id' => $stay->id, 'kind' => $kind, 'amount' => $s[$kind], 'charged_on' => $b['as_of'], 'description' => 'From the Excel sheet']));
                         }
                     }
                     if ($s['paid'] > 0) {
-                        $pay = $mark('payment', Payment::create(['amount' => $s['paid'], 'paid_on' => $b['as_of'], 'method' => 'other', 'reference' => 'Excel sheet', 'notes' => $s['paid_assumed'] > 0 ? 'Marked PAID in the Excel sheet without a payment amount: imported as paid in full.' : null]));
+                        $pay = $mark('payment', Payment::create(['from_sheet' => true, 'amount' => $s['paid'], 'paid_on' => $b['as_of'], 'method' => 'other', 'reference' => 'Excel sheet', 'notes' => $s['paid_assumed'] > 0 ? 'Marked PAID in the Excel sheet without a payment amount: imported as paid in full.' : null]));
                         $mark('allocation', PaymentAllocation::create(['payment_id' => $pay->id, 'stay_id' => $stay->id, 'amount' => $s['paid']]));
                     }
                     foreach ($s['factures'] as $no) {
-                        $mark('facture', Facture::create(['stay_id' => $stay->id, 'number' => $no]));
+                        $mark('facture', Facture::create(['from_sheet' => true, 'stay_id' => $stay->id, 'number' => $no]));
                     }
                 }
             }

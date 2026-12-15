@@ -12,7 +12,7 @@ class SheetNav
 {
     /** [route, active patterns, icon, sidebar label, header label, tooltip] */
     public const LINKS = [
-        ['admin.sheet.index', ['admin.sheet.index', 'admin.sheet.stays.*'], 'bi-grid-3x3-gap', 'Daily Sheet', 'Daily sheet', 'Who is in which room, with charges and payments'],
+        ['admin.sheet.index', ['admin.sheet.index', 'admin.sheet.stays.*', 'admin.sheet.rooms.*'], 'bi-grid-3x3-gap', 'Daily Sheet', 'Daily sheet', 'Who is in which room, with charges and payments'],
         ['admin.sheet.companies.index', ['admin.sheet.companies.*'], 'bi-journal-check', 'Company Statements', 'Company statements', 'What each company owes, and settling it'],
         ['admin.sheet-setup.buildings.index', ['admin.sheet-setup.buildings.*', 'admin.sheet-setup.floors.*', 'admin.sheet-setup.rooms.*'], 'bi-building', 'Buildings & Rooms', 'Buildings & rooms', 'Buildings, floors, rooms and room tags'],
         ['admin.sheet-setup.data.index', ['admin.sheet-setup.data.*'], 'bi-file-earmark-spreadsheet', 'Excel Data', 'Excel data', 'Load the client\'s Excel workbook, or remove what it loaded'],

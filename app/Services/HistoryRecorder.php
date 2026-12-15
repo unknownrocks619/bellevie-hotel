@@ -83,12 +83,15 @@ class HistoryRecorder
     ];
 
     /** Write routes that change nothing (previews) and are never recorded. */
-    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview', 'admin.invoices.email-preview', 'admin.documents.preview', 'admin.sheet.views.store', 'admin.sheet.views.destroy', 'admin.sheet.preferences.update',
+    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview', 'admin.invoices.email-preview', 'admin.documents.preview', 'admin.sheet-setup.data.sync.test', 'admin.sheet.views.store', 'admin.sheet.views.destroy', 'admin.sheet.preferences.update',
         // two-factor actions write their own entry (App\Services\TwoFactor::log)
         'admin.profile.two-factor.forget', 'admin.profile.two-factor.codes', 'admin.profile.two-factor.reset', 'admin.staff.two-factor-reset'];
 
     /** GET routes that still count as an action worth recording. */
     public const RECORDED_GET_ROUTES = ['admin.bookings.export'];
+
+    /** Set while the Google Sheet sync runs: its changes have their own history (cs_sync_changes), not the admin's. */
+    public static bool $paused = false;
 
     private bool $active = false;
     private array $changes = [];
@@ -109,7 +112,7 @@ class HistoryRecorder
     /** Called for every eloquent.created / updated / deleted event. */
     public function capture(string $event, Model $model): void
     {
-        if (!$this->active || in_array($model::class, self::IGNORED_MODELS, true)) {
+        if (!$this->active || self::$paused || in_array($model::class, self::IGNORED_MODELS, true)) {
             return;
         }
 

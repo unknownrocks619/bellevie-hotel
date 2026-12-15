@@ -46,6 +46,7 @@
         <div id="sxTitle">
             <h1 class="cs-title"><i class="bi bi-grid-3x3-gap" style="color:var(--gold)"></i>Daily Sheet
                 @if($isToday)<span class="cs-pill green">Today</span>@else<span class="cs-pill amber"><i class="bi bi-clock-history"></i>Looking back</span>@endif
+                @include('admin.sheet._sync-icon')
             </h1>
             <div class="cs-sub mt-1">{{ $hotel }} · {{ $day->format('l, d F Y') }}</div>
         </div>
@@ -82,6 +83,7 @@
     @else
 
     <div class="sx-wrap"><div id="sxMain">
+    @include('admin.sheet._sync-warnings')
     <div class="cs-card"><div class="cs-kpis k6">
         <div class="cs-kpi"><div class="l"><i class="bi bi-door-closed"></i>Rooms occupied</div><div class="v">{{ $summary['occupied'] }}<span class="cs-muted" style="font-size:.9rem;font-weight:500;"> / {{ $summary['rooms'] }}</span></div><div class="t">{{ $summary['pax'] }} {{ Str::plural('guest', $summary['pax']) }}</div></div>
         <a class="cs-kpi" href="{{ $u(['f' => 'arriving']) }}"><div class="l"><i class="bi bi-box-arrow-in-right"></i>Check-in</div><div class="v">{{ $summary['arrivals'] }}</div></a>
@@ -196,7 +198,7 @@
                     @php $room = $r['room']; @endphp
                     @if(empty($r['rows']))
                         <tr class="vac {{ $room->isBlocked() ? 'blk' : '' }}" id="room-{{ $room->id }}">
-                            <td class="no">{{ $room->number }}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
+                            <td class="no"><a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
                             <td colspan="{{ $cols - 4 }}" class="cs-muted">@if($room->isBlocked())<i class="bi bi-slash-circle me-1"></i>{{ $room->block_reason }}@endif</td>
                             <td></td>
                             <td>@include('admin.sheet._room-pill-empty')</td>
@@ -217,7 +219,7 @@
                                 $payCfg = ['action' => route('admin.sheet.payments.store', $s), 'ref' => $s->guest_name . ' · room ' . $room->number, 'balance' => round(max(0, $f['due']), 2), 'stay' => $s->id];
                             @endphp
                             <tr class="stay tinted {{ $i > 0 ? 'again' : '' }}" data-stay="{{ $s->id }}" @if($i === 0) id="room-{{ $room->id }}" @endif style="--co:{{ $fg }};{{ $rst->style() }}">
-                                <td class="no">{{ $room->number }}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
+                                <td class="no"><a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
                                 <td><div class="fw-semibold">{{ $s->guest_name }}@if($s->pax > 1)<span class="cs-muted fw-normal"> · {{ $s->pax }} guests</span>@endif @if($s->notes)<i class="bi bi-chat-left-text ms-1 cs-muted" title="{{ $s->notes }}"></i>@endif</div>
                                     @if($s->factures->isNotEmpty())<div class="cs-small cs-muted">Facture {{ $s->factures->pluck('number')->implode(' · ') }}</div>@endif</td>
                                 <td><span class="cs-co" style="background:{{ $bg }};color:{{ $fg }};">{{ $s->company->name ?? 'Individual' }}</span></td>
@@ -389,6 +391,10 @@
     .cs-t td { padding:9px 10px; border-bottom:1px solid #F1F3F5; vertical-align:middle; }
     .sx-compact .cs-t td { padding:4px 10px; } .sx-compact .sx-stay .cs-small, .sx-compact td .cs-small { display:none; }
     .cs-t .r { text-align:right; font-variant-numeric:tabular-nums; } .cs-t .c { text-align:center; }
+    .sx-sync { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; border:1px solid var(--line2); background:#fff; color:#15803D; font-size:.9rem; padding:0; cursor:pointer; vertical-align:middle; margin-left:4px; }
+    .sx-sync:hover { background:#F3FBF5; border-color:#BFE3C9; } .sx-sync.bad { color:#B45309; border-color:#F5D79E; background:#FFFBF1; } .sx-sync.static { cursor:default; }
+    .sx-sync.spin i { animation:sxspin .8s linear infinite; } @keyframes sxspin { to { transform:rotate(360deg); } }
+    .cs-t td.no a.sx-hist { color:inherit; text-decoration:none; } .cs-t td.no a.sx-hist:hover { color:var(--gold7); text-decoration:underline; }
     .cs-t td.no { font-weight:700; font-size:.92rem; white-space:nowrap; }
     .cs-t tr.stay { cursor:pointer; } .cs-t tr.stay:hover td { background:#FCFCFD; }
     .cs-t tr.stay td:first-child { box-shadow:inset 3px 0 0 var(--co, #D1D5DB); }
@@ -524,6 +530,7 @@ document.addEventListener('DOMContentLoaded', function () {
         e.preventDefault(); load(a.href, { scroll: !!a.closest('.pagination') });
     });
     document.addEventListener('submit', function (e) {
+        var sf = e.target.closest('.sx-sync-form'); if (sf) { var sb = sf.querySelector('.sx-sync'); sb.classList.add('spin'); setTimeout(function () { sb.disabled = true; }, 0); return; }
         var f = e.target.closest('#sxFilter, #sxDateNav'); if (!f) return;
         e.preventDefault();
         var q = new URLSearchParams(new FormData(f)); Array.from(q.keys()).forEach(function (k) { if (q.get(k) === '') q.delete(k); });
