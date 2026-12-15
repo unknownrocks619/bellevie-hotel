@@ -262,6 +262,9 @@ class Permissions
         'admin.sheet-setup.data.sync.settings' => 'connect',   // Google Sheet: choose the sheet, switch automatic sync on / off
         'admin.sheet-setup.data.sync.test'     => 'connect',   // Google Sheet: Test connection (writes nothing)
         'admin.sheet-setup.data.sync.csv'      => 'view',
+        'admin.sheet-setup.data.push.settings' => 'connect',   // Send to the Google Sheet: off / preview / on and the columns
+        'admin.sheet-setup.data.push.test'     => 'connect',   // …Test sending (writes nothing)
+        'admin.sheet-setup.data.push.run'      => 'sync',      // …Send now
         'admin.sheet.sync-warnings.resolve'    => 'status',    // "row removed without check-out" warnings
         'admin.sheet-setup.floors.generate' => 'create',
         'admin.sheet-setup.rooms.generate'  => 'create',

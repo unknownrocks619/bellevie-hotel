@@ -42,6 +42,7 @@ class DataController extends Controller
             'token'   => $token,
             'result'  => $request->session()->get('sheet_import_result'),
             'google'  => $this->google(),
+            'push'    => $this->push(),
         ]);
     }
 
@@ -57,8 +58,22 @@ class DataController extends Controller
             'automatic'  => Setting::get('sheet_sync_enabled', '1') !== '0',
             'checked'    => Setting::get('sheet_sync_checked_at', ''),
             'error'      => Setting::get('sheet_sync_error', ''),
-            'last'       => SyncRun::where('status', '!=', 'unchanged')->orderByDesc('id')->first(),
+            'last'       => SyncRun::where('direction', 'pull')->where('status', '!=', 'unchanged')->orderByDesc('id')->first(),
             'warnings'   => SyncWarning::open()->whereHas('stay', fn ($q) => $q->whereIn('status', ['reserved', 'in_house']))->count(),
+        ];
+    }
+
+    /** What the "Send changes to the Google Sheet" card shows. */
+    private function push(): array
+    {
+        return [
+            'mode'    => \App\Services\Sheet\PushQueue::mode(),
+            'columns' => \App\Services\Sheet\SheetPush::enabledColumns(),
+            'all'     => \App\Services\Sheet\SheetPush::COLUMNS,
+            'waiting' => \App\Services\Sheet\PushQueue::pendingCount(),
+            'last'    => SyncRun::where('direction', 'push')->orderByDesc('id')->first(),
+            'error'   => Setting::get('sheet_push_error', ''),
+            'lastAt'  => Setting::get('sheet_push_last_at', ''),
         ];
     }
 

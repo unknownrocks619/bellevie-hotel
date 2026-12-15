@@ -342,6 +342,6 @@ class SheetController extends Controller
 
     public static function pulseToken(): string
     {
-        return (\App\Models\Sheet\SyncChange::max('id') ?? 0) . '|' . Setting::get('sheet_last_edited_at', '');
+        return (\App\Models\Sheet\SyncChange::where('direction', 'pull')->max('id') ?? 0) . '|' . Setting::get('sheet_last_edited_at', '');
     }
 }

@@ -76,6 +76,28 @@ class SheetSeeder
     /** @return array{created: array<string,int>, reused: array<string,int>, skipped: string[], warnings: string[], batch: string} */
     public function seed(string $file): array
     {
+        return $this->withoutPush(fn () => $this->load($file));
+    }
+
+    public function remove(): array
+    {
+        return $this->withoutPush(fn () => $this->unload());
+    }
+
+    /** Rows loaded from the Excel workbook (or taken away again) are not changes staff made, so they never go to the Google Sheet. */
+    private function withoutPush(callable $fn): array
+    {
+        $was = PushQueue::$paused;
+        PushQueue::$paused = true;
+        try {
+            return $fn();
+        } finally {
+            PushQueue::$paused = $was;
+        }
+    }
+
+    private function load(string $file): array
+    {
         $parsed = $this->parser->parse($this->reader->read($file));
         $batch = now()->format('Ymd-His') . '-' . Str::lower(Str::random(4));
         $made = array_fill_keys(self::KINDS, 0);
@@ -229,7 +251,7 @@ class SheetSeeder
      *
      * @return array{removed: array<string,int>, kept: array<string,int>}
      */
-    public function remove(): array
+    private function unload(): array
     {
         $removed = array_fill_keys(self::KINDS, 0);
         $kept = array_fill_keys(self::KINDS, 0);

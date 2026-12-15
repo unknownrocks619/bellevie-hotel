@@ -14,6 +14,8 @@ class GoogleSheetFetcher
 {
     private const TOKEN_URL = 'https://oauth2.googleapis.com/token';
     private const FILES_URL = 'https://www.googleapis.com/drive/v3/files/';
+    public const SCOPE_DRIVE = 'https://www.googleapis.com/auth/drive.readonly';
+    public const SCOPE_SHEETS = 'https://www.googleapis.com/auth/spreadsheets';
     private const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
     /** The id out of a Google Sheets address (or the id itself). */
@@ -161,18 +163,19 @@ class GoogleSheetFetcher
         };
     }
 
-    private function token(): string
+    /** An access token for the service account (cached for ~50 minutes). The Drive read-only scope is the default; writing uses the Sheets scope. */
+    public function token(string $scope = self::SCOPE_DRIVE): string
     {
         $key = $this->key();
         if (!$key) {
             throw new SyncException('The Google service account key is not set up. Put the path of its JSON file in GOOGLE_SHEETS_CREDENTIALS in .env.');
         }
 
-        return Cache::remember('sheet-sync-google-token:' . sha1($key['client_email']), 3000, function () use ($key) {
+        return Cache::remember('sheet-sync-google-token:' . sha1($key['client_email']) . ($scope === self::SCOPE_DRIVE ? '' : ':' . sha1($scope)), 3000, function () use ($key, $scope) {
             $b64 = fn (string $s) => rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
             $now = time();
             $input = $b64(json_encode(['alg' => 'RS256', 'typ' => 'JWT'])) . '.' . $b64(json_encode([
-                'iss' => $key['client_email'], 'scope' => 'https://www.googleapis.com/auth/drive.readonly',
+                'iss' => $key['client_email'], 'scope' => $scope,
                 'aud' => self::TOKEN_URL, 'iat' => $now, 'exp' => $now + 3600,
             ]));
             if (!@openssl_sign($input, $sig, $key['private_key'], OPENSSL_ALGO_SHA256)) {

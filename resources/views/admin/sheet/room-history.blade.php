@@ -105,7 +105,7 @@
                 <div class="d-flex gap-2 align-items-baseline py-1" style="border-top:1px dashed #EEF0F3;">
                     <span class="cs-small cs-muted" style="width:92px;flex:none;">{{ $c->occurred_at->format('d/m/Y H:i') }}</span>
                     <span class="cs-pill {{ $c->tone() }}">{{ $c->label() }}</span>
-                    <span>{{ $c->guest }}@if($c->field) <span class="cs-muted">· {{ $c->field }}: {{ $c->old_value === null || $c->old_value === '' ? '–' : $c->old_value }} → {{ $c->new_value === null || $c->new_value === '' ? '–' : $c->new_value }}</span>@endif @if($c->editor_name)<span class="cs-small cs-muted"> · sheet edited by {{ $c->editor_name }}</span>@endif</span>
+                    <span>{{ $c->guest }}@if($c->field) <span class="cs-muted">· {{ $c->field }}: {{ $c->old_value === null || $c->old_value === '' ? '–' : $c->old_value }} → {{ $c->new_value === null || $c->new_value === '' ? '–' : $c->new_value }}</span>@endif @if($c->isPush())<span class="cs-small cs-muted"> · sent to the sheet{{ $c->cell ? ' (' . $c->cell . ')' : '' }}, changed by {{ $c->user_name ?: 'the system' }}</span>@elseif($c->editor_name)<span class="cs-small cs-muted"> · sheet edited by {{ $c->editor_name }}</span>@endif</span>
                 </div>
             @endforeach
         </div>

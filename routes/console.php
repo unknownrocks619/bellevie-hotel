@@ -49,3 +49,5 @@ Artisan::command('two-factor:reset {email}', function (string $email, \App\Servi
 
 // Client Sheet: follow the client's Google Sheet (does nothing until a sheet and the service account key are set up).
 \Illuminate\Support\Facades\Schedule::command('sheet:sync --scheduled')->everyFiveSeconds()->withoutOverlapping(10);   // sub-minute: the cron job must run schedule:run every minute
+// Client Sheet: write what staff changed to the client's Google Sheet (does nothing while the push is off or nothing is waiting: one small query).
+\Illuminate\Support\Facades\Schedule::command('sheet:push --scheduled')->everyFiveSeconds()->withoutOverlapping(10);

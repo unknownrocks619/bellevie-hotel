@@ -32,7 +32,7 @@
             </div>
         </div>
         <div class="cs-b">
-            <div class="cs-small cs-muted mb-3">Follow the client's own Google Sheet: every few seconds (and on <b>Sync now</b>) changes made in the sheet are applied here. One way only: the sheet is never changed. Rows that disappear after a check-out just empty the room; a row removed <i>without</i> check-out information raises a warning on the Daily Sheet and the guest stays where they are.</div>
+            <div class="cs-small cs-muted mb-3">Follow the client's own Google Sheet: every few seconds (and on <b>Sync now</b>) changes made in the sheet are applied here. Rows that disappear after a check-out just empty the room; a row removed <i>without</i> check-out information raises a warning on the Daily Sheet and the guest stays where they are.</div>
             @if(!$google['configured'])
                 <div class="cs-small mb-3" style="color:#B45309;"><i class="bi bi-key me-1"></i>The Google service account key is not set up on the server yet. Put the path of its JSON file in <code>GOOGLE_SHEETS_CREDENTIALS</code> in <code>.env</code> (outside the web folder), then share the sheet with that account as Viewer.</div>
             @else
@@ -76,6 +76,68 @@
                     @if($google['error'])<div style="color:#B91C1C;"><i class="bi bi-exclamation-triangle me-1"></i>{{ $google['error'] }}</div>@endif
                     @if($google['warnings'])<div style="color:#B45309;"><i class="bi bi-person-exclamation me-1"></i>{{ $google['warnings'] }} {{ $google['warnings'] === 1 ? 'guest was' : 'guests were' }} removed from the sheet without check-out information (see the Daily Sheet).</div>@endif
                 </div>
+            </div>
+        </div>
+    </div>
+
+    @php
+        $canPushSet = $u->canRoute('admin.sheet-setup.data.push.settings');
+        $canPushRun = $u->canRoute('admin.sheet-setup.data.push.run');
+        $pushModes = [
+            'off'     => ['Off', 'Nothing is sent. Changes made here stay here.', 'bi-slash-circle'],
+            'preview' => ['Preview', 'Changes are listed in the history as "would be sent", exactly which cell and value. Nothing is written to the sheet. Start here.', 'bi-eye'],
+            'on'      => ['On', 'Changes are written to the Google Sheet within a few seconds, in the background. Needs the account to be an Editor of the sheet.', 'bi-send-check'],
+        ];
+        $pl = $push['last'];
+    @endphp
+    <div class="cs-card" id="sendToSheet">
+        <div class="cs-h" style="flex-wrap:wrap;gap:10px;"><h2><i class="bi bi-cloud-upload" style="color:#1A73E8"></i>Send changes to the Google Sheet</h2>
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+                @if($canPushSet)<button type="submit" form="pushTest" class="cs-btn sm"><i class="bi bi-plug"></i>Test sending</button>@endif
+                @if($canPushRun && $push['mode'] !== 'off')<form method="POST" action="{{ route('admin.sheet-setup.data.push.run') }}" class="m-0">@csrf<button class="cs-btn sm gold"><i class="bi bi-send"></i>Send now</button></form>@endif
+                <a href="{{ route('admin.sheet-setup.data.sync.index', ['direction' => 'push']) }}" class="cs-small">What was sent <i class="bi bi-arrow-right"></i></a>
+            </div>
+        </div>
+        <div class="cs-b">
+            <div class="cs-small cs-muted mb-3">The other direction: what staff change on a guest here (name, pax, company, dates, rent, resto / laundry / other, payments, rooms status) is written into the same row of the Google Sheet, in the tab of that building. It happens in the background, so saving here never waits for Google. The sheet's own formulas (days, total, amount due, status) are never overwritten, and if someone changed the same cell in the sheet meanwhile, the sheet wins and the history says so. Room blocking, factures and removing a guest are not sent.</div>
+            @if($canPushSet)
+            <form method="POST" action="{{ route('admin.sheet-setup.data.push.settings') }}" class="mb-2">
+                @csrf
+                <div class="row g-2 mb-3">
+                    @foreach($pushModes as $key => [$title, $hint, $icon])
+                        <div class="col-md-4"><label class="d-flex gap-2 p-3 h-100" style="cursor:pointer;border:1.5px solid {{ $push['mode'] === $key ? 'var(--gold)' : '#E5E7EB' }};border-radius:12px;background:{{ $push['mode'] === $key ? '#FFFBEB' : '#fff' }};">
+                            <input type="radio" name="mode" value="{{ $key }}" @checked($push['mode'] === $key) style="margin-top:4px;">
+                            <span><b><i class="bi {{ $icon }} me-1"></i>{{ $title }}</b><span class="d-block cs-small cs-muted">{{ $hint }}</span></span>
+                        </label></div>
+                    @endforeach
+                </div>
+                <label class="cs-l">Columns to send</label>
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    @foreach($push['all'] as $key => $label)
+                        <label class="cs-chip" style="cursor:pointer;"><input type="checkbox" name="columns[]" value="{{ $key }}" @checked(in_array($key, $push['columns'], true)) class="me-1">{{ $label }}</label>
+                    @endforeach
+                </div>
+                <button class="cs-btn dark">Save</button>
+                @if($push['mode'] === 'off')<span class="cs-small cs-muted ms-2">Switching off drops anything still waiting.</span>@endif
+            </form>
+            <form method="POST" id="pushTest" action="{{ route('admin.sheet-setup.data.push.test') }}" class="d-none">@csrf</form>
+            @else
+                <div class="cs-small mb-2">Sending is <b>{{ $pushModes[$push['mode']][0] }}</b>.</div>
+            @endif
+
+            @if($test = session('sheet_push_test'))
+                <div class="my-3" style="border:1px solid {{ $test['ok'] ? '#BFE3C9' : '#F3C5C5' }};background:{{ $test['ok'] ? '#F3FBF5' : '#FEF6F6' }};border-radius:10px;padding:12px 14px;">
+                    <div class="fw-semibold mb-1" style="color:{{ $test['ok'] ? '#15803D' : '#B91C1C' }};"><i class="bi {{ $test['ok'] ? 'bi-check-circle-fill' : 'bi-x-circle-fill' }} me-1"></i>{{ $test['ok'] ? 'Sending is ready. Nothing was changed.' : 'Sending is not ready yet' }}</div>
+                    @foreach($test['steps'] as $st)
+                        <div class="d-flex gap-2 cs-small py-1"><i class="bi {{ $st['ok'] ? 'bi-check2 text-success' : 'bi-x-lg text-danger' }}" style="margin-top:2px;"></i><div><b>{{ $st['label'] }}</b>@if($st['detail'])<div class="cs-muted">{{ $st['detail'] }}</div>@endif</div></div>
+                    @endforeach
+                </div>
+            @endif
+
+            <div class="cs-small">
+                @if($push['waiting'])<div><i class="bi bi-hourglass-split me-1"></i>{{ $push['waiting'] }} {{ $push['waiting'] === 1 ? 'guest has' : 'guests have' }} changes waiting to be {{ $push['mode'] === 'preview' ? 'previewed' : 'sent' }}.</div>@endif
+                @if($pl)<div>Last run: {{ $pl->started_at->format('d/m/Y H:i') }} <span class="cs-pill {{ ['ok' => 'green', 'failed' => 'red'][$pl->status] ?? '' }}">{{ ucfirst($pl->status) }}</span> {{ $pl->message }}</div>@elseif($push['mode'] !== 'off')<div class="cs-muted">Nothing has been sent yet.</div>@endif
+                @if($push['error'])<div style="color:#B91C1C;"><i class="bi bi-exclamation-triangle me-1"></i>{{ $push['error'] }}</div>@endif
             </div>
         </div>
     </div>

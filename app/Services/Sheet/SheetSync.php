@@ -87,8 +87,9 @@ class SheetSync
         $this->companies = $this->statuses = $this->links = $this->touched = [];
         $path = null;
         HistoryRecorder::$paused = true;
+        PushQueue::$paused = true;   // what the sheet changes here must not be sent back to it
 
-        $run = $this->run = SyncRun::create(['trigger' => $trigger, 'user_id' => $userId, 'status' => 'running', 'started_at' => now()]);
+        $run = $this->run = SyncRun::create(['trigger' => $trigger, 'direction' => 'pull', 'user_id' => $userId, 'status' => 'running', 'started_at' => now()]);
         try {
             $id = GoogleSheetFetcher::sheetId(Setting::get('sheet_google_id', ''));
             if (!$id) {
@@ -99,9 +100,9 @@ class SheetSync
             $hash = hash_file('sha256', $path) . '#' . self::LOGIC;
             if (!$force && Setting::get('sheet_sync_hash') === $hash) {
                 // the sheet is the same as last time, so its last editor is too; ask once if we never learned it
-                Setting::get('sheet_last_edited_at', '') === '' && $this->rememberEditor(app(GoogleSheetFetcher::class)->lastEditor($id));
+                Setting::get('sheet_last_edited_at', '') === '' && $this->rememberEditor($this->mine(app(GoogleSheetFetcher::class)->lastEditor($id)));
                 // nothing to apply. Recorded as "unchanged"; a streak of checks is one row with a counter, so the list stays readable
-                $prev = SyncRun::where('id', '<', $run->id)->orderByDesc('id')->first();
+                $prev = SyncRun::where('direction', 'pull')->where('id', '<', $run->id)->orderByDesc('id')->first();
                 if ($prev && $prev->status === 'unchanged') {
                     $counts = $prev->counts ?? [];
                     $counts['repeats'] = ($counts['repeats'] ?? 0) + 1;
@@ -117,7 +118,7 @@ class SheetSync
                 return null;
             }
 
-            $this->editor = app(GoogleSheetFetcher::class)->lastEditor($id);
+            $this->editor = $this->mine(app(GoogleSheetFetcher::class)->lastEditor($id));
             $this->rememberEditor($this->editor);
             $run->update(['editor_name' => $this->editor['name'] ?? null, 'edited_at' => $this->editorTime()]);
             $parsed = $this->parser->parse($this->reader->read($path));
@@ -144,6 +145,7 @@ class SheetSync
             $this->dedupe($run);
         } finally {
             HistoryRecorder::$paused = false;
+            PushQueue::$paused = false;
             $path && is_file($path) && @unlink($path);
             $lock->release();
         }
@@ -196,6 +198,16 @@ class SheetSync
         Setting::set('sheet_sync_retry_after', '', 'sheet');
     }
 
+    /** An edit our own push made (Google names the service account as the editor) is shown as "This system". */
+    private function mine(?array $e): ?array
+    {
+        if ($e && !empty($e['at']) && $e['at'] === Setting::get('sheet_pushed_modified_at', '')) {
+            $e['name'] = 'This system (push)';
+        }
+
+        return $e;
+    }
+
     /** Kept for the Daily Sheet header ("Google Sheet last edited by …"); a failed lookup keeps what we had. */
     private function rememberEditor(?array $e): void
     {
@@ -213,7 +225,7 @@ class SheetSync
     /** The same failure over and over (Google down, wrong sharing) is one run with a repeat counter, not one per three minutes. */
     private function dedupe(SyncRun $run): void
     {
-        $prev = SyncRun::query()->where('id', '<', $run->id)->orderByDesc('id')->first();
+        $prev = SyncRun::query()->where('direction', 'pull')->where('id', '<', $run->id)->orderByDesc('id')->first();
         if ($prev && $prev->status === $run->status && $prev->message === $run->message && !$run->changes()->exists()) {
             $counts = $prev->counts ?? [];
             $counts['repeats'] = ($counts['repeats'] ?? 0) + 1;

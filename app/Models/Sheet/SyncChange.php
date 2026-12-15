@@ -27,11 +27,21 @@ class SyncChange extends Model
         'room_unblocked'  => ['Room unblocked',                   'green'],
         'company_added'   => ['Company added',                    'green'],
         'skipped'         => ['Not applied',                      'amber'],
+        // the other direction: the system → the Google Sheet
+        'pushed'          => ['Sent to the sheet',                'green'],
+        'push_preview'    => ['Would be sent (preview)',          'blue'],
+        'push_skipped'    => ['Not sent',                         'amber'],
+        'push_failed'     => ['Could not be sent',                'red'],
     ];
 
     protected function casts(): array
     {
         return ['occurred_at' => 'datetime'];
+    }
+
+    public function isPush(): bool
+    {
+        return $this->direction === 'push';
     }
 
     public function run(): BelongsTo

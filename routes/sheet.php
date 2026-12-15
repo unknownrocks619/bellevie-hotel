@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\Sheet\RoomHistoryController;
 use App\Http\Controllers\Admin\Sheet\CompanyStatementController;
 use App\Http\Controllers\Admin\Sheet\DataController;
 use App\Http\Controllers\Admin\Sheet\LedgerController;
+use App\Http\Controllers\Admin\Sheet\PushController;
 use App\Http\Controllers\Admin\Sheet\SheetController;
 use App\Http\Controllers\Admin\Sheet\SheetViewController;
 use App\Http\Controllers\Admin\Sheet\StatusController;
@@ -48,6 +49,10 @@ Route::get('/sheet/setup/data/sync/changes.csv', [SyncController::class, 'csv'])
 Route::post('/sheet/setup/data/sync/run', [SyncController::class, 'run'])->name('sheet-setup.data.sync.run');
 Route::post('/sheet/setup/data/sync/test', [SyncController::class, 'test'])->name('sheet-setup.data.sync.test');
 Route::post('/sheet/setup/data/sync/settings', [SyncController::class, 'settings'])->name('sheet-setup.data.sync.settings');
+// Send changes to the Google Sheet (system → sheet)
+Route::post('/sheet/setup/data/push/settings', [PushController::class, 'settings'])->name('sheet-setup.data.push.settings');
+Route::post('/sheet/setup/data/push/run', [PushController::class, 'run'])->name('sheet-setup.data.push.run');
+Route::post('/sheet/setup/data/push/test', [PushController::class, 'test'])->name('sheet-setup.data.push.test');
 Route::post('/sheet/sync-warnings/{warning}/resolve', [SyncController::class, 'resolve'])->name('sheet.sync-warnings.resolve');
 
 Route::get('/sheet/setup/statuses', [StatusController::class, 'index'])->name('sheet-setup.statuses.index');

@@ -158,9 +158,9 @@
     @if($syncChanges->isNotEmpty())
     <section class="cp-sec">
         <details>
-            <summary><i class="bi bi-google"></i>Google Sheet history <span class="cs-small cs-muted fw-normal">({{ $syncChanges->count() }})</span></summary>
+            <summary><i class="bi bi-google"></i>Google Sheet history (both directions) <span class="cs-small cs-muted fw-normal">({{ $syncChanges->count() }})</span></summary>
             @foreach($syncChanges as $c)
-                <div class="cp-line" style="align-items:flex-start;"><span class="cp-d" style="width:74px;">{{ $c->occurred_at->format('d/m H:i') }}</span><span class="cp-t" style="white-space:normal;"><span class="cs-pill {{ $c->tone() }}">{{ $c->label() }}</span> @if($c->field)<b>{{ $c->field }}</b>: {{ $c->old_value === null || $c->old_value === '' ? '–' : $c->old_value }} → {{ $c->new_value === null || $c->new_value === '' ? '–' : $c->new_value }}@else<span class="cs-small cs-muted">{{ $c->message }}</span>@endif @if($c->editor_name)<span class="cs-small cs-muted"> · {{ $c->editor_name }}</span>@endif</span></div>
+                <div class="cp-line" style="align-items:flex-start;"><span class="cp-d" style="width:74px;">{{ $c->occurred_at->format('d/m H:i') }}</span><span class="cp-t" style="white-space:normal;"><span class="cs-pill {{ $c->tone() }}">{{ $c->label() }}</span> @if($c->field)<b>{{ $c->field }}</b>: {{ $c->old_value === null || $c->old_value === '' ? '–' : $c->old_value }} → {{ $c->new_value === null || $c->new_value === '' ? '–' : $c->new_value }}@else<span class="cs-small cs-muted">{{ $c->message }}</span>@endif @if($c->isPush())<span class="cs-small cs-muted"> · sent to the sheet{{ $c->cell ? ' (' . $c->cell . ')' : '' }}, changed by {{ $c->user_name ?: 'the system' }}</span>@elseif($c->editor_name)<span class="cs-small cs-muted"> · from the sheet, edited by {{ $c->editor_name }}</span>@endif</span></div>
             @endforeach
         </details>
     </section>

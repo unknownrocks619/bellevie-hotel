@@ -44,10 +44,10 @@ class SyncController extends Controller
         return response()->streamDownload(function () use ($f) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['When', 'Run', 'What', 'Building', 'Room', 'Guest', 'Field', 'Before', 'After', 'Note', 'Sheet last edited by']);
+            fputcsv($out, ['When', 'Direction', 'Run', 'What', 'Building', 'Room', 'Cell', 'Guest', 'Field', 'Before', 'After', 'Note', 'Changed by', 'Sheet last edited by']);
             $this->query($f)->orderByDesc('id')->chunk(500, function ($rows) use ($out) {
                 foreach ($rows as $c) {
-                    fputcsv($out, [$c->occurred_at->format('Y-m-d H:i:s'), $c->run_id, $c->label(), $c->building, $c->room, $c->guest, $c->field, $c->old_value, $c->new_value, $c->message, $c->editor_name]);
+                    fputcsv($out, [$c->occurred_at->format('Y-m-d H:i:s'), $c->isPush() ? 'Sent to the sheet' : 'Pulled from the sheet', $c->run_id, $c->label(), $c->building, $c->room, $c->cell, $c->guest, $c->field, $c->old_value, $c->new_value, $c->message, $c->user_name, $c->editor_name]);
                 }
             });
             fclose($out);
@@ -129,6 +129,7 @@ class SyncController extends Controller
         return [
             'run'      => (int) $request->query('run', 0) ?: 0,
             'kind'     => array_key_exists((string) $request->query('kind'), SyncChange::KINDS) ? (string) $request->query('kind') : '',
+            'direction' => in_array($request->query('direction'), ['pull', 'push'], true) ? (string) $request->query('direction') : '',
             'building' => trim((string) $request->query('building', '')),
             'q'        => trim((string) $request->query('q', '')),
             'from'     => $date($request->query('from')),
@@ -141,6 +142,7 @@ class SyncController extends Controller
         return SyncChange::query()
             ->when($f['run'], fn ($q, $v) => $q->where('run_id', $v))
             ->when($f['kind'], fn ($q, $v) => $q->where('kind', $v))
+            ->when($f['direction'], fn ($q, $v) => $q->where('direction', $v))
             ->when($f['building'], fn ($q, $v) => $q->where('building', $v))
             ->when($f['from'], fn ($q, $v) => $q->whereDate('occurred_at', '>=', $v))
             ->when($f['to'], fn ($q, $v) => $q->whereDate('occurred_at', '<=', $v))

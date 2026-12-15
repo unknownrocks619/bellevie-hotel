@@ -37,7 +37,9 @@ class XlsxReader
             }
 
             $out = [];
-            foreach ($workbook->sheets->sheet as $i => $sheet) {
+            $i = -1;
+            foreach ($workbook->sheets->sheet as $sheet) {
+                $i++;
                 $rid = (string) $sheet->attributes(self::NS_REL)['id'];
                 $target = $rels[$rid] ?? null;
                 $file = $target ? (str_starts_with($target, 'xl/') ? $target : 'xl/' . $target) : 'xl/worksheets/sheet' . ((int) $i + 1) . '.xml';

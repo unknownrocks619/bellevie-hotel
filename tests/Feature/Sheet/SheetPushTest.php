@@ -1,0 +1,886 @@
+<?php
+
+namespace Tests\Feature\Sheet;
+
+use App\Models\Company;
+use App\Models\Setting;
+use App\Models\Sheet\Building;
+use App\Models\Sheet\Charge;
+use App\Models\Sheet\Floor;
+use App\Models\Sheet\Payment;
+use App\Models\Sheet\PaymentAllocation;
+use App\Models\Sheet\PushItem;
+use App\Models\Sheet\Room;
+use App\Models\Sheet\Stay;
+use App\Models\Sheet\Status;
+use App\Models\Sheet\SyncChange;
+use App\Models\Sheet\SyncLink;
+use App\Models\Sheet\SyncRun;
+use App\Models\User;
+use App\Services\Sheet\GoogleSheetFetcher;
+use App\Services\Sheet\GoogleSheetsApi;
+use App\Services\Sheet\PushQueue;
+use App\Services\Sheet\SheetPush;
+use App\Services\Sheet\SheetTab;
+use App\Services\Sheet\StayService;
+use App\Services\Sheet\SyncException;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Tests\TestCase;
+
+/** The in-memory Google Sheets: two tabs, every write recorded and applied so the next read sees it. */
+class FakeSheets extends GoogleSheetsApi
+{
+    /** @var array<string, array> tab title => rows */
+    public array $grids = [];
+    public array $ids = ['BV2' => 11, 'BV3' => 12];
+    public array $batches = [];
+    public ?SyncException $failWrite = null;
+    public ?bool $canEdit = true;
+    public int $reads = 0;
+
+    public function __construct()
+    {
+    }
+
+    public function tabs(string $sheetId, bool $fresh = false): array
+    {
+        return collect($this->grids)->keys()->map(fn ($t) => ['title' => $t, 'id' => $this->ids[$t] ?? 99])->values()->all();
+    }
+
+    public function read(string $sheetId, string $title): array
+    {
+        $this->reads++;
+
+        return $this->grids[$title];
+    }
+
+    public function write(string $sheetId, array $cells): void
+    {
+        if ($this->failWrite) {
+            throw $this->failWrite;
+        }
+        $this->batches[] = $cells;
+        foreach ($cells as $c) {
+            $title = array_search($c['sheet'], $this->ids, true);
+            $value = match ($c['type']) {
+                'blank' => '', default => $c['value'],
+            };
+            $row = $this->grids[$title][$c['row']] ?? [];
+            $row = array_pad($row, 18, '');
+            $row[$c['col']] = $value;
+            $this->grids[$title][$c['row']] = $row;
+        }
+    }
+
+    public function canEdit(string $sheetId): ?bool
+    {
+        return $this->canEdit;
+    }
+
+    /** Every cell written so far as "BV2!H3 => value". */
+    public function written(): array
+    {
+        $out = [];
+        foreach ($this->batches as $b) {
+            foreach ($b as $c) {
+                $out[array_search($c['sheet'], $this->ids, true) . '!' . chr(65 + $c['col']) . ($c['row'] + 1)] = $c['value'];
+            }
+        }
+
+        return $out;
+    }
+}
+
+class SheetPushTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    private FakeSheets $api;
+    /** @var array<string, array<string, array>> tab => room number => cells by column letter ({r} = its 1-based row number) */
+    private array $rows = [];
+    private array $staysByRoom = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Cache::flush();
+        Carbon::setTestNow('2026-12-14 10:00:00');
+        Setting::set('sheet_google_id', '1SDcIDwJEv7uPmlWHKh5j4SAmYfA-F7oer6vyWLovNzg', 'sheet');
+        Setting::set('sheet_push_mode', 'on', 'sheet');
+        Setting::set('sheet_push_columns', '', 'sheet');
+        Setting::set('sheet_push_retry_after', '', 'sheet');
+        Setting::set('sheet_push_error', '', 'sheet');
+        $this->app->instance(GoogleSheetFetcher::class, new class extends GoogleSheetFetcher {
+            public function configured(): bool { return true; }
+            public function keyProblem(): ?string { return null; }
+            public function serviceEmail(): ?string { return 'sync@example.iam.gserviceaccount.com'; }
+            public static ?string $file = null;
+            public function lastEditor(string $sheetId): ?array { return ['name' => 'sync-service-account', 'at' => '2026-12-14T10:00:05Z']; }
+            public function fetch(string $sheetId, ?int $limit = null): string
+            {
+                $copy = tempnam(sys_get_temp_dir(), 'sp') . '.xlsx';
+                copy(self::$file, $copy);
+
+                return $copy;
+            }
+        });
+        $this->api = new FakeSheets();
+        $this->app->instance(GoogleSheetsApi::class, $this->api);
+    }
+
+    protected function tearDown(): void
+    {
+        PushQueue::$paused = false;
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    // ---- fixtures
+
+    private function serial(string $date): int
+    {
+        return SheetTab::dateToSerial(Carbon::parse($date));
+    }
+
+    /** A room row the way the client types it: formulas for days, total, due and status; plain everything else. */
+    private function occupied(string $guest = 'ALPHA GUEST', array $more = []): array
+    {
+        return $more + [
+            'B' => $guest, 'D' => 2, 'E' => 'ACME LTD', 'F' => $this->serial('2026-12-10'), 'G' => '=$B$1', 'H' => 80,
+            'I' => '=G{r}-F{r}+1', 'J' => '=H{r}*I{r}', 'O' => '=+J{r}+K{r}+L{r}+M{r}-N{r}', 'P' => '=IF(O{r}<=0,"PAID",IF(O{r}>0,"DUE",0))', 'Q' => 'CONTINUE',
+        ];
+    }
+
+    /** Put a guest in the sheet and in the system, as they would be after a pull (the link holds what the sheet had). */
+    private function guestIn(string $tab, string $number, string $guest = 'ALPHA GUEST', array $cells = [], array $stay = [], array $state = []): Stay
+    {
+        $this->rows[$tab][$number] = $cells ?: $this->occupied($guest);
+        $b = Building::firstOrCreate(['code' => $tab], ['name' => $tab, 'is_active' => true, 'sort_order' => 1]);
+        $floor = Floor::firstOrCreate(['building_id' => $b->id, 'number' => 1]);
+        $room = Room::firstOrCreate(['building_id' => $b->id, 'number' => $number], ['floor_id' => $floor->id, 'status' => 'active']);
+        $company = Company::firstOrCreate(['name' => 'ACME LTD'], ['invoice_type' => 'individual', 'is_active' => true]);
+        $was = PushQueue::$paused;
+        PushQueue::$paused = true;
+        $s = Stay::create($stay + ['room_id' => $room->id, 'company_id' => $company->id, 'guest_name' => $guest, 'pax' => 2, 'arrival_date' => '2026-12-10', 'status' => 'in_house', 'rate' => 80]);
+        $key = 's|' . strtolower($tab) . '|' . strtolower($number) . '|2026-12-10';
+        SyncLink::create(['kind' => 'stay', 'key' => $key, 'stay_id' => $s->id, 'room_id' => $room->id, 'last_seen_at' => now(), 'last_state' => $state + [
+            'guest' => $guest, 'company' => 'ACME LTD', 'pax' => 2, 'rate' => 80.0, 'status' => 'in_house', 'out_on' => null,
+            'resto' => 0.0, 'laundry' => 0.0, 'other' => 0.0, 'paid' => 0.0, 'factures' => [], 'word' => 'CONTINUE',
+        ]]);
+        PushQueue::$paused = $was;
+
+        return $s;
+    }
+
+    private function emptyRoom(string $tab, string $number, array $cells = ['Q' => 'EMPTY']): Room
+    {
+        $this->rows[$tab][$number] = $cells;
+        $b = Building::firstOrCreate(['code' => $tab], ['name' => $tab, 'is_active' => true, 'sort_order' => 1]);
+        $floor = Floor::firstOrCreate(['building_id' => $b->id, 'number' => 1]);
+
+        return Room::firstOrCreate(['building_id' => $b->id, 'number' => $number], ['floor_id' => $floor->id, 'status' => 'active']);
+    }
+
+    /** Build every tab's grid (row 1 = the sheet's date, row 2 = headers, then one row per room) and hand it to the fake. */
+    private function publish(): void
+    {
+        foreach ($this->rows as $tab => $rooms) {
+            $grid = [0 => [1 => $this->serial('2026-12-14')], 1 => ['R.NO.', 'CLIENT NAME']];
+            $n = 3;
+            foreach ($rooms as $number => $cells) {
+                $row = array_fill(0, 18, '');
+                $row[0] = (string) $number;
+                foreach ($cells as $col => $v) {
+                    $row[ord($col) - 65] = is_string($v) ? str_replace('{r}', (string) $n, $v) : $v;
+                }
+                $grid[] = $row;
+                $this->staysByRoom[$tab][$number] = $n - 1;   // 0-based index
+                $n++;
+            }
+            $grid[] = [1 => 'ROOMS OCCUPIED'];
+            $this->api->grids[$tab] = $grid;
+        }
+        PushItem::query()->delete();
+    }
+
+    private function cell(string $tab, string $room, string $col): mixed
+    {
+        $v = $this->api->grids[$tab][$this->staysByRoom[$tab][$room]][ord($col) - 65] ?? '';
+
+        return $v;
+    }
+
+    private function push(string $trigger = 'manual'): ?SyncRun
+    {
+        return app(SheetPush::class)->run($trigger);
+    }
+
+    private function admin(string $name = 'Rita Staff', string $role = 'super_admin', array $perms = []): User
+    {
+        return User::create(['name' => $name, 'email' => uniqid('sp') . '@example.test', 'password' => bcrypt('x'), 'role' => $role, 'permissions' => $perms, 'is_active' => true]);
+    }
+
+    private function act(User $u)
+    {
+        return $this->actingAs($u)->withSession([\App\Services\TwoFactor::SESSION => $u->id]);
+    }
+
+    // ---- the cells
+
+    public function test_a_rent_change_writes_only_the_rent_cell_by_the_user_who_made_it_and_never_the_formula_columns(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $this->actingAs($this->admin('Rita Staff'));
+
+        $stay->update(['rate' => 100]);
+        $this->assertSame(1, PushItem::pending()->count());
+        $this->assertSame('Rita Staff', PushItem::pending()->first()->user_name);
+
+        $run = $this->push();
+
+        $this->assertSame('ok', $run->status);
+        $this->assertSame('push', $run->direction);
+        $this->assertSame(['BV2!H3' => 100.0], $this->api->written());
+        $this->assertSame('=H3*I3', $this->cell('BV2', '101', 'J'), 'the formula columns are left alone');
+        $this->assertSame(0, PushItem::pending()->count());
+
+        $c = SyncChange::where('run_id', $run->id)->first();
+        $this->assertSame(['push', 'pushed', 'Rent', 'BV2!H3', 'Rita Staff'], [$c->direction, $c->kind, $c->field, $c->cell, $c->user_name]);
+        $this->assertSame(['80', '100'], [$c->old_value, $c->new_value]);
+        $this->assertEquals(100, SyncLink::where('stay_id', $stay->id)->first()->last_state['rate'], 'the baseline moves so the next pull sees no change');
+    }
+
+    public function test_name_pax_company_and_arrival_are_sent_and_the_link_follows_the_new_arrival(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $other = Company::create(['name' => 'BETA SA', 'invoice_type' => 'individual', 'is_active' => true]);
+
+        $stay->update(['guest_name' => 'ALPHA GUEST SR', 'pax' => 3, 'company_id' => $other->id, 'arrival_date' => '2026-12-11']);
+        $this->push();
+
+        $this->assertSame(['BV2!B3' => 'ALPHA GUEST SR', 'BV2!D3' => 3, 'BV2!E3' => 'BETA SA', 'BV2!F3' => $this->serial('2026-12-11')], array_map(fn ($v) => is_float($v) ? (int) $v : $v, $this->api->written()));
+        $link = SyncLink::where('stay_id', $stay->id)->first();
+        $this->assertSame('s|bv2|101|2026-12-11', $link->key);
+        $this->assertSame('ALPHA GUEST SR', $link->last_state['guest']);
+    }
+
+    public function test_a_company_removed_in_the_system_becomes_individual_in_the_sheet(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+
+        $stay->update(['company_id' => null]);
+        $this->push();
+
+        $this->assertSame('INDIVIDUAL', $this->cell('BV2', '101', 'E'));
+    }
+
+    public function test_an_amount_typed_as_a_sum_is_extended_not_replaced_and_a_plain_amount_is_written(): void
+    {
+        $stay = $this->guestIn('BV2', '101', cells: $this->occupied('ALPHA GUEST', ['K' => '=46+32', 'L' => 25]), state: ['resto' => 78.0, 'laundry' => 25.0]);
+        Charge::create(['stay_id' => $stay->id, 'kind' => 'resto', 'amount' => 78, 'charged_on' => '2026-12-12']);
+        Charge::create(['stay_id' => $stay->id, 'kind' => 'laundry', 'amount' => 25, 'charged_on' => '2026-12-12']);
+        PushItem::query()->delete();
+        $this->publish();
+
+        $this->actingAs($this->admin());
+        Charge::create(['stay_id' => $stay->id, 'kind' => 'resto', 'amount' => 10, 'charged_on' => '2026-12-13']);
+        Charge::create(['stay_id' => $stay->id, 'kind' => 'laundry', 'amount' => 5, 'charged_on' => '2026-12-13']);
+        $this->push();
+
+        $this->assertSame('=46+32+10', $this->cell('BV2', '101', 'K'), 'their itemised sum is kept and the new amount added');
+        $this->assertEquals(30, $this->cell('BV2', '101', 'L'));
+        $this->assertSame('=H3*I3', $this->cell('BV2', '101', 'J'));
+
+        // a charge removed again: the difference is subtracted, never a guess at which term it was
+        Charge::where('stay_id', $stay->id)->where('amount', 10)->first()->delete();
+        $this->push();
+        $this->assertSame('=46+32+10-10', $this->cell('BV2', '101', 'K'));
+    }
+
+    public function test_an_amount_that_is_back_to_zero_clears_the_cell_and_a_custom_formula_is_not_touched(): void
+    {
+        $stay = $this->guestIn('BV2', '101', cells: $this->occupied('ALPHA GUEST', ['K' => 40, 'M' => '=SUM(A1:A2)']), state: ['resto' => 40.0]);
+        $c = Charge::create(['stay_id' => $stay->id, 'kind' => 'resto', 'amount' => 40, 'charged_on' => '2026-12-12']);
+        $this->publish();
+
+        $c->delete();
+        Charge::create(['stay_id' => $stay->id, 'kind' => 'other', 'amount' => 9, 'charged_on' => '2026-12-12']);
+        $run = $this->push();
+
+        $this->assertSame('', $this->cell('BV2', '101', 'K'));
+        $this->assertSame('=SUM(A1:A2)', $this->cell('BV2', '101', 'M'));
+        $this->assertSame(1, SyncChange::where('run_id', $run->id)->where('kind', 'push_skipped')->where('message', 'like', '%formula%')->count());
+    }
+
+    public function test_a_payment_is_sent_to_the_payment_column_including_a_company_payment_spread_over_stays(): void
+    {
+        $a = $this->guestIn('BV2', '101', 'ALPHA GUEST');
+        $b = $this->guestIn('BV2', '102', 'BRAVO GUEST');
+        $this->publish();
+
+        $pay = Payment::create(['amount' => 100, 'paid_on' => '2026-12-13', 'method' => 'cash']);
+        PaymentAllocation::create(['payment_id' => $pay->id, 'stay_id' => $a->id, 'amount' => 60]);
+        PaymentAllocation::create(['payment_id' => $pay->id, 'stay_id' => $b->id, 'amount' => 40]);
+        $this->push();
+
+        $this->assertEquals(60, $this->cell('BV2', '101', 'N'));
+        $this->assertEquals(40, $this->cell('BV2', '102', 'N'));
+        $this->assertSame('=+J3+K3+L3+M3-N3', $this->cell('BV2', '101', 'O'), 'the due amount and its status stay formulas');
+
+        $pay->allocations()->get()->each->delete();
+        $pay->delete();
+        $this->push();
+        $this->assertSame('', $this->cell('BV2', '101', 'N'));
+    }
+
+    public function test_check_out_writes_the_status_word_and_the_date_and_reopening_restores_the_sheets_today_formula(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+
+        app(StayService::class)->checkOut($stay, Carbon::parse('2026-12-14'));
+        $this->push();
+        $this->assertSame('CHECKOUT', $this->cell('BV2', '101', 'Q'));
+        $this->assertEquals($this->serial('2026-12-14'), $this->cell('BV2', '101', 'G'));
+        $link = SyncLink::where('stay_id', $stay->id)->first();
+        $this->assertSame(['checked_out', '2026-12-14', 'CHECKOUT'], [$link->last_state['status'], $link->last_state['out_on'], $link->last_state['word']]);
+
+        app(StayService::class)->reopen($stay->fresh());
+        $this->push();
+        $this->assertSame('CONTINUE', $this->cell('BV2', '101', 'Q'));
+        $this->assertSame('=$B$1', $this->cell('BV2', '101', 'G'));
+    }
+
+    public function test_our_extra_room_statuses_map_to_the_sheets_dropdown_and_unknown_ones_are_not_sent(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $mk = function (string $name) {
+            $st = Status::create(['kind' => 'room', 'key' => null, 'name' => $name, 'color' => '#999999', 'is_default' => false, 'is_active' => true, 'sort_order' => 99]);
+            Status::flush();
+
+            return $st;
+        };
+
+        $stay->update(['status_id' => $mk('NOT ARRIVED')->id]);
+        $this->push();
+        $this->assertSame('RESERVED', $this->cell('BV2', '101', 'Q'));
+
+        $stay->update(['status_id' => $mk('VIP ARRIVAL')->id]);
+        $run = $this->push();
+        $this->assertSame('RESERVED', $this->cell('BV2', '101', 'Q'), 'a word the dropdown does not have is not written');
+        $this->assertSame(1, SyncChange::where('run_id', $run->id)->where('kind', 'push_skipped')->where('message', 'like', '%VIP ARRIVAL%')->count());
+    }
+
+    public function test_plain_days_total_due_and_status_cells_are_kept_in_line_but_formulas_never_are(): void
+    {
+        $plain = $this->occupied('ALPHA GUEST', ['I' => 5, 'J' => 400, 'O' => 400, 'P' => 'DUE']);
+        $stay = $this->guestIn('BV2', '101', cells: $plain);
+        $this->publish();
+
+        $stay->update(['rate' => 100]);
+        $this->push();
+
+        $this->assertEquals(100, $this->cell('BV2', '101', 'H'));
+        $this->assertEquals(5, $this->cell('BV2', '101', 'I'));
+        $this->assertEquals(500, $this->cell('BV2', '101', 'J'));
+        $this->assertEquals(500, $this->cell('BV2', '101', 'O'));
+        $this->assertSame('DUE', $this->cell('BV2', '101', 'P'));
+
+        $pay = Payment::create(['amount' => 500, 'paid_on' => '2026-12-13', 'method' => 'cash']);
+        PaymentAllocation::create(['payment_id' => $pay->id, 'stay_id' => $stay->id, 'amount' => 500]);
+        $this->push();
+        $this->assertEquals(0, $this->cell('BV2', '101', 'O'));
+        $this->assertSame('PAID', $this->cell('BV2', '101', 'P'));
+    }
+
+    // ---- the right tab, the right row
+
+    public function test_the_change_goes_to_the_right_tab_when_two_buildings_have_the_same_room_number(): void
+    {
+        $this->guestIn('BV2', '101', 'ALPHA GUEST');
+        $beta = $this->guestIn('BV3', '101', 'BETA GUEST');
+        $this->publish();
+        $before2 = $this->api->grids['BV2'];
+
+        $beta->update(['rate' => 120]);
+        $this->push();
+
+        $this->assertSame(['BV3!H3' => 120.0], $this->api->written());
+        $this->assertSame(12, $this->api->batches[0][0]['sheet'], 'the BV3 tab id');
+        $this->assertSame($before2, $this->api->grids['BV2'], 'the other tab is untouched');
+        $this->assertSame('BV3', SyncChange::where('direction', 'push')->first()->building);
+    }
+
+    public function test_the_row_is_found_by_room_number_even_when_rows_moved_and_nothing_is_sent_to_a_different_guests_row(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->emptyRoom('BV2', '100');   // a new row above shifts 101 down
+        $this->rows['BV2'] = ['100' => $this->rows['BV2']['100'], '101' => $this->rows['BV2']['101']];
+        $this->publish();
+
+        $stay->update(['rate' => 95]);
+        $this->push();
+        $this->assertSame(['BV2!H4' => 95.0], $this->api->written());
+
+        // someone else is in that row now
+        $this->api->grids['BV2'][3][1] = 'SOMEONE ELSE';
+        $stay->update(['rate' => 99]);
+        $run = $this->push();
+        $this->assertSame(['BV2!H4' => 95.0], $this->api->written(), 'nothing new was written');
+        $note = SyncChange::where('run_id', $run->id)->first();
+        $this->assertSame('push_skipped', $note->kind);
+        $this->assertStringContainsString('SOMEONE ELSE', $note->message);
+    }
+
+    public function test_a_building_without_a_tab_is_reported_and_nothing_is_written(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $stay->room->building->update(['code' => 'ANNEX', 'name' => 'Annex']);
+        $stay->update(['rate' => 90]);
+
+        $run = $this->push();
+
+        $this->assertSame([], $this->api->batches);
+        $this->assertStringContainsString('no tab called “ANNEX”', SyncChange::where('run_id', $run->id)->first()->message);
+    }
+
+    // ---- the sheet wins
+
+    public function test_a_cell_changed_in_the_sheet_since_the_last_pull_is_not_overwritten(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $this->api->grids['BV2'][2][7] = 90;   // someone typed 90 in the sheet; the pull has not seen it yet
+
+        $stay->update(['rate' => 100]);
+        $run = $this->push();
+
+        $this->assertSame([], $this->api->batches);
+        $note = SyncChange::where('run_id', $run->id)->first();
+        $this->assertSame('push_skipped', $note->kind);
+        $this->assertStringContainsString('The sheet wins', $note->message);
+        $this->assertStringContainsString('BV2!H3', $note->message);
+        $this->assertSame(0, PushItem::pending()->count(), 'not retried: the pull will bring the sheet value in');
+    }
+
+    public function test_nothing_is_written_when_the_sheet_already_has_the_value(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $this->api->grids['BV2'][2][7] = 100;   // typed in the sheet the same value
+        $stay->update(['rate' => 100]);
+
+        $run = $this->push();
+
+        $this->assertSame([], $this->api->batches);
+        $this->assertStringContainsString('already had', $run->message);
+    }
+
+    // ---- new guests
+
+    public function test_a_guest_checked_in_here_is_written_to_an_empty_row_and_linked_so_the_pull_adopts_it(): void
+    {
+        $room = $this->emptyRoom('BV2', '102', ['Q' => 'EMPTY']);
+        $this->publish();
+
+        $this->actingAs($this->admin('Rita Staff'));
+        $stay = app(StayService::class)->create($room, ['guest_name' => 'NEW GUEST', 'arrival_date' => '2026-12-14', 'pax' => 2, 'rate' => 70, 'company_id' => null], null);
+        $this->push();
+
+        $this->assertSame('NEW GUEST', $this->cell('BV2', '102', 'B'));
+        $this->assertEquals(2, $this->cell('BV2', '102', 'D'));
+        $this->assertSame('INDIVIDUAL', $this->cell('BV2', '102', 'E'));
+        $this->assertEquals($this->serial('2026-12-14'), $this->cell('BV2', '102', 'F'));
+        $this->assertSame('=$B$1', $this->cell('BV2', '102', 'G'));
+        $this->assertEquals(70, $this->cell('BV2', '102', 'H'));
+        $this->assertSame('CHECKIN', $this->cell('BV2', '102', 'Q'), 'arrived today');
+        $this->assertEquals(1, $this->cell('BV2', '102', 'I'), 'empty plain cells get the computed days, total, due and status');
+        $this->assertEquals(70, $this->cell('BV2', '102', 'O'));
+        $this->assertSame('DUE', $this->cell('BV2', '102', 'P'));
+
+        $link = SyncLink::where('stay_id', $stay->id)->first();
+        $this->assertSame('s|bv2|102|2026-12-14', $link->key);
+        $this->assertSame('NEW GUEST', $link->last_state['guest']);
+        $this->assertNull($link->last_state['company']);
+        $this->assertSame('Rita Staff', SyncChange::where('direction', 'push')->first()->user_name);
+    }
+
+    public function test_a_new_guest_is_not_written_over_someone_else_or_into_a_blocked_row(): void
+    {
+        $room = $this->emptyRoom('BV2', '102', ['B' => 'LEFT YESTERDAY', 'Q' => 'CHECKOUT']);
+        $blocked = $this->emptyRoom('BV2', '103', ['Q' => 'BLOCK', 'R' => 'Repairs']);
+        $this->publish();
+
+        app(StayService::class)->create($room, ['guest_name' => 'NEW GUEST', 'arrival_date' => '2026-12-14', 'pax' => 1, 'rate' => 70], null);
+        $blocked->update(['status' => 'active']);
+        app(StayService::class)->create($blocked, ['guest_name' => 'OTHER GUEST', 'arrival_date' => '2026-12-14', 'pax' => 1, 'rate' => 70], null);
+        $run = $this->push();
+
+        $this->assertSame([], $this->api->batches);
+        $messages = SyncChange::where('run_id', $run->id)->pluck('message')->implode(' | ');
+        $this->assertStringContainsString('already has LEFT YESTERDAY', $messages);
+        $this->assertStringContainsString('marked BLOCK', $messages);
+        $this->assertSame(0, SyncLink::whereIn('stay_id', Stay::pluck('id'))->count());
+    }
+
+    // ---- modes, queue, failures
+
+    public function test_preview_lists_what_would_be_sent_and_writes_nothing(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        Setting::set('sheet_push_mode', 'preview', 'sheet');
+
+        $stay->update(['rate' => 100]);
+        $run = $this->push();
+
+        $this->assertSame([], $this->api->batches);
+        $this->assertSame(80, (int) $this->cell('BV2', '101', 'H'));
+        $c = SyncChange::where('run_id', $run->id)->first();
+        $this->assertSame(['push_preview', 'BV2!H3', '80', '100'], [$c->kind, $c->cell, $c->old_value, $c->new_value]);
+        $this->assertStringContainsString('Preview', $run->message);
+        $this->assertEquals(80, SyncLink::where('stay_id', $stay->id)->first()->last_state['rate'], 'the baseline is not moved');
+        $this->assertSame(0, PushItem::pending()->count());
+    }
+
+    public function test_nothing_is_queued_while_off_and_a_scheduled_run_with_an_empty_queue_leaves_no_trace(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        Setting::set('sheet_push_mode', 'off', 'sheet');
+        $stay->update(['rate' => 100]);
+        $this->assertSame(0, PushItem::count());
+
+        Setting::set('sheet_push_mode', 'on', 'sheet');
+        $runs = SyncRun::count();
+        $this->assertNull($this->push('schedule'));
+        $this->assertSame($runs, SyncRun::count());
+        $this->assertSame(0, $this->api->reads, 'no call to Google when nothing is waiting');
+    }
+
+    public function test_several_edits_become_one_waiting_row_that_keeps_the_first_old_value_and_the_last_user(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+
+        $this->actingAs($this->admin('First Person'));
+        $stay->update(['rate' => 90]);
+        $this->actingAs($this->admin('Second Person'));
+        $stay->update(['rate' => 100]);
+
+        $this->assertSame(1, PushItem::pending()->count());
+        $i = PushItem::pending()->first();
+        $this->assertSame(['80.00', '100.00', 'Second Person'], [$i->old_value, $i->new_value, $i->user_name]);
+        $this->push();
+        $this->assertSame(['BV2!H3' => 100.0], $this->api->written());
+    }
+
+    public function test_changes_the_pull_makes_are_never_queued_to_go_back(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        PushQueue::$paused = true;   // what the pull and the Excel loader do
+        $stay->update(['rate' => 150]);
+        Charge::create(['stay_id' => $stay->id, 'kind' => 'resto', 'amount' => 5, 'charged_on' => '2026-12-13']);
+        PushQueue::$paused = false;
+
+        $this->assertSame(0, PushItem::count());
+    }
+
+    public function test_a_google_failure_keeps_the_changes_waiting_and_a_refusal_waits_a_minute_but_a_timeout_does_not(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $stay->update(['rate' => 100]);
+
+        $this->api->failWrite = new SyncException('Google will not let sync@example.iam.gserviceaccount.com change this sheet. Share it as Editor.');
+        $run = $this->push();
+        $this->assertSame('failed', $run->status);
+        $this->assertStringContainsString('Editor', $run->message);
+        $this->assertSame(1, PushItem::pending()->count());
+        $this->assertSame(1, PushItem::pending()->first()->attempts);
+        $this->assertNotSame('', (string) Setting::get('sheet_push_retry_after'));
+        $this->assertNull($this->push('schedule'), 'scheduled runs wait a minute after a refusal');
+
+        $this->api->failWrite = null;
+        $run = $this->push();   // Send now is not held back
+        $this->assertSame('ok', $run->status);
+        $this->assertSame(['BV2!H3' => 100.0], $this->api->written());
+        $this->assertSame('', (string) Setting::get('sheet_push_retry_after'));
+
+        $stay->update(['rate' => 110]);
+        $this->api->failWrite = SyncException::transient('Google did not answer in time.');
+        $this->push();
+        $this->assertSame('', (string) Setting::get('sheet_push_retry_after'), 'a timeout is tried again at the next check');
+    }
+
+    public function test_the_same_failure_repeated_is_one_history_row_and_changes_are_dropped_after_several_tries(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $stay->update(['rate' => 100]);
+        $this->api->failWrite = SyncException::transient('Google did not answer in time.');
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->push();
+        }
+        $this->assertSame(1, SyncRun::where('direction', 'push')->count());
+        $this->assertSame(2, SyncRun::where('direction', 'push')->first()->counts['repeats']);
+
+        $this->push();
+        $this->push();
+        $this->assertSame(0, PushItem::pending()->count(), 'dropped after five tries');
+        $this->assertSame(1, SyncChange::where('kind', 'push_failed')->count());
+    }
+
+    public function test_a_switched_off_column_is_not_sent_and_says_so(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        Setting::set('sheet_push_columns', json_encode(['name', 'pax']), 'sheet');
+
+        $stay->update(['rate' => 100, 'pax' => 4]);
+        $run = $this->push();
+
+        $this->assertSame(['BV2!D3' => 4], $this->api->written());
+        $this->assertSame(1, SyncChange::where('run_id', $run->id)->where('kind', 'push_skipped')->where('message', 'like', '%Rent is switched off%')->count());
+    }
+
+    public function test_a_change_that_waited_too_long_is_dropped_with_a_note(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $stay->update(['rate' => 100]);
+        PushItem::query()->update(['queued_at' => now()->subDays(4)]);
+
+        $run = $this->push();
+
+        $this->assertSame([], $this->api->batches);
+        $this->assertStringContainsString('waited more than 3 days', SyncChange::where('run_id', $run->id)->first()->message);
+    }
+
+    public function test_a_push_by_the_scheduler_needs_a_chosen_sheet_and_shares_the_lock_with_the_pull(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $stay->update(['rate' => 100]);
+
+        $lock = Cache::lock('sheet-sync', 60);
+        $this->assertTrue($lock->get());
+        $this->assertNull($this->push('schedule'), 'a pull is running: try again at the next check');
+        $this->assertSame(1, PushItem::pending()->count());
+        $this->expectException(SyncException::class);
+        try {
+            $this->push();   // Send now says so
+        } finally {
+            $lock->release();
+        }
+    }
+
+    // ---- screens
+
+    public function test_settings_save_the_mode_and_columns_and_switching_off_drops_what_was_waiting(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $admin = $this->admin();
+
+        $this->act($admin)->post(route('admin.sheet-setup.data.push.settings'), ['mode' => 'preview', 'columns' => ['name', 'rate']])->assertRedirect()->assertSessionHas('success');
+        $this->assertSame('preview', PushQueue::mode());
+        $this->assertSame(['name', 'rate'], SheetPush::enabledColumns());
+
+        $stay->update(['rate' => 100]);
+        $this->assertSame(1, PushItem::pending()->count());
+        $this->act($admin)->post(route('admin.sheet-setup.data.push.settings'), ['mode' => 'off', 'columns' => ['rate']])->assertSessionHas('success');
+        $this->assertSame(0, PushItem::pending()->count());
+
+        $this->act($admin)->post(route('admin.sheet-setup.data.push.settings'), ['mode' => 'on', 'columns' => []])->assertSessionHas('error');
+        $this->act($admin)->post(route('admin.sheet-setup.data.push.settings'), ['mode' => 'banana'])->assertSessionHasErrors('mode');
+    }
+
+    public function test_the_push_settings_have_their_own_permissions(): void
+    {
+        $viewer = $this->admin('Viewer', 'staff', ['sheet_data.view']);
+        $this->act($viewer)->get(route('admin.sheet-setup.data.index'))->assertOk()->assertSee('Send changes to the Google Sheet')->assertDontSee(route('admin.sheet-setup.data.push.settings'), false);
+        $this->act($viewer)->post(route('admin.sheet-setup.data.push.settings'), ['mode' => 'on', 'columns' => ['rate']])->assertForbidden();
+        $this->act($viewer)->post(route('admin.sheet-setup.data.push.run'))->assertForbidden();
+        $this->act($viewer)->post(route('admin.sheet-setup.data.push.test'))->assertForbidden();
+
+        $sender = $this->admin('Sender', 'staff', ['sheet_data.view', 'sheet_data.sync']);
+        $this->act($sender)->post(route('admin.sheet-setup.data.push.run'))->assertRedirect();
+        $this->act($sender)->post(route('admin.sheet-setup.data.push.settings'), ['mode' => 'on', 'columns' => ['rate']])->assertForbidden();
+    }
+
+    public function test_send_now_and_test_sending_report_what_happened(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->emptyRoom('BV3', '201');
+        $this->publish();
+        $stay->update(['rate' => 100]);
+        $admin = $this->admin();
+
+        $this->act($admin)->post(route('admin.sheet-setup.data.push.run'))->assertSessionHas('success');
+        $this->assertSame(['BV2!H3' => 100.0], $this->api->written());
+        $this->act($admin)->post(route('admin.sheet-setup.data.push.run'))->assertSessionHas('success', 'Nothing is waiting to be sent.');
+
+        $res = $this->act($admin)->post(route('admin.sheet-setup.data.push.test'));
+        $test = $res->getSession()->get('sheet_push_test');
+        $this->assertTrue($test['ok']);
+        $labels = collect($test['steps'])->pluck('label')->implode(' | ');
+        $this->assertStringContainsString('Building BV2 → tab “BV2”', $labels);
+
+        $this->api->canEdit = false;
+        $test = $this->act($admin)->post(route('admin.sheet-setup.data.push.test'))->getSession()->get('sheet_push_test');
+        $this->assertFalse($test['ok']);
+        $this->assertStringContainsString('can only view', collect($test['steps'])->pluck('label')->implode(' | '));
+    }
+
+    public function test_the_history_shows_both_directions_with_who_and_the_cell_and_can_be_filtered(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $this->actingAs($this->admin('Rita Staff'));
+        $stay->update(['rate' => 100]);
+        $this->push();
+        $pull = SyncRun::create(['trigger' => 'schedule', 'direction' => 'pull', 'status' => 'ok', 'started_at' => now(), 'message' => 'x']);
+        SyncChange::create(['run_id' => $pull->id, 'occurred_at' => now(), 'kind' => 'updated', 'direction' => 'pull', 'building' => 'BV2', 'room' => '101', 'guest' => 'ALPHA GUEST', 'field' => 'pax', 'old_value' => '1', 'new_value' => '2', 'editor_name' => 'Mohan Thapa']);
+        $admin = $this->admin();
+
+        $page = $this->act($admin)->get(route('admin.sheet-setup.data.sync.index'))->assertOk();
+        $page->assertSee('Sent to the sheet')->assertSee('BV2!H3')->assertSee('Rita Staff')->assertSee('in the system')->assertSee('Mohan Thapa')->assertSee('in the Google Sheet');
+
+        $only = $this->act($admin)->get(route('admin.sheet-setup.data.sync.index', ['direction' => 'push']))->assertOk();
+        $only->assertSee('Rita Staff')->assertDontSee('Mohan Thapa');
+        $this->act($admin)->get(route('admin.sheet-setup.data.sync.index', ['direction' => 'pull']))->assertOk()->assertSee('Mohan Thapa')->assertDontSee('BV2!H3');
+
+        $csv = $this->act($admin)->get(route('admin.sheet-setup.data.sync.csv', ['direction' => 'push']))->streamedContent();
+        $this->assertStringContainsString('Sent to the sheet', $csv);
+        $this->assertStringContainsString('BV2!H3', $csv);
+        $this->assertStringNotContainsString('Mohan Thapa', $csv);
+
+        // the guest panel and the room history show it too
+        $this->act($admin)->get(route('admin.sheet.stays.show', $stay))->assertOk()->assertSee('sent to the sheet (BV2!H3), changed by Rita Staff');
+    }
+
+    public function test_pushing_does_not_make_the_open_daily_sheet_refresh(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $before = \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken();
+        $stay->update(['rate' => 100]);
+        $this->push();
+
+        $this->assertSame($before, \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken());
+    }
+
+    // ---- the two directions agree
+
+    /** What Google would calculate for a cell of the test grid (just the formulas the client's sheet uses). */
+    private function evaluated(array $grid, int $rowIdx, int $col): mixed
+    {
+        $v = $grid[$rowIdx][$col] ?? '';
+        if (!is_string($v) || !str_starts_with($v, '=')) {
+            return $v;
+        }
+        $at = fn (string $c) => (float) ($this->evaluated($grid, $rowIdx, ord($c) - 65) ?: 0);
+        $shape = preg_replace('/(?<=[A-Z])\d+/', '', $v);
+        return match (true) {
+            $shape === '=$B$1'                 => $grid[0][1],
+            $shape === '=G-F+1'                => $at('G') - $at('F') + 1,
+            $shape === '=H*I'                  => $at('H') * $at('I'),
+            $shape === '=+J+K+L+M-N'           => $at('J') + $at('K') + $at('L') + $at('M') - $at('N'),
+            str_starts_with($shape, '=IF(O<=0') => $at('O') <= 0 ? 'PAID' : 'DUE',
+            default                            => SheetTab::numOf($v),
+        };
+    }
+
+    /** The grid as the .xlsx the pull downloads (calculated values, like Google's export). */
+    private function workbook(): string
+    {
+        $sheets = '';
+        $files = [];
+        $i = 1;
+        foreach ($this->api->grids as $title => $grid) {
+            $rows = '';
+            foreach ($grid as $r => $cells) {
+                $x = '';
+                for ($c = 0; $c < 18; $c++) {
+                    $v = $this->evaluated($grid, $r, $c);
+                    if ($v === '' || $v === null) {
+                        continue;
+                    }
+                    $ref = chr(65 + $c) . ($r + 1);
+                    $x .= is_numeric($v) ? "<c r=\"{$ref}\"><v>{$v}</v></c>" : "<c r=\"{$ref}\" t=\"inlineStr\"><is><t>" . htmlspecialchars((string) $v) . '</t></is></c>';
+                }
+                $rows .= '<row r="' . ($r + 1) . "\">{$x}</row>";
+            }
+            $files["xl/worksheets/sheet{$i}.xml"] = '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' . $rows . '</sheetData></worksheet>';
+            $sheets .= "<sheet name=\"{$title}\" sheetId=\"{$i}\" r:id=\"rId{$i}\"/>";
+            $i++;
+        }
+        $path = tempnam(sys_get_temp_dir(), 'wb') . '.xlsx';
+        $z = new \ZipArchive();
+        $z->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $z->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' . $sheets . '</sheets></workbook>');
+        foreach ($files as $name => $xml) {
+            $z->addFromString($name, $xml);
+        }
+        $z->close();
+
+        return $path;
+    }
+
+    public function test_after_a_push_the_next_pull_finds_nothing_to_change_and_names_the_edit_this_system(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $other = $this->guestIn('BV3', '101', 'BETA GUEST');
+        $this->publish();
+        $this->actingAs($this->admin('Rita Staff'));
+
+        $stay->update(['rate' => 100, 'pax' => 3]);
+        Charge::create(['stay_id' => $stay->id, 'kind' => 'resto', 'amount' => 20, 'charged_on' => '2026-12-13']);
+        $pay = Payment::create(['amount' => 50, 'paid_on' => '2026-12-13', 'method' => 'cash']);
+        PaymentAllocation::create(['payment_id' => $pay->id, 'stay_id' => $stay->id, 'amount' => 50]);
+        app(StayService::class)->checkOut($other, Carbon::parse('2026-12-14'));
+        $this->assertSame('ok', $this->push()->status);
+
+        $file = $this->workbook();
+        $fetcher = app(GoogleSheetFetcher::class);
+        $fetcher::$file = $file;
+        $run = app(\App\Services\Sheet\SheetSync::class)->run('manual');
+        @unlink($file);
+
+        $this->assertSame('ok', $run->status, (string) $run->message);
+        $this->assertSame(0, SyncChange::where('run_id', $run->id)->count(), 'the pull sees exactly what was pushed: no change');
+        $this->assertSame('Nothing changed in the guest data.', $run->message);
+        $this->assertSame('This system (push)', $run->editor_name);
+        $this->assertSame('This system (push)', Setting::get('sheet_last_editor'));
+        $stay->refresh();
+        $this->assertEquals([100, 3], [(float) $stay->rate, $stay->pax]);
+        $this->assertSame('checked_out', $other->fresh()->status);
+        $this->assertSame(0, PushItem::pending()->count(), 'and the pull queued nothing to send back');
+    }
+
+    public function test_a_change_the_pull_brings_in_is_not_sent_back_to_the_sheet(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $this->api->grids['BV2'][2][7] = 110;   // staff typed a new rent in the sheet
+
+        $file = $this->workbook();
+        app(GoogleSheetFetcher::class)::$file = $file;
+        $run = app(\App\Services\Sheet\SheetSync::class)->run('manual');
+        @unlink($file);
+
+        $this->assertSame('ok', $run->status, (string) $run->message);
+        $this->assertEquals(110, (float) $stay->fresh()->rate);
+        $this->assertSame(0, PushItem::count());
+        $this->assertNull($this->push());
+    }
+}

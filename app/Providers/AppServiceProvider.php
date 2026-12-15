@@ -39,6 +39,9 @@ class AppServiceProvider extends ServiceProvider
             });
         }
 
+        // Client Sheet → changes to a guest go to the outbox for the Google Sheet push (a single cheap insert; the push itself runs in the scheduler).
+        \App\Services\Sheet\PushQueue::register();
+
         // Settings → Email / SMTP → "CC every outgoing email".
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, [\App\Support\MailCc::class, 'apply']);
         // Settings → Email / SMTP → "Save a copy in the Sent folder" (IMAP upload after SMTP).

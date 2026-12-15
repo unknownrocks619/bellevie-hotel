@@ -131,7 +131,7 @@ class WorkbookParser
     }
 
     /** "101.0" → "101", "SD 3008" → "SD-3008". */
-    private function roomNumber(string $a): string
+    public function roomNumber(string $a): string
     {
         $a = preg_replace('/\.0+$/', '', trim($a));
         if (preg_match('/^([A-Za-z]{1,3})[\s\-]?(\d+)$/', $a, $m)) {
