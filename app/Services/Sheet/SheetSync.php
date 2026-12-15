@@ -47,6 +47,8 @@ class SheetSync
     private array $links = [];
     private array $touched = [];
     private ?SyncRun $run = null;
+    /** @var array{name: ?string, at: ?string}|null who last edited the sheet when this run read it */
+    private ?array $editor = null;
 
     public function __construct(private GoogleSheetFetcher $google, private XlsxReader $reader, private WorkbookParser $parser, private StayService $stays)
     {
@@ -70,6 +72,7 @@ class SheetSync
         // a run killed half way (Ctrl+C, server restart) is left "running": close it now that we hold the lock
         SyncRun::where('status', 'running')->where('started_at', '<', now()->subMinutes(20))->update(['status' => 'failed', 'finished_at' => now(), 'message' => 'The sync was interrupted before it finished.']);
         $this->changes = [];
+        $this->editor = null;
         $this->counts = ['created' => 0, 'updated' => 0, 'checked_out' => 0, 'removed_ok' => 0, 'removed_flagged' => 0, 'restored' => 0, 'skipped' => 0, 'rooms' => 0];
         $this->companies = $this->statuses = $this->links = $this->touched = [];
         $path = null;
@@ -84,13 +87,24 @@ class SheetSync
             $path = app(GoogleSheetFetcher::class)->fetch($id);
             $hash = hash_file('sha256', $path) . '#' . self::LOGIC;
             if (!$force && Setting::get('sheet_sync_hash') === $hash) {
-                $run->delete();
+                // nothing to apply. Recorded as "unchanged"; a streak of checks is one row with a counter, so the list stays readable
+                $prev = SyncRun::where('id', '<', $run->id)->orderByDesc('id')->first();
+                if ($prev && $prev->status === 'unchanged') {
+                    $counts = $prev->counts ?? [];
+                    $counts['repeats'] = ($counts['repeats'] ?? 0) + 1;
+                    $prev->update(['counts' => $counts, 'finished_at' => now()]);
+                    $run->delete();
+                } else {
+                    $run->update(['status' => 'unchanged', 'finished_at' => now(), 'message' => 'The Google Sheet had not changed.']);
+                }
                 $this->run = null;
                 Setting::set('sheet_sync_checked_at', now()->toDateTimeString(), 'sheet');
 
                 return null;
             }
 
+            $this->editor = app(GoogleSheetFetcher::class)->lastEditor($id);
+            $run->update(['editor_name' => $this->editor['name'] ?? null, 'edited_at' => $this->editorTime()]);
             $parsed = $this->parser->parse($this->reader->read($path));
             DB::transaction(fn () => $this->apply($parsed, $force));
 
@@ -115,6 +129,11 @@ class SheetSync
         }
 
         return $this->run?->fresh();
+    }
+
+    private function editorTime(): ?Carbon
+    {
+        return !empty($this->editor['at']) ? Carbon::parse($this->editor['at'])->setTimezone(config('app.timezone')) : null;
     }
 
     /** The same failure over and over (Google down, wrong sharing) is one run with a repeat counter, not one per five minutes. */
@@ -225,6 +244,7 @@ class SheetSync
             'stay_id' => $d['stay_id'] ?? null, 'guest' => isset($d['guest']) ? mb_substr($d['guest'], 0, 160) : null,
             'field' => $d['field'] ?? null, 'old_value' => $d['old'] ?? null, 'new_value' => $d['new'] ?? null,
             'message' => isset($d['message']) ? mb_substr($d['message'], 0, 255) : null,
+            'editor_name' => $this->editor['name'] ?? null,
         ];
     }
 
@@ -666,7 +686,7 @@ class SheetSync
         $text = "{$stay->guest_name} (room {$stay->room->number}): the row was removed from the Google Sheet without check-out information.";
         $this->log('removed_flagged', $ctx + ['message' => $text . ' The guest was left in the room here.']);
         if (!SyncWarning::open()->where('stay_id', $stay->id)->exists()) {
-            SyncWarning::create(['stay_id' => $stay->id, 'kind' => 'removed_without_checkout', 'message' => $text, 'raised_at' => $now]);
+            SyncWarning::create(['stay_id' => $stay->id, 'kind' => 'removed_without_checkout', 'message' => $text, 'raised_at' => $now, 'editor_name' => $this->editor['name'] ?? null, 'edited_at' => $this->editorTime()]);
         }
     }
 

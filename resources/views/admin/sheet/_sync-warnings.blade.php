@@ -9,7 +9,7 @@
             <div class="d-flex align-items-center gap-2 py-1" style="border-top:1px dashed #F1E2BE;">
                 <span class="cs-pill amber">{{ $w->stay->room->building->name }} · {{ $w->stay->room->number }}</span>
                 <span class="fw-semibold">{{ $w->stay->guest_name }}</span>
-                <span class="cs-small cs-muted">{{ $w->stay->company->name ?? 'Individual' }} · since {{ $w->raised_at->format('d/m H:i') }}</span>
+                <span class="cs-small cs-muted">{{ $w->stay->company->name ?? 'Individual' }} · since {{ $w->raised_at->format('d/m H:i') }}@if($w->editor_name) · sheet last edited by <b>{{ $w->editor_name }}</b>@if($w->edited_at) at {{ $w->edited_at->format('d/m H:i') }}@endif @endif</span>
                 <span class="ms-auto d-flex gap-2">
                     <button type="button" class="cs-btn sm" data-open-stay="{{ $w->stay_id }}">Open guest</button>
                     @if($canResolve)<form method="POST" action="{{ route('admin.sheet.sync-warnings.resolve', $w) }}" data-confirm="Mark this warning as dealt with? {{ $w->stay->guest_name }} stays in the room until you check them out.">@csrf<button class="cs-btn sm">Dealt with</button></form>@endif

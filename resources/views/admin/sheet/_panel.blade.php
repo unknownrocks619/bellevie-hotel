@@ -153,14 +153,14 @@
     @endif
 
     @if($syncWarning && in_array($stay->status, ['reserved', 'in_house'], true))
-    <section class="cp-sec"><div class="cs-small" style="color:#92400E;background:#FFFBF1;border:1px solid #F5D79E;border-radius:9px;padding:9px 11px;"><i class="bi bi-exclamation-triangle me-1"></i>This guest's row was removed from the Google Sheet without check-out information ({{ $syncWarning->raised_at->format('d/m/Y H:i') }}). Check them out if they have left.</div></section>
+    <section class="cp-sec"><div class="cs-small" style="color:#92400E;background:#FFFBF1;border:1px solid #F5D79E;border-radius:9px;padding:9px 11px;"><i class="bi bi-exclamation-triangle me-1"></i>This guest's row was removed from the Google Sheet without check-out information ({{ $syncWarning->raised_at->format('d/m/Y H:i') }})@if($syncWarning->editor_name); the sheet was last edited by {{ $syncWarning->editor_name }}@if($syncWarning->edited_at) at {{ $syncWarning->edited_at->format('H:i') }}@endif @endif. Check them out if they have left.</div></section>
     @endif
     @if($syncChanges->isNotEmpty())
     <section class="cp-sec">
         <details>
             <summary><i class="bi bi-google"></i>Google Sheet history <span class="cs-small cs-muted fw-normal">({{ $syncChanges->count() }})</span></summary>
             @foreach($syncChanges as $c)
-                <div class="cp-line" style="align-items:flex-start;"><span class="cp-d" style="width:74px;">{{ $c->occurred_at->format('d/m H:i') }}</span><span class="cp-t" style="white-space:normal;"><span class="cs-pill {{ $c->tone() }}">{{ $c->label() }}</span> @if($c->field)<b>{{ $c->field }}</b>: {{ $c->old_value === null || $c->old_value === '' ? '–' : $c->old_value }} → {{ $c->new_value === null || $c->new_value === '' ? '–' : $c->new_value }}@else<span class="cs-small cs-muted">{{ $c->message }}</span>@endif</span></div>
+                <div class="cp-line" style="align-items:flex-start;"><span class="cp-d" style="width:74px;">{{ $c->occurred_at->format('d/m H:i') }}</span><span class="cp-t" style="white-space:normal;"><span class="cs-pill {{ $c->tone() }}">{{ $c->label() }}</span> @if($c->field)<b>{{ $c->field }}</b>: {{ $c->old_value === null || $c->old_value === '' ? '–' : $c->old_value }} → {{ $c->new_value === null || $c->new_value === '' ? '–' : $c->new_value }}@else<span class="cs-small cs-muted">{{ $c->message }}</span>@endif @if($c->editor_name)<span class="cs-small cs-muted"> · {{ $c->editor_name }}</span>@endif</span></div>
             @endforeach
         </details>
     </section>

@@ -4,7 +4,7 @@
 @include('admin.sheet._ui')
 @include('admin.sheet._company-ui')
 @php
-    $statusTone = ['ok' => 'green', 'stopped' => 'amber', 'failed' => 'red', 'running' => 'blue'];
+    $statusTone = ['ok' => 'green', 'stopped' => 'amber', 'failed' => 'red', 'running' => 'blue', 'unchanged' => ''];
     $keep = request()->except(['page']);
     $filtered = $f['kind'] !== '' || $f['building'] !== '' || $f['q'] !== '' || $f['from'] !== '' || $f['to'] !== '' || $f['run'];
     $fmt = fn ($v) => $v === null || $v === '' ? '–' : $v;
@@ -20,7 +20,7 @@
     </div>
 
     <div class="cs-card">
-        <div class="cs-h"><h2><i class="bi bi-arrow-repeat"></i>Recent runs</h2><span class="cs-small cs-muted">A run is saved when it changed something, failed or was stopped</span></div>
+        <div class="cs-h"><h2><i class="bi bi-arrow-repeat"></i>Recent runs</h2><span class="cs-small cs-muted">The last 20 runs. Checks where the sheet had not changed are grouped into one row</span></div>
         <div style="overflow-x:auto;"><table class="cs-t2" style="min-width:720px;">
             <thead><tr><th>When</th><th>How</th><th>Result</th><th>What happened</th><th class="r">Changes</th></tr></thead>
             <tbody>
@@ -29,7 +29,7 @@
                     <td>{{ $r->started_at->format('d/m/Y H:i') }}</td>
                     <td>{{ ['schedule' => 'Automatic', 'manual' => 'Sync now' . ($r->user ? ' · ' . $r->user->name : ''), 'command' => 'Command line'][$r->trigger] ?? $r->trigger }}</td>
                     <td><span class="cs-pill {{ $statusTone[$r->status] ?? '' }}">{{ ucfirst($r->status) }}</span>@if(!empty($r->counts['repeats']))<span class="cs-small cs-muted"> ×{{ $r->counts['repeats'] + 1 }}</span>@endif</td>
-                    <td style="max-width:460px;">{{ $r->message }}</td>
+                    <td style="max-width:460px;">{{ $r->message }}@if($r->status === 'unchanged' && !empty($r->counts['repeats']) && $r->finished_at)<span class="cs-small cs-muted"> · last check {{ $r->finished_at->format('d/m/Y H:i') }}</span>@endif @if($r->editor_name)<div class="cs-small cs-muted">Sheet last edited by {{ $r->editor_name }}@if($r->edited_at) at {{ $r->edited_at->format('d/m/Y H:i') }}@endif</div>@endif</td>
                     <td class="r"><a href="{{ route('admin.sheet-setup.data.sync.index', ['run' => $r->id]) }}">{{ $r->changes()->count() }}</a></td>
                 </tr>
             @empty
@@ -51,7 +51,7 @@
         </form>
         @if($run)<div class="px-3 pb-2 cs-small cs-muted">Showing run {{ $run->id }} of {{ $run->started_at->format('d/m/Y H:i') }}: {{ $run->message }}</div>@endif
         <div style="overflow-x:auto;"><table class="cs-t2">
-            <thead><tr><th>When</th><th>What</th><th>Room</th><th>Guest</th><th>Field</th><th>Before</th><th>After</th></tr></thead>
+            <thead><tr><th>When</th><th>What</th><th>Room</th><th>Guest</th><th>Field</th><th>Before</th><th>After</th><th>Sheet last edited by</th></tr></thead>
             <tbody>
             @forelse($changes as $c)
                 <tr>
@@ -62,9 +62,10 @@
                     <td>{{ $fmt($c->field) }}</td>
                     <td>{{ $fmt($c->old_value) }}</td>
                     <td>{{ $fmt($c->new_value) }}@if(!$c->field && $c->message)<div class="cs-small cs-muted">{{ $c->message }}</div>@endif</td>
+                    <td>{{ $c->editor_name ?: '–' }}</td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="text-center py-5 cs-muted">@if($filtered)Nothing matches these filters.@else Nothing has been synced yet.@endif</td></tr>
+                <tr><td colspan="8" class="text-center py-5 cs-muted">@if($filtered)Nothing matches these filters.@else Nothing has been synced yet.@endif</td></tr>
             @endforelse
             </tbody>
         </table></div>

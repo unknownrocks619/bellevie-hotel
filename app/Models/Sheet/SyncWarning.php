@@ -12,7 +12,7 @@ class SyncWarning extends Model
 
     protected function casts(): array
     {
-        return ['raised_at' => 'datetime', 'resolved_at' => 'datetime'];
+        return ['raised_at' => 'datetime', 'resolved_at' => 'datetime', 'edited_at' => 'datetime'];
     }
 
     public function stay(): BelongsTo

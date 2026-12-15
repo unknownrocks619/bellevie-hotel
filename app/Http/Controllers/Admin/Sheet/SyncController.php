@@ -28,7 +28,7 @@ class SyncController extends Controller
         return view('admin.sheet.setup.sync', [
             'f'         => $f,
             'changes'   => $changes,
-            'runs'      => SyncRun::with('user')->orderByDesc('id')->limit(15)->get(),
+            'runs'      => SyncRun::with('user')->orderByDesc('id')->limit(20)->get(),
             'run'       => $f['run'] ? SyncRun::with('user')->find($f['run']) : null,
             'buildings' => Building::orderBy('name')->pluck('name'),
             'kinds'     => SyncChange::KINDS,
@@ -44,10 +44,10 @@ class SyncController extends Controller
         return response()->streamDownload(function () use ($f) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['When', 'Run', 'What', 'Building', 'Room', 'Guest', 'Field', 'Before', 'After', 'Note']);
+            fputcsv($out, ['When', 'Run', 'What', 'Building', 'Room', 'Guest', 'Field', 'Before', 'After', 'Note', 'Sheet last edited by']);
             $this->query($f)->orderByDesc('id')->chunk(500, function ($rows) use ($out) {
                 foreach ($rows as $c) {
-                    fputcsv($out, [$c->occurred_at->format('Y-m-d H:i:s'), $c->run_id, $c->label(), $c->building, $c->room, $c->guest, $c->field, $c->old_value, $c->new_value, $c->message]);
+                    fputcsv($out, [$c->occurred_at->format('Y-m-d H:i:s'), $c->run_id, $c->label(), $c->building, $c->room, $c->guest, $c->field, $c->old_value, $c->new_value, $c->message, $c->editor_name]);
                 }
             });
             fclose($out);

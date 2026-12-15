@@ -14,7 +14,7 @@ class SyncRun extends Model
 
     protected function casts(): array
     {
-        return ['started_at' => 'datetime', 'finished_at' => 'datetime', 'counts' => 'array'];
+        return ['started_at' => 'datetime', 'finished_at' => 'datetime', 'counts' => 'array', 'edited_at' => 'datetime'];
     }
 
     public function user(): BelongsTo

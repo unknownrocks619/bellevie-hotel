@@ -138,4 +138,25 @@ class GoogleSheetFetcherTest extends TestCase
             $this->assertStringContainsString('next scheduled sync will try again', $e->getMessage());
         }
     }
+
+    public function test_the_last_editor_is_read_by_name_only_and_a_failure_gives_null(): void
+    {
+        $f = new GoogleSheetFetcher();
+        \Illuminate\Support\Facades\Http::fake([
+            'oauth2.googleapis.com/*' => \Illuminate\Support\Facades\Http::response(['access_token' => 't', 'expires_in' => 3600]),
+            'www.googleapis.com/*' => \Illuminate\Support\Facades\Http::response(['modifiedTime' => '2026-12-15T13:41:55.571Z', 'lastModifyingUser' => ['displayName' => 'Rita Sharma']]),
+        ]);
+        $this->assertSame(['name' => 'Rita Sharma', 'at' => '2026-12-15T13:41:55.571Z'], $f->lastEditor('abc'));
+        \Illuminate\Support\Facades\Http::assertSent(fn ($r) => str_contains($r->url(), 'drive/v3/files/abc') && str_contains($r->url(), 'displayName') && !str_contains($r->url(), 'emailAddress'));
+    }
+
+    public function test_the_last_editor_is_null_when_google_refuses(): void
+    {
+        $f = new GoogleSheetFetcher();
+        \Illuminate\Support\Facades\Http::fake([
+            'oauth2.googleapis.com/*' => \Illuminate\Support\Facades\Http::response(['access_token' => 't', 'expires_in' => 3600]),
+            'www.googleapis.com/*' => \Illuminate\Support\Facades\Http::response(['error' => ['message' => 'nope']], 403),
+        ]);
+        $this->assertNull($f->lastEditor('abc'));
+    }
 }

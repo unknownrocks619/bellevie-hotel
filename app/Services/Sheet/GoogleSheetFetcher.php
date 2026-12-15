@@ -96,6 +96,28 @@ class GoogleSheetFetcher
         }
     }
 
+    /**
+     * Who last edited the sheet, as Google names them for the file (name only; Google hides the e-mail of people outside the
+     * service account's organisation). Never throws: a missing name must not stop a sync.
+     *
+     * @return array{name: ?string, at: ?string}|null
+     */
+    public function lastEditor(string $sheetId): ?array
+    {
+        try {
+            $res = Http::withToken($this->token())->withOptions(self::NET)->connectTimeout(10)->timeout(20)
+                ->get(self::FILES_URL . $sheetId, ['fields' => 'modifiedTime,lastModifyingUser(displayName)', 'supportsAllDrives' => 'true']);
+            if (!$res->successful()) {
+                return null;
+            }
+            $name = trim((string) $res->json('lastModifyingUser.displayName'));
+
+            return ['name' => $name !== '' ? mb_substr($name, 0, 120) : null, 'at' => $res->json('modifiedTime')];
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     private function download(callable $get): string
     {
 

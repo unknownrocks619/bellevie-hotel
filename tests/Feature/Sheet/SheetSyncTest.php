@@ -30,6 +30,7 @@ class SheetSyncTest extends TestCase
     private ?string $serve = null;
     private ?string $fail = null;
     private ?string $signInFails = null;
+    private ?array $editor = ['name' => 'Rita Sharma', 'at' => '2026-12-14T09:58:00Z'];
 
     protected function setUp(): void
     {
@@ -46,6 +47,7 @@ class SheetSyncTest extends TestCase
             public function keyProblem(): ?string { return null; }
             public function checkSignIn(): void { if ($this->t->signInFailure()) { throw new SyncException($this->t->signInFailure()); } }
             public function serviceEmail(): ?string { return 'sync@example.iam.gserviceaccount.com'; }
+            public function lastEditor(string $sheetId): ?array { return $this->t->editorNow(); }
             public function fetch(string $sheetId): string
             {
                 if ($this->t->failWith()) {
@@ -71,6 +73,7 @@ class SheetSyncTest extends TestCase
     public function served(): string { return $this->serve; }
     public function failWith(): ?string { return $this->fail; }
     public function signInFailure(): ?string { return $this->signInFails; }
+    public function editorNow(): ?array { return $this->editor; }
 
     private function serial(string $date): int
     {
@@ -159,7 +162,12 @@ class SheetSyncTest extends TestCase
         $changes = SyncChange::count();
 
         $this->assertNull($this->sync());
-        $this->assertSame($runs, SyncRun::count());
+        $this->assertSame($runs + 1, SyncRun::count(), 'the check is listed once as unchanged');
+        $this->assertSame('unchanged', SyncRun::orderByDesc('id')->first()->status);
+        $this->assertNull($this->sync());
+        $this->assertNull($this->sync());
+        $this->assertSame($runs + 1, SyncRun::count(), 'a streak of unchanged checks stays one row');
+        $this->assertSame(2, SyncRun::orderByDesc('id')->first()->counts['repeats']);
         $this->assertSame($changes, SyncChange::count());
 
         // the same content typed again (different file) changes nothing either
@@ -670,5 +678,58 @@ class SheetSyncTest extends TestCase
         $this->assertSame('failed', $old->fresh()->status);
         $this->assertSame('The sync was interrupted before it finished.', $old->fresh()->message);
         $this->assertSame('running', $recent->fresh()->status, 'a run that may still be going is left alone');
+    }
+
+    public function test_the_history_lists_the_last_twenty_runs_and_groups_unchanged_checks(): void
+    {
+        foreach (range(1, 25) as $i) {
+            SyncRun::create(['trigger' => 'schedule', 'status' => 'ok', 'started_at' => now()->subMinutes(100 - $i), 'finished_at' => now(), 'message' => "run {$i}"]);
+        }
+        SyncRun::create(['trigger' => 'schedule', 'status' => 'unchanged', 'started_at' => now(), 'finished_at' => now(), 'message' => 'The Google Sheet had not changed.', 'counts' => ['repeats' => 11]]);
+        $res = $this->act($this->admin())->get(route('admin.sheet-setup.data.sync.index'))->assertOk();
+        $this->assertCount(20, $res->viewData('runs'));
+        $res->assertSee('The Google Sheet had not changed.')->assertSee('×12')->assertSee('run 25')->assertDontSee('run 5<', false);
+    }
+
+    // ---- who edited the sheet
+
+    public function test_a_run_remembers_who_last_edited_the_sheet_and_every_change_carries_the_name(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $run = $this->sync();
+        $this->assertSame('Rita Sharma', $run->editor_name);
+        $this->assertSame('2026-12-14 09:58:00', $run->edited_at->format('Y-m-d H:i:s'));
+        $this->assertGreaterThan(0, SyncChange::where('run_id', $run->id)->count());
+        $this->assertSame(0, SyncChange::where('run_id', $run->id)->where(fn ($q) => $q->whereNull('editor_name')->orWhere('editor_name', '!=', 'Rita Sharma'))->count());
+    }
+
+    public function test_a_removed_row_warning_names_who_last_edited_the_sheet(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST'), 102 => $this->guest('BETA GUEST')]);
+        $this->sync();
+        $this->editor = ['name' => 'Mohan Thapa', 'at' => '2026-12-14T09:59:30Z'];
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]); // BETA's row disappears, nothing says they left
+        $this->sync();
+
+        $w = SyncWarning::open()->first();
+        $this->assertSame('Mohan Thapa', $w->editor_name);
+        $this->assertSame('09:59', $w->edited_at->format('H:i'));
+        $u = $this->admin();
+        $this->act($u)->get(route('admin.sheet.index'))->assertSee('sheet last edited by')->assertSee('Mohan Thapa');
+        $this->act($u)->get(route('admin.sheet.stays.show', $w->stay_id))->assertSee('the sheet was last edited by Mohan Thapa');
+        $this->act($u)->get(route('admin.sheet-setup.data.sync.index'))->assertSee('Sheet last edited by')->assertSee('Mohan Thapa');
+        $csv = $this->act($u)->get(route('admin.sheet-setup.data.sync.csv'))->streamedContent();
+        $this->assertStringContainsString('Sheet last edited by', $csv);
+        $this->assertStringContainsString('Mohan Thapa', $csv);
+    }
+
+    public function test_the_sync_works_when_google_does_not_say_who_edited(): void
+    {
+        $this->editor = null;
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $run = $this->sync();
+        $this->assertSame('ok', $run->status);
+        $this->assertNull($run->editor_name);
+        $this->assertSame(1, Stay::count());
     }
 }

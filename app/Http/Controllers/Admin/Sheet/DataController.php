@@ -57,7 +57,7 @@ class DataController extends Controller
             'automatic'  => Setting::get('sheet_sync_enabled', '1') !== '0',
             'checked'    => Setting::get('sheet_sync_checked_at', ''),
             'error'      => Setting::get('sheet_sync_error', ''),
-            'last'       => SyncRun::orderByDesc('id')->first(),
+            'last'       => SyncRun::where('status', '!=', 'unchanged')->orderByDesc('id')->first(),
             'warnings'   => SyncWarning::open()->whereHas('stay', fn ($q) => $q->whereIn('status', ['reserved', 'in_house']))->count(),
         ];
     }
