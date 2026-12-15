@@ -77,6 +77,25 @@ class ClientSheetTest extends TestCase
 
     // ---- setup
 
+    public function test_the_totals_strip_needs_its_own_permissions(): void
+    {
+        $b = Building::create(['name' => 'Building 2', 'code' => 'BV2']);
+        $floor = $b->floors()->create(['number' => 0]);
+        $floor->rooms()->create(['building_id' => $b->id, 'number' => '101', 'status' => 'active']);
+        $url = route('admin.sheet.index', ['building' => 'all']);
+
+        $none = $this->admin('staff', ['sheet.view']);
+        $this->act($none)->get($url)->assertOk()->assertDontSee('Rooms occupied')->assertDontSee('Still due')->assertDontSee('Billed')->assertSee('sx-map tall', false);
+
+        $rooms = $this->admin('staff', ['sheet.view', 'sheet.kpi_rooms']);
+        $this->act($rooms)->get($url)->assertSee('Rooms occupied')->assertSee('Check-in')->assertDontSee('Still due')->assertDontSee('Billed')->assertDontSee('sx-map tall', false);
+
+        $money = $this->admin('staff', ['sheet.view', 'sheet.kpi_money']);
+        $this->act($money)->get($url)->assertSee('Still due')->assertSee('Billed')->assertDontSee('Check-in</div>', false);
+
+        $this->act($this->admin('super_admin'))->get($url)->assertSee('Rooms occupied')->assertSee('Still due');
+    }
+
     public function test_floors_are_generated_in_one_go_from_a_start_number_and_count(): void
     {
         $b = Building::create(['name' => 'Building 3', 'code' => 'BV3']);
@@ -195,6 +214,204 @@ class ClientSheetTest extends TestCase
         $this->assertSame('checkout', $this->stay($this->room('5'), ['arrival_date' => '2026-12-01', 'status' => 'checked_out', 'checked_out_on' => $d])->state($d));
         $this->assertSame('noshow', $this->stay($this->room('6'), ['arrival_date' => '2026-12-12', 'status' => 'reserved'])->state($d));
         $this->assertSame('expected', $this->stay($this->room('7'), ['arrival_date' => $d, 'status' => 'reserved'])->state($d));
+    }
+
+    // ---- guests who have left, room moves
+
+    public function test_a_guest_who_checked_out_leaves_the_ledger_and_is_listed_only_under_check_out(): void
+    {
+        $r = $this->room('102');
+        $d = today();
+        // checked out today with no payments at all (a guest that came from the Google Sheet), and another guest staying on
+        $this->stay($r, ['guest_name' => 'MR LEFT TODAY', 'arrival_date' => $d->copy()->subDays(2), 'status' => 'checked_out', 'checked_out_on' => $d]);
+        $this->stay($r->floor->rooms()->create(['building_id' => $r->building_id, 'number' => '103']), ['guest_name' => 'MS STILL HERE', 'arrival_date' => $d->copy()->subDays(2)]);
+        $u = $this->admin();
+
+        $all = route('admin.sheet.index', ['building' => $r->building_id]);
+        $this->act($u)->get($all)->assertOk()->assertDontSee('MR LEFT TODAY')->assertSee('MS STILL HERE');
+        $this->act($u)->get($all . '&f=leaving')->assertOk()->assertSee('MR LEFT TODAY');
+        $this->act($u)->get($all . '&f=owing')->assertOk()->assertDontSee('MR LEFT TODAY');
+        $this->act($u)->get($all . '&q=LEFT')->assertOk()->assertSee('MR LEFT TODAY');   // a search still finds them
+
+        // looking at the day before, the guest was still in the room
+        $this->act($u)->get($all . '&date=' . $d->copy()->subDay()->toDateString())->assertOk()->assertSee('MR LEFT TODAY');
+        // the day after, they are gone from the sheet altogether
+        $this->act($u)->get($all . '&f=leaving&date=' . $d->copy()->addDay()->toDateString())->assertOk()->assertDontSee('MR LEFT TODAY');
+    }
+
+    public function test_the_counts_keep_check_out_and_leave_the_checked_out_guest_out_of_the_rest(): void
+    {
+        $r = $this->room('102');
+        $this->stay($r, ['arrival_date' => today()->subDays(2), 'status' => 'checked_out', 'checked_out_on' => today()]);
+        $this->stay($r->floor->rooms()->create(['building_id' => $r->building_id, 'number' => '103']), ['arrival_date' => today()->subDays(2)]);
+        $blocks = app(\App\Services\Sheet\SheetService::class)->board($r->building->load('floors.rooms'), today(), app(\App\Services\Sheet\SheetService::class)->stays(today()));
+        $c = app(\App\Services\Sheet\SheetService::class)->counts($blocks);
+        $this->assertSame(1, $c['leaving']);
+        $this->assertSame(1, $c['empty']);   // the room of the guest who left
+    }
+
+    public function test_a_guest_can_be_moved_to_another_building_floor_and_room_with_a_reason(): void
+    {
+        $from = $this->room('1');
+        $to = $this->room('101');
+        $stay = $this->stay($from, ['guest_name' => 'MR MOVER', 'arrival_date' => today()->subDays(5), 'planned_departure' => today()->addDays(3)]);
+        $stay->charges()->create(['kind' => 'resto', 'amount' => 20, 'charged_on' => today()->subDay()]);
+        $u = $this->admin();
+
+        // a reason is required
+        $this->act($u)->post(route('admin.sheet.stays.move', $stay), ['to_room_id' => $to->id, 'moved_on' => today()->toDateString(), 'reason' => ''])->assertSessionHasErrors('reason');
+        $this->assertSame($from->id, $stay->fresh()->room_id);
+
+        $this->act($u)->post(route('admin.sheet.stays.move', $stay), ['to_room_id' => $to->id, 'moved_on' => today()->toDateString(), 'reason' => 'Air conditioning broke'])->assertRedirect();
+        $stay->refresh();
+        $this->assertSame($to->id, $stay->room_id);
+        $this->assertSame(today()->subDays(5)->toDateString(), $stay->arrival_date->toDateString());   // one continuous stay
+        $this->assertSame('in_house', $stay->status);
+        $this->assertSame(1, $stay->charges()->count());
+        $mv = $stay->moves()->first();
+        $this->assertSame([$from->id, $to->id, 'Air conditioning broke'], [$mv->from_room_id, $mv->to_room_id, $mv->reason]);
+        $this->assertStringContainsString('Room 1', $mv->from_label);
+        $this->assertStringContainsString('Room 101', $mv->to_label);
+        $this->assertSame($u->id, $mv->user_id);
+
+        // the old room is free for the next guest from now on
+        $this->stay($from, ['guest_name' => 'NEXT', 'arrival_date' => today()]);
+        $this->assertSame(1, Stay::where('room_id', $from->id)->where('status', 'in_house')->count());
+    }
+
+    public function test_a_move_is_refused_into_a_taken_or_blocked_room_and_without_permission(): void
+    {
+        $a = $this->room('1');
+        $b = $this->room('2');
+        $stay = $this->stay($a, ['arrival_date' => today()->subDays(2)]);
+        $this->stay($b, ['guest_name' => 'TAKEN', 'arrival_date' => today()->subDay()]);
+        $u = $this->admin();
+        $body = fn ($room) => ['to_room_id' => $room->id, 'moved_on' => today()->toDateString(), 'reason' => 'Noise'];
+
+        $this->act($u)->post(route('admin.sheet.stays.move', $stay), $body($b))->assertSessionHas('error');
+        $this->assertSame($a->id, $stay->fresh()->room_id);
+
+        $blocked = $this->room('3');
+        $blocked->update(['status' => 'blocked', 'block_reason' => 'Repairs']);
+        $this->act($u)->post(route('admin.sheet.stays.move', $stay), $body($blocked))->assertSessionHas('error');
+
+        $free = $this->room('4');
+        $this->act($this->admin('staff', ['sheet.view', 'sheet.edit']))->post(route('admin.sheet.stays.move', $stay), $body($free))->assertForbidden();
+        $this->act($this->admin('staff', ['sheet.view', 'sheet.move']))->post(route('admin.sheet.stays.move', $stay), $body($free))->assertRedirect();
+        $this->assertSame($free->id, $stay->fresh()->room_id);
+    }
+
+    public function test_editing_a_stay_changes_only_the_stay_never_the_guest_list(): void
+    {
+        $r = $this->room('1');
+        $other = $this->room('2');
+        $guest = \App\Models\Guest::create(['initials' => 'Mr', 'first_name' => 'Test', 'last_name' => 'Guest', 'email' => 'test@test.com', 'phone' => '9999999', 'source' => 'staff']);
+        $stay = $this->stay($r, ['guest_name' => 'Test Guest', 'guest_initials' => 'Mr', 'guest_id' => $guest->id, 'guest_email' => 'test@test.com', 'guest_phone' => '9999999', 'arrival_date' => today()->subDay()]);
+        $u = $this->admin();
+        $base = ['guest_initials' => 'Mr', 'guest_name' => 'Test Guest', 'pax' => 1, 'arrival_date' => today()->subDay()->toDateString(), 'rate' => 95, 'company_id' => '', 'planned_departure' => '', 'notes' => '', 'room_id' => $other->id];
+
+        $this->act($u)->put(route('admin.sheet.stays.update', $stay), $base + ['email' => 'test@test.com', 'phone' => '9999999'])->assertSessionHasNoErrors();
+        $this->assertSame($r->id, $stay->fresh()->room_id);   // the room only changes through a move
+
+        // changes made on the stay stay on the stay
+        $this->act($u)->put(route('admin.sheet.stays.update', $stay), ['guest_initials' => 'Dr', 'guest_name' => 'NEW NAME', 'email' => 'Other@Example.test', 'phone' => '+243 99 000', 'special_requests' => 'Quiet room'] + $base)->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $stay->refresh();
+        $this->assertSame(['Dr', 'New Name', 'other@example.test', '+243 99 000', 'Quiet room', $guest->id], [$stay->guest_initials, $stay->guest_name, $stay->guest_email, $stay->guest_phone, $stay->special_requests, $stay->guest_id]);
+        $g = $guest->fresh();
+        $this->assertSame(['Mr', 'Test', 'Guest', 'test@test.com', '9999999'], [$g->initials, $g->first_name, $g->last_name, $g->email, $g->phone]);
+
+        // and the other way round: changing the guest does not change the stay
+        $guest->update(['first_name' => 'Changed', 'email' => 'changed@example.test']);
+        $this->assertSame(['New Name', 'other@example.test'], [$stay->fresh()->guest_name, $stay->fresh()->guest_email]);
+
+        // "Yes, use this guest": the guest's details are copied onto the stay (the guest is not changed)
+        $web = \App\Models\Guest::create(['initials' => 'Mrs', 'first_name' => 'WEB', 'last_name' => 'guest', 'email' => 'web@example.test', 'phone' => '+243 81 234 5678', 'special_requests' => 'Sea view', 'source' => 'frontend']);
+        $this->assertSame('Web', $web->first_name);   // names are always stored in Title Case
+        $this->act($u)->put(route('admin.sheet.stays.update', $stay), ['guest_id' => $web->id, 'guest_name' => 'typed over', 'email' => 'web@example.test'] + $base)->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $stay->refresh();
+        $this->assertSame([$web->id, 'Mrs', 'Web Guest', 'web@example.test', '+243 81 234 5678', 'Sea view'], [$stay->guest_id, $stay->guest_initials, $stay->guest_name, $stay->guest_email, $stay->guest_phone, $stay->special_requests]);
+        $this->assertSame('Web', $web->fresh()->first_name);
+
+        // staff who cannot see contacts keep the stored email / phone when they leave them blank
+        $masked = $this->admin('staff', ['sheet.view', 'sheet.edit']);
+        $this->act($masked)->put(route('admin.sheet.stays.update', $stay), ['guest_name' => 'Web Guest', 'email' => '', 'phone' => ''] + $base)->assertSessionHasNoErrors();
+        $this->assertSame(['web@example.test', '+243 81 234 5678'], [$stay->fresh()->guest_email, $stay->fresh()->guest_phone]);
+    }
+
+    public function test_the_floor_map_amounts_need_their_own_permission(): void
+    {
+        $r = $this->room('5');
+        $this->stay($r, ['guest_name' => 'Owes Money', 'arrival_date' => today()->subDays(3), 'rate' => 123]);
+        $url = route('admin.sheet.index', ['building' => $r->building_id]);
+
+        $this->act($this->admin('staff', ['sheet.view']))->get($url)->assertOk()->assertDontSee('due $492.00', false);   // the cell tooltip has no amount
+        $with = $this->act($this->admin('staff', ['sheet.view', 'sheet.map_amounts']))->get($url)->assertOk();
+        $this->assertStringContainsString('due $492.00', $with->getContent());   // 4 days x 123, in the cell's tooltip
+        $this->assertStringContainsString('class="sx-cell', $with->getContent());
+    }
+
+    public function test_an_empty_room_has_a_visible_check_in_button_here_and_on_its_history_page(): void
+    {
+        $r = $this->room('7');
+        $u = $this->admin();
+        $ledger = route('admin.sheet.index', ['building' => $r->building_id, 'f' => 'empty']);
+
+        // the empty row carries a visible Check in button (not hidden)
+        $html = $this->act($u)->get($ledger)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<button type="button" class="cs-btn sm" data-new-stay data-room="' . $r->id . '"/', $html);
+
+        // the room's history page offers it too and opens the form on the sheet
+        $hist = $this->act($u)->get(route('admin.sheet.rooms.history', $r))->assertOk()->assertSee('Check in a guest');
+        $url = route('admin.sheet.index', ['building' => $r->building_id, 'checkin' => $r->id]);
+        $hist->assertSee(e($url), false);
+        $this->act($u)->get($url)->assertOk()->assertSee('id="sxAutoCheckin"', false);
+
+        // not when someone is in the room, when it is blocked, or without permission to check guests in
+        $this->stay($r, ['arrival_date' => today()->subDay()]);
+        $this->act($u)->get(route('admin.sheet.rooms.history', $r))->assertDontSee('Check in a guest');
+        $b = $this->room('8');
+        $b->update(['status' => 'blocked', 'block_reason' => 'Repairs']);
+        $this->act($u)->get(route('admin.sheet.rooms.history', $b))->assertDontSee('Check in a guest');
+        $free = $this->room('9');
+        $this->act($this->admin('staff', ['sheet.view', 'sheet.history']))->get(route('admin.sheet.rooms.history', $free))->assertOk()->assertDontSee('Check in a guest');
+    }
+
+    public function test_the_guest_lookup_finds_a_guest_by_email_or_by_the_digits_of_a_phone_number(): void
+    {
+        $g = \App\Models\Guest::create(['initials' => 'Mr', 'first_name' => 'Jean', 'last_name' => 'Kasongo', 'email' => 'jean@example.test', 'phone' => '+243 (0) 81-234-5678', 'source' => 'frontend']);
+        $u = $this->admin();
+        $url = route('admin.sheet.guests.lookup');
+
+        $this->act($u)->getJson($url . '?email=JEAN@example.test')->assertOk()->assertJsonPath('matches.0.id', $g->id)->assertJsonPath('matches.0.by', 'email')->assertJsonPath('matches.0.display', 'Mr Jean Kasongo');
+        $this->act($u)->getJson($url . '?phone=0812345678')->assertJsonPath('matches.0.id', $g->id)->assertJsonPath('matches.0.by', 'phone');
+        $this->act($u)->getJson($url . '?phone=999 000 111')->assertJsonCount(0, 'matches');
+        $this->act($u)->getJson($url . '?email=jean@example.test&except=' . $g->id)->assertJsonCount(0, 'matches');
+        // staff who may not see contacts get them masked
+        $this->act($this->admin('staff', ['sheet.view']))->getJson($url . '?email=jean@example.test')->assertJsonPath('see', false)->assertJsonPath('matches.0.email', \App\Support\Contact::email('jean@example.test', $this->admin('staff', ['sheet.view'])));
+    }
+
+    public function test_a_new_check_in_is_saved_in_the_guest_list_first_and_names_follow_one_standard(): void
+    {
+        $r = $this->room('1');
+        $u = $this->admin();
+        $post = ['guest_initials' => '', 'guest_name' => 'Mr. NWANZIA MOSES WAMBUA', 'email' => 'Nwanzia@Example.test', 'phone' => '+243 99 111 2222', 'company_id' => '', 'pax' => 1, 'arrival_date' => today()->toDateString(), 'planned_departure' => '', 'rate' => 80, 'arrived' => 1, 'notes' => ''];
+        $this->act($u)->post(route('admin.sheet.stays.store', $r), $post)->assertSessionHasNoErrors();
+
+        $stay = Stay::latest('id')->first();
+        $g = \App\Models\Guest::find($stay->guest_id);
+        $this->assertSame(['Mr', 'Nwanzia Moses Wambua'], [$stay->guest_initials, $stay->guest_name]);
+        $this->assertSame(['Mr', 'Nwanzia', 'Moses Wambua', 'nwanzia@example.test', 'staff'], [$g->initials, $g->first_name, $g->last_name, $g->email, $g->source]);
+        $this->assertSame(['nwanzia@example.test', '+243 99 111 2222'], [$stay->guest_email, $stay->guest_phone]);   // copied onto the stay
+
+        // the same email again, without choosing the existing guest, is refused (no second copy)
+        $r2 = $this->room('2');
+        $this->act($u)->post(route('admin.sheet.stays.store', $r2), ['guest_name' => 'Someone Else'] + $post)->assertSessionHasErrors(null, 'stay');
+        $this->assertSame(1, \App\Models\Guest::where('email', 'nwanzia@example.test')->count());
+        // choosing the existing guest uses their details
+        $this->act($u)->post(route('admin.sheet.stays.store', $r2), ['guest_id' => $g->id, 'guest_name' => 'whatever'] + $post)->assertSessionHasNoErrors();
+        $second = Stay::latest('id')->first();
+        $this->assertSame([$g->id, 'Mr', 'Nwanzia Moses Wambua'], [$second->guest_id, $second->guest_initials, $second->guest_name]);
+        $this->assertSame(1, \App\Models\Guest::count());
     }
 
     // ---- stays
@@ -355,18 +572,20 @@ class ClientSheetTest extends TestCase
         $left = $mk('103');
         $turn = $mk('104');
         $reserved = $mk('105');
-        $this->stay($left, ['guest_name' => 'LEFT TODAY', 'arrival_date' => '2026-12-10', 'status' => 'checked_out', 'checked_out_on' => '2026-12-14']);
-        $this->stay($turn, ['guest_name' => 'GONE', 'arrival_date' => '2026-12-10', 'status' => 'checked_out', 'checked_out_on' => '2026-12-14']);
-        $this->stay($turn, ['guest_name' => 'NEWCOMER', 'arrival_date' => '2026-12-14']);
-        $this->stay($reserved, ['guest_name' => 'LATE ONE', 'arrival_date' => '2026-12-12', 'status' => 'reserved']);
+        $day = today();
+        $this->stay($left, ['guest_name' => 'LEFT TODAY', 'arrival_date' => $day->copy()->subDays(4), 'status' => 'checked_out', 'checked_out_on' => $day]);
+        $this->stay($turn, ['guest_name' => 'GONE', 'arrival_date' => $day->copy()->subDays(4), 'status' => 'checked_out', 'checked_out_on' => $day]);
+        $this->stay($turn, ['guest_name' => 'NEWCOMER', 'arrival_date' => $day]);
+        $this->stay($reserved, ['guest_name' => 'LATE ONE', 'arrival_date' => $day->copy()->subDays(2), 'status' => 'reserved']);
 
         $html = $this->act($this->admin())->get(route('admin.sheet.index', ['building' => $b->id]))->assertOk()
-            ->assertSee('EMPTY')->assertSee('House used')->assertSee('LEFT TODAY')->assertSee('NEWCOMER')->assertSee('Free after check-out')
-            ->assertSee('NOT ARRIVED')->assertSee('CHECKOUT')->assertSee('EMPTY')->assertSee('BLOCK')->assertSee('CHECKIN')->assertSee('Check out')->getContent();
-        $this->assertGreaterThan(1, substr_count($html, 'data-new-stay')); // vacant + free-after-check-out rooms can take a guest
+            ->assertSee('House used')->assertSee('NEWCOMER')->assertDontSee('LEFT TODAY')->assertDontSee('GONE')
+            ->assertSee('NOT ARRIVED')->assertSee('BLOCK')->assertSee('CHECKIN')->getContent();
+        // the guests who left are listed under Check-out, with their status
+        $this->act($this->admin())->get(route('admin.sheet.index', ['building' => $b->id, 'f' => 'leaving']))->assertOk()->assertSee('LEFT TODAY')->assertSee('GONE')->assertSee('CHECKOUT');
 
         // a past day opens too, and shows the guest as they were
-        $this->act($this->admin())->get(route('admin.sheet.index', ['building' => $b->id, 'date' => '2026-12-11']))->assertOk()->assertSee('Looking back');
+        $this->act($this->admin())->get(route('admin.sheet.index', ['building' => $b->id, 'date' => $day->copy()->subDays(3)->toDateString()]))->assertOk()->assertSee('Looking back')->assertSee('LEFT TODAY');
     }
 
     /** A building with: overdue TMB guest, a settled BRALIMA guest, a not-arrived individual, one vacant and one blocked room. */

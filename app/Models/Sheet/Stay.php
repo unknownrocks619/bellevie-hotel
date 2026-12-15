@@ -58,6 +58,24 @@ class Stay extends Model
         return $this->belongsTo(Company::class);
     }
 
+    /** "Mr Nwanzia Moses Wambua": initials and name together, for screens. */
+    public function displayName(): string
+    {
+        return \App\Support\PersonName::display($this->guest_initials, $this->guest_name);
+    }
+
+    /** The CRM guest behind this stay (contact details, requests). */
+    public function guest(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Guest::class);
+    }
+
+    /** Room moves during the stay, oldest first. */
+    public function moves(): HasMany
+    {
+        return $this->hasMany(StayMove::class, 'stay_id')->orderBy('moved_on')->orderBy('id');
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

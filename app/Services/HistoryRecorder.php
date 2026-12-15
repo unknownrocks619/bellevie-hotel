@@ -28,6 +28,7 @@ class HistoryRecorder
         \App\Models\BookingAlert::class,
         \App\Models\InvMovement::class, // the stock entry is recorded instead
         \App\Models\InvBalance::class,
+        \App\Models\UserDevice::class, // device requests / decisions are logged explicitly (UsernameLogin::log)
     ];
 
     /** Fields never shown in history. */
@@ -85,7 +86,10 @@ class HistoryRecorder
     /** Write routes that change nothing (previews) and are never recorded. */
     private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview', 'admin.invoices.email-preview', 'admin.documents.preview', 'admin.sheet-setup.data.sync.test', 'admin.sheet.views.store', 'admin.sheet.views.destroy', 'admin.sheet.preferences.update',
         // two-factor actions write their own entry (App\Services\TwoFactor::log)
-        'admin.profile.two-factor.forget', 'admin.profile.two-factor.codes', 'admin.profile.two-factor.reset', 'admin.staff.two-factor-reset'];
+        'admin.profile.two-factor.forget', 'admin.profile.two-factor.codes', 'admin.profile.two-factor.reset', 'admin.staff.two-factor-reset',
+        // username sign-in actions write their own entry (App\Services\UsernameLogin::log)
+        'admin.staff.login-code.show', 'admin.staff.login-code.regenerate', 'admin.staff.unblock', 'admin.staff.devices.revoke', 'admin.staff.devices.revoke-all',
+        'admin.device-approvals.approve', 'admin.device-approvals.reject'];
 
     /** GET routes that still count as an action worth recording. */
     public const RECORDED_GET_ROUTES = ['admin.bookings.export'];

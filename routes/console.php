@@ -48,8 +48,8 @@ Artisan::command('two-factor:reset {email}', function (string $email, \App\Servi
 })->purpose('Reset one person\'s authenticator app (lost phone)');
 
 // Client Sheet: follow the client's Google Sheet (does nothing until a sheet and the service account key are set up).
-\Illuminate\Support\Facades\Schedule::command('sheet:sync --scheduled')->everyFiveSeconds()->withoutOverlapping(10);   // sub-minute: the cron job must run schedule:run every minute
+\Illuminate\Support\Facades\Schedule::command('sheet:sync --scheduled')->everyMinute()->withoutOverlapping(10)->when(fn () => config('sheet.enabled'));   // once a minute: a shared host kills a schedule:run that stays alive for sub-minute tasks ("Hangup" cron mails)
 // Client Sheet: write what staff changed to the client's Google Sheet (does nothing while the push is off or nothing is waiting: one small query).
-\Illuminate\Support\Facades\Schedule::command('sheet:push --scheduled')->everyFiveSeconds()->withoutOverlapping(10);
+\Illuminate\Support\Facades\Schedule::command('sheet:push --scheduled')->everyMinute()->withoutOverlapping(10)->when(fn () => config('sheet.enabled'));
 // Client Sheet: keep only the newest 500 sync runs of each direction (and their changes) so the history table stays small.
 \Illuminate\Support\Facades\Schedule::command('sheet:prune-history')->cron('0 */5 * * *');   // every 5 hours

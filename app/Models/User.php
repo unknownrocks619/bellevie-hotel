@@ -11,15 +11,17 @@ class User extends Authenticatable
 
     protected $fillable = [
         'name', 'email', 'phone', 'job_title', 'password', 'role', 'permissions', 'avatar', 'is_active', 'last_login_at', 'mail_account_id', 'home_route',
+        'username', 'login_type', 'login_code', 'login_code_set_at', 'blocked_at', 'blocked_reason', 'blocked_by',
     ];
 
     protected $hidden = [
         'password', 'remember_token',
         'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step', 'two_factor_device_key',
+        'login_code',
     ];
 
-    /** Two-factor fields never appear in History (App\Services\HistoryRecorder). */
-    public array $historyHidden = ['two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step', 'two_factor_device_key'];
+    /** Two-factor fields and the username sign-in code never appear in History (App\Services\HistoryRecorder). */
+    public array $historyHidden = ['two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step', 'two_factor_device_key', 'login_code', 'login_code_set_at'];
 
     protected function casts(): array
     {
@@ -32,6 +34,9 @@ class User extends Authenticatable
             'two_factor_secret'         => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at'   => 'datetime',
+            'login_code'                => 'encrypted',
+            'login_code_set_at'         => 'datetime',
+            'blocked_at'                => 'datetime',
         ];
     }
 
@@ -40,10 +45,35 @@ class User extends Authenticatable
         'staff'       => 'Staff',
     ];
 
-    /** May this user enter the admin panel at all? */
+    public const LOGIN_TYPES = ['email' => 'Email', 'username' => 'Username'];
+
+    /** May this user enter the admin panel at all? (deactivated and blocked accounts may not) */
     public function isAdmin(): bool
     {
-        return $this->is_active && in_array($this->role, ['super_admin', 'manager', 'staff'], true);
+        return $this->is_active && $this->blocked_at === null && in_array($this->role, ['super_admin', 'manager', 'staff'], true);
+    }
+
+    /** A staff account that signs in with a username, a 6-digit code and an approved device (App\Services\UsernameLogin). */
+    public function isUsernameAccount(): bool
+    {
+        return $this->login_type === 'username';
+    }
+
+    /** Blocked after a device request was rejected; a super admin unblocks on the Staffs page. */
+    public function isBlocked(): bool
+    {
+        return $this->blocked_at !== null;
+    }
+
+    /** What the person types to sign in: the username, else the email. */
+    public function signInName(): string
+    {
+        return $this->isUsernameAccount() ? (string) $this->username : (string) $this->email;
+    }
+
+    public function devices(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(UserDevice::class);
     }
 
     /** Has set up an authenticator app (App\Services\TwoFactor). */

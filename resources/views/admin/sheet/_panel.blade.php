@@ -15,8 +15,8 @@
 <div class="cs cs-panel">
     <div class="cp-head">
         <div style="min-width:0;">
-            <div class="cs-small cs-muted">{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }} · Room · <a href="{{ route('admin.sheet.rooms.history', $stay->room) }}" style="color:inherit;">history</a></div>
-            <div class="d-flex align-items-center gap-2 flex-wrap"><a href="{{ route('admin.sheet.rooms.history', $stay->room) }}" class="cp-room" style="text-decoration:none;" title="Room history: everyone who has stayed here">{{ $stay->room->number }}</a><span class="cp-name">{{ $stay->guest_name }}</span></div>
+            <div class="cs-small cs-muted">{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }} {{-- --}}@if($canHistory ?? false) · <a href="{{ route('admin.sheet.rooms.history', $stay->room) }}" style="color:inherit;">Room history</a>@endif</div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">@if($canHistory ?? false)<a href="{{ route('admin.sheet.rooms.history', $stay->room) }}" class="cp-room" style="text-decoration:none;" title="Room history: everyone who has stayed here">{{ $stay->room->number }}</a>@else<span class="cp-room">{{ $stay->room->number }}</span>@endif<span class="cp-name">{{ $stay->displayName() }}</span></div>
             <div class="d-flex gap-2 flex-wrap mt-2">
                 <span class="cs-co" style="background:{{ $bg }};color:{{ $fg }};">{{ $stay->company->name ?? 'Individual' }}</span>
                 <span class="cs-pill {{ $st['tone'] === 'grey' ? '' : $st['tone'] }}">{{ $st['label'] }}</span>
@@ -54,7 +54,7 @@
 
     {{-- Charges --}}
     <section class="cp-sec" data-focus="charge">
-        <h3><i class="bi bi-receipt"></i>Restaurant, laundry &amp; other</h3>
+        <h3><i class="bi bi-receipt"></i>Restaurant, laundry &amp; other<span class="cp-n">{{ $stay->charges->count() }}</span></h3>
         @forelse($stay->charges->sortByDesc('charged_on') as $c)
             <div class="cp-line">
                 <span class="cs-pill">{{ Stay::KINDS[$c->kind]['short'] }}</span>
@@ -69,18 +69,19 @@
         @if($canCharge)
         <form method="POST" action="{{ route('admin.sheet.charges.store', $stay) }}" class="cp-form">
             @csrf<input type="hidden" name="_back" value="{{ $back }}">
-            <select name="kind" class="form-select form-select-sm" aria-label="Type">@foreach(Stay::KINDS as $k => $v)<option value="{{ $k }}">{{ $v['label'] }}</option>@endforeach</select>
-            <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm" placeholder="Amount" required aria-label="Amount">
-            <input type="date" name="charged_on" value="{{ today()->toDateString() }}" class="form-control form-control-sm" required aria-label="Date">
-            <input type="text" name="description" class="form-control form-control-sm cp-w" placeholder="What for (optional)" maxlength="200" aria-label="Description">
-            <button class="cs-btn sm gold"><i class="bi bi-plus-lg"></i>Add</button>
+            <div class="cp-add-t">Add a charge</div>
+            <div class="cp-f c4"><label class="cs-l">Type</label><select name="kind" class="form-select">@foreach(Stay::KINDS as $k => $v)<option value="{{ $k }}">{{ $v['label'] }}</option>@endforeach</select></div>
+            <div class="cp-f c4"><label class="cs-l">Amount</label><input type="number" step="0.01" min="0.01" name="amount" class="form-control" placeholder="0.00" required></div>
+            <div class="cp-f c4"><label class="cs-l">Date</label><input type="date" name="charged_on" value="{{ today()->toDateString() }}" class="form-control" required></div>
+            <div class="cp-f c8"><label class="cs-l">What for <span class="cs-muted fw-normal">(optional)</span></label><input type="text" name="description" class="form-control" placeholder="e.g. dinner for two" maxlength="200"></div>
+            <div class="cp-f c4 end"><button class="cs-btn gold w-100 justify-content-center"><i class="bi bi-plus-lg"></i>Add charge</button></div>
         </form>
         @endif
     </section>
 
     {{-- Payments --}}
     <section class="cp-sec" data-focus="payment">
-        <h3><i class="bi bi-cash-coin"></i>Payments</h3>
+        <h3><i class="bi bi-cash-coin"></i>Payments<span class="cp-n">{{ $stay->allocations->count() }}</span></h3>
         @forelse($stay->allocations->sortByDesc(fn ($a) => $a->payment?->paid_on) as $a)
             @php $p = $a->payment; @endphp
             @if($p)
@@ -102,7 +103,7 @@
 
     {{-- Factures --}}
     <section class="cp-sec" data-focus="facture">
-        <h3><i class="bi bi-file-earmark-text"></i>Factures</h3>
+        <h3><i class="bi bi-file-earmark-text"></i>Factures<span class="cp-n">{{ $stay->factures->count() }}</span></h3>
         @forelse($stay->factures as $fa)
             <div class="cp-line">
                 <span class="cs-pill navy">#{{ $fa->number }}</span>
@@ -117,48 +118,84 @@
         @if($canFact)
         <form method="POST" action="{{ route('admin.sheet.factures.store', $stay) }}" class="cp-form">
             @csrf<input type="hidden" name="_back" value="{{ $back }}">
-            <input type="text" name="number" class="form-control form-control-sm" placeholder="Facture no." required maxlength="60" aria-label="Facture number">
-            <input type="number" step="0.01" min="0" name="amount" class="form-control form-control-sm" placeholder="Amount (optional)" aria-label="Amount">
-            <input type="date" name="issued_on" value="{{ today()->toDateString() }}" class="form-control form-control-sm" aria-label="Issued on">
-            <input type="text" name="note" class="form-control form-control-sm cp-w" placeholder="Note, e.g. extra pax from 17/07" maxlength="255" aria-label="Note">
-            <button class="cs-btn sm gold"><i class="bi bi-plus-lg"></i>Add</button>
+            <div class="cp-add-t">Add a facture</div>
+            <div class="cp-f c4"><label class="cs-l">Facture no.</label><input type="text" name="number" class="form-control" required maxlength="60"></div>
+            <div class="cp-f c4"><label class="cs-l">Amount <span class="cs-muted fw-normal">(optional)</span></label><input type="number" step="0.01" min="0" name="amount" class="form-control" placeholder="0.00"></div>
+            <div class="cp-f c4"><label class="cs-l">Issued on</label><input type="date" name="issued_on" value="{{ today()->toDateString() }}" class="form-control"></div>
+            <div class="cp-f c8"><label class="cs-l">Note <span class="cs-muted fw-normal">(optional)</span></label><input type="text" name="note" class="form-control" placeholder="e.g. extra pax from 17/07" maxlength="255"></div>
+            <div class="cp-f c4 end"><button class="cs-btn gold w-100 justify-content-center"><i class="bi bi-plus-lg"></i>Add facture</button></div>
         </form>
         @endif
     </section>
 
+    @if($stay->moves->isNotEmpty())
+    <section class="cp-sec" data-focus="moves">
+        <h3><i class="bi bi-arrow-left-right"></i>Room moves<span class="cp-n">{{ $stay->moves->count() }}</span></h3>
+        @foreach($stay->moves->sortByDesc('id') as $mv)
+            <div class="cp-line" style="align-items:flex-start;">
+                <span class="cp-d">{{ $mv->moved_on->format('d/m') }}</span>
+                <span class="cp-t"><b>{{ $mv->from_label }}</b> <i class="bi bi-arrow-right mx-1"></i> <b>{{ $mv->to_label }}</b><div class="cs-small cs-muted">{{ $mv->reason }} · {{ $mv->user->name ?? 'staff' }}</div></span>
+            </div>
+        @endforeach
+    </section>
+    @endif
+
+    @if($canMove)
+    <section class="cp-sec">
+        <details class="cp-edit" id="cpMove">
+            <summary><i class="bi bi-arrow-left-right"></i>Move to another room<i class="bi bi-chevron-down cp-chev"></i></summary>
+            <form method="POST" action="{{ route('admin.sheet.stays.move', $stay) }}" class="cp-form cp-edit-form" data-move-tree="{{ json_encode($moveTree) }}">
+                @csrf<input type="hidden" name="_back" value="{{ $back }}">
+                <div class="cp-f c12 cs-small cs-muted"><i class="bi bi-info-circle me-1"></i>Currently in <b>{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }} · Room {{ $stay->room->number }}</b>. The stay continues (days, charges and payments stay as they are); the old room is free from the move date.</div>
+                <div class="cp-f c4"><label class="cs-l">Building</label><select name="mv_b" class="form-select" onchange="cpMoveFill(this.form,'b')"><option value="">Choose building…</option>@foreach($moveTree as $mb)<option value="{{ $mb['id'] }}">{{ $mb['name'] }}</option>@endforeach</select></div>
+                <div class="cp-f c4"><label class="cs-l">Floor</label><select name="mv_f" class="form-select" onchange="cpMoveFill(this.form,'f')" disabled><option value="">Choose floor…</option></select></div>
+                <div class="cp-f c4"><label class="cs-l">Room</label><select name="to_room_id" class="form-select" required disabled><option value="">Choose room…</option></select></div>
+                <div class="cp-f c4"><label class="cs-l">Moved on</label><input type="date" name="moved_on" value="{{ today()->toDateString() }}" min="{{ $stay->arrival_date->toDateString() }}" class="form-control" required></div>
+                <div class="cp-f c8"><label class="cs-l">Why is the guest moving?</label><input type="text" name="reason" class="form-control" required minlength="3" maxlength="255" placeholder="e.g. air conditioning broke, guest asked for a quieter room"></div>
+                <div class="cp-f c12"><button class="cs-btn gold" data-confirm="Move {{ $stay->guest_name }} to the chosen room? The old room becomes free."><i class="bi bi-arrow-left-right"></i>Move guest</button></div>
+            </form>
+        </details>
+    </section>
+    @endif
+
     @if($canEdit)
     <section class="cp-sec">
-        <details>
-            <summary><i class="bi bi-pencil"></i>Edit stay details</summary>
-            <form method="POST" action="{{ route('admin.sheet.stays.update', $stay) }}" class="row g-2 mt-1">
+        <details class="cp-edit">
+            <summary><i class="bi bi-pencil"></i>Edit stay details<i class="bi bi-chevron-down cp-chev"></i></summary>
+            <form method="POST" action="{{ route('admin.sheet.stays.update', $stay) }}" class="cp-form cp-edit-form" data-guest-form data-edit="1" data-lookup="{{ route('admin.sheet.guests.lookup') }}" data-except="{{ $stay->guest_id }}">
                 @csrf @method('PUT')<input type="hidden" name="_back" value="{{ $back }}">
-                <div class="col-12"><label class="cs-l">Guest name</label><input name="guest_name" class="form-control form-control-sm" value="{{ $stay->guest_name }}" required maxlength="160"></div>
-                <div class="col-8"><label class="cs-l">Company</label><select name="company_id" class="form-select form-select-sm"><option value="">Individual (no company)</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected($stay->company_id == $c->id)>{{ $c->name }}</option>@endforeach</select></div>
-                <div class="col-4"><label class="cs-l">Guests</label><input type="number" name="pax" min="1" max="20" class="form-control form-control-sm" value="{{ $stay->pax }}" required></div>
-                <div class="col-12"><label class="cs-l">Room</label><select name="room_id" class="form-select form-select-sm">@foreach($rooms as $r)<option value="{{ $r->id }}" @selected($r->id === $stay->room_id)>{{ $r->building->tabLabel() }} · {{ $r->number }}{{ $r->isBlocked() ? ' (blocked)' : '' }}</option>@endforeach</select></div>
-                <div class="col-4"><label class="cs-l">Arrival</label><input type="date" name="arrival_date" class="form-control form-control-sm" value="{{ $stay->arrival_date->toDateString() }}" required></div>
-                <div class="col-4"><label class="cs-l">Planned departure</label><input type="date" name="planned_departure" class="form-control form-control-sm" value="{{ $stay->planned_departure?->toDateString() }}"></div>
-                <div class="col-4"><label class="cs-l">Rate / night</label><input type="number" step="0.01" min="0" name="rate" class="form-control form-control-sm" value="{{ $stay->rate }}" required></div>
-                <div class="col-12"><label class="cs-l">Notes</label><input name="notes" class="form-control form-control-sm" value="{{ $stay->notes }}" maxlength="500"></div>
-                <div class="col-12 cs-small cs-muted">Changing the rate or the dates recalculates the whole stay.</div>
-                <div class="col-12 d-flex justify-content-between">
-                    <button class="cs-btn sm gold">Save changes</button>
-                </div>
+                @include('admin.sheet._guest-fields', ['grid' => 'cp', 'gf' => [
+                    'initials' => $stay->guest_initials, 'name' => old('guest_name', $stay->guest_name),
+                    'email' => \App\Support\Contact::inputValue(old('email'), $stay->guest_email), 'emailPh' => \App\Support\Contact::placeholder($stay->guest_email, 'name@example.com'),
+                    'phone' => \App\Support\Contact::inputValue(old('phone'), $stay->guest_phone), 'phonePh' => \App\Support\Contact::placeholder($stay->guest_phone, '+243 …'),
+                    'requests' => old('special_requests', $stay->special_requests)]])
+                <div class="cp-f c8"><label class="cs-l">Company</label><select name="company_id" class="form-select"><option value="">Individual (no company)</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected($stay->company_id == $c->id)>{{ $c->name }}</option>@endforeach</select></div>
+                <div class="cp-f c4"><label class="cs-l">Guests</label><input type="number" name="pax" min="1" max="20" class="form-control" value="{{ $stay->pax }}" required></div>
+                <div class="cp-f c12"><label class="cs-l">Room</label>
+                    <div class="cp-roomrow"><b>{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }} · Room {{ $stay->room->number }}</b>
+                        @if($canMove)<button type="button" class="cs-btn sm" onclick="var d=document.getElementById('cpMove');d.open=true;d.scrollIntoView({block:'center',behavior:'smooth'});"><i class="bi bi-arrow-left-right"></i>Move to another room</button>@else<span class="cs-small cs-muted">The room is changed with “Move to another room”.</span>@endif
+                    </div></div>
+                <div class="cp-f c4"><label class="cs-l">Arrival</label><input type="date" name="arrival_date" class="form-control" value="{{ $stay->arrival_date->toDateString() }}" required></div>
+                <div class="cp-f c4"><label class="cs-l">Planned departure</label><input type="date" name="planned_departure" class="form-control" value="{{ $stay->planned_departure?->toDateString() }}"></div>
+                <div class="cp-f c4"><label class="cs-l">Rate per night</label><input type="number" step="0.01" min="0" name="rate" class="form-control" value="{{ $stay->rate }}" required></div>
+                <div class="cp-f c12"><label class="cs-l">Notes</label><input name="notes" class="form-control" value="{{ $stay->notes }}" maxlength="500"></div>
+                <div class="cp-f c12 cs-small cs-muted" style="margin-top:-4px;"><i class="bi bi-info-circle me-1"></i>Changing the rate or the dates recalculates the whole stay.</div>
+                <div class="cp-f c12"><button class="cs-btn gold"><i class="bi bi-check-lg"></i>Save changes</button></div>
             </form>
             @canroute('admin.sheet.stays.destroy')
-            <form method="POST" action="{{ route('admin.sheet.stays.destroy', $stay) }}" class="mt-2" data-confirm="Remove the stay of {{ $stay->guest_name }}? Only possible while it has no charges, payments or factures.">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn sm danger"><i class="bi bi-trash"></i>Remove this stay</button></form>
+            <form method="POST" action="{{ route('admin.sheet.stays.destroy', $stay) }}" class="cp-remove" data-confirm="Remove the stay of {{ $stay->guest_name }}? Only possible while it has no charges, payments or factures.">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn sm danger"><i class="bi bi-trash"></i>Remove this stay</button><span class="cs-small cs-muted">Only possible while it has no charges, payments or factures.</span></form>
             @endcanroute
         </details>
     </section>
     @endif
 
     @if($syncWarning && in_array($stay->status, ['reserved', 'in_house'], true))
-    <section class="cp-sec"><div class="cs-small" style="color:#92400E;background:#FFFBF1;border:1px solid #F5D79E;border-radius:9px;padding:9px 11px;"><i class="bi bi-exclamation-triangle me-1"></i>This guest's row was removed from the Google Sheet without check-out information ({{ $syncWarning->raised_at->format('d/m/Y H:i') }})@if($syncWarning->editor_name); the sheet was last edited by {{ $syncWarning->editor_name }}@if($syncWarning->edited_at) at {{ $syncWarning->edited_at->format('H:i') }}@endif @endif. Check them out if they have left.</div></section>
+    <section class="cp-sec cp-plain"><div class="cs-small" style="color:#92400E;background:#FFFBF1;border:1px solid #F5D79E;border-radius:9px;padding:9px 11px;"><i class="bi bi-exclamation-triangle me-1"></i>This guest's row was removed from the Google Sheet without check-out information ({{ $syncWarning->raised_at->format('d/m/Y H:i') }})@if($syncWarning->editor_name); the sheet was last edited by {{ $syncWarning->editor_name }}@if($syncWarning->edited_at) at {{ $syncWarning->edited_at->format('H:i') }}@endif @endif. Check them out if they have left.</div></section>
     @endif
-    @if($syncChanges->isNotEmpty())
+    @if(($canHistory ?? false) && $syncChanges->isNotEmpty())
     <section class="cp-sec">
-        <details>
-            <summary><i class="bi bi-google"></i>Google Sheet history (both directions) <span class="cs-small cs-muted fw-normal">({{ $syncChanges->count() }})</span></summary>
+        <details class="cp-edit">
+            <summary><i class="bi bi-google"></i>Google Sheet history<span class="cp-n">{{ $syncChanges->count() }}</span><i class="bi bi-chevron-down cp-chev"></i></summary>
             @foreach($syncChanges as $c)
                 <div class="cp-line" style="align-items:flex-start;"><span class="cp-d" style="width:74px;">{{ $c->occurred_at->format('d/m H:i') }}</span><span class="cp-t" style="white-space:normal;"><span class="cs-pill {{ $c->tone() }}">{{ $c->label() }}</span> @if($c->field)<b>{{ $c->field }}</b>: {{ $c->old_value === null || $c->old_value === '' ? '–' : $c->old_value }} → {{ $c->new_value === null || $c->new_value === '' ? '–' : $c->new_value }}@else<span class="cs-small cs-muted">{{ $c->message }}</span>@endif @if($c->isPush())<span class="cs-small cs-muted"> · sent to the sheet{{ $c->cell ? ' (' . $c->cell . ')' : '' }}, changed by {{ $c->user_name ?: 'the system' }}</span>@elseif($c->editor_name)<span class="cs-small cs-muted"> · from the sheet, edited by {{ $c->editor_name }}</span>@endif</span></div>
             @endforeach
@@ -167,26 +204,44 @@
     @endif
 </div>
 <style>
-    .cs-panel { padding-bottom:30px; }
-    .cp-head { display:flex; justify-content:space-between; gap:12px; padding:20px 22px 16px; border-bottom:1px solid var(--line); }
-    .cp-room { background:#0D1B2A; color:#fff; border-radius:9px; padding:2px 10px; font-weight:700; font-size:1rem; }
-    .cp-name { font-size:1.15rem; font-weight:700; }
-    .cp-fig { padding:16px 22px; border-bottom:1px solid var(--line); background:#FCFCFD; }
-    .cp-big { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:12px; }
-    .cp-big .l { font-size:.78rem; color:var(--ink2); text-transform:uppercase; letter-spacing:.05em; font-weight:700; } .cp-big .v { font-size:1.7rem; font-weight:700; font-variant-numeric:tabular-nums; }
+    .cs-panel { padding-bottom:36px; }
+    .cp-head { display:flex; justify-content:space-between; gap:12px; padding:22px 28px 18px; border-bottom:1px solid var(--line); }
+    .cp-room, a.cp-room, a.cp-room:hover { background:#0D1B2A; color:#fff !important; border-radius:9px; padding:2px 12px; font-weight:700; font-size:1.05rem; text-decoration:none; }
+    .cp-name { font-size:1.3rem; font-weight:700; }
+    .cp-fig { padding:18px 28px; border-bottom:1px solid var(--line); background:#FCFCFD; }
+    .cp-big { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:14px; }
+    .cp-big .l { font-size:.8rem; color:var(--ink2); text-transform:uppercase; letter-spacing:.05em; font-weight:700; } .cp-big .v { font-size:1.9rem; font-weight:700; font-variant-numeric:tabular-nums; }
     .cp-big.due .v { color:#B91C1C; } .cp-big.paid .v { color:#15803D; } .cp-big.credit .v { color:#1D4ED8; }
-    .cp-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
-    .cp-grid div { background:#fff; border:1px solid var(--line); border-radius:9px; padding:8px 10px; display:flex; flex-direction:column; }
-    .cp-grid span { font-size:.7rem; color:var(--ink3); font-weight:600; } .cp-grid b { font-variant-numeric:tabular-nums; } .cp-grid small { font-size:.68rem; color:var(--ink3); }
-    .cp-actions { padding:14px 22px; border-bottom:1px solid var(--line); display:flex; gap:8px; flex-wrap:wrap; }
-    .cp-sec { padding:16px 22px 4px; } .cp-sec + .cp-sec { border-top:1px solid var(--line); margin-top:8px; }
-    .cp-sec h3 { font-size:.74rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--gold7); margin:0 0 10px; display:flex; gap:7px; align-items:center; }
-    .cp-sec summary { cursor:pointer; font-weight:600; color:var(--ink2); display:flex; gap:7px; align-items:center; margin-bottom:6px; }
-    .cp-line { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px dashed #EEF0F3; font-size:.84rem; }
-    .cp-line .cp-d { color:var(--ink3); width:42px; flex:none; font-variant-numeric:tabular-nums; } .cp-line .cp-t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .cp-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); gap:10px; }
+    .cp-grid div { background:#fff; border:1px solid var(--line); border-radius:10px; padding:9px 12px; display:flex; flex-direction:column; }
+    .cp-grid span { font-size:.72rem; color:var(--ink3); font-weight:600; } .cp-grid b { font-variant-numeric:tabular-nums; font-size:1.02rem; } .cp-grid small { font-size:.7rem; color:var(--ink3); }
+    .cp-actions { padding:16px 28px; border-bottom:1px solid var(--line); display:flex; gap:8px; flex-wrap:wrap; }
+    .cp-sec { --pad:28px; padding:0 var(--pad) 8px; border-top:1px solid var(--line); }
+    .cp-sec h3 { margin:0 calc(var(--pad) * -1) 14px; padding:8px var(--pad); background:#F6F1E1; border-bottom:1px solid #EADFC0; border-left:4px solid var(--gold7); font-family:inherit; font-size:.82rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#0D1B2A; display:flex; gap:8px; align-items:center; }
+    .cp-sec h3 i { color:var(--gold7); font-size:1rem; }
+    .cp-sec h3 .cp-n { margin-left:auto; background:#fff; border:1px solid #EADFC0; color:var(--gold7); border-radius:999px; padding:0 9px; font-size:.72rem; font-weight:700; letter-spacing:0; line-height:20px; }
+    .cp-sec.cp-plain { padding-top:14px; }
+    .cp-line { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px dashed #EEF0F3; font-size:.9rem; }
+    .cp-line .cp-d { color:var(--ink3); width:48px; flex:none; font-variant-numeric:tabular-nums; } .cp-line .cp-t { flex:1; min-width:0; overflow-wrap:anywhere; }
     .cp-line b { font-variant-numeric:tabular-nums; } .cp-line form { margin:0; }
-    .cp-x { border:0; background:none; color:var(--ink3); width:22px; height:22px; border-radius:6px; line-height:1; } .cp-x:hover { background:#FEF2F2; color:#B91C1C; }
-    .cp-form { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 12px; align-items:center; }
-    .cp-form .form-control, .cp-form .form-select { width:auto; flex:1 1 110px; min-width:100px; border-color:var(--line2); }
-    .cp-form .cp-w { flex:2 1 170px; }
+    .cp-x { border:0; background:none; color:var(--ink3); width:26px; height:26px; border-radius:6px; line-height:1; } .cp-x:hover { background:#FEF2F2; color:#B91C1C; }
+    /* forms: labelled 12-column grid in a soft card */
+    .cp-form { display:grid; grid-template-columns:repeat(12,1fr); gap:12px 14px; margin:14px 0 16px; padding:16px; background:#FAFAFB; border:1px solid var(--line); border-radius:12px; align-items:start; }
+    .cp-form .cp-add-t { grid-column:1 / -1; font-weight:700; font-size:.86rem; color:var(--ink2); margin-bottom:-2px; }
+    .cp-f { min-width:0; display:flex; flex-direction:column; gap:5px; }
+    .cp-f.c4 { grid-column:span 4; } .cp-f.c8 { grid-column:span 8; } .cp-f.c12 { grid-column:1 / -1; } .cp-f.end { justify-content:flex-end; align-self:end; }
+    .cp-form .cs-l { margin:0; font-size:.76rem; font-weight:600; color:var(--ink2); }
+    .cp-form .form-control, .cp-form .form-select { border-color:var(--line2); background-color:#fff; height:40px; font-size:.92rem; }
+    .cp-form .cs-btn { height:40px; }
+    /* "Edit stay details" is a section like the others: same band, no inner card, so the fields get the full width */
+    .cp-edit > summary { list-style:none; cursor:pointer; margin:0 calc(var(--pad) * -1) 14px; padding:8px var(--pad); background:#F6F1E1; border-bottom:1px solid #EADFC0; border-left:4px solid var(--gold7); font-size:.82rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#0D1B2A; display:flex; gap:8px; align-items:center; }
+    .cp-edit > summary::-webkit-details-marker { display:none; } .cp-edit > summary > i:first-child { color:var(--gold7); font-size:1rem; }
+    .cp-edit > summary .cp-chev { margin-left:auto; color:var(--gold7); transition:transform .15s; } .cp-edit[open] > summary .cp-chev { transform:rotate(180deg); }
+    .cp-edit > summary .cp-n { margin-left:auto; background:#fff; border:1px solid #EADFC0; color:var(--gold7); border-radius:999px; padding:0 9px; font-size:.72rem; font-weight:700; letter-spacing:0; line-height:20px; } .cp-edit > summary .cp-n + .cp-chev { margin-left:4px; }
+    .cp-edit:not([open]) > summary { margin-bottom:0; border-bottom:0; }
+    .cp-f.c6 { grid-column:span 6; } .cp-roomrow { display:flex; align-items:center; gap:12px; flex-wrap:wrap; min-height:40px; }
+    .cp-edit .cp-edit-form { background:none; border:0; padding:0; margin:0 0 6px; }
+    .cp-remove { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:12px 0 14px; border-top:1px dashed var(--line); margin-top:6px; }
+    .cp-sec details:not(.cp-edit) > summary { cursor:pointer; font-weight:600; color:var(--ink2); display:flex; gap:7px; align-items:center; margin-bottom:8px; }
+    @media (max-width: 600px) { .cp-head, .cp-fig, .cp-actions { padding-left:18px; padding-right:18px; } .cp-sec { --pad:18px; } .cp-f.c4, .cp-f.c6, .cp-f.c8 { grid-column:1 / -1; } }
 </style>

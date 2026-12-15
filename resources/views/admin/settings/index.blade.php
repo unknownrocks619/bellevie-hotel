@@ -736,10 +736,10 @@
                 <div class="modal-header"><h5 class="modal-title" id="mailTestTitle">Send test email</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
                 <div class="modal-body">
                     <label class="form-label" for="mailTestTo">Send the test to <span class="text-danger">*</span></label>
-                    <input type="email" name="to" id="mailTestTo" class="form-control" value="{{ old('to', session('mail_test_to', auth()->user()->email)) }}" required maxlength="255">
+                    <input type="email" name="to" id="mailTestTo" class="form-control" value="{{ old('to', session('mail_test_to', auth()->user()->email ?? '')) }}" required maxlength="255">
                     <div class="d-flex flex-wrap gap-2 mt-2" id="mailTestQuick">
-                        <button type="button" class="btn btn-sm btn-light border" data-to="{{ auth()->user()->email }}"><i class="bi bi-person"></i> Me ({{ auth()->user()->email }})</button>
-                        @if(session('mail_test_to') && strcasecmp(session('mail_test_to'), auth()->user()->email) !== 0)
+                        @if(auth()->user()->email)<button type="button" class="btn btn-sm btn-light border" data-to="{{ auth()->user()->email }}"><i class="bi bi-person"></i> Me ({{ auth()->user()->email }})</button>@endif
+                        @if(session('mail_test_to') && strcasecmp(session('mail_test_to'), (string) auth()->user()->email) !== 0)
                             <button type="button" class="btn btn-sm btn-light border" data-to="{{ session('mail_test_to') }}"><i class="bi bi-clock-history"></i> {{ session('mail_test_to') }}</button>
                         @endif
                     </div>

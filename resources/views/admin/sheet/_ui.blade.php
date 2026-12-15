@@ -30,7 +30,7 @@
 
     /* KPI strip */
     .cs-kpis { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); }
-    .cs-kpis.k5 { grid-template-columns:repeat(5, minmax(0,1fr)); } .cs-kpis.k6 { grid-template-columns:repeat(6, minmax(0,1fr)); }
+    .cs-kpis.k3 { grid-template-columns:repeat(3, minmax(0,1fr)); } .cs-kpis.k5 { grid-template-columns:repeat(5, minmax(0,1fr)); } .cs-kpis.k6 { grid-template-columns:repeat(6, minmax(0,1fr)); }
     .cs-kpi { padding:15px 18px; border-right:1px solid var(--line); display:block; color:inherit; text-decoration:none; }
     .cs-kpi:last-child { border-right:0; }
     .cs-kpi .l { font-size:.76rem; color:var(--ink2); display:flex; align-items:center; gap:6px; }

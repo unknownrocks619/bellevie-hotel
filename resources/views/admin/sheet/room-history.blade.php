@@ -27,7 +27,7 @@
         </div>
         <div class="d-flex gap-2 align-items-center flex-wrap">
             <a href="{{ route('admin.sheet.index', ['restore' => 1]) }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back</a>
-            <a href="{{ route('admin.sheet.rooms.history.csv', [$room] + $keep) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>
+            @canroute('admin.sheet.rooms.history.csv')<a href="{{ route('admin.sheet.rooms.history.csv', [$room] + $keep) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>@endcanroute
         </div>
     </div>
 
@@ -47,6 +47,9 @@
                     <span class="cs-muted">{{ $current['stay']->company->name ?? 'Individual' }} · since {{ $d($current['stay']->arrival_date) }}@if($current['stay']->planned_departure), plans to leave {{ $d($current['stay']->planned_departure) }}@endif</span></div>
             @else
                 <div><span class="cs-pill">Empty</span> <span class="cs-muted">@if($last)since {{ $d($last['stay']->checked_out_on) }}, last guest {{ $last['stay']->guest_name }}@else never used @endif</span></div>
+                @if(!$room->isBlocked() && auth()->user()->canRoute('admin.sheet.stays.store'))
+                    <a href="{{ route('admin.sheet.index', ['building' => $room->building_id, 'checkin' => $room->id]) }}" class="cs-btn gold sm"><i class="bi bi-person-plus"></i>Check in a guest</a>
+                @endif
             @endif
             @if($next)<div><span class="cs-pill blue">Next</span> {{ $next['stay']->guest_name }} <span class="cs-muted">arrives {{ $d($next['stay']->arrival_date) }}</span></div>@endif
         </div>

@@ -65,11 +65,14 @@ Route::get('/sheet', [SheetController::class, 'index'])->name('sheet.index');
 Route::post('/sheet/views', [SheetViewController::class, 'store'])->name('sheet.views.store');
 Route::delete('/sheet/views/{view}', [SheetViewController::class, 'destroy'])->name('sheet.views.destroy');
 Route::get('/sheet/pulse', [SheetController::class, 'pulse'])->name('sheet.pulse');
+Route::post('/sheet/sync', [SyncController::class, 'run'])->name('sheet.sync'); // the Sync icon beside the date
 Route::post('/sheet/preferences', [SheetViewController::class, 'preferences'])->name('sheet.preferences.update');
 Route::get('/sheet/rooms/{room}/history', [RoomHistoryController::class, 'show'])->name('sheet.rooms.history');
 Route::get('/sheet/rooms/{room}/history.csv', [RoomHistoryController::class, 'csv'])->name('sheet.rooms.history.csv');
 Route::get('/sheet/stays/{stay}', [StayController::class, 'show'])->name('sheet.stays.show');
 Route::post('/sheet/rooms/{room}/stays', [StayController::class, 'store'])->name('sheet.stays.store');
+Route::get('/sheet/guests/lookup', [StayController::class, 'guestLookup'])->name('sheet.guests.lookup');
+Route::post('/sheet/stays/{stay}/move', [StayController::class, 'move'])->name('sheet.stays.move');
 Route::put('/sheet/stays/{stay}', [StayController::class, 'update'])->name('sheet.stays.update');
 Route::post('/sheet/stays/{stay}/check-in', [StayController::class, 'checkIn'])->name('sheet.stays.check-in');
 Route::post('/sheet/stays/{stay}/status', [StayController::class, 'setStatus'])->name('sheet.stays.status');

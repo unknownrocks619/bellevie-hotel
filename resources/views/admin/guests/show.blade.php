@@ -15,6 +15,7 @@
                     <div class="col-md-6">
                         <p><strong>Name:</strong> {{ $guest->first_name }} {{ $guest->last_name }}</p>
                         <p><strong>Email:</strong> @contactEmail($guest->email)</p>
+                        <p><strong>Source:</strong> <span class="badge bg-{{ \App\Models\Guest::SOURCE_COLORS[$guest->source] ?? 'secondary' }}">{{ $guest->sourceLabel() }}</span></p>
                         <p><strong>Phone:</strong> {{ \App\Support\Contact::phone($guest->phone) ?? '-' }}</p>
                         <p><strong>Nationality:</strong> {{ $guest->nationality ?? '-' }}</p>
                     </div>

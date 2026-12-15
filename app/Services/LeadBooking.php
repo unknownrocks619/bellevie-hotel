@@ -68,6 +68,7 @@ class LeadBooking
             'first_name' => $parts[0],
             'last_name'  => $parts[1] ?? '',
             'phone'      => $lead->phone,
+            'source'     => 'staff',
         ]);
 
         $notes = $this->notes($lead);

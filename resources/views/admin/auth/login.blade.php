@@ -105,8 +105,8 @@
             @csrf
             
             <div class="mb-3">
-                <label for="email" class="form-label">Email Address</label>
-                <input type="email" class="form-control @error('email') is-invalid @enderror" id="email" name="email" value="{{ old('email') }}" required>
+                <label for="login" class="form-label">Email or username</label>
+                <input type="text" class="form-control @error('email') is-invalid @enderror @error('login') is-invalid @enderror" id="login" name="login" value="{{ old('login', old('email')) }}" required autocomplete="username" autocapitalize="off" spellcheck="false" autofocus>
             </div>
             
             <div class="mb-3">

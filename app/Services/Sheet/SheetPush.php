@@ -6,6 +6,7 @@ use App\Models\Setting;
 use App\Models\Sheet\Building;
 use App\Models\Sheet\PushItem;
 use App\Models\Sheet\Stay;
+use App\Support\PersonName;
 use App\Models\Sheet\Status;
 use App\Models\Sheet\SyncChange;
 use App\Models\Sheet\SyncLink;
@@ -73,7 +74,7 @@ class SheetPush
     /** A sheet is chosen and the key file is in place. */
     public static function ready(): bool
     {
-        return Setting::get('sheet_google_id', '') !== '' && app(GoogleSheetFetcher::class)->configured();
+        return GoogleSheetFetcher::enabled() && Setting::get('sheet_google_id', '') !== '' && app(GoogleSheetFetcher::class)->configured();
     }
 
     // ---------------------------------------------------------------- run
@@ -83,8 +84,15 @@ class SheetPush
      *
      * @throws SyncException when a manual run cannot start
      */
-    public function run(string $trigger, ?int $userId = null): ?SyncRun
+    public function run(string $trigger, ?int $userId = null, bool $takeOver = false): ?SyncRun
     {
+        if (!GoogleSheetFetcher::enabled()) {
+            if ($trigger === 'schedule') {
+                return null;
+            }
+            throw new SyncException(GoogleSheetFetcher::DISABLED);
+        }
+        $takeOver && SheetSync::takeOver();   // Send now: end a stuck run first
         $mode = PushQueue::mode();
         if ($mode === 'off') {
             return null;
@@ -241,6 +249,11 @@ class SheetPush
         };
         $google = app(GoogleSheetFetcher::class);
 
+        if (!GoogleSheetFetcher::enabled()) {
+            $step(false, 'Google Sheet sync', GoogleSheetFetcher::DISABLED);
+
+            return $done();
+        }
         if ($problem = $google->keyProblem()) {
             $step(false, 'Service account key', $problem);
 
@@ -399,7 +412,7 @@ class SheetPush
             return;
         }
         $from = $tab->date($row, 'F');
-        if ($sheetGuest !== $this->norm($guest) || !$from || !$from->isSameDay($arrival)) {
+        if (PersonName::slug($sheetGuest) !== PersonName::slug($guest) || !$from || !$from->isSameDay($arrival)) {
             $this->note($ctx + ['message' => "Room {$room->number} on tab “{$tab->title}” now shows {$sheetGuest} instead of {$guest}, so the row was not cleared."], $items);
 
             return;
@@ -462,7 +475,7 @@ class SheetPush
         }
         $f = fn (string $col) => $tab->raw($row, $col);
 
-        $r->put('B', 'string', $this->norm($stay->guest_name), 'guest', $this->show($f('B')), $this->norm($stay->guest_name));
+        $r->put('B', 'string', $this->norm($stay->displayName()), 'guest', $this->show($f('B')), $this->norm($stay->displayName()));
         if ($r->enabled('pax')) {
             $r->put('D', 'number', (int) $stay->pax, 'pax', $this->show($f('D')), (string) (int) $stay->pax);
         }
@@ -512,7 +525,7 @@ class SheetPush
         $keyDate = Carbon::parse(end($parts))->startOfDay();
         $sheetGuest = $this->norm($tab->text($row, 'B'));
         $from = $tab->date($row, 'F');
-        $sameGuest = $sheetGuest === $this->norm($st['guest'] ?? '') || $sheetGuest === $this->norm($stay->guest_name);
+        $sameGuest = PersonName::slug($sheetGuest) === PersonName::slug($st['guest'] ?? '') || PersonName::slug($sheetGuest) === PersonName::slug($stay->guest_name);
         $sameDay = $from && ($from->isSameDay($keyDate) || $from->isSameDay($stay->arrival_date));
         if (!$sameGuest || !$sameDay) {
             $this->note($r->ctx + ['message' => "Room {$stay->room->number} on tab “{$tab->title}” now shows " . ($sheetGuest !== '' ? $sheetGuest : 'no guest') . ' instead of ' . $stay->guest_name . ', so nothing was sent.'], $r->items);
@@ -534,8 +547,8 @@ class SheetPush
         if ($has('guest')) {
             if (!$r->enabled('name')) {
                 $off('name', 'Guest name');
-            } elseif ($sheetGuest !== $this->norm($stay->guest_name)) {
-                $r->put('B', 'string', $this->norm($stay->guest_name), 'guest', $sheetGuest, $this->norm($stay->guest_name));
+            } elseif (PersonName::slug($sheetGuest) !== PersonName::slug($stay->guest_name)) {
+                $r->put('B', 'string', $this->norm($stay->displayName()), 'guest', $sheetGuest, $this->norm($stay->displayName()));
             }
         }
         if ($has('pax')) {

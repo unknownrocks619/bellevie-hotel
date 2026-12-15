@@ -70,15 +70,15 @@ class SheetExcelDataTest extends TestCase
             $row(1, ['B' => $this->serial('2026-12-14')]),
             $row(2, $head),
             // 5 days (10–14 Dec) × 80 = 400, + resto 50 + laundry 20 − paid 100 = 370
-            $row(3, ['A' => 101, 'B' => 'Mr. ALPHA GUEST', 'C' => 1, 'D' => 2, 'E' => 'ACME LTD', 'F' => $this->serial('2026-12-10'), 'G' => $this->serial('2026-12-14'), 'H' => 80, 'K' => 50, 'L' => 20, 'N' => 100, 'O' => 370, 'P' => 'DUE', 'Q' => 'CONTINUE', 'R' => '8458..8017']),
+            $row(3, ['A' => 101, 'B' => 'Alpha Guest', 'C' => 1, 'D' => 2, 'E' => 'ACME LTD', 'F' => $this->serial('2026-12-10'), 'G' => $this->serial('2026-12-14'), 'H' => 80, 'K' => 50, 'L' => 20, 'N' => 100, 'O' => 370, 'P' => 'DUE', 'Q' => 'CONTINUE', 'R' => '8458..8017']),
             $row(4, ['A' => 102, 'Q' => 'EMPTY']),
             $row(5, ['A' => 103, 'Q' => 'BLOCK', 'R' => 'HOUSE USED']),
-            $row(6, ['A' => 104, 'B' => 'MRS BETA', 'E' => 'INDIVIDUAL', 'F' => $this->serial('2026-12-12'), 'G' => $this->serial('2026-12-14'), 'H' => 100, 'Q' => 'CHECKOUT']),
+            $row(6, ['A' => 104, 'B' => 'Beta', 'E' => 'INDIVIDUAL', 'F' => $this->serial('2026-12-12'), 'G' => $this->serial('2026-12-14'), 'H' => 100, 'Q' => 'CHECKOUT']),
             $row(7, ['B' => 'ROOMS OCCUPIED', 'C' => 2]),
             $row(9, ['A' => 'R.NO.', 'B' => 'CLIENT NAME']),
-            $row(10, ['A' => 201, 'B' => 'Mr. GAMMA', 'D' => 1, 'E' => 'ACME LTD', 'F' => $this->serial('2026-12-14'), 'G' => $this->serial('2026-12-14'), 'H' => 90, 'Q' => 'CHECKIN']),
+            $row(10, ['A' => 201, 'B' => 'Gamma', 'D' => 1, 'E' => 'ACME LTD', 'F' => $this->serial('2026-12-14'), 'G' => $this->serial('2026-12-14'), 'H' => 90, 'Q' => 'CHECKIN']),
             // marked PAID, but nothing typed in PAYMENT: 2 days × 90 = 180 is imported as paid
-            $row(12, ['A' => 202, 'B' => 'Mr. DELTA PAID', 'D' => 1, 'F' => $this->serial('2026-12-13'), 'G' => $this->serial('2026-12-14'), 'H' => 90, 'P' => 'PAID', 'Q' => $word]),
+            $row(12, ['A' => 202, 'B' => 'Delta Paid', 'D' => 1, 'F' => $this->serial('2026-12-13'), 'G' => $this->serial('2026-12-14'), 'H' => 90, 'P' => 'PAID', 'Q' => $word]),
             $row(13, ['B' => 'ROOMS OCCUPIED']),
             // loose notes typed far from the table must never be read
             $row(40, ['A' => 777, 'B' => 'NOT A ROOM', 'T' => 'secret-note']),
@@ -117,7 +117,7 @@ class SheetExcelDataTest extends TestCase
         $this->assertSame('blocked', Room::where('number', '103')->first()->status);
         $this->assertSame('House used', Room::where('number', '103')->first()->block_reason);
 
-        $alpha = Stay::where('guest_name', 'Mr. ALPHA GUEST')->firstOrFail();
+        $alpha = Stay::where('guest_name', 'Alpha Guest')->firstOrFail();
         $this->assertSame('ACME LTD', $alpha->company->name);
         $this->assertSame(2, $alpha->pax);
         $this->assertSame('in_house', $alpha->status);
@@ -127,7 +127,7 @@ class SheetExcelDataTest extends TestCase
         $f = $alpha->figures(Carbon::parse('2026-12-14'));
         $this->assertEquals(370, $f['due']);
 
-        $beta = Stay::where('guest_name', 'MRS BETA')->firstOrFail();
+        $beta = Stay::where('guest_name', 'Beta')->firstOrFail();
         $this->assertNull($beta->company_id, 'INDIVIDUAL is no company');
         $this->assertSame('checked_out', $beta->status);
         $this->assertSame('2026-12-14', $beta->checked_out_on->toDateString());
@@ -141,13 +141,13 @@ class SheetExcelDataTest extends TestCase
     public function test_a_stay_marked_paid_without_a_payment_amount_is_imported_as_paid_in_full(): void
     {
         app(SheetSeeder::class)->seed($this->workbook());
-        $delta = Stay::where('guest_name', 'Mr. DELTA PAID')->firstOrFail();
+        $delta = Stay::where('guest_name', 'Delta Paid')->firstOrFail();
         $f = $delta->figures(Carbon::parse('2026-12-14'));
         $this->assertEquals(180, $f['paid']);
         $this->assertEquals(0, $f['due']);
         $this->assertSame('Excel sheet', Payment::whereHas('allocations', fn ($q) => $q->where('stay_id', $delta->id))->first()->reference);
         // a row with a real payment keeps exactly that amount
-        $this->assertEquals(100, Stay::where('guest_name', 'Mr. ALPHA GUEST')->first()->figures(Carbon::parse('2026-12-14'))['paid']);
+        $this->assertEquals(100, Stay::where('guest_name', 'Alpha Guest')->first()->figures(Carbon::parse('2026-12-14'))['paid']);
     }
 
     public function test_the_preview_reports_counts_and_writes_nothing(): void
@@ -169,7 +169,7 @@ class SheetExcelDataTest extends TestCase
 
         $this->assertSame(1, Building::where('code', 'TB9')->count());
         $this->assertSame(6, Room::whereHas('building', fn ($q) => $q->where('code', 'TB9'))->count());
-        $this->assertSame(4, Stay::count() - Stay::whereNotIn('guest_name', ['Mr. ALPHA GUEST', 'MRS BETA', 'Mr. GAMMA', 'Mr. DELTA PAID'])->count());
+        $this->assertSame(4, Stay::count() - Stay::whereNotIn('guest_name', ['Alpha Guest', 'Beta', 'Gamma', 'Delta Paid'])->count());
         $this->assertSame(0, $second['created']['stay']);
         $this->assertNotEmpty($second['skipped'], 'the guests already in their rooms are reported as skipped');
     }
@@ -185,7 +185,7 @@ class SheetExcelDataTest extends TestCase
 
         app(SheetSeeder::class)->seed($this->workbook());
         // staff add a charge to a loaded guest afterwards, and a guest into a loaded empty room
-        $alpha = Stay::where('guest_name', 'Mr. ALPHA GUEST')->first();
+        $alpha = Stay::where('guest_name', 'Alpha Guest')->first();
         $extra = Charge::create(['stay_id' => $alpha->id, 'kind' => 'other', 'amount' => 5, 'charged_on' => '2026-12-14']);
         $room102 = Room::where('number', '102')->first();
         $newGuest = Stay::create(['room_id' => $room102->id, 'guest_name' => 'Walk In', 'pax' => 1, 'arrival_date' => '2026-12-14', 'status' => 'in_house', 'rate' => 50]);
@@ -199,8 +199,8 @@ class SheetExcelDataTest extends TestCase
         // the loaded guest with a staff-entered charge stays (with the room, floor, building and company it needs); the others go
         $this->assertNotNull(Stay::find($alpha->id));
         $this->assertNotNull(Charge::find($extra->id));
-        $this->assertNull(Stay::where('guest_name', 'MRS BETA')->first());
-        $this->assertNull(Stay::where('guest_name', 'Mr. GAMMA')->first());
+        $this->assertNull(Stay::where('guest_name', 'Beta')->first());
+        $this->assertNull(Stay::where('guest_name', 'Gamma')->first());
         $this->assertSame(0, Facture::whereHas('stay', fn ($q) => $q->where('id', $alpha->id))->count(), 'loaded factures go');
         // the walk-in is staff data; their room is kept
         $this->assertNotNull(Stay::find($newGuest->id));
@@ -225,7 +225,7 @@ class SheetExcelDataTest extends TestCase
     {
         $acme = Company::create(['name' => 'acme ltd', 'invoice_type' => 'individual', 'is_active' => true]);
         app(SheetSeeder::class)->seed($this->workbook());
-        $this->assertSame($acme->id, Stay::where('guest_name', 'Mr. ALPHA GUEST')->first()->company_id);
+        $this->assertSame($acme->id, Stay::where('guest_name', 'Alpha Guest')->first()->company_id);
         app(SheetSeeder::class)->remove();
         $this->assertNotNull(Company::find($acme->id));
     }
@@ -240,8 +240,8 @@ class SheetExcelDataTest extends TestCase
         $before = Company::count();
         $acme = Company::create(['name' => 'Acme  Ltd.', 'invoice_type' => 'individual', 'is_active' => true]);
         $r1 = app(SheetSeeder::class)->seed($this->workbook());
-        $this->assertSame($acme->id, Stay::where('guest_name', 'Mr. ALPHA GUEST')->first()->company_id);
-        $this->assertSame($acme->id, Stay::where('guest_name', 'Mr. GAMMA')->first()->company_id, 'both guests share it');
+        $this->assertSame($acme->id, Stay::where('guest_name', 'Alpha Guest')->first()->company_id);
+        $this->assertSame($acme->id, Stay::where('guest_name', 'Gamma')->first()->company_id, 'both guests share it');
         $this->assertSame($before + 1, Company::count(), 'no second Acme');
         $this->assertSame(0, $r1['created']['company']);
 
@@ -266,7 +266,7 @@ class SheetExcelDataTest extends TestCase
         $existing = Status::create(['kind' => 'room', 'key' => null, 'name' => 'Vip  arrival', 'color' => '#7C3AED', 'is_active' => true, 'sort_order' => 99]);
         app(SheetSeeder::class)->seed($this->workbook('TB9', 'VIP ARRIVAL'));
         $this->assertSame($start + 1, $roomStatuses());
-        $this->assertSame($existing->id, Stay::where('guest_name', 'Mr. DELTA PAID')->first()->status_id);
+        $this->assertSame($existing->id, Stay::where('guest_name', 'Delta Paid')->first()->status_id);
         app(SheetSeeder::class)->remove();
         $this->assertNotNull(Status::find($existing->id), 'a status that was already there is never removed');
         $existing->delete();
@@ -275,7 +275,7 @@ class SheetExcelDataTest extends TestCase
         $r = app(SheetSeeder::class)->seed($this->workbook('TB9', 'VIP ARRIVAL'));
         $this->assertSame($start + 1, $roomStatuses());
         $this->assertSame(1, $r['created']['status']);
-        $this->assertSame('VIP ARRIVAL', Status::find(Stay::where('guest_name', 'Mr. DELTA PAID')->first()->status_id)->name);
+        $this->assertSame('VIP ARRIVAL', Status::find(Stay::where('guest_name', 'Delta Paid')->first()->status_id)->name);
         app(SheetSeeder::class)->remove();
         $this->assertSame($start, $roomStatuses());
     }
@@ -296,7 +296,7 @@ class SheetExcelDataTest extends TestCase
 
         $this->act($u)->delete(route('admin.sheet-setup.data.remove'))->assertRedirect(route('admin.sheet-setup.data.index'));
         $this->assertSame(0, Building::where('code', 'TB9')->count());
-        $this->assertSame(0, Stay::where('guest_name', 'Mr. ALPHA GUEST')->count());
+        $this->assertSame(0, Stay::where('guest_name', 'Alpha Guest')->count());
     }
 
     public function test_a_file_that_is_not_an_excel_workbook_is_refused(): void

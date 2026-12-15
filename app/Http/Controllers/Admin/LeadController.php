@@ -695,6 +695,7 @@ class LeadController extends Controller
                 'last_name'  => $parts[1] ?? '',
                 'phone'      => $lead->phone,
                 'internal_notes' => trim(($lead->position ? $lead->position . ', ' : '') . ($lead->organization ?? '')) ?: null,
+                'source'     => 'staff',
             ]);
             $updates['guest_id'] = $guest->id;
         }

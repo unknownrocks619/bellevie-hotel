@@ -10,8 +10,44 @@ class Guest extends Model
         'first_name', 'last_name', 'email', 'phone', 'nationality', 'id_type',
         'id_number', 'date_of_birth', 'address', 'city', 'country', 'zip_code',
         'vip_status', 'special_requests', 'internal_notes', 'is_blacklisted',
-        'last_stay_at', 'total_stays', 'total_spent'
+        'last_stay_at', 'total_stays', 'total_spent', 'source', 'initials'
     ];
+
+    /** Where the guest came from. */
+    public const SOURCES = ['frontend' => 'Frontend', 'google_sheet' => 'Google Sheet', 'staff' => 'Staff entry'];
+    public const SOURCE_COLORS = ['frontend' => 'info', 'google_sheet' => 'success', 'staff' => 'secondary'];
+
+    public function sourceLabel(): string
+    {
+        return self::SOURCES[$this->source] ?? ucfirst((string) $this->source);
+    }
+
+    /** Names are always stored as "Title Case", whoever typed them (see App\Support\PersonName). */
+    public function setFirstNameAttribute($v): void
+    {
+        $this->attributes['first_name'] = \App\Support\PersonName::titleCase($v);
+    }
+
+    public function setLastNameAttribute($v): void
+    {
+        $this->attributes['last_name'] = \App\Support\PersonName::titleCase($v);
+    }
+
+    public function setInitialsAttribute($v): void
+    {
+        $this->attributes['initials'] = \App\Support\PersonName::initials($v) ?: null;
+    }
+
+    public function setEmailAttribute($v): void
+    {
+        $this->attributes['email'] = $v === null || trim((string) $v) === '' ? null : mb_strtolower(trim($v));
+    }
+
+    /** "Mr Nwanzia Moses Wambua". */
+    public function displayName(): string
+    {
+        return \App\Support\PersonName::display($this->initials, trim($this->first_name . ' ' . $this->last_name));
+    }
 
     protected function casts(): array
     {

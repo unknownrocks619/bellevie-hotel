@@ -23,6 +23,10 @@ class GuestController extends Controller
             });
         }
 
+        if (array_key_exists((string) $request->source, Guest::SOURCES)) {
+            $query->where('source', $request->source);
+        }
+
         if ($request->vip_status) {
             $query->where('vip_status', $request->vip_status);
         }
@@ -36,7 +40,9 @@ class GuestController extends Controller
             'platinum' => Guest::where('vip_status', 'platinum')->count(),
         ];
 
-        return view('admin.guests.index', compact('guests', 'vipCounts'));
+        $sourceCounts = Guest::selectRaw('source, count(*) c')->groupBy('source')->pluck('c', 'source');
+
+        return view('admin.guests.index', compact('guests', 'vipCounts', 'sourceCounts'));
     }
 
     public function show(Guest $guest)
@@ -66,7 +72,7 @@ class GuestController extends Controller
             'is_blacklisted' => 'boolean',
         ]);
 
-        $guest->update($request->all());
+        $guest->update($request->except('source'));   // where a guest came from is not editable
         return redirect()->route('admin.guests.show', $guest)->with('success', 'Guest updated');
     }
 

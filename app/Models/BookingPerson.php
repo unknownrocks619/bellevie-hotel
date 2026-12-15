@@ -15,6 +15,16 @@ class BookingPerson extends Model
 {
     protected $table = 'booking_people';
 
+    public function setFirstNameAttribute($v): void
+    {
+        $this->attributes['first_name'] = \App\Support\PersonName::titleCase($v);
+    }
+
+    public function setLastNameAttribute($v): void
+    {
+        $this->attributes['last_name'] = \App\Support\PersonName::titleCase($v);
+    }
+
     protected $fillable = [
         'booking_id', 'guest_id', 'first_name', 'last_name', 'email', 'phone', 'is_primary',
         'room_id', 'check_in', 'check_out', 'nights', 'price_per_night', 'subtotal', 'adults', 'children', 'sort_order',

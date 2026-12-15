@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 
+    <script>try { if (localStorage.getItem('adminSidebar') === 'hidden') document.documentElement.classList.add('sb-collapsed'); } catch (e) {}</script>
     <style>
         :root {
             --admin-gold: {{ \App\Models\Setting::get('primary_color', '#C9A227') }};
@@ -178,6 +179,17 @@
             color: #666;
             margin: 0.5rem 0 0 0;
         }
+
+        /* Hide / show the menu (desktop). The choice is remembered per browser (localStorage 'adminSidebar'). */
+        .sidebar { transition: transform .2s ease; }
+        .topbar { transition: left .2s ease; }
+        .main-content { transition: margin-left .2s ease; }
+        html.sb-collapsed .sidebar { transform: translateX(-100%); box-shadow: none; }
+        html.sb-collapsed .topbar { left: 0; }
+        html.sb-collapsed .main-content { margin-left: 0; }
+        .sb-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid #e0e0e0; border-radius: 8px; background: #fff; color: #444; flex: none; }
+        .sb-toggle:hover { background: #f5f5f5; color: #000; }
+        .sb-toggle .on { display: none; } html.sb-collapsed .sb-toggle .off { display: none; } html.sb-collapsed .sb-toggle .on { display: inline; }
 
         @media (max-width: 768px) {
             .sidebar {
@@ -461,6 +473,13 @@
         <a href="{{ route('admin.staff.index', ['restore' => 1]) }}"
             class="nav-link {{ request()->routeIs('admin.staff.*') ? 'active' : '' }}">
             <i class="bi bi-person-badge"></i> Staffs
+            @if($__navUser->isSuperAdmin() && ($__blockedStaff = \App\Models\User::whereNotNull('blocked_at')->count()))<span class="badge bg-secondary ms-auto" title="Blocked usernames">{{ $__blockedStaff }}</span>@endif
+        </a>
+        <a href="{{ route('admin.device-approvals.index') }}"
+            class="nav-link {{ request()->routeIs('admin.device-approvals.*') ? 'active' : '' }}" title="Staff signing in from a new computer">
+            <i class="bi bi-pc-display"></i> Device approvals
+            @php $__daCount = \App\Services\UsernameLogin::waitingCount(); @endphp
+            <span class="badge bg-danger ms-auto" data-da-badge @if(!$__daCount) hidden @endif>{{ $__daCount }}</span>
         </a>
         @endif
 
@@ -485,8 +504,8 @@
     </div>
 
     <div class="topbar">
-        <button class="btn btn-sm btn-outline-secondary d-lg-none" id="toggleSidebar">
-            <i class="bi bi-list"></i>
+        <button type="button" class="sb-toggle" id="toggleSidebar" aria-label="Hide or show the menu" title="Hide / show the menu">
+            <i class="bi bi-layout-sidebar-inset off"></i><i class="bi bi-layout-sidebar on"></i>
         </button>
         <h5 class="ms-3 mb-0 text-nowrap">@yield('page-title', 'Dashboard')</h5>
         @include('admin._topnav')
@@ -505,9 +524,18 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <script>
+        // Phones: the menu slides in over the page. Larger screens: it is hidden to give the content the full width, and the choice is remembered.
         $('#toggleSidebar').click(function() {
-            $('#sidebar').toggleClass('show');
+            if (window.matchMedia('(max-width: 768px)').matches) {
+                $('#sidebar').toggleClass('show');
+                return;
+            }
+            var hidden = document.documentElement.classList.toggle('sb-collapsed');
+            try { localStorage.setItem('adminSidebar', hidden ? 'hidden' : 'shown'); } catch (e) {}
+            this.title = hidden ? 'Show the menu' : 'Hide the menu';
+            setTimeout(function() { window.dispatchEvent(new Event('resize')); }, 260);   // tables and charts re-measure
         });
+        if (document.documentElement.classList.contains('sb-collapsed')) document.getElementById('toggleSidebar').title = 'Show the menu';
 
         flatpickr(".datepicker", {
             dateFormat: "Y-m-d"
@@ -541,6 +569,23 @@
 
     {{-- Image picker modal and shared JS — always rendered at body level --}}
     @stack('modals')
+    @if(auth()->check() && auth()->user()->isSuperAdmin())
+    <script>
+    // Waiting device approvals (username accounts): keep the sidebar count fresh.
+    (function () {
+        const badges = document.querySelectorAll('[data-da-badge]');
+        if (!badges.length) return;
+        setInterval(async () => {
+            if (document.hidden) return;
+            try {
+                const r = await fetch(@json(route('admin.device-approvals.count')), {headers: {'Accept': 'application/json'}, credentials: 'same-origin'});
+                const d = await r.json();
+                badges.forEach(b => { b.textContent = d.count; b.hidden = !d.count; });
+            } catch (e) {}
+        }, 30000);
+    })();
+    </script>
+    @endif
     @stack('page_script')
 </body>
 

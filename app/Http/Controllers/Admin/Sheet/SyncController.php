@@ -87,7 +87,8 @@ class SyncController extends Controller
     public function run(Request $request, SheetSync $sync): RedirectResponse
     {
         try {
-            $run = $sync->run('manual', $request->user()->id, $request->boolean('force'));
+            // A person pressed it: force a fresh read and end anything stuck (SheetSync::takeOver).
+            $run = $sync->run('manual', $request->user()->id, $request->boolean('force'), takeOver: true);
         } catch (SyncException $e) {
             return $this->after($request)->with('error', $e->getMessage());
         }

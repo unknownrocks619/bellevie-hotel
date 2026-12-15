@@ -15,7 +15,7 @@ class SheetService
     /** Every stay that appears on the sheet of a day, with what the figures need. */
     public function stays(Carbon $day): Collection
     {
-        return Stay::onSheet($day)->with(['company', 'charges', 'allocations.payment', 'factures'])->get();
+        return Stay::onSheet($day)->with(['company', 'charges', 'allocations.payment', 'factures', 'moves'])->get();
     }
 
     /**
@@ -68,9 +68,13 @@ class SheetService
     public function rowMatches(array $row, string $quick): bool
     {
         $stay = $row['stay'];
+        if ($row['state'] === 'checkout') { // a guest who has left is only listed under Check-out, never as a live row
+            return $quick === 'leaving';
+        }
 
         return match ($quick) {
-            'action'   => in_array($row['state'], ['noshow', 'overdue', 'departing', 'checkin'], true),
+            // needs a person to do something: not arrived, should have left, leaves today, or expected today and not checked in yet
+            'action'   => in_array($row['state'], ['noshow', 'overdue', 'departing', 'expected'], true),
             'owing'    => $row['fig']['due'] > 0.004,
             'leaving'  => in_array($row['state'], ['departing', 'checkout'], true),
             'arriving' => in_array($row['state'], ['checkin', 'expected'], true),
@@ -78,6 +82,30 @@ class SheetService
             'credit'   => $row['fig']['due'] < -0.004,
             default    => true,
         };
+    }
+
+    /**
+     * A guest who checked out on the day looked at has left: the room shows as empty and the guest is listed only under the Check-out
+     * filter (whatever was paid, since sheet guests often have no payment history). Rooms that lose their only row become empty rooms.
+     *
+     * @param array $blocks board() / filter() blocks
+     */
+    public function hideLeft(array $blocks): array
+    {
+        foreach ($blocks as &$block) {
+            $due = 0.0;
+            foreach ($block['rooms'] as &$r) {
+                $r['rows'] = array_values(array_filter($r['rows'], fn (array $row) => $row['state'] !== 'checkout'));
+                foreach ($r['rows'] as $row) {
+                    $due += max(0, $row['fig']['due']);
+                }
+            }
+            unset($r);
+            $block['due'] = round($due, 2);
+        }
+        unset($block);
+
+        return $blocks;
     }
 
     /**
@@ -157,12 +185,18 @@ class SheetService
         $c['all'] = 0;
         foreach ($blocks as $block) {
             foreach ($block['rooms'] as $r) {
-                if (!$r['rows']) {
+                $live = array_values(array_filter($r['rows'], fn (array $row) => $row['state'] !== 'checkout'));
+                foreach ($r['rows'] as $row) {
+                    if ($row['state'] === 'checkout') {
+                        $c['leaving']++;
+                    }
+                }
+                if (!$live) { // empty, or only a guest who has already left
                     $c['all']++;
                     $c['empty'] += $r['room']->isBlocked() ? 0 : 1;
                     continue;
                 }
-                foreach ($r['rows'] as $row) {
+                foreach ($live as $row) {
                     $c['all']++;
                     foreach (array_keys(self::QUICK) as $k) {
                         if ($k !== 'empty' && $this->rowMatches($row, $k)) {

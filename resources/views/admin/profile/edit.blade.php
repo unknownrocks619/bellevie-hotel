@@ -12,8 +12,13 @@
                     <div class="mb-3"><label class="form-label">Full name</label>
                         <input type="text" name="name" class="form-control @error('name') is-invalid @enderror" value="{{ old('name', $user->name) }}" required>
                         @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
-                    <div class="mb-3"><label class="form-label">Email (login)</label>
-                        <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $user->email) }}" required>
+                    @if($user->isUsernameAccount())
+                    <div class="mb-3"><label class="form-label">Username (login)</label>
+                        <input type="text" class="form-control" value="{{ $user->username }}" readonly disabled>
+                        <div class="form-text">Only a super admin can change it.</div></div>
+                    @endif
+                    <div class="mb-3"><label class="form-label">{{ $user->isUsernameAccount() ? 'Contact email (optional)' : 'Email (login)' }}</label>
+                        <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $user->email) }}" @required(!$user->isUsernameAccount())>
                         @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
                     <div class="row">
                         <div class="col-md-6 mb-3"><label class="form-label">Phone</label><input type="text" name="phone" class="form-control" value="{{ old('phone', $user->phone) }}"></div>
@@ -69,6 +74,12 @@
                 </form>
             </div>
         </div>
+        @if($user->isUsernameAccount())
+        <div class="card">
+            <div class="card-header py-3"><i class="bi bi-key me-1" style="color:#C9A227;"></i>Your 6-digit code</div>
+            <div class="card-body small text-muted">You sign in with your username, your password and your 6-digit code. If you forgot the code, ask a super admin. A computer you haven't used before has to be approved by a super admin the first time.</div>
+        </div>
+        @else
         <div class="card">
             <div class="card-header py-3"><i class="bi bi-shield-lock me-1" style="color:#C9A227;"></i>Two-factor sign-in</div>
             <div class="card-body">
@@ -105,6 +116,7 @@
                 @endif
             </div>
         </div>
+        @endif
         <div class="text-muted small">Last login: {{ $user->last_login_at?->format('d M Y, H:i') ?? '—' }}</div>
     </div>
 </div>

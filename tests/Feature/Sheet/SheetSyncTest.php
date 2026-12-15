@@ -135,7 +135,7 @@ class SheetSyncTest extends TestCase
 
     private function stay(string $room, string $guest = null): ?Stay
     {
-        return Stay::whereHas('room', fn ($q) => $q->where('number', $room))->when($guest, fn ($q) => $q->where('guest_name', $guest))->first();
+        return Stay::whereHas('room', fn ($q) => $q->where('number', $room))->when($guest, fn ($q) => $q->where('guest_name', \App\Support\PersonName::titleCase($guest)))->first();
     }
 
     public function test_the_first_sync_creates_rooms_guests_and_their_money_and_writes_the_history(): void
@@ -196,7 +196,7 @@ class SheetSyncTest extends TestCase
 
         $this->assertSame(1, Stay::count());
         $stay->refresh();
-        $this->assertSame('ALPHA GUEST SR', $stay->guest_name);
+        $this->assertSame('Alpha Guest Sr', $stay->guest_name);
         $this->assertSame(3, $stay->pax);
         $this->assertEquals(90, $stay->rate);
         $this->assertSame('BETA SA', $stay->company->name);
@@ -208,7 +208,7 @@ class SheetSyncTest extends TestCase
         $c = SyncChange::where('run_id', $run->id)->where('field', 'resto')->first();
         $this->assertSame(['50.00', '80.00'], [$c->old_value, $c->new_value]);
         $g = SyncChange::where('run_id', $run->id)->where('field', 'guest')->first();
-        $this->assertSame(['ALPHA GUEST', 'ALPHA GUEST SR'], [$g->old_value, $g->new_value]);
+        $this->assertSame(['Alpha Guest', 'Alpha Guest Sr'], [$g->old_value, $g->new_value]);
         $this->assertSame($stay->id, $g->stay_id);
         $this->assertSame(1, Charge::where('stay_id', $stay->id)->where('kind', 'resto')->count());
     }
@@ -226,7 +226,7 @@ class SheetSyncTest extends TestCase
 
         $this->sheet([101 => $this->guest('ALPHA GUEST JR', '2026-12-10', ['K' => 60])]); // now the sheet changes the name
         $this->sync();
-        $this->assertSame('ALPHA GUEST JR', $this->stay('101')->guest_name);
+        $this->assertSame('Alpha Guest Jr', $this->stay('101')->guest_name);
     }
 
     public function test_checking_out_in_the_sheet_checks_out_in_the_system_and_a_later_removed_row_just_empties_the_room(): void
@@ -286,6 +286,24 @@ class SheetSyncTest extends TestCase
         $this->assertSame('2026-12-09', Stay::find($id)->arrival_date->toDateString());
         $this->assertSame(0, SyncWarning::count());
         $this->assertSame(1, SyncChange::where('run_id', $run->id)->where('field', 'arrival')->count());
+    }
+
+    public function test_a_guest_moved_here_and_then_in_the_sheet_stays_one_stay(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST', '2026-12-10', ['K' => 50]), 102 => ['Q' => 'EMPTY']]);
+        $this->sync();
+        $stay = $this->stay('101');
+        $to = Room::whereHas('building', fn ($q) => $q->where('code', 'TB9'))->where('number', '102')->firstOrFail();
+        app(\App\Services\Sheet\StayService::class)->move($stay, $to, \Illuminate\Support\Carbon::parse('2026-12-14'), 'Noise', null);
+
+        // staff then move the row in the sheet too: still the same stay, nothing removed or flagged, no duplicate
+        $this->sheet([101 => ['Q' => 'EMPTY'], 102 => $this->guest('ALPHA GUEST', '2026-12-10', ['K' => 50])]);
+        $this->sync();
+        $this->assertSame(1, Stay::count());
+        $this->assertSame($to->id, Stay::first()->room_id);
+        $this->assertSame($stay->id, Stay::first()->id);
+        $this->assertSame(0, SyncWarning::count());
+        $this->assertSame('in_house', Stay::first()->status);
     }
 
     public function test_the_safety_guard_stops_a_run_that_would_remove_most_guests(): void
@@ -442,7 +460,7 @@ class SheetSyncTest extends TestCase
         $w = SyncWarning::first();
         $viewer = $this->admin('staff', ['sheet.view']);
 
-        $this->act($viewer)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee('removed from the Google Sheet without check-out information')->assertSee('ALPHA GUEST')->assertDontSee('Dealt with');
+        $this->act($viewer)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee('removed from the Google Sheet without check-out information')->assertSee('Alpha Guest')->assertDontSee('Dealt with');
         $this->act($viewer)->post(route('admin.sheet.sync-warnings.resolve', $w))->assertForbidden();
 
         $staff = $this->admin('staff', ['sheet.view', 'sheet.status']);
@@ -509,7 +527,8 @@ class SheetSyncTest extends TestCase
         $extras = \App\Support\Permissions::EXTRAS['sheet_data'];
         $this->assertArrayHasKey('sync', $extras);
         $this->assertArrayHasKey('connect', $extras);
-        $this->assertSame(['sheet_data', 'view'], \App\Support\Permissions::forRoute('admin.sheet-setup.data.sync.index'));
+        $this->assertSame(['sheet_data', 'history'], \App\Support\Permissions::forRoute('admin.sheet-setup.data.sync.index'));
+        $this->assertSame(['sheet', 'sync'], \App\Support\Permissions::forRoute('admin.sheet.sync'));
         $this->assertSame(['sheet_data', 'sync'], \App\Support\Permissions::forRoute('admin.sheet-setup.data.sync.run'));
         $this->assertSame(['sheet_data', 'connect'], \App\Support\Permissions::forRoute('admin.sheet-setup.data.sync.settings'));
         $this->assertSame(['sheet', 'status'], \App\Support\Permissions::forRoute('admin.sheet.sync-warnings.resolve'));
@@ -605,12 +624,52 @@ class SheetSyncTest extends TestCase
         $this->act($u)->get(route('admin.sheet.index'))->assertSee('class="sx-sync-form', false)->assertSee('Sync with the Google Sheet now')->assertSee('Google Sheet synced 3 minutes ago. Click to sync now.');
     }
 
-    public function test_staff_without_the_sync_permission_see_the_status_but_no_button(): void
+    public function test_the_sync_icon_is_only_shown_to_staff_with_the_sync_permission(): void
     {
         $this->room101();
         Setting::set('sheet_sync_checked_at', now()->subMinutes(10)->toDateTimeString(), 'sheet');
         $viewer = $this->admin('staff', ['sheet.view']);
-        $this->act($viewer)->get(route('admin.sheet.index'))->assertSee('Google Sheet synced 10 minutes ago.')->assertDontSee('class="sx-sync-form', false);
+        $this->act($viewer)->get(route('admin.sheet.index'))->assertDontSee('class="sx-sync', false)->assertDontSee('Sync with the Google Sheet now')->assertDontSee('Google Sheet synced 10 minutes ago.');
+        $this->act($viewer)->post(route('admin.sheet.sync'))->assertForbidden();
+
+        $syncer = $this->admin('staff', ['sheet.view', 'sheet.sync']);
+        $this->act($syncer)->get(route('admin.sheet.index'))->assertSee('class="sx-sync-form', false)->assertSee(route('admin.sheet.sync'), false);
+    }
+
+    public function test_pressing_sync_takes_over_a_stuck_run_and_forgets_waiting_periods(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        // a stuck run still holding the lock, a run left "running", and the "wait a minute" / "stopped" markers
+        $stuck = Cache::lock('sheet-sync', 900);
+        $this->assertTrue($stuck->get());
+        $old = SyncRun::create(['trigger' => 'schedule', 'direction' => 'pull', 'status' => 'running', 'started_at' => now()->subMinutes(2)]);
+        Setting::set('sheet_sync_retry_after', now()->addMinutes(5)->toDateTimeString(), 'sheet');
+        Setting::set('sheet_sync_stopped_modified', 'x', 'sheet');
+        try {
+            $this->sync();
+            $this->fail('a plain run must refuse while another holds the lock');
+        } catch (\App\Services\Sheet\SyncException $e) {
+            $this->assertStringContainsString('Another sync is running', $e->getMessage());
+        }
+
+        $u = $this->admin('staff', ['sheet.view', 'sheet.sync']);
+        $this->act($u)->from(route('admin.sheet.index'))->post(route('admin.sheet.sync'), ['back' => 1])->assertSessionHas('success');
+        $this->assertSame('failed', $old->fresh()->status);
+        $this->assertStringContainsString('pressed Sync now', $old->fresh()->message);
+        $this->assertSame('', (string) Setting::get('sheet_sync_retry_after'));
+        $this->assertSame('', (string) Setting::get('sheet_sync_stopped_modified'));
+        $this->assertSame(1, Stay::count());
+        $stuck->release();
+    }
+
+    public function test_pressing_sync_reads_the_sheet_again_even_when_it_looks_unchanged(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->assertNotNull($this->sync());
+        $this->assertNull($this->sync(), 'an unchanged sheet is skipped by a plain run');
+        $run = app(SheetSync::class)->run('manual', null, false, takeOver: true);
+        $this->assertNotNull($run, 'Sync now reads it again');
+        $this->assertSame('ok', $run->status);
     }
 
     public function test_a_failed_sync_turns_the_icon_amber_and_the_tip_says_why(): void
@@ -857,6 +916,53 @@ class SheetSyncTest extends TestCase
         $this->assertSame(3, $this->fetched);
         $this->scheduled();
         $this->assertSame(3, $this->fetched);
+    }
+
+    public function test_synced_guests_are_added_to_the_guest_list_once_with_the_google_sheet_source(): void
+    {
+        $this->sheet([101 => $this->guest('MR JEAN KASONGO'), 102 => $this->guest('Mrs. Ana  Lopez'), 103 => $this->guest('jean   kasongo', '2026-12-11')]);
+        $run = $this->sync();
+
+        $guests = \App\Models\Guest::where('source', 'google_sheet')->orderBy('id')->get();
+        $this->assertSame(['Jean Kasongo', 'Ana Lopez'], $guests->map(fn ($g) => trim($g->first_name . ' ' . $g->last_name))->all(), 'titles dropped, the same name on two rows is one guest');
+        $this->assertSame(['Mr', 'Mrs'], $guests->pluck('initials')->all(), 'the title is kept in its own column');
+        $this->assertSame(['Mr', 'Mrs', 'Mr'], Stay::orderBy('id')->pluck('guest_initials')->all());
+        $this->assertSame([$guests[0]->id, $guests[1]->id, $guests[0]->id], Stay::orderBy('id')->pluck('guest_id')->all(), 'each stay carries the id of its guest');
+        $this->assertSame(['Jean Kasongo', 'Ana Lopez', 'Jean Kasongo'], Stay::orderBy('id')->pluck('guest_name')->all());
+        $this->assertNull($guests[0]->email);
+        $this->assertSame('Google Sheet', $guests[0]->sourceLabel());
+        $this->assertStringContainsString('2 added to the guest list', $run->message);
+
+        // a new sync with a changed sheet adds only the new name; nothing is duplicated
+        $this->sheet([101 => $this->guest('MR JEAN KASONGO'), 102 => $this->guest('Mrs. Ana  Lopez'), 103 => $this->guest('jean   kasongo', '2026-12-11'), 104 => $this->guest('NEW PERSON')]);
+        $this->sync(true);
+        $this->assertSame(3, \App\Models\Guest::where('source', 'google_sheet')->count());
+    }
+
+    public function test_a_website_guest_with_the_same_name_is_not_merged_with_a_sheet_guest(): void
+    {
+        \App\Models\Guest::create(['first_name' => 'Jean', 'last_name' => 'Kasongo', 'email' => 'jean@example.test', 'source' => 'frontend']);
+        $this->sheet([101 => $this->guest('MR JEAN KASONGO')]);
+        $this->sync();
+        $this->assertSame(1, \App\Models\Guest::where('source', 'google_sheet')->count());
+        $this->assertSame(1, \App\Models\Guest::where('source', 'frontend')->count());
+    }
+
+    public function test_the_guest_list_shows_and_filters_by_source(): void
+    {
+        $this->sheet([101 => $this->guest('MR JEAN KASONGO')]);
+        $this->sync();
+        \App\Models\Guest::create(['first_name' => 'Web', 'last_name' => 'Visitor', 'email' => 'web@example.test', 'source' => 'frontend']);
+        \App\Models\Guest::create(['first_name' => 'Desk', 'last_name' => 'Person', 'email' => 'desk@example.test', 'source' => 'staff']);
+        $u = $this->admin();
+
+        $page = $this->act($u)->get(route('admin.guests.index'))->assertOk();
+        $page->assertSee('Google Sheet')->assertSee('Frontend')->assertSee('Staff entry')->assertSee('Jean Kasongo');
+        $only = $this->act($u)->get(route('admin.guests.index', ['source' => 'google_sheet']))->assertOk();
+        $only->assertSee('Jean Kasongo')->assertDontSee('web@example', false)->assertDontSee('Desk Person')->assertDontSee('Web Visitor');
+        $this->act($u)->get(route('admin.guests.show', \App\Models\Guest::where('source', 'google_sheet')->first()))->assertOk()->assertSee('Google Sheet');
+        // two guests with no email are fine (the unique index allows several NULLs)
+        $this->assertSame(0, \App\Models\Guest::whereNotNull('email')->where('source', 'google_sheet')->count());
     }
 
     public function test_a_manual_sync_always_downloads(): void

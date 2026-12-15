@@ -41,18 +41,18 @@ class PushController extends Controller
             $data['mode'] === 'off'     => 'Sending to the Google Sheet is switched off.',
             $data['mode'] === 'preview' => 'Preview is on: changes made from now on are listed in the history as "would be sent". Nothing is written to the sheet.',
             $was === 'on'               => 'The Google Sheet settings were saved.',
-            default                     => 'Sending is on: changes made from now on are written to the Google Sheet within a few seconds.',
+            default                     => 'Sending is on: changes made from now on are written to the Google Sheet within a minute.',
         });
     }
 
-    /** Send what is waiting right now instead of at the next 5-second check. */
+    /** Send what is waiting right now instead of at the next check. */
     public function run(Request $request, SheetPush $push): RedirectResponse
     {
         if (PushQueue::mode() === 'off') {
             return $this->back()->with('error', 'Sending to the Google Sheet is switched off.');
         }
         try {
-            $run = $push->run('manual', $request->user()->id);
+            $run = $push->run('manual', $request->user()->id, takeOver: true);
         } catch (SyncException $e) {
             return $this->back()->with('error', $e->getMessage());
         }

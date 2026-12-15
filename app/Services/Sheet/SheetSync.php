@@ -12,6 +12,7 @@ use App\Models\Sheet\Payment;
 use App\Models\Sheet\PaymentAllocation;
 use App\Models\Sheet\Room;
 use App\Models\Sheet\Stay;
+use App\Support\PersonName;
 use App\Models\Sheet\Status;
 use App\Models\Sheet\SyncChange;
 use App\Models\Sheet\SyncLink;
@@ -44,6 +45,7 @@ class SheetSync
 
     private array $changes = [];
     private array $counts = [];
+    private SheetGuests $guests;
     private array $companies = [];
     private array $statuses = [];
     private array $links = [];
@@ -61,14 +63,25 @@ class SheetSync
     /** Syncing is on when a sheet is chosen, the key file is in place and automatic sync is not switched off. */
     public static function automatic(): bool
     {
-        return Setting::get('sheet_google_id', '') !== '' && Setting::get('sheet_sync_enabled', '1') !== '0' && app(GoogleSheetFetcher::class)->configured();
+        return GoogleSheetFetcher::enabled() && Setting::get('sheet_google_id', '') !== '' && Setting::get('sheet_sync_enabled', '1') !== '0' && app(GoogleSheetFetcher::class)->configured();
     }
 
     /**
+     * $takeOver = a person pressed Sync now: whatever is stuck or slow is ended first (the lock is freed, runs left "running" are closed,
+     * waiting periods and "stopped" markers are cleared) and the sheet is downloaded and read again even if it looks unchanged.
+     * The 30% safety guard still applies unless $force ("Sync anyway").
+     *
      * @return SyncRun|null null when the sheet has not changed since the last sync
      */
-    public function run(string $trigger, ?int $userId = null, bool $force = false): ?SyncRun
+    public function run(string $trigger, ?int $userId = null, bool $force = false, bool $takeOver = false): ?SyncRun
     {
+        if (!GoogleSheetFetcher::enabled()) {
+            if ($trigger === 'schedule') {
+                return null;
+            }
+            throw new SyncException(GoogleSheetFetcher::DISABLED);
+        }
+        $takeOver && self::takeOver();
         $lock = Cache::lock('sheet-sync', 900);
         if (!$lock->get()) {
             throw new SyncException('Another sync is running. Try again in a minute.');
@@ -83,7 +96,8 @@ class SheetSync
         SyncRun::where('status', 'running')->where('started_at', '<', now()->subMinutes(20))->update(['status' => 'failed', 'finished_at' => now(), 'message' => 'The sync was interrupted before it finished.']);
         $this->changes = [];
         $this->editor = null;
-        $this->counts = ['created' => 0, 'updated' => 0, 'checked_out' => 0, 'removed_ok' => 0, 'removed_flagged' => 0, 'restored' => 0, 'skipped' => 0, 'rooms' => 0];
+        $this->counts = ['created' => 0, 'updated' => 0, 'checked_out' => 0, 'removed_ok' => 0, 'removed_flagged' => 0, 'restored' => 0, 'skipped' => 0, 'rooms' => 0, 'guest_list' => 0];
+        $this->guests = new SheetGuests;
         $this->companies = $this->statuses = $this->links = $this->touched = [];
         $path = null;
         HistoryRecorder::$paused = true;
@@ -98,7 +112,7 @@ class SheetSync
             $this->preMeta ??= app(GoogleSheetFetcher::class)->lastEditor($id);
             $path = app(GoogleSheetFetcher::class)->fetch($id, $trigger === 'schedule' ? self::SCHEDULED_LIMIT : null);
             $hash = hash_file('sha256', $path) . '#' . self::LOGIC;
-            if (!$force && Setting::get('sheet_sync_hash') === $hash) {
+            if (!$force && !$takeOver && Setting::get('sheet_sync_hash') === $hash) {
                 // the sheet is the same as last time, so its last editor is too; ask once if we never learned it
                 Setting::get('sheet_last_edited_at', '') === '' && $this->rememberEditor($this->mine(app(GoogleSheetFetcher::class)->lastEditor($id)));
                 // nothing to apply. Recorded as "unchanged"; a streak of checks is one row with a counter, so the list stays readable
@@ -151,6 +165,20 @@ class SheetSync
         }
 
         return $this->run?->fresh();
+    }
+
+    /**
+     * Sync now / Send now pressed by a person: free the lock a stuck or very slow run may still hold, close runs left "running",
+     * and forget the "wait a minute" / "stopped" markers so nothing earlier can hold this run back. An old process that is still
+     * alive cannot release the new owner's lock (locks are owner-checked).
+     */
+    public static function takeOver(): void
+    {
+        Cache::lock('sheet-sync')->forceRelease();
+        SyncRun::where('status', 'running')->update(['status' => 'failed', 'finished_at' => now(), 'message' => 'Stopped because someone pressed Sync now.']);
+        foreach (['sheet_sync_retry_after', 'sheet_sync_stopped_modified', 'sheet_push_retry_after'] as $key) {
+            Setting::set($key, '', 'sheet');
+        }
     }
 
     /**
@@ -246,6 +274,7 @@ class SheetSync
             $c['removed_flagged'] ? "{$c['removed_flagged']} removed without check-out" : null,
             $c['restored'] ? "{$c['restored']} row(s) came back" : null,
             $c['skipped'] ? "{$c['skipped']} not applied" : null,
+            ($c['guest_list'] ?? 0) ? "{$c['guest_list']} added to the guest list" : null,
         ]);
 
         return $parts ? implode(' · ', $parts) : 'Nothing changed in the guest data.';
@@ -293,6 +322,9 @@ class SheetSync
                 }
             }
         }
+
+        // Every stay is also a guest in the CRM guest list (source Google Sheet): link them, adding the ones that are new.
+        $this->counts['guest_list'] = $this->guests->linkStays();
 
         if ($this->touched) {
             SyncLink::whereIn('id', array_unique($this->touched))->update(['last_seen_at' => $now]);
@@ -472,7 +504,7 @@ class SheetSync
         }
         $company = $this->company($s['company'], $ctx);
         $stay = Stay::create([
-            'room_id' => $room->id, 'company_id' => $company?->id, 'guest_name' => $s['guest'], 'pax' => $s['pax'],
+            'room_id' => $room->id, 'company_id' => $company?->id, 'guest_initials' => PersonName::parse($s['guest'])['initials'] ?: null, 'guest_name' => PersonName::parse($s['guest'])['name'], 'pax' => $s['pax'],
             'arrival_date' => $s['from'], 'planned_departure' => null, 'checked_out_on' => $s['out_on'], 'status' => $s['status'],
             'status_id' => $this->statusId($s), 'rate' => $s['rate'],
         ]);
@@ -502,9 +534,12 @@ class SheetSync
             $this->log('updated', $ctx + ['field' => $field, 'old' => (string) $from, 'new' => (string) $to, 'message' => "{$field}: {$from} → {$to}"]);
         };
 
-        if ($changed('guest') && trim($stay->guest_name) !== $snap['guest']) {
-            $note('guest', $stay->guest_name, $snap['guest']);
-            $update['guest_name'] = $snap['guest'];
+        // names are compared without initials and case ("Mr. NWANZIA Moses" = "Nwanzia Moses"); a real change is stored in the standard form
+        if ($changed('guest') && PersonName::slug($stay->guest_name) !== PersonName::slug($snap['guest'])) {
+            $p = PersonName::parse($snap['guest']);
+            $note('guest', $stay->displayName(), PersonName::display($p['initials'], $p['name']));
+            $update['guest_name'] = $p['name'];
+            $update['guest_initials'] = $p['initials'] ?: null;
         }
         if ($changed('pax') && (int) $stay->pax !== $snap['pax']) {
             $note('pax', $stay->pax, $snap['pax']);
@@ -717,7 +752,7 @@ class SheetSync
                 continue;
             }
             foreach ($desired as $newKey => [$b, $r]) {
-                if (isset($this->links[$newKey]) || mb_strtolower(trim($r['stay']['guest'])) !== mb_strtolower(trim($stay->guest_name))) {
+                if (isset($this->links[$newKey]) || PersonName::slug($r['stay']['guest']) !== PersonName::slug($stay->guest_name)) {
                     continue;
                 }
                 $room = Room::query()->where('id', $stay->room_id)->whereRaw('lower(number) = ?', [mb_strtolower($r['number'])])->first();
@@ -729,10 +764,13 @@ class SheetSync
                 } catch (ValidationException) {
                     continue;
                 }
-                $oldDate = $stay->arrival_date->format('d/m/Y');
-                $stay->update(['arrival_date' => $r['stay']['from']]);
-                $this->counts['updated']++;
-                $this->log('updated', ['building' => $b['name'], 'room' => $room->number, 'room_id' => $room->id, 'stay_id' => $stay->id, 'guest' => $stay->guest_name, 'field' => 'arrival', 'old' => $oldDate, 'new' => $r['stay']['from']->format('d/m/Y'), 'message' => "Arrival: {$oldDate} → {$r['stay']['from']->format('d/m/Y')}"]);
+                // Same arrival date = the row was moved to the room the guest was moved to here (Move to another room): only the key changes.
+                if (!$stay->arrival_date->isSameDay($r['stay']['from'])) {
+                    $oldDate = $stay->arrival_date->format('d/m/Y');
+                    $stay->update(['arrival_date' => $r['stay']['from']]);
+                    $this->counts['updated']++;
+                    $this->log('updated', ['building' => $b['name'], 'room' => $room->number, 'room_id' => $room->id, 'stay_id' => $stay->id, 'guest' => $stay->guest_name, 'field' => 'arrival', 'old' => $oldDate, 'new' => $r['stay']['from']->format('d/m/Y'), 'message' => "Arrival: {$oldDate} → {$r['stay']['from']->format('d/m/Y')}"]);
+                }
                 unset($this->links[$key]);
                 $link->update(['key' => $newKey]);
                 $this->links[$newKey] = $link;

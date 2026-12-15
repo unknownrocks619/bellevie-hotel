@@ -30,6 +30,7 @@ class ActivityLog extends Model
         'login'  => ['label' => 'Login',    'color' => '#C9A227', 'icon' => 'bi-box-arrow-in-right'],
         'logout' => ['label' => 'Logout',   'color' => '#6b7280', 'icon' => 'bi-box-arrow-right'],
         'two_factor' => ['label' => 'Two-factor', 'color' => '#0D1B2A', 'icon' => 'bi-shield-lock'],
+        'device_access' => ['label' => 'Device access', 'color' => '#7c3aed', 'icon' => 'bi-pc-display'],
     ];
 
     protected function casts(): array

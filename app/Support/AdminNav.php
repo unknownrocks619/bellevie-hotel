@@ -60,6 +60,7 @@ class AdminNav
             ['admin.settings.index', ['admin.settings.*'], 'bi-gear', 'Settings', 'Settings', true],
             ['admin.history.index', ['admin.history.*'], 'bi-clock-history', 'History', 'Everything staff changed', false, 'history'],
             ['admin.staff.index', ['admin.staff.*'], 'bi-person-badge', 'Staffs', 'Staff accounts and permissions', false, 'super'],
+            ['admin.device-approvals.index', ['admin.device-approvals.*'], 'bi-pc-display', 'Device approvals', 'Staff signing in from a new computer', false, 'super'],
         ],
     ];
 

@@ -64,7 +64,8 @@ class ProfileController extends Controller
         $user = $request->user();
         $data = $request->validate([
             'name'      => 'required|string|max:255',
-            'email'     => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            // A username account keeps an optional contact email; it never becomes a sign-in.
+            'email'     => [$user->isUsernameAccount() ? 'nullable' : 'required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'phone'     => 'nullable|string|max:50',
             'job_title' => 'nullable|string|max:100',
         ]);

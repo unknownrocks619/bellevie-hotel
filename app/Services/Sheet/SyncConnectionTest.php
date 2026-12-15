@@ -32,6 +32,11 @@ class SyncConnectionTest
         };
         $google = app(GoogleSheetFetcher::class);
 
+        if (!GoogleSheetFetcher::enabled()) {
+            $step(false, 'Google Sheet sync', GoogleSheetFetcher::DISABLED);
+
+            return $done();
+        }
         if ($problem = $google->keyProblem()) {
             $step(false, 'Service account key', $problem);
 

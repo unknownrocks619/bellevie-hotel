@@ -3,6 +3,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Models\UserDevice;
+use App\Services\UsernameLogin;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +19,7 @@ class StaffController extends Controller
     public function index(Request $request)
     {
         $staff = User::query()
-            ->when($request->search, fn ($q, $s) => $q->where(fn ($q) => $q->where('name', 'like', "%$s%")->orWhere('email', 'like', "%$s%")))
+            ->when($request->search, fn ($q, $s) => $q->where(fn ($q) => $q->where('name', 'like', "%$s%")->orWhere('email', 'like', "%$s%")->orWhere('username', 'like', "%$s%")))
             ->when($request->status === 'inactive', fn ($q) => $q->where('is_active', false))
             ->when($request->status === 'active', fn ($q) => $q->where('is_active', true))
             ->orderByRaw("role = 'super_admin' desc")->orderBy('name')
@@ -44,6 +46,14 @@ class StaffController extends Controller
 
         $user = User::create($data);
 
+        if ($user->isUsernameAccount()) {
+            $login = app(UsernameLogin::class);
+            $login->setNewCode($user);
+            $login->log($request, 'code_created', "Generated the sign-in code for {$user->name}", $user);
+
+            return redirect()->route('admin.staff.edit', $user)->with('success', "{$user->name} was added with the username “{$user->username}”. Share the password with them securely, and read out their 6-digit code (Sign-in code card).");
+        }
+
         return redirect()->route('admin.staff.index')->with('success', "{$user->name} has been added. Share the password with them securely — they can change it under My Account.");
     }
 
@@ -60,7 +70,9 @@ class StaffController extends Controller
         $data = $this->validated($request, $staff);
         $this->guardSelfAndLastAdmin($request, $staff, $data['role'], $data['is_active']);
 
+        $from = $staff->login_type;
         $staff->update($data);
+        $this->afterTypeChange($request, $staff, $from);
 
         return redirect()->route('admin.staff.index')->with('success', "{$staff->name}'s account and permissions were updated.");
     }
@@ -119,13 +131,92 @@ class StaffController extends Controller
         return back()->with('success', "Two-factor sign-in reset for {$staff->name}. At their next sign-in they'll scan a new QR code.");
     }
 
+    /** Super admin: read the person's 6-digit code out to them. Logged; never put in a page or a flash message. */
+    public function showLoginCode(Request $request, User $staff, UsernameLogin $login)
+    {
+        abort_unless($staff->isUsernameAccount() && $staff->login_code, 404);
+        $login->log($request, 'code_shown', "Looked at the sign-in code of {$staff->name}", $staff);
+
+        return response()->json(['code' => $staff->login_code])->header('Cache-Control', 'no-store, private');
+    }
+
+    /** A new code; the old one stops working at once. Approved devices stay. */
+    public function regenerateLoginCode(Request $request, User $staff, UsernameLogin $login)
+    {
+        abort_unless($staff->isUsernameAccount(), 404);
+        $login->setNewCode($staff);
+        $login->log($request, 'code_regenerated', "Generated a new sign-in code for {$staff->name}", $staff);
+
+        return back()->with('success', "New code made for {$staff->name}. Use “Show code” to read it out; the old code no longer works.");
+    }
+
+    public function unblock(Request $request, User $staff, UsernameLogin $login)
+    {
+        abort_unless($staff->isBlocked(), 404);
+        $login->unblock($request, $staff);
+
+        return back()->with('success', "{$staff->name} can sign in again (a new device still needs approval).");
+    }
+
+    public function revokeDevice(Request $request, User $staff, UserDevice $device, UsernameLogin $login)
+    {
+        abort_unless($device->user_id === $staff->id, 404);
+        abort_unless($device->isApproved(), 422, 'Only an approved device can be revoked.');
+        $login->revoke($request, $device);
+
+        return back()->with('success', "Device revoked. {$staff->name} needs approval again to sign in from it.");
+    }
+
+    public function revokeAllDevices(Request $request, User $staff, UsernameLogin $login)
+    {
+        abort_unless($staff->isUsernameAccount(), 404);
+        $count = $login->revokeAll($request, $staff);
+
+        return back()->with('success', $count ? "$count device(s) revoked for {$staff->name}." : 'There were no approved devices.');
+    }
+
     // ── Internals ───────────────────────────────────────────────
+
+    /** Switching "Sign in with": to username = new code and no authenticator app; to email = no code and no devices. */
+    private function afterTypeChange(Request $request, User $staff, string $from): void
+    {
+        if ($from === $staff->login_type) {
+            return;
+        }
+        $login = app(UsernameLogin::class);
+        if ($staff->isUsernameAccount()) {
+            app(\App\Services\TwoFactor::class)->reset($staff);
+            $login->setNewCode($staff);
+            $login->log($request, 'type_changed', "{$staff->name} now signs in with a username and a 6-digit code", $staff);
+        } else {
+            $staff->forceFill(['login_code' => null, 'login_code_set_at' => null, 'blocked_at' => null, 'blocked_reason' => null, 'blocked_by' => null])->save();
+            $staff->devices()->delete();
+            $login->log($request, 'type_changed', "{$staff->name} now signs in with an email address", $staff);
+        }
+    }
 
     private function validated(Request $request, ?User $staff = null): array
     {
+        // Usernames are stored lowercase; a form without the choice (older callers) means an email account.
+        $request->merge([
+            'login_type' => $request->input('login_type', 'email'),
+            'username'   => $request->filled('username') ? strtolower(trim((string) $request->input('username'))) : null,
+        ]);
+        $byUsername = $request->input('login_type') === 'username';
+        $emailRule = ['email', 'max:255', Rule::unique('users', 'email')->ignore($staff?->id)];
+
         $rules = [
             'name'          => 'required|string|max:255',
-            'email'         => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff?->id)],
+            'login_type'    => ['required', Rule::in(array_keys(User::LOGIN_TYPES)), function ($attr, $value, $fail) use ($request) {
+                if ($value === 'username' && $request->input('role') === 'super_admin') {
+                    $fail('Super admins sign in with an email address.');
+                }
+            }],
+            // A username account may keep an email as a contact address only; it is never a sign-in.
+            'email'         => $byUsername ? array_merge(['nullable'], $emailRule) : array_merge(['required'], $emailRule),
+            'username'      => $byUsername
+                ? ['required', 'regex:/^[a-z0-9._-]{3,30}$/', Rule::unique('users', 'username')->ignore($staff?->id)]
+                : ['nullable'],
             'phone'         => 'nullable|string|max:50',
             'job_title'     => 'nullable|string|max:100',
             'role'          => ['required', Rule::in(array_keys(User::ROLES))],
@@ -139,9 +230,11 @@ class StaffController extends Controller
             $rules['password'] = ['required', 'confirmed', Password::min(8)->letters()->numbers()];
         }
 
-        $data = $request->validate($rules);
+        $data = $request->validate($rules, ['username.regex' => 'Use 3 to 30 letters, numbers, dots, dashes or underscores (no spaces).']);
         $data['is_active'] = $request->boolean('is_active');
         $data['mail_account_id'] = $data['mail_account_id'] ?? null;
+        $data['username'] = $byUsername ? ($data['username'] ?? null) : null;
+        $data['email'] = $data['email'] ?? null;
         $data['home_route'] = $data['home_route'] ?? null;
 
         // A permission set without "view" is meaningless (menus are hidden) — add view automatically

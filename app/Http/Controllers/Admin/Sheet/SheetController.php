@@ -66,7 +66,10 @@ class SheetController extends Controller
         $ui = array_merge(self::UI_DEFAULTS, UserPreference::read($user, self::AREA, 'ui', []) ?: []);
         $blocks = $selected->flatMap(fn ($b) => collect($sheet->board($b, $day, $stays))->map(fn ($blk) => $blk + ['building' => $b]))->all();
         $base = $sheet->filter($blocks, array_diff_key($filters, ['f' => 1]));
-        $visible = $filters['f'] ? $sheet->filter($base, ['f' => $filters['f']]) : $base;
+        // guests who have left are listed only under Check-out (or when someone searches for them); their rooms show as empty
+        $showLeft = $filters['f'] === 'leaving' || $filters['q'] !== '';
+        $visible = $filters['f'] ? $sheet->filter($showLeft ? $base : $sheet->hideLeft($base), ['f' => $filters['f']]) : ($showLeft ? $base : $sheet->hideLeft($base));
+        $blocks = $sheet->hideLeft($blocks);
         $matchIds = collect($visible)->flatMap(fn ($b) => collect($b['rooms'])->pluck('room.id'))->flip();
 
         // "Show empty rooms" off: vacant rooms leave the ledger (blocked rooms stay), unless the person is looking for them
@@ -90,6 +93,7 @@ class SheetController extends Controller
         return view('admin.sheet.index', [
             'day'         => $day,
             'isToday'     => $isToday,
+            'checkinRoom' => $request->query('checkin') ? \App\Models\Sheet\Room::find((int) $request->query('checkin')) : null,   // opened from a room's history page
             'buildings'   => $buildings,
             'building'    => $building,
             'allBuildings' => $all,
@@ -188,7 +192,7 @@ class SheetController extends Controller
 
         $pager = new LengthAwarePaginator(array_slice($entries, ($page - 1) * self::PER_PAGE, self::PER_PAGE), count($entries), self::PER_PAGE, $page, [
             'path'  => route('admin.sheet.index'),
-            'query' => collect($request->query())->except(['page', 'open', 'focus', 'restore'])->all(),
+            'query' => collect($request->query())->except(['page', 'open', 'focus', 'restore', 'checkin'])->all(),
         ]);
 
         return [array_values($out), $pager, $pageOf];
@@ -335,7 +339,7 @@ class SheetController extends Controller
     public function pulse(Request $request)
     {
         $info = self::syncInfo();
-        [$tip, $bad] = self::syncTip($info, $request->user()->canRoute('admin.sheet-setup.data.sync.run'));
+        [$tip, $bad] = self::syncTip($info, $request->user()->canRoute('admin.sheet.sync'));
 
         return response()->json(['token' => self::pulseToken(), 'tip' => $tip, 'bad' => $bad, 'on' => $info['on']])->header('Cache-Control', 'no-store');
     }

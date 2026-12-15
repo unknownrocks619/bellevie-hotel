@@ -4,7 +4,9 @@ namespace App\Services\Sheet;
 
 use App\Models\Sheet\Room;
 use App\Models\Sheet\Stay;
+use App\Models\Sheet\StayMove;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /** Stay lifecycle rules: a room holds one guest at a time (same-day turnover is fine). */
@@ -33,10 +35,12 @@ class StayService
         $planned = !empty($d['planned_departure']) ? Carbon::parse($d['planned_departure'])->startOfDay() : null;
         $this->assertRoomFree($room, $arrival, $planned);
 
-        return Stay::create([
+        // the guest is saved in the guest list first (or an existing guest is chosen), then those details go onto the stay
+        $who = (new SheetGuests)->forForm($d);
+
+        return Stay::create($who + [
             'room_id'           => $room->id,
             'company_id'        => $d['company_id'] ?? null,
-            'guest_name'        => trim($d['guest_name']),
             'pax'               => $d['pax'] ?? 1,
             'arrival_date'      => $arrival,
             'planned_departure' => $planned,
@@ -45,6 +49,46 @@ class StayService
             'status'            => ($d['arrived'] ?? true) ? 'in_house' : 'reserved',
             'created_by'        => $userId,
         ]);
+    }
+
+    /**
+     * Move a guest to another room during the stay: the same stay continues (arrival, days, charges and payments stay as they are),
+     * the old room is free from now on and the new room holds the guest from `$on`. Every move is recorded with its reason.
+     */
+    public function move(Stay $stay, Room $to, Carbon $on, string $reason, ?int $userId): StayMove
+    {
+        $reason = trim($reason);
+        $on = $on->copy()->startOfDay();
+        $fail = fn (string $m) => throw ValidationException::withMessages(['to_room_id' => $m]);
+
+        if (!in_array($stay->status, ['reserved', 'in_house'], true)) {
+            $fail('Only a guest who is reserved or in the house can be moved to another room.');
+        }
+        if ($to->id === $stay->room_id) {
+            $fail('The guest is already in that room.');
+        }
+        if ($on->lt($stay->arrival_date)) {
+            $fail('The move date cannot be before the arrival date (' . $stay->arrival_date->format('d/m/Y') . ').');
+        }
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'Say why the guest is being moved.']);
+        }
+        $planned = $stay->planned_departure && $stay->planned_departure->gt($on) ? $stay->planned_departure : null;   // overdue = still open
+        $this->assertRoomFree($to, $on, $planned, $stay->id);
+
+        $label = fn (Room $r) => $r->building->name . ' · ' . $r->floor->heading() . ' · Room ' . $r->number;
+
+        return DB::transaction(function () use ($stay, $to, $on, $reason, $userId, $label) {
+            $from = $stay->room()->with('building', 'floor')->first();
+            $to->loadMissing('building', 'floor');
+            $stay->update(['room_id' => $to->id]);
+
+            return StayMove::create([
+                'stay_id' => $stay->id, 'from_room_id' => $from->id, 'to_room_id' => $to->id,
+                'from_label' => $label($from), 'to_label' => $label($to),
+                'moved_on' => $on, 'reason' => mb_substr($reason, 0, 255), 'user_id' => $userId,
+            ]);
+        });
     }
 
     public function checkIn(Stay $stay): void

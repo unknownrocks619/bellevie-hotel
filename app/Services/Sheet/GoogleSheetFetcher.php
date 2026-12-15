@@ -47,6 +47,14 @@ class GoogleSheetFetcher
     /** Some shared hosts stall command-line PHP on IPv6 or HTTP/2 while the website is fine: use plain IPv4 + HTTP/1.1. */
     private const NET = ['force_ip_resolve' => 'v4', 'version' => 1.1];
 
+    /** Is the sync allowed to talk to Google on this machine? False on a local computer unless SHEET_SYNC_ENABLED=true. */
+    public static function enabled(): bool
+    {
+        return (bool) config('sheet.enabled');
+    }
+
+    public const DISABLED = 'Google Sheet sync is switched off in the local environment, so nothing is read from or sent to the sheet here. Set SHEET_SYNC_ENABLED=true in .env to turn it on on this computer.';
+
     public function configured(): bool
     {
         return $this->key() !== null;
@@ -166,6 +174,9 @@ class GoogleSheetFetcher
     /** An access token for the service account (cached for ~50 minutes). The Drive read-only scope is the default; writing uses the Sheets scope. */
     public function token(string $scope = self::SCOPE_DRIVE): string
     {
+        if (!self::enabled()) {   // the last line of defence: no path to Google without this
+            throw new SyncException(self::DISABLED);
+        }
         $key = $this->key();
         if (!$key) {
             throw new SyncException('The Google service account key is not set up. Put the path of its JSON file in GOOGLE_SHEETS_CREDENTIALS in .env.');

@@ -22,6 +22,9 @@ class PushQueue
     /** off | preview | on */
     public static function mode(): string
     {
+        if (!\App\Services\Sheet\GoogleSheetFetcher::enabled()) {   // never queue anything for a sheet this machine must not touch
+            return 'off';
+        }
         $m = (string) Setting::get('sheet_push_mode', 'off');
 
         return in_array($m, ['preview', 'on'], true) ? $m : 'off';
@@ -86,7 +89,7 @@ class PushQueue
             $ch = $s->getChanges();
             $old = fn (string $k) => $s->getOriginal($k);
             $date = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('d/m/Y') : null;
-            isset($ch['guest_name']) && self::enqueue($s->id, 'guest', (string) $old('guest_name'), $s->guest_name);
+            (isset($ch['guest_name']) || isset($ch['guest_initials'])) && self::enqueue($s->id, 'guest', trim((string) ($old('guest_initials') ?? $s->guest_initials) . ' ' . (string) ($old('guest_name') ?? $s->guest_name)), $s->displayName());
             isset($ch['pax']) && self::enqueue($s->id, 'pax', (string) $old('pax'), (string) $s->pax);
             isset($ch['rate']) && self::enqueue($s->id, 'rate', (string) $old('rate'), (string) $s->rate);
             isset($ch['arrival_date']) && self::enqueue($s->id, 'arrival', $date($old('arrival_date')), $date($s->arrival_date));

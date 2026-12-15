@@ -12,6 +12,7 @@ use App\Models\Sheet\Status;
 use App\Services\Sheet\StayService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /** A guest in a room: check in, edit, check out, reopen, remove. */
@@ -25,7 +26,7 @@ class StayController extends Controller
     public function show(Request $request, Stay $stay)
     {
         $day = $request->query('date') ? Carbon::parse($request->query('date'))->startOfDay() : today();
-        $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'charges', 'allocations.payment', 'factures']);
+        $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'charges', 'allocations.payment', 'factures']);
 
         return view('admin.sheet._panel', [
             'stay'      => $stay,
@@ -34,9 +35,12 @@ class StayController extends Controller
             'state'     => $stay->state($day),
             'back'      => $request->query('back', route('admin.sheet.index', [], false)),
             'companies' => Company::active()->orderBy('name')->get(['id', 'name']),
-            'rooms'     => Room::with('building', 'floor')->whereHas('building', fn ($q) => $q->where('is_active', true))->get()->sortBy(fn ($r) => $r->building->name . str_pad($r->number, 8, '0', STR_PAD_LEFT)),
+            'moveTree'  => $this->moveTree($stay),
+            'canMove'   => $request->user()->canRoute('admin.sheet.stays.move') && in_array($stay->status, ['reserved', 'in_house'], true),
             'syncWarning' => \App\Models\Sheet\SyncWarning::open()->where('stay_id', $stay->id)->first(),
-            'syncChanges' => \App\Models\Sheet\SyncChange::where('stay_id', $stay->id)->orderByDesc('id')->limit(40)->get(),
+            // The Google Sheet change log needs Daily Sheet → History.
+            'canHistory'  => $canHistory = request()->user()->canRoute('admin.sheet.rooms.history'),
+            'syncChanges' => $canHistory ? \App\Models\Sheet\SyncChange::where('stay_id', $stay->id)->orderByDesc('id')->limit(40)->get() : collect(),
             'methods'   => Payment::methods(),
             'currency'  => Setting::get('currency_symbol', '$'),
         ]);
@@ -45,7 +49,12 @@ class StayController extends Controller
     public function store(Request $request, Room $room)
     {
         $data = $request->validate([
+            'guest_initials'    => ['nullable', 'string', 'max:20'],
             'guest_name'        => ['required', 'string', 'max:160'],
+            'guest_id'          => ['nullable', 'integer', 'exists:guests,id'],
+            'email'             => ['nullable', 'email', 'max:255'],
+            'phone'             => ['nullable', 'string', 'max:40'],
+            'special_requests'  => ['nullable', 'string', 'max:500'],
             'company_id'        => ['nullable', 'exists:companies,id'],
             'pax'               => ['required', 'integer', 'between:1,20'],
             'arrival_date'      => ['required', 'date'],
@@ -68,8 +77,12 @@ class StayController extends Controller
     public function update(Request $request, Stay $stay)
     {
         $data = $request->validate([
-            'room_id'           => ['required', 'exists:cs_rooms,id'],
+            'guest_initials'    => ['nullable', 'string', 'max:20'],
             'guest_name'        => ['required', 'string', 'max:160'],
+            'guest_id'          => ['nullable', 'integer', 'exists:guests,id'],
+            'email'             => ['nullable', 'email', 'max:255'],
+            'phone'             => ['nullable', 'string', 'max:40'],
+            'special_requests'  => ['nullable', 'string', 'max:500'],
             'company_id'        => ['nullable', 'exists:companies,id'],
             'pax'               => ['required', 'integer', 'between:1,20'],
             'arrival_date'      => ['required', 'date'],
@@ -78,8 +91,8 @@ class StayController extends Controller
             'notes'             => ['nullable', 'string', 'max:500'],
         ]);
 
-        $room = Room::findOrFail($data['room_id']);
-        $ends = $stay->checked_out_on ?? ($data['planned_departure'] ? Carbon::parse($data['planned_departure']) : null);
+        $room = $stay->room;   // the room changes only through "Move to another room" (reason and audit trail)
+        $ends = $stay->checked_out_on ?? (($data['planned_departure'] ?? null) ? Carbon::parse($data['planned_departure']) : null);
         try {
             $this->stays->assertRoomFree($room, Carbon::parse($data['arrival_date']), $ends, $stay->id);
         } catch (ValidationException $e) {
@@ -89,18 +102,76 @@ class StayController extends Controller
             return $this->backToSheet($request, $stay)->with('error', 'The arrival date cannot be after the check-out date.');
         }
 
-        $stay->update([
-            'room_id'           => $room->id,
-            'guest_name'        => trim($data['guest_name']),
+        // only this stay changes: the guest list is never edited from here (a chosen existing guest is copied onto the stay)
+        $who = app(\App\Services\Sheet\SheetGuests::class)->forForm($data, $stay);
+
+        $stay->update($who + [
             'company_id'        => $data['company_id'] ?: null,
             'pax'               => $data['pax'],
             'arrival_date'      => $data['arrival_date'],
-            'planned_departure' => $data['planned_departure'] ?: null,
+            'planned_departure' => ($data['planned_departure'] ?? null) ?: null,
             'rate'              => $data['rate'],
             'notes'             => $data['notes'] ?? null,
         ]);
 
         return $this->backToSheet($request, $stay)->with('success', 'Stay saved.');
+    }
+
+    /**
+     * Guests already in the guest list with this email or phone, so staff can use them instead of typing a duplicate.
+     * Emails and phone numbers are masked for staff who may not see them (they are never filled into the form then).
+     */
+    public function guestLookup(Request $request)
+    {
+        $see = \App\Support\Contact::visible();
+        $matches = app(\App\Services\Sheet\SheetGuests::class)->matches($request->query('email'), $request->query('phone'), $request->integer('except') ?: null);
+
+        return response()->json(['see' => $see, 'matches' => $matches->map(function (array $m) use ($see) {
+            $g = $m['guest'];
+
+            return [
+                'id' => $g->id, 'by' => $m['by'], 'source' => $g->sourceLabel(),
+                'initials' => (string) $g->initials, 'name' => trim($g->first_name . ' ' . $g->last_name), 'display' => $g->displayName(),
+                'email' => $see ? (string) $g->email : \App\Support\Contact::email($g->email),
+                'phone' => $see ? (string) $g->phone : \App\Support\Contact::phone($g->phone),
+            ];
+        })->all()]);
+    }
+
+    /** Move the guest to another room during the stay. The reason is required and kept with the move. */
+    public function move(Request $request, Stay $stay)
+    {
+        $data = $request->validate([
+            'to_room_id' => ['required', 'exists:cs_rooms,id'],
+            'moved_on'   => ['required', 'date'],
+            'reason'     => ['required', 'string', 'min:3', 'max:255'],
+        ], ['to_room_id.required' => 'Choose the room the guest is moving to.', 'reason.required' => 'Say why the guest is being moved.', 'reason.min' => 'Say why the guest is being moved.']);
+
+        try {
+            $move = $this->stays->move($stay, Room::with('building', 'floor')->findOrFail($data['to_room_id']), Carbon::parse($data['moved_on']), $data['reason'], $request->user()->id);
+        } catch (ValidationException $e) {
+            return $this->backToSheet($request, $stay)->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return $this->backToSheet($request, $stay)->with('success', "{$stay->guest_name} moved from {$move->from_label} to {$move->to_label}.");
+    }
+
+    /** Buildings → floors → rooms for the move form, with what is in each room today. */
+    private function moveTree(Stay $stay): array
+    {
+        $busy = Stay::whereIn('status', ['reserved', 'in_house'])->where('id', '!=', $stay->id)->pluck('guest_name', 'room_id');
+
+        return \App\Models\Sheet\Building::active()->orderBy('name')->with(['floors' => fn ($q) => $q->orderBy('number'), 'floors.rooms' => fn ($q) => $q->orderByRaw('LENGTH(number), number')])->get()
+            ->map(fn ($b) => [
+                'id' => $b->id, 'name' => $b->name,
+                'floors' => $b->floors->filter(fn ($f) => $f->rooms->isNotEmpty())->map(fn ($f) => [
+                    'id' => $f->id, 'name' => $f->heading(),
+                    'rooms' => $f->rooms->reject(fn ($r) => $r->id === $stay->room_id)->map(fn ($r) => [
+                        'id' => $r->id, 'number' => $r->number,
+                        'note' => $r->isBlocked() ? 'blocked' : (isset($busy[$r->id]) ? 'occupied' : ''),
+                    ])->values()->all(),
+                ])->values()->all(),
+            ])->all();
     }
 
     public function checkIn(Request $request, Stay $stay)

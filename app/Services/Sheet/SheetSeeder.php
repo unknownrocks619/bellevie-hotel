@@ -195,7 +195,8 @@ class SheetSeeder
                     $stay = $mark('stay', Stay::create([
                         'room_id'        => $room->id,
                         'company_id'     => $company?->id,
-                        'guest_name'     => $s['guest'],
+                        'guest_initials' => \App\Support\PersonName::parse($s['guest'])['initials'] ?: null,
+                        'guest_name'     => \App\Support\PersonName::parse($s['guest'])['name'],
                         'pax'            => $s['pax'],
                         'arrival_date'   => $s['from'],
                         'planned_departure' => null,

@@ -52,6 +52,7 @@ class DataController extends Controller
         $fetcher = app(GoogleSheetFetcher::class);
 
         return [
+            'disabled'   => !GoogleSheetFetcher::enabled(),
             'configured' => $fetcher->configured(),
             'email'      => $fetcher->serviceEmail(),
             'sheet'      => Setting::get('sheet_google_id', ''),

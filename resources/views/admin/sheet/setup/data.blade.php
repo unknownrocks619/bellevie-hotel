@@ -28,11 +28,14 @@
             <div class="d-flex gap-2 align-items-center flex-wrap">
                 @if($canConnect)<button type="submit" form="gsForm" formaction="{{ route('admin.sheet-setup.data.sync.test') }}" class="cs-btn sm"><i class="bi bi-plug"></i>Test connection</button>@endif
                 @if($canSync)<form method="POST" action="{{ route('admin.sheet-setup.data.sync.run') }}" class="m-0">@csrf<button class="cs-btn sm gold"><i class="bi bi-arrow-repeat"></i>Sync now</button></form>@endif
-                <a href="{{ route('admin.sheet-setup.data.sync.index') }}" class="cs-small">History of every change <i class="bi bi-arrow-right"></i></a>
+                @canroute('admin.sheet-setup.data.sync.index')<a href="{{ route('admin.sheet-setup.data.sync.index') }}" class="cs-small">History of every change <i class="bi bi-arrow-right"></i></a>@endcanroute
             </div>
         </div>
         <div class="cs-b">
-            <div class="cs-small cs-muted mb-3">Follow the client's own Google Sheet: every few seconds (and on <b>Sync now</b>) changes made in the sheet are applied here. Rows that disappear after a check-out just empty the room; a row removed <i>without</i> check-out information raises a warning on the Daily Sheet and the guest stays where they are.</div>
+            <div class="cs-small cs-muted mb-3">Follow the client's own Google Sheet: every minute (and on <b>Sync now</b>) changes made in the sheet are applied here. Rows that disappear after a check-out just empty the room; a row removed <i>without</i> check-out information raises a warning on the Daily Sheet and the guest stays where they are.</div>
+            @if($google['disabled'])
+                <div class="alert alert-warning py-2 small mb-3"><i class="bi bi-slash-circle me-1"></i>{{ \App\Services\Sheet\GoogleSheetFetcher::DISABLED }}</div>
+            @endif
             @if(!$google['configured'])
                 <div class="cs-small mb-3" style="color:#B45309;"><i class="bi bi-key me-1"></i>The Google service account key is not set up on the server yet. Put the path of its JSON file in <code>GOOGLE_SHEETS_CREDENTIALS</code> in <code>.env</code> (outside the web folder), then share the sheet with that account as Viewer.</div>
             @else
@@ -43,7 +46,7 @@
             <form method="POST" id="gsForm" action="{{ route('admin.sheet-setup.data.sync.settings') }}" class="d-flex gap-2 flex-wrap align-items-end mb-3">
                 @csrf
                 <div style="flex:1 1 360px;"><label class="cs-l">Google Sheet address</label><input name="sheet" value="{{ old('sheet', $google['sheet'] ? 'https://docs.google.com/spreadsheets/d/' . $google['sheet'] . '/edit' : '') }}" class="form-control" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
-                <label class="d-flex gap-2 align-items-center mb-2" style="cursor:pointer;"><input type="checkbox" name="automatic" value="1" @checked($google['automatic'])>Sync automatically (checks every 5 seconds)</label>
+                <label class="d-flex gap-2 align-items-center mb-2" style="cursor:pointer;"><input type="checkbox" name="automatic" value="1" @checked($google['automatic'])>Sync automatically (checks every minute)</label>
                 <button class="cs-btn dark">Save</button>
             </form>
             @elseif($google['sheet'])
@@ -86,7 +89,7 @@
         $pushModes = [
             'off'     => ['Off', 'Nothing is sent. Changes made here stay here.', 'bi-slash-circle'],
             'preview' => ['Preview', 'Changes are listed in the history as "would be sent", exactly which cell and value. Nothing is written to the sheet. Start here.', 'bi-eye'],
-            'on'      => ['On', 'Changes are written to the Google Sheet within a few seconds, in the background. Needs the account to be an Editor of the sheet.', 'bi-send-check'],
+            'on'      => ['On', 'Changes are written to the Google Sheet within a minute, in the background. Needs the account to be an Editor of the sheet.', 'bi-send-check'],
         ];
         $pl = $push['last'];
     @endphp
@@ -95,7 +98,7 @@
             <div class="d-flex gap-2 align-items-center flex-wrap">
                 @if($canPushSet)<button type="submit" form="pushTest" class="cs-btn sm"><i class="bi bi-plug"></i>Test sending</button>@endif
                 @if($canPushRun && $push['mode'] !== 'off')<form method="POST" action="{{ route('admin.sheet-setup.data.push.run') }}" class="m-0">@csrf<button class="cs-btn sm gold"><i class="bi bi-send"></i>Send now</button></form>@endif
-                <a href="{{ route('admin.sheet-setup.data.sync.index', ['direction' => 'push']) }}" class="cs-small">What was sent <i class="bi bi-arrow-right"></i></a>
+                @canroute('admin.sheet-setup.data.sync.index')<a href="{{ route('admin.sheet-setup.data.sync.index', ['direction' => 'push']) }}" class="cs-small">What was sent <i class="bi bi-arrow-right"></i></a>@endcanroute
             </div>
         </div>
         <div class="cs-b">

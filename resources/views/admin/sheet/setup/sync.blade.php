@@ -59,7 +59,7 @@
                 <tr>
                     <td style="white-space:nowrap;">{{ $c->occurred_at->format('d/m/Y H:i') }}</td>
                     <td><span class="cs-pill {{ $c->tone() }}">{{ $c->label() }}</span><div class="cs-small cs-muted">{{ $c->isPush() ? 'to the sheet' : 'from the sheet' }}</div></td>
-                    <td style="white-space:nowrap;">@if($c->room_id)<a href="{{ route('admin.sheet.rooms.history', $c->room_id) }}" style="color:inherit;">{{ $c->room }}</a>@else{{ $fmt($c->room) }}@endif<div class="cs-small cs-muted">{{ $c->building }}</div></td>
+                    <td style="white-space:nowrap;">@if($c->room_id && auth()->user()->canRoute('admin.sheet.rooms.history'))<a href="{{ route('admin.sheet.rooms.history', $c->room_id) }}" style="color:inherit;">{{ $c->room }}</a>@else{{ $fmt($c->room) }}@endif<div class="cs-small cs-muted">{{ $c->building }}</div></td>
                     <td>@if($c->stay_id)<a href="{{ route('admin.sheet.index', ['open' => $c->stay_id]) }}" style="color:inherit;">{{ $fmt($c->guest) }}</a>@else{{ $fmt($c->guest) }}@endif</td>
                     <td>{{ $fmt($c->field) }}@if($c->cell)<div class="cs-small cs-muted">{{ $c->cell }}</div>@endif</td>
                     <td>{{ $fmt($c->old_value) }}</td>

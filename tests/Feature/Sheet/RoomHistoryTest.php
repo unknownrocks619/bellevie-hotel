@@ -153,14 +153,38 @@ class RoomHistoryTest extends TestCase
         $this->assertStringContainsString('Guest,Company', $body);
     }
 
-    public function test_it_needs_the_daily_sheet_view_permission_and_links_from_the_sheet(): void
+    public function test_it_needs_the_daily_sheet_history_permission_and_links_from_the_sheet(): void
     {
         $w = $this->fixture();
-        $this->act($this->admin('staff', []))->get(route('admin.sheet.rooms.history', $w['room']))->assertForbidden();
+        $url = route('admin.sheet.rooms.history', $w['room']);
+        $this->act($this->admin('staff', []))->get($url)->assertForbidden();
+
+        // View alone: the sheet works, but no history link, no history page and no Google Sheet change log on a guest
         $viewer = $this->admin('staff', ['sheet.view']);
-        $this->act($viewer)->get(route('admin.sheet.rooms.history', $w['room']))->assertOk();
-        $this->act($viewer)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee(route('admin.sheet.rooms.history', $w['room']), false);
-        $this->act($viewer)->get(route('admin.sheet.stays.show', $w['now']))->assertSee(route('admin.sheet.rooms.history', $w['room']), false);
+        $this->act($viewer)->get($url)->assertForbidden();
+        $this->act($viewer)->get(route('admin.sheet.rooms.history.csv', $w['room']))->assertForbidden();
+        $this->act($viewer)->get(route('admin.sheet.index', ['building' => 'all']))->assertOk()->assertDontSee($url, false);
+        $this->act($viewer)->get(route('admin.sheet.stays.show', $w['now']))->assertOk()->assertDontSee($url, false)->assertDontSee('Google Sheet history');
+
+        $reader = $this->admin('staff', ['sheet.view', 'sheet.history']);
+        $this->act($reader)->get($url)->assertOk()->assertDontSee(route('admin.sheet.rooms.history.csv', $w['room']), false);
+        $this->act($reader)->get(route('admin.sheet.rooms.history.csv', $w['room']))->assertForbidden();   // the CSV is its own permission
+        $exporter = $this->admin('staff', ['sheet.view', 'sheet.history', 'sheet.history_export']);
+        $this->act($exporter)->get($url)->assertOk()->assertSee(route('admin.sheet.rooms.history.csv', $w['room']), false);
+        $this->act($exporter)->get(route('admin.sheet.rooms.history.csv', $w['room']))->assertOk();
+        $this->act($reader)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee($url, false);
+        $this->act($reader)->get(route('admin.sheet.stays.show', $w['now']))->assertSee($url, false);
+    }
+
+    public function test_the_google_sheet_change_log_needs_excel_data_history(): void
+    {
+        $viewer = $this->admin('staff', ['sheet_data.view']);
+        $this->act($viewer)->get(route('admin.sheet-setup.data.index'))->assertOk()->assertDontSee(route('admin.sheet-setup.data.sync.index'), false);
+        $this->act($viewer)->get(route('admin.sheet-setup.data.sync.index'))->assertForbidden();
+        $this->act($viewer)->get(route('admin.sheet-setup.data.sync.csv'))->assertForbidden();
+
+        $reader = $this->admin('staff', ['sheet_data.view', 'sheet_data.history']);
+        $this->act($reader)->get(route('admin.sheet-setup.data.sync.index'))->assertOk();
     }
 
     public function test_an_empty_room_says_nobody_has_stayed(): void

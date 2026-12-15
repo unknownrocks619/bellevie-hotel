@@ -47,7 +47,8 @@ class TwoFactor
 
     public function required(?User $user): bool
     {
-        return $user !== null && $this->enabled() && $user->isAdmin();
+        // Username accounts use their 6-digit code + approved device instead (App\Services\UsernameLogin).
+        return $user !== null && $this->enabled() && $user->isAdmin() && !$user->isUsernameAccount();
     }
 
     public function passed(Request $request, User $user): bool

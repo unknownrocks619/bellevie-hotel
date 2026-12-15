@@ -92,6 +92,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/setup', 'confirm')->middleware('throttle:10,1')->name('confirm');
         Route::get('/recovery-codes', 'codes')->name('codes');
     });
+    // Username accounts: the 6-digit code and the "waiting for device approval" page (App\Services\UsernameLogin)
+    Route::controller(\App\Http\Controllers\Admin\LoginCodeController::class)->prefix('sign-in')->name('login-code.')->group(function () {
+        Route::get('/code', 'show')->name('show');
+        Route::post('/code', 'verify')->middleware('throttle:10,1')->name('verify');
+        Route::get('/waiting', 'wait')->name('wait');
+        Route::get('/waiting/status', 'status')->middleware('throttle:60,1')->name('status');
+        Route::post('/waiting/retry', 'retry')->middleware('throttle:10,1')->name('retry');
+    });
     // Every route below is checked against the staff member's permissions (App\Support\Permissions)
     Route::middleware(['admin.auth', 'admin.permission', 'admin.history', 'admin.prefs'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
@@ -106,6 +114,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/staff/{staff}/reset-password', [StaffController::class, 'resetPassword'])->name('staff.reset-password');
         Route::post('/staff/{staff}/toggle', [StaffController::class, 'toggle'])->name('staff.toggle');
         Route::post('/staff/{staff}/two-factor-reset', [StaffController::class, 'resetTwoFactor'])->name('staff.two-factor-reset');
+        Route::post('/staff/{staff}/login-code/show', [StaffController::class, 'showLoginCode'])->name('staff.login-code.show');
+        Route::post('/staff/{staff}/login-code/regenerate', [StaffController::class, 'regenerateLoginCode'])->name('staff.login-code.regenerate');
+        Route::post('/staff/{staff}/unblock', [StaffController::class, 'unblock'])->name('staff.unblock');
+        Route::post('/staff/{staff}/devices/revoke-all', [StaffController::class, 'revokeAllDevices'])->name('staff.devices.revoke-all');
+        Route::post('/staff/{staff}/devices/{device}/revoke', [StaffController::class, 'revokeDevice'])->name('staff.devices.revoke');
+        // Device approvals for username accounts (super admin only)
+        Route::get('/device-approvals', [\App\Http\Controllers\Admin\DeviceApprovalController::class, 'index'])->name('device-approvals.index');
+        Route::get('/device-approvals/count', [\App\Http\Controllers\Admin\DeviceApprovalController::class, 'count'])->name('device-approvals.count');
+        Route::post('/device-approvals/{device}/approve', [\App\Http\Controllers\Admin\DeviceApprovalController::class, 'approve'])->name('device-approvals.approve');
+        Route::post('/device-approvals/{device}/reject', [\App\Http\Controllers\Admin\DeviceApprovalController::class, 'reject'])->name('device-approvals.reject');
         Route::resource('/staff', StaffController::class)->except('show')->parameters(['staff' => 'staff']);
         Route::resource('/room-types', RoomTypeController::class);
         Route::resource('/rooms', RoomAdminController::class);

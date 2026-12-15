@@ -42,11 +42,17 @@ class Permissions
             'payment_refund' => ['label' => 'Mark refunded',         'hint' => 'Mark a booking\'s payment as refunded, or clear it.'],
         ],
         'sheet' => [
-            'status'         => ['label' => 'Change room status',        'hint' => 'Check guests in and out, undo a check-out, and set a status label from the Rooms status menu on a row.'],
+            'status'         => ['label' => 'Change room status',        'hint' => 'For a guest already on the sheet: check in, check out, undo a check-out, and set a status label from the Rooms status menu. Checking a NEW guest into a room is the Create button above.'],
             'charges'        => ['label' => 'Add and remove charges',    'hint' => 'Add or remove restaurant, laundry and other charges on a guest.'],
             'factures'       => ['label' => 'Add and remove factures',   'hint' => 'Add or remove the official receipt (facture) numbers against a guest.'],
             'payments'       => ['label' => 'Record payments',           'hint' => 'Record money received against a guest (with its proof), and open the proofs.'],
             'payment_delete' => ['label' => 'Delete payments',           'hint' => 'Remove a guest payment that was recorded by mistake.'],
+            'move'           => ['label' => 'Move a guest to another room', 'hint' => 'Move a guest who is staying to another room, in any building or floor. The stay continues; the old room becomes free and the reason is kept.'],
+            'history_export' => ['label' => 'Download room history (CSV)', 'hint' => 'The CSV button on a room\'s history page (the page itself needs History).'],
+            'kpi_rooms'      => ['label' => 'See the room counts',       'hint' => 'The strip at the top of the sheet: rooms occupied, check-ins and check-outs.'],
+            'map_amounts'    => ['label' => 'See amounts on the floor map', 'hint' => 'The amount still due shown on each room of the floor map (and in its tooltip). Without this the map shows only the room status.'],
+            'kpi_money'      => ['label' => 'See billed, paid and due',  'hint' => 'The totals at the top of the sheet: billed, paid and still due. Without this the money totals are not shown.'],
+            'sync'           => ['label' => 'Use the Sync icon',         'hint' => 'Show the Sync icon beside the date. Pressing it re-reads the Google Sheet right now and ends any sync that is stuck. Without this the icon is not shown.'],
         ],
         'sheet_companies' => [
             'payments'       => ['label' => 'Record company payments',   'hint' => 'Record one payment from a company and spread it over its stays, and open the proofs.'],
@@ -143,11 +149,11 @@ class Permissions
             'invoices'   => ['label' => 'Invoices', 'hint' => 'Every invoice (internal, Normalisée, collated), its insights and the collate action', 'actions' => ['view', 'delete'], 'routes' => ['admin.invoices.']],
         ],
         'Client Sheet' => [
-            'sheet'           => ['label' => 'Daily Sheet',          'hint' => 'Who is in which room: check guests in, edit stays, remove them', 'actions' => self::CRUD, 'routes' => ['admin.sheet.']],
+            'sheet'           => ['label' => 'Daily Sheet',          'hint' => 'Who is in which room. Create = check a new guest into a room (the Check in button); Edit = change a stay\'s details; Delete = remove a stay', 'history_hint' => 'also opens Room history (everyone who stayed in a room) and the Google Sheet changes shown on a guest and a room', 'actions' => self::CRUD, 'routes' => ['admin.sheet.']],
             'sheet_companies' => ['label' => 'Company Statements',   'hint' => 'What each company owes, its statement, and settling it', 'actions' => ['view'], 'routes' => ['admin.sheet.companies.']],
             'sheet_setup'     => ['label' => 'Buildings & Rooms',    'hint' => 'Buildings, floors, rooms and room tags used by the Daily Sheet', 'actions' => self::CRUD, 'routes' => ['admin.sheet-setup.buildings.index', 'admin.sheet-setup.']],
             'sheet_statuses'  => ['label' => 'Sheet Statuses',       'hint' => 'Names and colours of the room and payment statuses (rows are tinted by them)', 'actions' => self::CRUD, 'routes' => ['admin.sheet-setup.statuses.']],
-            'sheet_data'      => ['label' => 'Excel Data',           'hint' => 'Load the client\'s Excel workbook, follow their Google Sheet, and see what each sync changed', 'actions' => ['view'], 'routes' => ['admin.sheet-setup.data.']],
+            'sheet_data'      => ['label' => 'Excel Data',           'hint' => 'Load the client\'s Excel workbook and follow their Google Sheet', 'history_hint' => 'also opens the Google Sheet history: what every sync changed or sent, and who changed it', 'actions' => ['view'], 'routes' => ['admin.sheet-setup.data.']],
         ],
         'Analytics' => [
             'analytics_traffic'  => ['label' => 'Traffic Overview', 'actions' => ['view'], 'routes' => ['admin.analytics.index']],
@@ -200,7 +206,7 @@ class Permissions
     ];
 
     /** Routes only a super admin may use. */
-    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.documents.requests.code', 'admin.documents.signing-record', 'admin.documents.restore', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse', 'admin.leads.spam'];
+    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.documents.requests.code', 'admin.documents.signing-record', 'admin.documents.restore', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse', 'admin.leads.spam', 'admin.device-approvals.'];
 
     /** Exact route-name → action overrides (where the last segment is misleading). */
     private const ACTION_OVERRIDES = [
@@ -259,9 +265,12 @@ class Permissions
         'admin.sheet-setup.data.cancel'     => 'import',
         'admin.sheet-setup.data.remove'     => 'remove_seeded',
         'admin.sheet-setup.data.sync.run'      => 'sync',      // Google Sheet: Sync now
+        'admin.sheet.guests.lookup'            => 'view',      // is this email / phone already a guest?
+        'admin.sheet.stays.move'               => 'move',      // move a guest to another room (reason required)
+        'admin.sheet.sync'                     => 'sync',      // Daily Sheet: the Sync icon (module sheet, extra "sync")
         'admin.sheet-setup.data.sync.settings' => 'connect',   // Google Sheet: choose the sheet, switch automatic sync on / off
         'admin.sheet-setup.data.sync.test'     => 'connect',   // Google Sheet: Test connection (writes nothing)
-        'admin.sheet-setup.data.sync.csv'      => 'view',
+        'admin.sheet-setup.data.sync.csv'      => 'history',
         'admin.sheet-setup.data.push.settings' => 'connect',   // Send to the Google Sheet: off / preview / on and the columns
         'admin.sheet-setup.data.push.test'     => 'connect',   // …Test sending (writes nothing)
         'admin.sheet-setup.data.push.run'      => 'sync',      // …Send now
@@ -279,8 +288,9 @@ class Permissions
         'admin.sheet.payments.store'        => 'payments',
         'admin.sheet.payments.destroy'      => 'payment_delete',
         'admin.sheet.payments.proof'        => 'payments',
-        'admin.sheet.rooms.history'         => 'view',   // who has stayed in a room
-        'admin.sheet.rooms.history.csv'     => 'view',
+        'admin.sheet.rooms.history'         => 'history', // who has stayed in a room: needs the module's History permission
+        'admin.sheet.rooms.history.csv'     => 'history_export',
+        'admin.sheet-setup.data.sync.index' => 'history', // Google Sheet change log (both directions)
         'admin.sheet.views.store'           => 'view',   // a user's own saved views and screen preferences
         'admin.sheet.views.destroy'         => 'view',
         'admin.sheet.preferences.update'    => 'view',

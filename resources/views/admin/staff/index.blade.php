@@ -10,7 +10,7 @@
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <form class="d-flex gap-2" method="GET">
-        <input type="text" name="search" class="form-control form-control-sm" placeholder="Search name or email…" value="{{ request('search') }}" style="width:240px;">
+        <input type="text" name="search" class="form-control form-control-sm" placeholder="Search name, email or username…" value="{{ request('search') }}" style="width:240px;">
         <select name="status" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
             <option value="">All</option>
             <option value="active" @selected(request('status') === 'active')>Active</option>
@@ -38,7 +38,7 @@
                             <div class="avatar" style="background:{{ $u->isSuperAdmin() ? '#0D1B2A' : '#C9A2271f' }};color:{{ $u->isSuperAdmin() ? '#C9A227' : '#8a6d12' }};">{{ $u->initials }}</div>
                             <div>
                                 <div class="fw-semibold">{{ $u->name }} @if($u->id === auth()->id())<span class="badge bg-light text-dark border ms-1">You</span>@endif</div>
-                                <div class="small text-muted">{{ $u->email }}{{ $u->job_title ? ' · ' . $u->job_title : '' }}</div>
+                                <div class="small text-muted">@if($u->isUsernameAccount())<span class="badge bg-light text-dark border">Username</span> {{ $u->username }}@else{{ $u->email }}@endif{{ $u->job_title ? ' · ' . $u->job_title : '' }}</div>
                             </div>
                         </div>
                     </td>
@@ -62,7 +62,7 @@
                     </td>
                     <td class="small text-muted">{{ $u->last_login_at?->diffForHumans() ?? 'Never' }}</td>
                     <td>
-                        @if($u->is_active)<span class="badge bg-success-subtle text-success-emphasis">Active</span>@else<span class="badge bg-secondary">Deactivated</span>@endif
+                        @if($u->isBlocked())<span class="badge bg-danger">Blocked</span>@elseif($u->is_active)<span class="badge bg-success-subtle text-success-emphasis">Active</span>@else<span class="badge bg-secondary">Deactivated</span>@endif
                     </td>
                     <td class="text-end text-nowrap">
                         <a href="{{ route('admin.staff.edit', $u) }}" class="btn btn-sm btn-outline-secondary" title="Edit & permissions"><i class="bi bi-pencil"></i></a>

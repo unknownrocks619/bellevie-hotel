@@ -65,6 +65,12 @@ class BookingController extends Controller
 
     public function store(Request $request)
     {
+        // keep names in one format, whatever case the visitor typed: "JOHN smith" → "John Smith"
+        $request->merge([
+            'guest_first_name' => \App\Support\PersonName::titleCase($request->input('guest_first_name')),
+            'guest_last_name'  => \App\Support\PersonName::titleCase($request->input('guest_last_name')),
+            'guest_email'      => mb_strtolower(trim((string) $request->input('guest_email'))),
+        ]);
         $request->validate([
             'room_id' => 'required|exists:rooms,id',
             'check_in' => 'required|date|after_or_equal:today',
@@ -99,6 +105,7 @@ class BookingController extends Controller
                 'first_name' => $request->guest_first_name,
                 'last_name' => $request->guest_last_name,
                 'phone' => $request->guest_phone,
+                'source' => 'frontend',
             ]
         );
 

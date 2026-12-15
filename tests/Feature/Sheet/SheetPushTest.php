@@ -494,7 +494,7 @@ class SheetPushTest extends TestCase
         $stay = app(StayService::class)->create($room, ['guest_name' => 'NEW GUEST', 'arrival_date' => '2026-12-14', 'pax' => 2, 'rate' => 70, 'company_id' => null], null);
         $this->push();
 
-        $this->assertSame('NEW GUEST', $this->cell('BV2', '102', 'B'));
+        $this->assertSame('New Guest', $this->cell('BV2', '102', 'B'));
         $this->assertEquals(2, $this->cell('BV2', '102', 'D'));
         $this->assertSame('INDIVIDUAL', $this->cell('BV2', '102', 'E'));
         $this->assertEquals($this->serial('2026-12-14'), $this->cell('BV2', '102', 'F'));
@@ -507,7 +507,7 @@ class SheetPushTest extends TestCase
 
         $link = SyncLink::where('stay_id', $stay->id)->first();
         $this->assertSame('s|bv2|102|2026-12-14', $link->key);
-        $this->assertSame('NEW GUEST', $link->last_state['guest']);
+        $this->assertSame('New Guest', $link->last_state['guest']);
         $this->assertNull($link->last_state['company']);
         $this->assertSame('Rita Staff', SyncChange::where('direction', 'push')->first()->user_name);
     }
@@ -858,7 +858,7 @@ class SheetPushTest extends TestCase
 
         $this->assertSame('ok', $run->status, (string) $run->message);
         $this->assertSame(0, SyncChange::where('run_id', $run->id)->count(), 'the pull sees exactly what was pushed: no change');
-        $this->assertSame('Nothing changed in the guest data.', $run->message);
+        $this->assertSame('2 added to the guest list', $run->message, 'no stay changed; only the two guests joined the CRM guest list');
         $this->assertSame('This system (push)', $run->editor_name);
         $this->assertSame('This system (push)', Setting::get('sheet_last_editor'));
         $stay->refresh();
@@ -920,7 +920,7 @@ class SheetPushTest extends TestCase
         @unlink($file);
         $this->assertSame('ok', $pull->status, (string) $pull->message);
         $this->assertSame(0, \App\Models\Sheet\SyncWarning::count());
-        $this->assertSame(0, Stay::where('guest_name', 'ALPHA GUEST')->count());
+        $this->assertSame(0, Stay::where('guest_name', 'Alpha Guest')->count());
     }
 
     public function test_the_pull_does_not_bring_back_a_guest_that_is_waiting_to_be_cleared(): void
@@ -935,7 +935,7 @@ class SheetPushTest extends TestCase
         @unlink($file);
 
         $this->assertSame('ok', $pull->status, (string) $pull->message);
-        $this->assertSame(0, Stay::where('guest_name', 'ALPHA GUEST')->count(), 'not created again from the sheet row');
+        $this->assertSame(0, Stay::where('guest_name', 'Alpha Guest')->count(), 'not created again from the sheet row');
         $this->assertSame(1, PushItem::pending()->where('field', 'remove')->count(), 'still waiting to be cleared');
 
         $this->push();

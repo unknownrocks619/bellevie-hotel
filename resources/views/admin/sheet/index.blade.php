@@ -7,6 +7,8 @@
     use Illuminate\Support\Str;
     $me = auth()->user();
     $canCreate = $me->canRoute('admin.sheet.stays.store');
+    $canHistory = $me->canRoute('admin.sheet.rooms.history'); // Daily Sheet → History
+    $kpiRooms = $me->hasPermission('sheet', 'kpi_rooms'); $kpiMoney = $me->hasPermission('sheet', 'kpi_money'); $mapMoney = $me->hasPermission('sheet', 'map_amounts'); // the strip at the top
     $canEdit   = $me->canRoute('admin.sheet.stays.update');
     $canStatus = $me->canRoute('admin.sheet.stays.status');
     $canPay    = $me->canRoute('admin.sheet.payments.store');
@@ -84,14 +86,20 @@
 
     <div class="sx-wrap"><div id="sxMain">
     <div id="sxWarnings">@include('admin.sheet._sync-warnings')</div>
-    <div class="cs-card"><div class="cs-kpis k6">
+    @if($kpiRooms || $kpiMoney)
+    <div class="cs-card"><div class="cs-kpis {{ $kpiRooms && $kpiMoney ? 'k6' : 'k3' }}">
+        @if($kpiRooms)
         <div class="cs-kpi"><div class="l"><i class="bi bi-door-closed"></i>Rooms occupied</div><div class="v">{{ $summary['occupied'] }}<span class="cs-muted" style="font-size:.9rem;font-weight:500;"> / {{ $summary['rooms'] }}</span></div><div class="t">{{ $summary['pax'] }} {{ Str::plural('guest', $summary['pax']) }}</div></div>
         <a class="cs-kpi" href="{{ $u(['f' => 'arriving']) }}"><div class="l"><i class="bi bi-box-arrow-in-right"></i>Check-in</div><div class="v">{{ $summary['arrivals'] }}</div></a>
         <a class="cs-kpi" href="{{ $u(['f' => 'leaving']) }}"><div class="l"><i class="bi bi-box-arrow-right"></i>Check-out</div><div class="v">{{ $summary['departures'] }}</div></a>
+        @endif
+        @if($kpiMoney)
         <div class="cs-kpi"><div class="l"><i class="bi bi-receipt"></i>Billed</div><div class="v">{{ $currency }}{{ number_format($summary['billed'], 0) }}</div><div class="t">Room + extras to date</div></div>
         <div class="cs-kpi"><div class="l"><i class="bi bi-cash-coin"></i>Paid</div><div class="v">{{ $currency }}{{ number_format($summary['paid'], 0) }}</div></div>
         <a class="cs-kpi {{ $summary['outstanding'] > 0 ? 'warn' : '' }}" href="{{ $u(['f' => 'owing']) }}"><div class="l"><i class="bi bi-hourglass-split"></i>Still due</div><div class="v">{{ $currency }}{{ number_format($summary['outstanding'], 0) }}</div>@if($summary['credit'] > 0)<div class="t">+ {{ $currency }}{{ number_format($summary['credit'], 0) }} in credit</div>@endif</a>
+        @endif
     </div></div>
+    @endif
 
     {{-- Saved views --}}
     <div class="sx-views" aria-label="Saved views">
@@ -118,7 +126,7 @@
             </div>
         </div>
         @php $mapFull = collect($mapBlocks)->filter(fn ($b) => count($b['rooms'])); $mapBare = collect($mapBlocks)->reject(fn ($b) => count($b['rooms'])); @endphp
-        <div class="sx-map" tabindex="0" aria-label="Floor map, scrolls">
+        <div class="sx-map{{ $kpiRooms || $kpiMoney ? '' : ' tall' }}" tabindex="0" aria-label="Floor map, scrolls">
             @foreach($mapFull as $blk)
                 <div class="sx-maprow">
                     <span class="n">@if($allBuildings)<span class="cs-muted">{{ $blk['building']->tabLabel() }}</span> @endif{{ $blk['floor']->heading() }}</span>
@@ -131,8 +139,8 @@
                             else {
                                 $s = $row['stay']; $cls = $s->status === 'checked_out' ? 'left' : ($tone[$row['state']] ?? 'in');
                                 $due = $row['fig']['due'];
-                                $sub = match ($row['state']) { 'overdue' => 'overdue', 'noshow' => 'no show', 'departing' => 'leaves', 'checkin' => 'arrives', 'expected' => 'expected', default => $due > 0.004 ? $short($due) : '' };
-                                $tip = $room->number . ' · ' . $s->guest_name . ' · ' . ($s->company->name ?? 'Individual') . ($due > 0.004 ? ' · due ' . $currency . number_format($due, 2) : '') . (($is = $sheet->issue($row, $day)) ? ' · ' . $is[1] : '');
+                                $sub = match ($row['state']) { 'overdue' => 'overdue', 'noshow' => 'no show', 'departing' => 'leaves', 'checkin' => 'arrives', 'expected' => 'expected', default => $mapMoney && $due > 0.004 ? $short($due) : '' };
+                                $tip = $room->number . ' · ' . $s->guest_name . ' · ' . ($s->company->name ?? 'Individual') . ($mapMoney && $due > 0.004 ? ' · due ' . $currency . number_format($due, 2) : '') . (($is = $sheet->issue($row, $day)) ? ' · ' . $is[1] : '');
                             }
                         @endphp
                         <button type="button" class="sx-cell {{ $cls }} {{ $matchIds->has($room->id) ? '' : 'dim' }}" data-cell-room="{{ $room->id }}" data-room-page="{{ $pageOf[$room->id] ?? '' }}" @if($row) data-cell-stay="{{ $row['stay']->id }}" @endif title="{{ $tip }}"><b>{{ $room->number }}</b><small>{{ $sub }}</small></button>
@@ -198,11 +206,11 @@
                     @php $room = $r['room']; @endphp
                     @if(empty($r['rows']))
                         <tr class="vac {{ $room->isBlocked() ? 'blk' : '' }}" id="room-{{ $room->id }}">
-                            <td class="no"><a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
+                            <td class="no">@if($canHistory)<a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@else{{ $room->number }}@endif {{-- --}}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
                             <td colspan="{{ $cols - 4 }}" class="cs-muted">@if($room->isBlocked())<i class="bi bi-slash-circle me-1"></i>{{ $room->block_reason }}@endif</td>
                             <td></td>
                             <td>@include('admin.sheet._room-pill-empty')</td>
-                            <td class="r">@if($canCreate && $isToday && !$room->isBlocked())<button type="button" class="cs-btn sm" hidden data-new-stay data-room="{{ $room->id }}" data-number="{{ $room->number }}" data-rate="{{ $room->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $room) }}"><i class="bi bi-person-plus"></i>Check in</button>@endif</td>
+                            <td class="r">@if($canCreate && $isToday && !$room->isBlocked())<button type="button" class="cs-btn sm" data-new-stay data-room="{{ $room->id }}" data-number="{{ $room->number }}" data-rate="{{ $room->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $room) }}"><i class="bi bi-person-plus"></i>Check in</button>@endif</td>
                         </tr>
                     @else
                         @foreach($r['rows'] as $i => $row)
@@ -219,8 +227,8 @@
                                 $payCfg = ['action' => route('admin.sheet.payments.store', $s), 'ref' => $s->guest_name . ' · room ' . $room->number, 'balance' => round(max(0, $f['due']), 2), 'stay' => $s->id];
                             @endphp
                             <tr class="stay tinted {{ $i > 0 ? 'again' : '' }}" data-stay="{{ $s->id }}" @if($i === 0) id="room-{{ $room->id }}" @endif style="--co:{{ $fg }};{{ $rst->style() }}">
-                                <td class="no"><a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
-                                <td><div class="fw-semibold">{{ $s->guest_name }}@if($s->pax > 1)<span class="cs-muted fw-normal"> · {{ $s->pax }} guests</span>@endif @if($s->notes)<i class="bi bi-chat-left-text ms-1 cs-muted" title="{{ $s->notes }}"></i>@endif</div>
+                                <td class="no">@if($canHistory)<a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@else{{ $room->number }}@endif {{-- --}}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
+                                <td><div class="fw-semibold">{{ $s->displayName() }}@if($s->pax > 1)<span class="cs-muted fw-normal"> · {{ $s->pax }} guests</span>@endif @if($s->moves->isNotEmpty())@php $mv = $s->moves->last(); @endphp<i class="bi bi-arrow-left-right ms-1 cs-muted" title="Moved from {{ $mv->from_label }} on {{ $mv->moved_on->format('d/m') }}: {{ $mv->reason }}"></i>@endif @if($s->notes)<i class="bi bi-chat-left-text ms-1 cs-muted" title="{{ $s->notes }}"></i>@endif</div>
                                     @if($s->factures->isNotEmpty())<div class="cs-small cs-muted">Facture {{ $s->factures->pluck('number')->implode(' · ') }}</div>@endif</td>
                                 <td><span class="cs-co" style="background:{{ $bg }};color:{{ $fg }};">{{ $s->company->name ?? 'Individual' }}</span></td>
                                 <td class="sx-stay">{{ $dd($s->arrival_date) }} <i class="bi bi-arrow-right cs-muted"></i> {{ $dd($to) }}<span class="cs-muted"> · {{ $f['days'] }} d</span>@if($s->planned_departure && $s->status === 'in_house')<div class="cs-small cs-muted">plans {{ $s->planned_departure->format('d/m') }}</div>@endif</td>
@@ -241,9 +249,6 @@
                                 </td>
                             </tr>
                         @endforeach
-                        @if(count($r['rows']) === 1 && $r['rows'][0]['stay']->status === 'checked_out' && $r['rows'][0]['stay']->checked_out_on?->isSameDay($day) && $canCreate && $isToday && !$room->isBlocked() && $filters['f'] === '' && $filters['company'] === '')
-                            <tr class="vac again"><td class="no"></td><td colspan="{{ $cols - 4 }}" class="cs-muted">Free after check-out</td><td></td><td>@include('admin.sheet._room-pill-empty')</td><td class="r"><button type="button" class="cs-btn sm" hidden data-new-stay data-room="{{ $room->id }}" data-number="{{ $room->number }}" data-rate="{{ $room->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $room) }}"><i class="bi bi-person-plus"></i>Check in</button></td></tr>
-                        @endif
                     @endif
                 @endforeach
                 @if(!empty($blk['last']))
@@ -296,20 +301,21 @@
 </div>
 
 {{-- Side panel --}}
-<div class="offcanvas offcanvas-end cs-modal" tabindex="-1" id="csPanel" style="width:min(560px,100vw);" aria-labelledby="csPanelTitle">
+<div class="offcanvas offcanvas-end cs-modal" tabindex="-1" id="csPanel" style="width:min(780px,100vw);" aria-labelledby="csPanelTitle">
     <div class="offcanvas-body p-0" id="csPanelBody"><div class="cs-empty"><div class="ic"><i class="bi bi-hourglass-split"></i></div>Loading…</div></div>
 </div>
 
 @include('admin.sheet._stay-pay')
 @if($canCreate)
+@if($checkinRoom && $isToday && !$checkinRoom->isBlocked())<button type="button" hidden id="sxAutoCheckin" data-new-stay data-room="{{ $checkinRoom->id }}" data-number="{{ $checkinRoom->number }}" data-rate="{{ $checkinRoom->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $checkinRoom) }}"></button>@endif
 
 <div class="modal fade cs-modal" id="csNewStay" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog"><form method="POST" id="csNewStayForm" class="modal-content" style="border-radius:14px;">
+    <div class="modal-dialog"><form method="POST" id="csNewStayForm" class="modal-content" style="border-radius:14px;" data-guest-form data-lookup="{{ route('admin.sheet.guests.lookup') }}">
         @csrf<input type="hidden" name="_back" value="{{ $back }}">
         <div class="modal-header"><div><h5 class="modal-title" style="font-size:1rem;">Check in a guest</h5><div class="cs-small cs-muted">Room <b id="csNSRoom"></b></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body"><div class="row g-3">
             @if($errors->stay->any())<div class="col-12"><div class="alert alert-danger py-2 mb-0">{{ $errors->stay->first() }}</div></div>@endif
-            <div class="col-12"><label class="cs-l">Guest name</label><input name="guest_name" id="csNSName" class="form-control" required maxlength="160" value="{{ old('guest_name') }}"></div>
+            @include('admin.sheet._guest-fields', ['grid' => 'bs', 'gf' => ['initials' => old('guest_initials'), 'name' => old('guest_name'), 'email' => old('email'), 'phone' => old('phone'), 'requests' => old('special_requests')]])
             <div class="col-8"><label class="cs-l">Company</label>
                 <select name="company_id" id="csNSCompany" class="form-select"><option value="">Individual (no company)</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected(old('company_id') == $c->id)>{{ $c->name }}</option>@endforeach</select>
                 <div class="cs-hint">Companies are managed in System → Companies.</div></div>
@@ -361,6 +367,7 @@
     .sx-view:first-of-type { padding-right:12px; }
     .sx-view.add { border-style:dashed; padding:0 12px; cursor:pointer; gap:6px; } .sx-view.add:hover { border-color:var(--gold); color:var(--gold7); }
     /* map */
+    .sx-map.tall { max-height:340px; } /* no totals strip above it: the map gets that room */
     .sx-map { padding:8px 12px 12px; max-height:230px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
     .sx-mapnote { padding:8px 16px; border-top:1px solid var(--line); background:#FAFBFC; border-radius:0 0 14px 14px; }
     .sx-mapnote i { margin-right:6px; }
@@ -450,6 +457,50 @@
 document.addEventListener('DOMContentLoaded', function () {
     var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
     var urlTpl = @json(route('admin.sheet.stays.show', 0)), dateParam = function () { return $('#sxPage').dataset.date; };
+    // Is the email or phone already a guest? Ask whether to use them instead of typing a second copy.
+    window.cpGuestCheck = function (f) {
+        var email = f.elements.email.value.trim(), phone = f.elements.phone.value.trim(), box = f.querySelector('.gf-prompt');
+        f.elements.guest_id.value = '';
+        if (!email && phone.replace(/\D/g, '').length < 7) { box.hidden = true; return; }
+        var q = new URLSearchParams({ email: email, phone: phone, except: f.dataset.except || '' });
+        fetch(f.dataset.lookup + '?' + q, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : { matches: [] }; })
+            .then(function (d) {
+                if (!d.matches.length) { box.hidden = true; return; }
+                var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+                box.innerHTML = '<div class="alert alert-warning py-2 px-3 mb-0"><div class="fw-semibold mb-1"><i class="bi bi-person-exclamation me-1"></i>A guest with this ' + esc(d.matches[0].by) + ' already exists in the system</div>' +
+                    d.matches.map(function (m, i) {
+                        return '<div class="d-flex align-items-center justify-content-between gap-2 flex-wrap py-1"><span><b>' + esc(m.display) + '</b> <span class="text-muted small">' + esc(m.source) + (m.email ? ' · ' + esc(m.email) : '') + (m.phone ? ' · ' + esc(m.phone) : '') + '</span></span>' +
+                            '<span class="d-flex gap-1"><button type="button" class="cs-btn sm gold" data-use="' + i + '">Yes, use this guest</button>' + (m.by === 'email' && !f.dataset.edit ? '' : '<button type="button" class="cs-btn sm" data-keep>No, keep what I typed</button>') + '</span></div>';
+                    }).join('') + (d.matches[0].by === 'email' && !f.dataset.edit ? '<div class="small text-muted mt-1">Emails are unique: use the existing guest, or change the email.</div>' : '') + '</div>';
+                box.hidden = false;
+                box.onclick = function (e) {
+                    var use = e.target.closest('[data-use]'), keep = e.target.closest('[data-keep]');
+                    if (keep) { box.hidden = true; return; }
+                    if (!use) { return; }
+                    var m = d.matches[+use.dataset.use];
+                    f.elements.guest_id.value = m.id;
+                    f.elements.guest_initials.value = m.initials || '';
+                    f.elements.guest_name.value = m.name;
+                    if (d.see) { f.elements.email.value = m.email; f.elements.phone.value = m.phone; }
+                    box.innerHTML = '<div class="alert alert-success py-2 px-3 mb-0"><i class="bi bi-check-circle me-1"></i>Using the existing guest <b>' + esc(m.display) + '</b>: their name and details are copied onto this stay (the guest list itself is not changed).</div>';
+                };
+            }).catch(function () { box.hidden = true; });
+    };
+    // Move to another room (guest panel): building → floor → room, built from the form's JSON so nothing has to run when the panel loads.
+    window.cpMoveFill = function (f, level) {
+        var tree = JSON.parse(f.dataset.moveTree || '[]'), b = f.elements.mv_b, fl = f.elements.mv_f, r = f.elements.to_room_id;
+        var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+        var fill = function (sel, items, ph) { sel.innerHTML = '<option value="">' + ph + '</option>' + items.join(''); sel.disabled = !items.length; };
+        var bld = tree.filter(function (x) { return String(x.id) === b.value; })[0];
+        if (level === 'b') {
+            fill(fl, bld ? bld.floors.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '</option>'; }) : [], 'Choose floor…');
+            fill(r, [], 'Choose room…');
+        } else {
+            var flo = bld && bld.floors.filter(function (x) { return String(x.id) === fl.value; })[0];
+            fill(r, flo ? flo.rooms.map(function (x) { return '<option value="' + x.id + '">' + esc(x.number) + (x.note ? ' · ' + x.note : '') + '</option>'; }) : [], 'Choose room…');
+        }
+    };
     var panelEl = $('#csPanel'), body = $('#csPanelBody'), panel = new bootstrap.Offcanvas(panelEl);
     function openStay(id, focus) {
         body.innerHTML = '<div class="cs-empty"><div class="ic"><i class="bi bi-hourglass-split"></i></div>Loading…</div>';
@@ -761,9 +812,11 @@ document.addEventListener('DOMContentLoaded', function () {
         function open(b, keep) {
             f.action = b.dataset.url; $('#csNSRoom').textContent = b.dataset.number; roomRate = b.dataset.rate || '';
             if (!keep) { rate.value = roomRate ? parseFloat(roomRate) : ''; touched = false; }
-            modal.show(); setTimeout(function () { $('#csNSName').focus(); }, 300);
+            modal.show(); setTimeout(function () { $('#csNewStayForm [name=guest_name]').focus(); }, 300);
         }
         document.addEventListener('click', function (e) { var b = e.target.closest('[data-new-stay]'); if (b) open(b, false); });
+        var auto = $('#sxAutoCheckin');   // arriving from a room's history page: open the check-in form for that room
+        if (auto) { open(auto, false); history.replaceState(null, '', location.href.replace(/([?&])checkin=\d+&?/, '$1').replace(/[?&]$/, '')); }
         @if(session('open_stay_modal'))
         var again = $('[data-new-stay][data-room="{{ session('open_stay_modal') }}"]'); if (again) open(again, true);
         @endif

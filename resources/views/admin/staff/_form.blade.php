@@ -45,9 +45,22 @@
                 <div class="mb-3"><label class="form-label">Full name <span class="text-danger">*</span></label>
                     <input type="text" name="name" class="form-control @error('name') is-invalid @enderror" value="{{ old('name', $staff->name) }}" required>
                     @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
-                <div class="mb-3"><label class="form-label">Email (login) <span class="text-danger">*</span></label>
-                    <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $staff->email) }}" required>
-                    @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
+                @php $loginType = old('login_type', $staff->login_type ?: 'email'); @endphp
+                <div class="mb-3" id="loginTypeBox"><label class="form-label">Sign in with</label>
+                    <div class="row g-2">
+                        <div class="col-6"><label class="role-card py-2 mb-0"><input type="radio" name="login_type" value="email" class="form-check-input me-1" @checked($loginType === 'email')> <strong>Email</strong><div class="small text-muted">Password, plus the authenticator app when two-factor is on.</div></label></div>
+                        <div class="col-6"><label class="role-card py-2 mb-0" id="usernameCard"><input type="radio" name="login_type" value="username" class="form-check-input me-1" @checked($loginType === 'username')> <strong>Username</strong><div class="small text-muted">No email needed. A 6-digit code you tell them, and each new computer needs your approval.</div></label></div>
+                    </div>
+                    @error('login_type')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+                </div>
+                <div class="mb-3" id="usernameBox"><label class="form-label">Username <span class="text-danger">*</span></label>
+                    <input type="text" name="username" class="form-control @error('username') is-invalid @enderror" value="{{ old('username', $staff->username) }}" maxlength="30" autocapitalize="off" spellcheck="false" placeholder="e.g. rita.k">
+                    @error('username')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    <div class="form-text">3 to 30 letters, numbers, dots, dashes or underscores. Not case sensitive.</div></div>
+                <div class="mb-3" id="emailBox"><label class="form-label"><span id="emailLabel">Email (login)</span> <span class="text-danger" id="emailStar">*</span></label>
+                    <input type="email" name="email" id="emailInput" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $staff->email) }}" @required($loginType !== 'username')>
+                    @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    <div class="form-text" id="emailHint" hidden>Optional contact address. It is not used to sign in.</div></div>
                 <div class="mb-3"><label class="form-label">Phone</label>
                     <input type="text" name="phone" class="form-control" value="{{ old('phone', $staff->phone) }}"></div>
                 <div class="mb-3"><label class="form-label">Job title</label>
@@ -94,7 +107,7 @@
                 </div>
             </div>
         </div>
-        @if(!empty($withReset))@include('admin.staff._reset-password')@include('admin.staff._two-factor')@endif
+        @if(!empty($withReset))@include('admin.staff._reset-password')@if($staff->isUsernameAccount())@include('admin.staff._username-login')@else @include('admin.staff._two-factor')@endif @endif
     </div>
 
     <div class="col-lg-8">
@@ -151,6 +164,7 @@
                                 <div>
                                     <div class="pm-name">{{ $def['label'] }}</div>
                                     @if(!empty($def['hint']))<div class="pm-hint">{{ $def['hint'] }}</div>@endif
+                                    @if(!empty($def['history_hint']))<div class="pm-hint"><i class="bi bi-clock-history"></i> History {{ $def['history_hint'] }}.</div>@endif
                                 </div>
                                 <div class="pm-acts">
                                     @foreach($std as $a)
@@ -192,6 +206,25 @@
 @push('page_script')
 <script>
 (function () {
+    // "Sign in with": username accounts have a username and an optional contact email; super admins are email-only.
+    const typeRadios = [...document.querySelectorAll('input[name=login_type]')];
+    const roleRadios = [...document.querySelectorAll('input[name=role]')];
+    function syncType() {
+        const superAdmin = roleRadios.some(r => r.checked && r.value === 'super_admin');
+        const usernameRadio = typeRadios.find(r => r.value === 'username');
+        if (superAdmin) { typeRadios.find(r => r.value === 'email').checked = true; }
+        usernameRadio.disabled = superAdmin;
+        document.getElementById('usernameCard').style.opacity = superAdmin ? .5 : 1;
+        const byUsername = !superAdmin && usernameRadio.checked;
+        document.getElementById('usernameBox').hidden = !byUsername;
+        document.getElementById('emailLabel').textContent = byUsername ? 'Contact email (optional)' : 'Email (login)';
+        document.getElementById('emailStar').hidden = byUsername;
+        document.getElementById('emailHint').hidden = !byUsername;
+        document.getElementById('emailInput').required = !byUsername;
+    }
+    typeRadios.concat(roleRadios).forEach(r => r.addEventListener('change', syncType));
+    syncType();
+
     const rows = [...document.querySelectorAll('.pm-row[data-module]')];
     const perms = () => [...document.querySelectorAll('.perm')];
     const home = document.getElementById('homeRoute');

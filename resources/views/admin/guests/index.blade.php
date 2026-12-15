@@ -4,12 +4,16 @@
 <div class="row mb-3">
     <div class="col-md-6">
         <div class="alert alert-info mb-0">
-            <i class="bi bi-info-circle"></i> Guests are automatically created when bookings are made.
+            <i class="bi bi-info-circle"></i> Guests are added automatically: from the website booking form (Frontend), from the Daily Sheet sync (Google Sheet) and by staff (Staff entry).
         </div>
     </div>
     <div class="col-md-6">
         <form method="GET" class="d-flex gap-2">
             <input type="text" name="search" class="form-control form-control-sm" placeholder="Search name or email..." value="{{ request('search') }}">
+            <select name="source" class="form-select form-select-sm" style="max-width:190px;" onchange="this.form.submit()" aria-label="Source">
+                <option value="">All sources</option>
+                @foreach(\App\Models\Guest::SOURCES as $k => $label)<option value="{{ $k }}" @selected(request('source') === $k)>{{ $label }} ({{ $sourceCounts[$k] ?? 0 }})</option>@endforeach
+            </select>
             <button class="btn btn-outline-secondary btn-sm"><i class="bi bi-search"></i></button>
         </form>
     </div>
@@ -19,7 +23,7 @@
         <div class="table-responsive">
             <table class="table table-sm datatable">
                 <thead><tr>
-                    <th>Name</th><th>Email</th><th>Phone</th>
+                    <th>Name</th><th>Source</th><th>Email</th><th>Phone</th>
                     <th>VIP Status</th><th>Total Spent</th><th>Bookings</th><th>Actions</th>
                 </tr></thead>
                 <tbody>
@@ -31,6 +35,7 @@
                         <span class="badge bg-danger ms-1">Blacklisted</span>
                         @endif
                     </td>
+                    <td><span class="badge bg-{{ \App\Models\Guest::SOURCE_COLORS[$guest->source] ?? 'secondary' }}">{{ $guest->sourceLabel() }}</span></td>
                     <td>@contactEmail($guest->email)</td>
                     <td>{{ \App\Support\Contact::phone($guest->phone) ?? '-' }}</td>
                     <td>
@@ -47,7 +52,7 @@
                     </td>
                 </tr>
                 @empty
-                <tr><td colspan="7" class="text-center text-muted py-4">No guests found</td></tr>
+                <tr><td colspan="8" class="text-center text-muted py-4">No guests found</td></tr>
                 @endforelse
                 </tbody>
             </table>
