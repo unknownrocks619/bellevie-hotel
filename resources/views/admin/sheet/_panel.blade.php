@@ -7,6 +7,8 @@
     $canFact   = $me->canRoute('admin.sheet.factures.store');
     $canPay    = $me->canRoute('admin.sheet.payments.store');
     $canDelPay = $me->canRoute('admin.sheet.payments.destroy');
+    $canSend   = $me->canRoute('admin.sheet.stays.send-to-sheet') && $stay->status !== 'cancelled';   // Send this guest's row to the Google Sheet
+    $sendMode  = \App\Services\Sheet\PushQueue::mode();
     $st = Stay::STATES[$state];
     [$bg, $fg] = $stay->companyColor();
     $m = fn ($v) => number_format((float) $v, 2);
@@ -56,6 +58,18 @@
             <form method="POST" action="{{ route('admin.sheet.stays.check-out', $stay) }}" class="d-flex gap-2 align-items-center" data-confirm="Check out {{ $stay->guest_name }}{{ $leaveDue > 0.004 ? ' — ' . $currency . $m($leaveDue) . ' is still due' : '' }}?">@csrf<input type="hidden" name="_back" value="{{ $back }}"><input type="date" name="date" value="{{ today()->toDateString() }}" class="form-control form-control-sm" style="width:140px;" aria-label="Check-out date" oninput="this.form.querySelector('[data-late-now]').style.display = ({{ $lateNow ? 'true' : 'false' }} && this.value === '{{ $hotelToday }}') ? '' : 'none'"><button class="cs-btn dark"><i class="bi bi-box-arrow-right"></i>Check out</button><span class="rs" data-late-now style="{{ $lateSt->style() }}{{ $lateNow && today()->toDateString() === $hotelToday ? '' : 'display:none;' }}" title="It is past the {{ $limit }} check-out time, so this is recorded as a late check-out. The room is freed all the same.">{{ $lateSt->name }}</span></form>
         @else
             <form method="POST" action="{{ route('admin.sheet.stays.reopen', $stay) }}" data-confirm="Put {{ $stay->guest_name }} back in the house?">@csrf<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn"><i class="bi bi-arrow-counterclockwise"></i>Undo check-out</button></form>
+        @endif
+    </div>
+    @endif
+
+    @if($canSend)
+    <div class="cp-actions" style="align-items:center;">
+        @if($sendMode !== 'off')
+            <form method="POST" action="{{ route('admin.sheet.stays.send-to-sheet', $stay) }}" class="m-0" data-confirm="{{ $sendMode === 'preview' ? 'Preview what would be sent for ' . $stay->guest_name . ' (room ' . $stay->room->number . ')? Nothing is written to the Google Sheet in Preview.' : 'Send ' . $stay->guest_name . ' (room ' . $stay->room->number . ') to the Google Sheet? This replaces what the sheet shows for room ' . $stay->room->number . ' with this guest.' }}">@csrf<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn"><i class="bi bi-cloud-upload"></i>{{ $sendMode === 'preview' ? 'Preview send to Google Sheet' : 'Send to Google Sheet' }}</button></form>
+            <span class="cs-small cs-muted">{{ $sendMode === 'preview' ? 'Preview: lists what would be written, nothing is sent.' : 'Writes this guest\'s row and replaces what the sheet shows for room ' . $stay->room->number . '.' }}</span>
+        @else
+            <button type="button" class="cs-btn" disabled><i class="bi bi-cloud-upload"></i>Send to Google Sheet</button>
+            <span class="cs-small cs-muted">{{ \App\Services\Sheet\GoogleSheetFetcher::enabled() ? 'Sending to the Google Sheet is switched off. Switch it on to Preview or On under Client Sheet → Excel data → Send changes to the Google Sheet.' : 'Google Sheet sync is switched off on this computer (SHEET_SYNC_ENABLED in .env).' }}</span>
         @endif
     </div>
     @endif

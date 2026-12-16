@@ -942,6 +942,25 @@ class SheetPushTest extends TestCase
         $this->act($sender)->post($url)->assertSessionHas('error');
     }
 
+    public function test_the_guest_panel_has_the_send_button_and_says_why_when_it_cannot_be_used(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $url = route('admin.sheet.stays.send-to-sheet', $stay);
+        $plain = $this->admin('Plain Staff', 'staff', ['sheet.view', 'sheet.status']);
+        $sender = $this->admin('Sender', 'staff', ['sheet.view', 'sheet.send_row']);
+
+        $this->act($this->admin())->get(route('admin.sheet.stays.show', $stay))->assertOk()->assertSee($url, false)->assertSee('Send to Google Sheet')->assertSee('replaces what the sheet shows for room 101', false);
+        $this->act($sender)->get(route('admin.sheet.stays.show', $stay))->assertOk()->assertSee($url, false);
+        $this->act($plain)->get(route('admin.sheet.stays.show', $stay))->assertOk()->assertDontSee($url, false)->assertDontSee('Send to Google Sheet');
+
+        Setting::set('sheet_push_mode', 'preview', 'sheet');
+        $this->act($this->admin())->get(route('admin.sheet.stays.show', $stay))->assertSee('Preview send to Google Sheet')->assertSee($url, false);
+
+        Setting::set('sheet_push_mode', 'off', 'sheet');   // the button stays, disabled, with the reason
+        $this->act($this->admin())->get(route('admin.sheet.stays.show', $stay))->assertOk()->assertDontSee($url, false)->assertSee('Send to Google Sheet')->assertSee('switched off. Switch it on to Preview or On', false);
+    }
+
     public function test_send_now_reports_a_refused_guest_as_a_problem_not_a_success(): void
     {
         $room = $this->emptyRoom('BV2', '102', ['B' => 'LEFT YESTERDAY', 'Q' => 'CHECKOUT']);
