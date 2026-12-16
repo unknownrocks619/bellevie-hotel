@@ -96,6 +96,7 @@ class StayController extends Controller
             'arrived'           => ['nullable', 'boolean'],
             'notes'             => ['nullable', 'string', 'max:500'],
             'people'            => ['nullable', 'array', 'max:19'],
+            'people.*.guest_id' => ['nullable', 'integer', 'exists:guests,id'],
             'people.*.initials' => ['nullable', 'string', 'max:20'],
             'people.*.name'     => ['nullable', 'string', 'max:160', 'required_with:people.*.email,people.*.phone'],
             'people.*.email'    => ['nullable', 'email', 'max:255'],

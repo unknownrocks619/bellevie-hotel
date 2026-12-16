@@ -478,12 +478,15 @@ document.addEventListener('DOMContentLoaded', function () {
     var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
     var urlTpl = @json(route('admin.sheet.stays.show', 0)), dateParam = function () { return $('#sxPage').dataset.date; };
     // Is the email or phone already a guest? Ask whether to use them instead of typing a second copy.
+    // `f` is the main guest's form, or one added person: their form in the guest panel, or their row on the check-in dialog.
     window.cpGuestCheck = function (f) {
-        var email = f.elements.email.value.trim(), phone = f.elements.phone.value.trim(), box = f.querySelector('.gf-prompt');
-        f.elements.guest_id.value = '';
+        var main = !f.matches('[data-person-form], .ns-person');
+        var fld = function (k) { return main ? (f.elements.namedItem(k) || f.elements.namedItem('guest_' + k)) : f.querySelector('[data-f="' + k + '"], [name="' + k + '"]'); };
+        var email = fld('email').value.trim(), phone = fld('phone').value.trim(), box = f.querySelector(main ? '.gf-prompt' : '.gp-prompt');
+        fld('guest_id').value = '';
         if (!email && phone.replace(/\D/g, '').length < 7) { box.hidden = true; return; }
         var q = new URLSearchParams({ email: email, phone: phone, except: f.dataset.except || '' });
-        fetch(f.dataset.lookup + '?' + q, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, credentials: 'same-origin' })
+        fetch((f.dataset.lookup || f.closest('[data-lookup]').dataset.lookup) + '?' + q, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.json() : { matches: [] }; })
             .then(function (d) {
                 if (!d.matches.length) { box.hidden = true; return; }
@@ -499,10 +502,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (keep) { box.hidden = true; return; }
                     if (!use) { return; }
                     var m = d.matches[+use.dataset.use];
-                    f.elements.guest_id.value = m.id;
-                    f.elements.guest_initials.value = m.initials || '';
-                    f.elements.guest_name.value = m.name;
-                    if (d.see) { f.elements.email.value = m.email; f.elements.phone.value = m.phone; }
+                    fld('guest_id').value = m.id;
+                    fld('initials').value = m.initials || '';
+                    fld('name').value = m.name;
+                    if (d.see) { fld('email').value = m.email; fld('phone').value = m.phone; }
                     box.innerHTML = '<div class="alert alert-success py-2 px-3 mb-0"><i class="bi bi-check-circle me-1"></i>Using the existing guest <b>' + esc(m.display) + '</b>: their name and details are copied onto this stay (the guest list itself is not changed).</div>';
                 };
             }).catch(function () { box.hidden = true; });

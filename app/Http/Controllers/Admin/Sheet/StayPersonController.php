@@ -9,6 +9,7 @@ use App\Services\Sheet\StayPeople;
 use App\Support\Contact;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 /** The other people in a guest's room, from the guest panel. */
 class StayPersonController extends Controller
@@ -26,7 +27,11 @@ class StayPersonController extends Controller
         if ($stay->people()->count() >= 19) {
             return $this->backToSheet($request, $stay)->with('error', 'A room takes at most 20 people.');
         }
-        $person = $this->people->add($stay, $data);
+        try {
+            $person = $this->people->add($stay, $data);
+        } catch (ValidationException $e) {
+            return $this->backToSheet($request, $stay)->with('error', collect($e->errors())->flatten()->first());
+        }
 
         return $this->backToSheet($request, $stay)->with('success', "{$person->displayName()} added to room {$stay->room->number}.");
     }
@@ -57,6 +62,7 @@ class StayPersonController extends Controller
     private function validated(Request $request): array|string
     {
         $v = Validator::make($request->all(), [
+            'guest_id' => ['nullable', 'integer', 'exists:guests,id'],
             'initials' => ['nullable', 'string', 'max:20'],
             'name'     => ['required', 'string', 'max:160'],
             'email'    => ['nullable', 'email', 'max:255'],

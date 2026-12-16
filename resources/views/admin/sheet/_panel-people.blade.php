@@ -21,12 +21,13 @@
             @endif
         </div>
         @if($canEdit)
-            <form method="POST" action="{{ route('admin.sheet.stays.people.update', [$stay, $p]) }}" class="cp-form cp-person-form" id="cpP{{ $p->id }}" hidden>
-                @csrf @method('PUT')<input type="hidden" name="_back" value="{{ $back }}">
+            <form method="POST" action="{{ route('admin.sheet.stays.people.update', [$stay, $p]) }}" class="cp-form cp-person-form" id="cpP{{ $p->id }}" data-person-form data-edit="1" data-lookup="{{ route('admin.sheet.guests.lookup') }}" data-except="{{ $p->guest_id }}" hidden>
+                @csrf @method('PUT')<input type="hidden" name="_back" value="{{ $back }}"><input type="hidden" name="guest_id" value="">
                 <div class="cp-f c4"><label class="cs-l">Title</label><select name="initials" class="form-select"><option value="">—</option>@foreach($titles as $t)<option value="{{ $t }}" @selected($p->initials === $t)>{{ $t }}</option>@endforeach</select></div>
                 <div class="cp-f c8"><label class="cs-l">Name</label><input name="name" class="form-control" value="{{ $p->name }}" required maxlength="160"></div>
-                <div class="cp-f c6"><label class="cs-l">Email</label><input type="email" name="email" class="form-control" value="{{ Contact::inputValue(null, $p->email) }}" placeholder="{{ Contact::placeholder($p->email, 'name@example.com') }}"></div>
-                <div class="cp-f c6"><label class="cs-l">Phone</label><input name="phone" class="form-control" value="{{ Contact::inputValue(null, $p->phone) }}" placeholder="{{ Contact::placeholder($p->phone, '+243 …') }}" maxlength="40"></div>
+                <div class="cp-f c6"><label class="cs-l">Email</label><input type="email" name="email" class="form-control" value="{{ Contact::inputValue(null, $p->email) }}" placeholder="{{ Contact::placeholder($p->email, 'name@example.com') }}" onchange="cpGuestCheck(this.form)" data-person></div>
+                <div class="cp-f c6"><label class="cs-l">Phone</label><input name="phone" class="form-control" value="{{ Contact::inputValue(null, $p->phone) }}" placeholder="{{ Contact::placeholder($p->phone, '+243 …') }}" maxlength="40" onchange="cpGuestCheck(this.form)" data-person></div>
+                <div class="cp-f c12 gp-prompt" hidden></div>
                 <div class="cp-f c12"><button class="cs-btn gold sm"><i class="bi bi-check-lg"></i>Save</button></div>
             </form>
         @endif
@@ -41,12 +42,13 @@
     @if($canEdit)
         <details class="cp-edit cp-add">
             <summary><i class="bi bi-person-plus"></i>Add a person<i class="bi bi-chevron-down cp-chev"></i></summary>
-            <form method="POST" action="{{ route('admin.sheet.stays.people.store', $stay) }}" class="cp-form cp-edit-form">
-                @csrf<input type="hidden" name="_back" value="{{ $back }}">
+            <form method="POST" action="{{ route('admin.sheet.stays.people.store', $stay) }}" class="cp-form cp-edit-form" data-person-form data-lookup="{{ route('admin.sheet.guests.lookup') }}">
+                @csrf<input type="hidden" name="_back" value="{{ $back }}"><input type="hidden" name="guest_id" value="">
                 <div class="cp-f c4"><label class="cs-l">Title</label><select name="initials" class="form-select"><option value="">—</option>@foreach($titles as $t)<option value="{{ $t }}">{{ $t }}</option>@endforeach</select></div>
                 <div class="cp-f c8"><label class="cs-l">Name</label><input name="name" class="form-control" required maxlength="160" autocomplete="off"></div>
-                <div class="cp-f c6"><label class="cs-l">Email <span class="cs-muted fw-normal">(optional)</span></label><input type="email" name="email" class="form-control" autocomplete="off"></div>
-                <div class="cp-f c6"><label class="cs-l">Phone <span class="cs-muted fw-normal">(optional)</span></label><input name="phone" class="form-control" maxlength="40" autocomplete="off"></div>
+                <div class="cp-f c6"><label class="cs-l">Email <span class="cs-muted fw-normal">(optional)</span></label><input type="email" name="email" class="form-control" autocomplete="off" onchange="cpGuestCheck(this.form)" data-person></div>
+                <div class="cp-f c6"><label class="cs-l">Phone <span class="cs-muted fw-normal">(optional)</span></label><input name="phone" class="form-control" maxlength="40" autocomplete="off" onchange="cpGuestCheck(this.form)" data-person></div>
+                <div class="cp-f c12 gp-prompt" hidden></div>
                 <div class="cp-f c12"><button class="cs-btn gold"><i class="bi bi-person-plus"></i>Add to the room</button></div>
             </form>
         </details>

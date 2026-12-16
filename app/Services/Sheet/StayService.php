@@ -61,27 +61,30 @@ class StayService
         $planned = !empty($d['planned_departure']) ? Carbon::parse($d['planned_departure'])->startOfDay() : null;
         $this->assertRoomFree($room, $arrival, $planned);
 
-        // the guest is saved in the guest list first (or an existing guest is chosen), then those details go onto the stay
-        $who = (new SheetGuests)->forForm($d);
+        // all or nothing: a refused guest or companion leaves no half-made check-in behind
+        return DB::transaction(function () use ($room, $d, $userId, $arrival, $planned) {
+            // the guest is saved in the guest list first (or an existing guest is chosen), then those details go onto the stay
+            $who = (new SheetGuests)->forForm($d);
 
-        $others = StayPeople::filled($d['people'] ?? []);
+            $others = StayPeople::filled($d['people'] ?? []);
 
-        $stay = Stay::create($who + [
-            'room_id'           => $room->id,
-            'company_id'        => $d['company_id'] ?? null,
-            'pax'               => max((int) ($d['pax'] ?? 1), 1 + count($others)),
-            'arrival_date'      => $arrival,
-            'planned_departure' => $planned,
-            'rate'              => $d['rate'] ?? 0,
-            'notes'             => $d['notes'] ?? null,
-            'status'            => ($d['arrived'] ?? true) ? 'in_house' : 'reserved',
-            'created_by'        => $userId,
-        ]);
-        foreach ($others as $person) {
-            app(StayPeople::class)->add($stay, $person);
-        }
+            $stay = Stay::create($who + [
+                'room_id'           => $room->id,
+                'company_id'        => $d['company_id'] ?? null,
+                'pax'               => max((int) ($d['pax'] ?? 1), 1 + count($others)),
+                'arrival_date'      => $arrival,
+                'planned_departure' => $planned,
+                'rate'              => $d['rate'] ?? 0,
+                'notes'             => $d['notes'] ?? null,
+                'status'            => ($d['arrived'] ?? true) ? 'in_house' : 'reserved',
+                'created_by'        => $userId,
+            ]);
+            foreach ($others as $person) {
+                app(StayPeople::class)->add($stay, $person);
+            }
 
-        return $stay;
+            return $stay;
+        });
     }
 
     /**

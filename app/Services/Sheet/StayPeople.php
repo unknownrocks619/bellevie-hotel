@@ -6,6 +6,7 @@ use App\Models\Guest;
 use App\Models\Sheet\Stay;
 use App\Models\Sheet\StayPerson;
 use App\Support\PersonName;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The people sharing a room. The stay's `pax` is how many are in it (the Google Sheet only gives that number); these rows are the
@@ -22,7 +23,8 @@ class StayPeople
     public function add(Stay $stay, array $d): StayPerson
     {
         $attributes = $this->attributes($d);
-        $person = $stay->people()->create($attributes + ['guest_id' => $this->listed($attributes)->id]);
+        $attributes['guest_id'] ??= $this->listed($attributes)->id;
+        $person = $stay->people()->create($attributes);
         $this->countAtLeast($stay);
 
         return $person;
@@ -52,8 +54,16 @@ class StayPeople
         }
     }
 
+    /** What goes on the room's row: the existing guest staff chose ("Yes, use this guest"), else what was typed. */
     private function attributes(array $d): array
     {
+        if (!empty($d['guest_id']) && ($g = Guest::find($d['guest_id']))) {
+            return [
+                'guest_id' => $g->id, 'initials' => $g->initials ?: null, 'name' => trim($g->first_name . ' ' . $g->last_name),
+                'email' => $g->email, 'phone' => $g->phone ? mb_substr($g->phone, 0, 40) : null,
+            ];
+        }
+
         $typed = PersonName::fromForm($d['initials'] ?? null, $d['name'] ?? '');
         $blank = fn ($v) => trim((string) $v) === '' ? null : trim((string) $v);
 
@@ -64,11 +74,14 @@ class StayPeople
         ];
     }
 
-    /** Their entry in the guest list: the one with this email, else a new one. */
+    /**
+     * A typed person is saved in the guest list before going on the room, so both hold the same details. Same rule as the main
+     * guest: an email that already belongs to a guest has to be chosen ("Yes, use this guest"), never typed under another name.
+     */
     private function listed(array $a): Guest
     {
-        if ($a['email'] && ($guest = Guest::where('email', $a['email'])->first())) {
-            return $guest;
+        if ($a['email'] && ($other = Guest::where('email', $a['email'])->first())) {
+            throw ValidationException::withMessages(['email' => 'A guest with this email already exists (' . $other->displayName() . '). Use the existing guest, change the email, or leave it blank.']);
         }
         [$first, $last] = PersonName::split($a['name']);
 

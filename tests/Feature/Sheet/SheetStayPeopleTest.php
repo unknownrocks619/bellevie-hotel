@@ -186,4 +186,96 @@ class SheetStayPeopleTest extends TestCase
         $this->assertSame('jean@example.test', $person->refresh()->email);
         $this->assertSame('+243 900 111 222', $person->phone);
     }
+
+    private function listedGuest(): Guest
+    {
+        return Guest::create(['initials' => 'Mrs', 'first_name' => 'Marie', 'last_name' => 'Kasongo', 'email' => 'marie@example.test', 'phone' => '+243 812 345 678', 'source' => 'frontend']);
+    }
+
+    private function copyOf($person): array
+    {
+        return [$person->guest_id, $person->initials, $person->name, $person->email, $person->phone];
+    }
+
+    public function test_an_added_person_can_be_the_guest_who_already_exists(): void
+    {
+        $g = $this->listedGuest();
+        $want = [$g->id, 'Mrs', 'Marie Kasongo', 'marie@example.test', '+243 812 345 678'];
+        $stay = $this->stay();
+        $before = Guest::count();
+
+        // chosen by staff who cannot see contacts: the email and phone are still copied
+        $editor = $this->admin('staff', ['sheet.view', 'sheet.edit']);
+        $this->add($stay, ['guest_id' => $g->id, 'name' => 'typed something'], $editor)->assertSessionHasNoErrors();
+        $this->assertSame($want, $this->copyOf($stay->people()->firstOrFail()));
+
+        // the same choice while editing a person who was typed by hand
+        $this->add($stay, ['name' => 'Hand Typed']);
+        $person = $stay->people()->orderByDesc('id')->firstOrFail();
+        $this->act()->put(route('admin.sheet.stays.people.update', [$stay, $person]), ['guest_id' => $g->id, 'name' => 'Hand Typed']);
+        $this->assertSame($want, $this->copyOf($person->refresh()));
+
+        $this->assertSame($before + 1, Guest::count());   // only "Hand Typed" was new, nobody was copied in the guest list
+    }
+
+    public function test_a_person_added_at_check_in_can_be_the_guest_who_already_exists(): void
+    {
+        $g = $this->listedGuest();
+        $stay = $this->checkIn($this->room(), ['people' => [['guest_id' => $g->id, 'name' => 'Marie', 'email' => '', 'phone' => '']]]);
+
+        $this->assertSame([$g->id, 'Mrs', 'Marie Kasongo', 'marie@example.test', '+243 812 345 678'], $this->copyOf($stay->people()->firstOrFail()));
+    }
+
+    public function test_every_person_form_asks_whether_the_guest_already_exists(): void
+    {
+        $stay = $this->stay();
+        $this->add($stay, ['name' => 'Jean Kabila']);
+        $person = $stay->people()->firstOrFail();
+
+        $panel = $this->panel($stay);
+        // the add form and the edit form of each person: lookup address, prompt box, and the chosen guest's id
+        $this->assertSame(2, substr_count($panel, 'data-person-form'));
+        $this->assertSame(2, substr_count($panel, 'gp-prompt'));
+        $this->assertSame(4, substr_count($panel, 'onchange="cpGuestCheck(this.form)" data-person'));
+        $this->assertStringContainsString('data-except="' . $person->guest_id . '"', $panel);   // their own entry is not offered back
+
+        $sheet = $this->act()->get(route('admin.sheet.index', ['building' => $stay->room->building_id]))->getContent();
+        $this->assertStringContainsString('data-f="guest_id"', $sheet);
+        $this->assertSame(2, substr_count($sheet, "onchange=\"cpGuestCheck(this.closest('.ns-person'))\""));
+    }
+
+    public function test_a_new_person_is_saved_in_the_guest_list_and_the_room_holds_the_same_details(): void
+    {
+        $stay = $this->stay();
+        $this->add($stay, ['name' => 'mr jean KABILA', 'email' => 'Jean@Example.test', 'phone' => '+243 900 111 222']);
+        $this->add($stay, ['name' => 'ana paul']);   // no email or phone: still saved
+
+        foreach ($stay->people()->orderBy('id')->get() as $person) {
+            $g = Guest::findOrFail($person->guest_id);
+            $this->assertSame([(string) $person->initials, $person->name, $person->email, $person->phone], [(string) $g->initials, trim($g->first_name . ' ' . $g->last_name), $g->email, $g->phone]);
+        }
+    }
+
+    public function test_an_email_that_belongs_to_a_guest_must_be_chosen_not_typed_under_another_name(): void
+    {
+        $this->listedGuest();
+        $stay = $this->stay();
+        $this->add($stay, ['name' => 'Someone Else', 'email' => 'MARIE@example.test'])->assertSessionHas('error');
+        $this->assertSame(0, $stay->people()->count());
+        $this->assertSame(1, $stay->refresh()->pax);
+
+        // at check-in nothing at all is saved, so the form can be corrected and sent again
+        $room = $this->room('202');
+        $guests = Guest::count();
+        $this->act()->from(route('admin.sheet.index'))->post(route('admin.sheet.stays.store', $room), [
+            'guest_name' => 'Brand New', 'pax' => 1, 'arrival_date' => '2026-12-14', 'rate' => 120,
+            'people' => [['name' => 'Someone Else', 'email' => 'marie@example.test']],
+        ])->assertSessionHasErrors(null, 'stay');
+        $this->assertSame(0, Stay::where('room_id', $room->id)->count());
+        $this->assertSame($guests, Guest::count());
+
+        // "keep what I typed" is offered only when editing someone, like the main guest
+        $this->add($stay, ['name' => 'Typed Person']);
+        $this->assertSame(1, substr_count($this->panel($stay), 'data-edit="1" data-lookup="' . route('admin.sheet.guests.lookup') . '" data-except="' . $stay->people()->value('guest_id') . '" hidden'));
+    }
 }
