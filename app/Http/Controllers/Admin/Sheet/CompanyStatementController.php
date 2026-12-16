@@ -15,6 +15,8 @@ use App\Services\Sheet\CompanyStatements;
 use App\Support\Contact;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use App\Models\User;
+use App\Services\Transactions;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -290,7 +292,19 @@ class CompanyStatementController extends Controller
             'path'  => route('admin.sheet.companies.show', $company),
             'query' => collect($request->query())->except(['page', 'restore'])->all(),
         ]);
-        $payments = Payment::where('company_id', $company->id)->with(['allocations.stay', 'invoice'])->orderByDesc('paid_on')->orderByDesc('id')->limit(50)->get();
+        // Payments tab: every payment that belongs to this company (its own, its guests' on the sheet, its bookings')
+        $tx = app(Transactions::class);
+        $tab = $request->query('view') === 'payments' ? 'payments' : 'stays';
+        $paymentsTab = ['count' => $tx->filtered($tx->filters(new Request(), $company->id))->count()];
+        if ($tab === 'payments') {
+            $txF = $tx->filters($request, $company->id);
+            $txRows = $tx->sorted($tx->filtered($txF), $txF)->paginate(Transactions::PER_PAGE)->withQueryString();
+            $paymentsTab += [
+                'f' => $txF, 'rows' => $txRows, 'summary' => $tx->summary($txF), 'applied' => $tx->appliedTo($txRows->items()),
+                'users' => User::whereIn('id', $tx->base()->where('t.company_id', $company->id)->whereNotNull('t.created_by')->distinct()->pluck('t.created_by'))->orderBy('name')->get(['id', 'name']),
+                'filtered' => collect($txF)->except(['sort', 'dir', 'company'])->filter(fn ($v) => $v !== '')->isNotEmpty(),
+            ];
+        }
 
         // The company's collated invoices (print / PDF / email / Normalisée / what was sent), and what each still lets a payment settle.
         $invoices = Invoice::where('company_id', $company->id)->where('type', 'collated')
@@ -321,7 +335,8 @@ class CompanyStatementController extends Controller
             'sum'        => $sum,
             'counts'     => $counts,
             'owing'      => $all->filter(fn ($r) => $r['fig']['due'] > 0.004)->sortBy(fn ($r) => $r['stay']->arrival_date->timestamp)->values(),
-            'payments'   => $payments,
+            'tab'        => $tab,
+            'paymentsTab' => $paymentsTab,
             'collected'  => $this->statements->collectedByMonth($company, 12, $asOf),
             'buildings'  => Building::active()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'code']),
             'methods'    => Payment::methods(),

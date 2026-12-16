@@ -145,7 +145,7 @@ class InvoiceEmailTest extends TestCase
         $this->assertSame(1, InvoiceEmail::where('invoice_id', $invoice->id)->count());
     }
 
-    public function test_company_without_email_cannot_be_emailed(): void
+    public function test_company_without_email_can_be_emailed_to_a_typed_address_and_it_can_be_kept(): void
     {
         $admin = $this->user('super_admin');
         $co = Company::create(['name' => 'No Mail Ltd', 'invoice_type' => 'collate', 'collate_day' => 5, 'is_active' => true]);
@@ -154,11 +154,17 @@ class InvoiceEmailTest extends TestCase
         $this->actingAs($admin)->post(route('admin.invoices.collate'), ['company_id' => $co->id, 'from' => $month->format('Y-m'), 'to' => $month->format('Y-m'), 'mode' => 'B', 'booking_ids' => [$b->id], 'issue_date' => today()->toDateString()]);
         $invoice = Invoice::where('company_id', $co->id)->firstOrFail();
 
+        // the composer opens with an empty, editable To field
+        $this->actingAs($admin)->get(route('admin.invoices.email-composer', $invoice))->assertOk()
+            ->assertSee('No email address is on file for No Mail Ltd')->assertSee('Type the address to send to')->assertSee('Save it on the company');
+
+        // nothing typed: refused; typed: sent, and kept on the company when asked
         $before = $this->sent()->count();
-        $this->actingAs($admin)->post(route('admin.invoices.email-send', $invoice), ['to' => 'x@example.test', 'subject' => 'S', 'body' => 'B'])
-            ->assertSessionHas('error');
+        $this->actingAs($admin)->post(route('admin.invoices.email-send', $invoice), ['subject' => 'S', 'body' => 'B'])->assertSessionHasErrors('to');
         $this->assertSame($before, $this->sent()->count());
-        $this->actingAs($admin)->get(route('admin.invoices.email-composer', $invoice))->assertStatus(422);
+        $this->actingAs($admin)->post(route('admin.invoices.email-send', $invoice), ['to' => 'billing@nomail.test', 'subject' => 'S', 'body' => 'B', 'save_address' => 1])->assertSessionHas('success');
+        $this->assertSame($before + 1, $this->sent()->count());
+        $this->assertSame('billing@nomail.test', $co->fresh()->email);
     }
 
     public function test_needs_the_email_permission(): void

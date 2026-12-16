@@ -19,6 +19,7 @@
     $canInvoice = $me->canRoute('admin.invoices.collate') && $company->collates();
     $canInvView = $me->canRoute('admin.invoices.show');
     $canInvPdf = $me->canRoute('admin.invoices.pdf');
+    $canInvDel = $me->canRoute('admin.invoices.destroy');
     $canInvEmail = $me->canRoute('admin.invoices.email-composer');
     $canNrm = $me->canRoute('admin.invoices.normalisee');
     $mailer = app(\App\Services\InvoiceMailer::class);
@@ -59,7 +60,7 @@
         <div class="cs-kpi {{ $sum['outstanding'] > 0 ? 'warn' : '' }}"><div class="l"><i class="bi bi-hourglass-split"></i>Outstanding</div><div class="v">{{ $k($sum['outstanding']) }}</div><div class="t">{{ $sum['owing_stays'] }} {{ $sum['owing_stays'] === 1 ? 'stay' : 'stays' }}</div></div>
         <div class="cs-kpi {{ $sum['overdue'] > 0 ? 'bad' : '' }}"><div class="l"><i class="bi bi-exclamation-triangle"></i>Overdue</div><div class="v">{{ $k($sum['overdue']) }}</div><div class="t">@if($sum['oldest_age'])oldest left {{ $sum['oldest_age'] }} days ago @else nothing late @endif</div></div>
         <div class="cs-kpi"><div class="l"><i class="bi bi-door-open"></i>In house now</div><div class="v">{{ $sum['open'] }}</div><div class="t">{{ $sum['stays'] }} stays in all</div></div>
-        <div class="cs-kpi"><div class="l"><i class="bi bi-calendar-check"></i>Last payment</div><div class="v" style="font-size:1.05rem">{{ $sum['last_paid']?->format('d M Y') ?? 'None yet' }}</div><div class="t">@if($sum['credit'] > 0.004){{ $k($sum['credit']) }} in credit @else {{ $payments->count() }} recorded @endif</div></div>
+        <div class="cs-kpi"><div class="l"><i class="bi bi-calendar-check"></i>Last payment</div><div class="v" style="font-size:1.05rem">{{ $sum['last_paid']?->format('d M Y') ?? 'None yet' }}</div><div class="t">@if($sum['credit'] > 0.004){{ $k($sum['credit']) }} in credit @else {{ $paymentsTab['count'] }} payments recorded @endif</div></div>
     </div></div>
 
     <div class="ins mb-3">
@@ -111,6 +112,10 @@
                         <a href="{{ route('admin.invoices.show', $iv) }}" target="_blank" class="cs-btn sm icon" title="Open / print" aria-label="Open or print {{ $iv->number }}"><i class="bi bi-printer"></i></a>
                         @if($canInvPdf)<a href="{{ route('admin.invoices.pdf', $iv) }}" class="cs-btn sm icon" title="Download PDF" aria-label="Download PDF of {{ $iv->number }}"><i class="bi bi-file-earmark-pdf"></i></a>@endif
                         @if($canInvEmail)<button type="button" class="cs-btn sm icon" @if($why) disabled title="{{ $why }}" @else title="Email invoice" data-invoice-email="{{ route('admin.invoices.email-composer', $iv) }}" @endif aria-label="Email {{ $iv->number }}"><i class="bi bi-envelope-paper"></i></button>@endif
+                        @if($canInvDel)
+                            @if($ps['paid'] > 0.004)<button type="button" class="cs-btn sm icon danger" style="opacity:.55" data-inv-del-blocked="{{ $iv->displayNumber() }}" title="Has payments: delete them first" aria-label="Delete {{ $iv->number }}"><i class="bi bi-trash"></i></button>
+                            @else<form method="POST" action="{{ route('admin.invoices.destroy', $iv) }}" class="d-inline" data-confirm="Delete {{ $iv->displayNumber() }}? Its {{ $iv->stays_count + $iv->bookings_count }} stays are unlocked and can be invoiced again. The number is never reused."><button class="cs-btn sm icon danger" title="Delete invoice" aria-label="Delete {{ $iv->number }}"><i class="bi bi-trash"></i></button>@csrf @method('DELETE')</form>@endif
+                        @endif
                     </td>
                 </tr>
                 @if($iv->emails->isNotEmpty())
@@ -127,6 +132,13 @@
     </div>
     @endif
 
+    {{-- Stays | Payments --}}
+    <div class="d-flex gap-2 mb-3 flex-wrap" id="cpMainTabs">
+        <a href="{{ route('admin.sheet.companies.show', $company) }}" class="cp-tab {{ $tab === 'stays' ? 'on' : '' }}"><i class="bi bi-people"></i>Stays <b>{{ $counts['all'] }}</b></a>
+        <a href="{{ route('admin.sheet.companies.show', [$company, 'view' => 'payments']) }}" class="cp-tab {{ $tab === 'payments' ? 'on' : '' }}"><i class="bi bi-cash-coin"></i>Payments <b>{{ $paymentsTab['count'] }}</b></a>
+    </div>
+
+    @if($tab === 'stays')
     <div class="cs-card">
         <div class="cp-tabs">
             @foreach($statuses as $key => $label)<a href="{{ $tabUrl($key) }}" class="cp-tab {{ $f['status'] === $key ? 'on' : '' }}">{{ $label }} <b>{{ $counts[$key] }}</b></a>@endforeach
@@ -197,25 +209,13 @@
     </div>
 
 
-    @if($payments->isNotEmpty())
-    <div class="cs-card">
-        <div class="cs-h"><h2><i class="bi bi-clock-history"></i>Payments received from {{ $company->name }}</h2></div>
-        <div style="overflow-x:auto;"><table class="cs-t2" style="min-width:700px;">
-            <thead><tr><th>Date</th><th>Method</th><th>Details</th><th>Settled stays</th><th class="r">Amount</th><th></th></tr></thead>
-            <tbody>@foreach($payments as $p)
-                <tr>
-                    <td>{{ $p->paid_on->format('d/m/Y') }}</td><td>{{ $p->methodLabel() }}</td>
-                    <td class="cs-small">@if($p->invoice)<span class="cs-pill navy me-1"><i class="bi bi-receipt"></i>{{ $p->invoice->number }}</span>@endif{{ collect([$p->reference, $p->bank_name, $p->account_holder])->filter()->unique()->implode(' · ') }}@if($p->hasProof()) <a href="{{ route('admin.sheet.companies.payments.proof', [$company, $p]) }}" target="_blank" rel="noopener" class="ms-1"><i class="bi bi-paperclip"></i>Proof</a>@endif</td>
-                    <td class="cs-small">@foreach($p->allocations as $a){{ $a->stay?->guest_name }} <span class="cs-muted">({{ $m($a->amount) }})</span>@if(!$loop->last) · @endif @endforeach</td>
-                    <td class="r fw-semibold">{{ $m($p->amount) }}</td>
-                    <td class="r">@if($canDelPay)<button type="submit" form="csDel{{ $p->id }}" class="cs-btn sm icon danger" aria-label="Remove payment"><i class="bi bi-trash"></i></button>@endif</td>
-                </tr>
-            @endforeach</tbody>
-        </table></div>
-    </div>
-    @if($canDelPay)@foreach($payments as $p)
-        <form method="POST" id="csDel{{ $p->id }}" action="{{ route('admin.sheet.companies.payments.destroy', [$company, $p]) }}" data-confirm="Remove this payment of {{ $currency }}{{ $m($p->amount) }}? It is taken off all {{ $p->allocations->count() }} stays it covered.">@csrf @method('DELETE')</form>
-    @endforeach @endif
+    @else
+    @include('admin.transactions._panel', [
+        'f' => $paymentsTab['f'], 'rows' => $paymentsTab['rows'], 'summary' => $paymentsTab['summary'], 'applied' => $paymentsTab['applied'],
+        'filtered' => $paymentsTab['filtered'], 'users' => $paymentsTab['users'], 'companies' => null, 'periods' => \App\Services\Transactions::PERIODS,
+        'route' => 'admin.sheet.companies.show', 'routeArgs' => [$company], 'hidden' => ['view' => 'payments'], 'allowDelete' => true,
+        'csvUrl' => $me->canRoute('admin.transactions.csv') ? route('admin.transactions.csv', ['company' => $company->id] + request()->except(['page', 'restore', 'view'])) : null,
+    ])
     @endif
 </div>
 @if($canNrm)
@@ -248,6 +248,9 @@ document.addEventListener('DOMContentLoaded', function () {
     if (all) all.addEventListener('change', function () { picks.forEach(function (c) { c.checked = all.checked; }); refresh(); syncAll(); });
     picks.forEach(function (c) { c.addEventListener('change', syncAll); });
     syncAll();
+    document.querySelectorAll('[data-inv-del-blocked]').forEach(function (b) {
+        b.addEventListener('click', function () { appAlert('Invoice ' + b.dataset.invDelBlocked + ' has payments recorded against it. Delete those payments first (Payments tab), then delete the invoice.', 'info'); });
+    });
     var btn = document.getElementById('cpPaySel');
     if (btn) btn.addEventListener('click', function () {
         var chosen = {}, total = 0;

@@ -23,7 +23,7 @@
                         <div class="col-lg-5">
                             <p class="text-muted small mb-3">{!! $note !!}</p>
                             <div class="bm-field"><label for="{{ $modalId }}From">From</label>
-                                @if(($mailAccounts ?? collect())->count() > 1)
+                                @if(($mailAccounts ?? collect())->count() > 1 || (auth()->user()->isSuperAdmin() && ($mailAccounts ?? collect())->count() === 1))
                                     <select name="mail_account_id" id="{{ $modalId }}From" class="form-select form-select-sm">
                                         @foreach($mailAccounts as $acc)<option value="{{ $acc->id }}" @selected((int) old('mail_account_id', $mailAccount?->id) === $acc->id)>{{ $acc->fromLabel() }} · {{ $acc->name }}</option>@endforeach
                                     </select>
@@ -31,6 +31,7 @@
                                     <input type="text" id="{{ $modalId }}From" class="form-control form-control-sm" value="{{ !empty($mailAccount) ? $mailAccount->fromLabel() : config('mail.from.name') . ' <' . config('mail.from.address') . '>' }}" readonly disabled title="{{ !empty($mailAccount) ? 'Sends through the ' . $mailAccount->name . ' account' : 'Server default mail settings' }}">
                                     @if(!empty($mailAccount))<input type="hidden" name="mail_account_id" value="{{ $mailAccount->id }}">@endif
                                 @endif
+                                @if(($mailAccounts ?? collect())->count() < 2 && auth()->user()->isSuperAdmin())<div class="text-muted" style="grid-column:2;font-size:.74rem;margin-top:3px;">Only one mail account is set up. <a href="{{ route('admin.settings.index') }}#email" target="_blank">Add more in Settings → Email / SMTP</a> to choose between them here.</div>@endif
                             </div>
                             <div class="bm-field"><label>To</label><input type="text" class="form-control form-control-sm" value="{{ !empty($recipient) ? $recipient->full_name . ' · ' : '' }}{{ \App\Support\Contact::email($__to) }}" readonly disabled></div>
                             @if(auth()->user()->isSuperAdmin())

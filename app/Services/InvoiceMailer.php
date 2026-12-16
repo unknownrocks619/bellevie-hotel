@@ -54,16 +54,17 @@ class InvoiceMailer
         return ['email' => $b?->guest_email ?: ($snap['email'] ?? null), 'name' => $b?->guest_name ?: ($snap['name'] ?? 'Guest'), 'label' => $b?->guest_name ?: ($snap['name'] ?? 'the guest')];
     }
 
-    /** Why this invoice can't be emailed right now, or null. */
+    /** Is there a usable address on file? When not, the composer lets the sender type one. */
+    public function hasAddress(Invoice $invoice): bool
+    {
+        return (bool) filter_var($this->recipient($invoice)['email'], FILTER_VALIDATE_EMAIL);
+    }
+
+    /** Why this invoice can't be emailed right now, or null. A missing address is not a blocker: it can be typed in the composer. */
     public function blocker(Invoice $invoice): ?string
     {
         if (!$this->kind($invoice)) {
             return $invoice->lead_id ? 'Lead invoices are emailed from the lead page.' : 'Only an issued booking invoice or collated invoice can be emailed.';
-        }
-        if (!filter_var($this->recipient($invoice)['email'], FILTER_VALIDATE_EMAIL)) {
-            return $this->kind($invoice) === self::COLLATED
-                ? 'The company has no email address: add it under System → Companies.'
-                : 'The guest has no email address on the booking.';
         }
         if (!InvoicePdf::available()) {
             return 'PDF support is not installed on the server.';

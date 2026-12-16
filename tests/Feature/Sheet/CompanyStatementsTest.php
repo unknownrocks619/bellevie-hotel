@@ -326,7 +326,9 @@ class CompanyStatementsTest extends TestCase
     {
         $f = $this->fixture();
         $u = $this->admin();
-        $this->act($u)->get(route('admin.sheet.companies.show', $f['acme']))->assertOk()->assertSee('cp-pick', false)->assertSee('Record payment for selected')->assertSee('Settled stays')->assertSee('All Settled');
+        $this->act($u)->get(route('admin.sheet.companies.show', $f['acme']))->assertOk()->assertSee('cp-pick', false)->assertSee('Record payment for selected')->assertSee('Payments');
+        // what each payment settled is on the Payments tab
+        $this->act($u)->get(route('admin.sheet.companies.show', [$f['acme'], 'view' => 'payments']))->assertOk()->assertSee('Received')->assertSee('Recorded on');
         // asking for a past day hides the payment tools (they only work for today)
         $this->act($u)->get(route('admin.sheet.companies.show', [$f['acme'], 'date' => '2026-12-01']))->assertOk()->assertDontSee('Record payment for selected', false);
     }

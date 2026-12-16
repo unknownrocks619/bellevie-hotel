@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceEmail;
 use App\Models\MailAccount;
@@ -28,7 +29,8 @@ class InvoiceEmailController extends Controller
             'invoice'      => $invoice,
             'kind'         => $this->mailer->kind($invoice),
             'recipient'    => $r,
-            'toVisible'    => Contact::visible(),
+            'toVisible'    => Contact::visible() || !$this->mailer->hasAddress($invoice),   // nobody on file: anyone may type one
+            'noAddress'    => !$this->mailer->hasAddress($invoice),
             'defaults'     => $this->mailer->defaults($invoice, $user),
             'filename'     => $this->mailer->filename($invoice),
             'printUrl'     => $invoice->adminUrl(),
@@ -54,7 +56,8 @@ class InvoiceEmailController extends Controller
         }
         // Without "See emails & phone numbers" the address is never shown or chosen: it goes to the one on file.
         $stored = $this->mailer->recipient($invoice)['email'];
-        if (!Contact::visible()) {
+        $noAddress = !$this->mailer->hasAddress($invoice);
+        if (!Contact::visible() && !$noAddress) {
             $request->merge(['to' => $stored]);
         }
         $data = $request->validate([
@@ -62,6 +65,7 @@ class InvoiceEmailController extends Controller
             'subject'         => 'required|string|max:255',
             'body'            => 'required|string|max:20000',
             'mail_account_id' => 'nullable|integer',
+            'save_address'    => 'nullable|boolean',
             'cc'              => ['nullable', 'string', 'max:500', function ($attr, $value, $fail) {
                 foreach (preg_split('/[\s,;]+/', (string) $value, -1, PREG_SPLIT_NO_EMPTY) as $addr) {
                     if (!filter_var($addr, FILTER_VALIDATE_EMAIL)) { $fail("\"{$addr}\" is not a valid email address."); }
@@ -77,7 +81,14 @@ class InvoiceEmailController extends Controller
             return back()->with('error', 'The email could not be sent: ' . $e->getMessage());
         }
 
-        return back()->with('success', "Invoice {$invoice->number} emailed to " . Contact::email($data['to']) . '.');
+        // No address was on file: the one typed here can be kept on the company for next time.
+        $kept = '';
+        if ($noAddress && !empty($data['save_address']) && $invoice->type === 'collated' && ($co = Company::find($invoice->company_id)) && !$co->email) {
+            $co->update(['email' => $data['to']]);
+            $kept = " It is now saved as {$co->name}'s email address.";
+        }
+
+        return back()->with('success', "Invoice {$invoice->number} emailed to " . Contact::email($data['to']) . '.' . $kept);
     }
 
     /** The email exactly as it was sent (shown in an iframe). */

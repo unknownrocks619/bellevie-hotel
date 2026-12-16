@@ -21,7 +21,7 @@
                         <div class="col-lg-5">
                             <p class="text-muted small mb-3">Goes to {{ $kind === 'collated' ? 'the company\'s billing contact' : 'the guest of this booking' }} with the invoice as a PDF attachment. Edit the text before sending; the preview shows exactly what they receive.@canroute('admin.email-templates.index') <a href="{{ route('admin.email-templates.index') }}" target="_blank">Edit the standard text</a>.@endcanroute</p>
                             <div class="bm-field"><label for="{{ $id }}From">From</label>
-                                @if($mailAccounts->count() > 1)
+                                @if($mailAccounts->count() > 1 || (auth()->user()->isSuperAdmin() && $mailAccounts->count() === 1))
                                     <select name="mail_account_id" id="{{ $id }}From" class="form-select form-select-sm" data-bm-preview>
                                         @foreach($mailAccounts as $acc)<option value="{{ $acc->id }}" @selected((int) old('mail_account_id', $mailAccount?->id) === $acc->id)>{{ $accLabel($acc) }} · {{ $acc->name }}</option>@endforeach
                                     </select>
@@ -29,9 +29,13 @@
                                     <input type="text" id="{{ $id }}From" class="form-control form-control-sm" value="{{ $mailAccount ? $accLabel($mailAccount) : config('mail.from.name') . ' <' . config('mail.from.address') . '>' }}" readonly disabled>
                                     @if($mailAccount)<input type="hidden" name="mail_account_id" value="{{ $mailAccount->id }}">@endif
                                 @endif
+                                @if($mailAccounts->count() < 2 && auth()->user()->isSuperAdmin())<div class="text-muted" style="grid-column:2;font-size:.74rem;margin-top:3px;">Only one mail account is set up. <a href="{{ route('admin.settings.index') }}#email" target="_blank">Add more in Settings → Email / SMTP</a> to choose between them here.</div>@endif
                             </div>
                             <div class="bm-field"><label for="{{ $id }}To">To</label>
-                                @if($toVisible)<input type="email" name="to" id="{{ $id }}To" class="form-control form-control-sm" value="{{ old('to', $recipient['email']) }}" required>
+                                @if($toVisible)<input type="email" name="to" id="{{ $id }}To" class="form-control form-control-sm" value="{{ old('to', $recipient['email']) }}" required @if($noAddress ?? false) placeholder="Type the address to send to" @endif>
+                                @if(($noAddress ?? false))
+                                    <div class="small text-muted" style="grid-column:2;line-height:1.35;">No email address is on file for {{ $recipient['label'] }}.@if($kind === 'collated')<br><label class="d-inline-flex align-items-center gap-2 mt-1" style="white-space:nowrap;"><input type="checkbox" class="form-check-input mt-0" name="save_address" value="1" checked> Save it on the company</label>@endif</div>
+                                @endif
                                 @else<input type="text" id="{{ $id }}To" class="form-control form-control-sm" value="{{ \App\Support\Contact::email($recipient['email']) }}" readonly disabled title="Sent to the address on file">@endif
                             </div>
                             @if(auth()->user()->isSuperAdmin())

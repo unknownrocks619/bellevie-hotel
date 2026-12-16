@@ -276,6 +276,9 @@ class InvoiceController extends Controller
     public function destroy(Invoice $invoice)
     {
         if ($invoice->type === 'collated') {
+            if ($invoice->hasPayments()) {
+                return back()->with('error', "Invoice {$invoice->displayNumber()} has payments recorded against it. Delete those payments first (Company Statement → Payments), then delete the invoice.");
+            }
             $this->collated->delete($invoice);
         } elseif ($invoice->type === 'normalisee') {
             $invoice->forceFill(['deleted_by' => auth()->id()])->save();

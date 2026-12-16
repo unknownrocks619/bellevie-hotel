@@ -372,7 +372,7 @@ class CompanyStatementInvoiceTest extends TestCase
             ->assertSee('Printed by')->assertSee($admin->name)->assertSee('Accountant')->assertSee('Super Admin')->assertSee('14 Dec 2026, 10:00');
     }
 
-    public function test_email_after_generating_explains_a_company_without_an_email_address_and_the_composer_says_why(): void
+    public function test_email_after_generating_opens_the_composer_even_when_the_company_has_no_email(): void
     {
         $admin = $this->admin();
         $c = $this->company();
@@ -380,11 +380,36 @@ class CompanyStatementInvoiceTest extends TestCase
         $a = $this->stay($c, 'Ann', '2026-12-01', '2026-12-03');
 
         $this->act($admin)->post(route('admin.invoices.collate'), ['company_id' => $c->id, 'stay_ids' => [$a->id], 'issue_date' => '2026-12-14', 'from_statement' => 1, 'email_after' => 1])
-            ->assertRedirect(route('admin.sheet.companies.show', $c))
-            ->assertSessionMissing('open_invoice_email')
-            ->assertSessionHas('error', fn ($m) => str_contains($m, 'no email address'));
+            ->assertRedirect(route('admin.sheet.companies.show', $c))->assertSessionHas('open_invoice_email');
 
         $invoice = Invoice::where('company_id', $c->id)->firstOrFail();
-        $this->act($admin)->getJson(route('admin.invoices.email-composer', $invoice))->assertStatus(422)->assertJsonFragment(['message' => 'The company has no email address: add it under System → Companies.']);
+        $this->act($admin)->get(route('admin.invoices.email-composer', $invoice))->assertOk()->assertSee('Type the address to send to');
+        // the statement's own email button is not greyed out either
+        $this->act($admin)->get(route('admin.sheet.companies.show', $c) . '?status=all')->assertOk()->assertSee('data-invoice-email', false);
+    }
+
+    public function test_an_invoice_with_payments_cannot_be_deleted_until_the_payments_are_removed(): void
+    {
+        $admin = $this->admin();
+        $c = $this->company();
+        $a = $this->stay($c, 'Ann', '2026-12-01', '2026-12-03');
+        $b = $this->stay($c, 'Ben', '2026-12-02', '2026-12-04');
+        $plain = $this->issue($admin, $c, [$a]);
+        $paid = $this->issue($admin, $c, [$b]);
+        $this->act($admin)->post(route('admin.sheet.companies.payments.store', $c), $this->pay(100, ['invoice_id' => $paid->id, 'apply' => [$b->id => 100]]))->assertSessionHasNoErrors();
+
+        $page = $this->act($admin)->get(route('admin.sheet.companies.show', $c) . '?status=all')->assertOk();
+        $page->assertSee('Delete ' . $plain->number . '?', false)->assertSee('data-inv-del-blocked="' . $paid->displayNumber() . '"', false);
+
+        // no payments: deleted. With payments: refused for everyone, super admin included, until the payment is removed
+        $this->act($admin)->delete(route('admin.invoices.destroy', $plain))->assertSessionHas('success');
+        $this->assertSame(0, $a->fresh()->invoices()->count());
+        $this->act($admin)->delete(route('admin.invoices.destroy', $paid))->assertSessionHas('error', fn ($m) => str_contains($m, 'Delete those payments first'));
+        $this->assertNull(Invoice::find($paid->id)->deleted_at);
+
+        $payment = Payment::where('company_id', $c->id)->firstOrFail();
+        $this->act($admin)->delete(route('admin.sheet.companies.payments.destroy', [$c, $payment]))->assertSessionHas('success');
+        $this->act($admin)->delete(route('admin.invoices.destroy', $paid))->assertSessionHas('success');
+        $this->assertSoftDeleted('invoices', ['id' => $paid->id]);
     }
 }

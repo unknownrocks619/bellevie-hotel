@@ -365,6 +365,11 @@ class PaymentsInvoicesTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.invoices.show', $inv))->assertOk()->assertSee($q2->booking_reference)->assertSee('COL-1');
 
+        // With payments recorded on its stays the invoice can't be deleted: they must be removed first.
+        $this->actingAs($admin)->delete(route('admin.invoices.destroy', $inv))->assertSessionHas('error');
+        $this->assertTrue($q1->fresh()->isInvoiced());
+        \App\Models\BookingPayment::whereIn('booking_id', [$q1->id, $q2->id])->get()->each->delete();
+
         // Undo: unlocked, back in the queue, "last collated" reset.
         $this->actingAs($admin)->delete(route('admin.invoices.destroy', $inv))->assertSessionHas('success');
         $this->assertFalse($q1->fresh()->isInvoiced());

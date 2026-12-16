@@ -27,6 +27,7 @@ class AdminNav
         'Reservations' => [
             ['admin.bookings.open', ['admin.bookings.*'], 'bi-calendar-check', 'Bookings', 'The bookings list or calendar, whichever you used last', false, null, 'admin.bookings.index'],
             ['admin.invoices.index', ['admin.invoices.*'], 'bi-receipt', 'Invoices', 'Every invoice, Normalisée numbers and collated invoices', true],
+            ['admin.transactions.index', ['admin.transactions.*'], 'bi-cash-coin', 'Transactions', 'Every payment recorded, from bookings, leads and the daily sheet', true],
             ['admin.amount-alerts.index', ['admin.amount-alerts.*'], 'bi-broadcast-pin', 'Amount changes', 'Changes to booking amounts', false, 'super'],
         ],
         'Analytics' => [

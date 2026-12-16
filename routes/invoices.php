@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\CompanyController;
 use App\Http\Controllers\Admin\InvoiceController;
 use App\Http\Controllers\Admin\InvoiceEmailController;
 use App\Http\Controllers\Admin\LeadPaymentController;
+use App\Http\Controllers\Admin\TransactionController;
 use Illuminate\Support\Facades\Route;
 
 // Payments on a booking (several per booking; each with its method's details and proof).
@@ -46,3 +47,7 @@ Route::delete('/invoices/{invoice}', [InvoiceController::class, 'destroy'])->nam
 Route::get('/companies/search', [CompanyController::class, 'search'])->name('companies.search');
 Route::post('/companies/{company}/tax-document', [CompanyController::class, 'taxDocument'])->name('companies.tax-document'); // create its exemption certificate document
 Route::resource('/companies', CompanyController::class)->except('show');
+
+// Transactions: every payment recorded anywhere, read-only (opening / deleting happens where it was recorded).
+Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');
+Route::get('/transactions/csv', [TransactionController::class, 'csv'])->name('transactions.csv');

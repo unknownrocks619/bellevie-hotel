@@ -166,6 +166,12 @@ class Invoice extends Model
         return ['paid' => $paid, 'balance' => $balance, 'status' => $paid <= 0.004 ? 'unpaid' : ($balance <= 0.004 ? 'paid' : 'part')];
     }
 
+    /** Has money been recorded against this invoice (on its bookings or its sheet stays)? */
+    public function hasPayments(): bool
+    {
+        return $this->paidSummary()['paid'] > 0.004;
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);

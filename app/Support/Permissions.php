@@ -72,6 +72,9 @@ class Permissions
             'sync'           => ['label' => 'Sync the Google Sheet now', 'hint' => 'Run the Google Sheet sync on the spot, and confirm a run the safety guard stopped.'],
             'connect'        => ['label' => 'Connect the Google Sheet',  'hint' => 'Choose which Google Sheet is followed and switch automatic syncing on or off.'],
         ],
+        'transactions' => [
+            'export' => ['label' => 'Export CSV', 'hint' => 'Download the filtered transactions as a spreadsheet.'],
+        ],
         'invoices' => [
             'print'            => ['label' => 'Open / download collated invoices', 'hint' => 'Open a collated invoice to print it, or download its PDF.'],
             'collate'          => ['label' => 'Generate collated invoices', 'hint' => 'Bill a company once for a period: its queued stays, or all its stays.'],
@@ -152,6 +155,7 @@ class Permissions
         ],
         'Reservations' => [
             'bookings'   => ['label' => 'Bookings & Calendar', 'actions' => self::CRUD, 'routes' => ['admin.bookings.']],
+            'transactions' => ['label' => 'Transactions', 'hint' => 'Every payment recorded in the system (bookings, leads, daily sheet guests and companies) in one list. Read-only: opening or deleting a payment happens where it was recorded.', 'actions' => ['view'], 'routes' => ['admin.transactions.']],
             'invoices'   => ['label' => 'Invoices', 'hint' => 'Every invoice (internal, Normalisée, collated), its insights and the collate action', 'actions' => ['view', 'delete'], 'routes' => ['admin.invoices.']],
         ],
         'Client Sheet' => [
@@ -314,6 +318,7 @@ class Permissions
         'admin.sheet.companies.csv'              => 'export',
         'admin.sheet.companies.print'            => 'print',
         'admin.invoices.export'            => 'export',
+        'admin.transactions.csv'           => 'export',
         'admin.invoices.collate'           => 'collate',
         'admin.invoices.collate-preview'   => 'collate',
         'admin.invoices.email-composer'    => 'email',
