@@ -257,7 +257,7 @@ class CompanyStatementController extends Controller
                     return true;
                 }
                 $s = $r['stay'];
-                $hay = mb_strtolower($s->guest_name . ' ' . $s->room->number . ' ' . $s->factures->pluck('number')->implode(' '));
+                $hay = mb_strtolower($s->guest_name . ' ' . $s->loadMissing('people')->people->pluck('name')->implode(' ') . ' ' . $s->room->number . ' ' . $s->factures->pluck('number')->implode(' '));   // everyone in the room can be searched
 
                 return str_contains($hay, mb_strtolower($f['q']));
             });

@@ -11,6 +11,7 @@ use App\Models\Sheet\Stay;
 use App\Services\CollatedInvoice;
 use App\Services\StayBilling;
 use App\Models\Sheet\Status;
+use App\Services\Sheet\StayMerge;
 use App\Services\Sheet\StayService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -23,13 +24,15 @@ class StayController extends Controller
 {
     use ReturnsToSheet;
 
-    public function __construct(private StayService $stays) {}
+    public function __construct(private StayService $stays, private StayMerge $merges) {}
 
     /** The panel shown beside the sheet: figures, ledger and forms. */
     public function show(Request $request, Stay $stay)
     {
         $day = $request->query('date') ? Carbon::parse($request->query('date'))->startOfDay() : today();
         $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'people', 'charges', 'allocations.payment', 'factures', 'invoices.company']);
+        $canMove = $request->user()->canRoute('admin.sheet.stays.move') && in_array($stay->status, ['reserved', 'in_house'], true);
+        $rooms = $canMove ? $this->merges->tree($stay, $request->user()->isSuperAdmin()) : ['tree' => [], 'merge' => []];
 
         return view('admin.sheet._panel', [
             'stay'      => $stay,
@@ -38,8 +41,9 @@ class StayController extends Controller
             'state'     => $stay->state($day),
             'back'      => $request->query('back', route('admin.sheet.index', [], false)),
             'companies' => Company::active()->orderBy('name')->get(['id', 'name']),
-            'moveTree'  => $this->moveTree($stay),
-            'canMove'   => $request->user()->canRoute('admin.sheet.stays.move') && in_array($stay->status, ['reserved', 'in_house'], true),
+            'moveTree'  => $rooms['tree'],
+            'moveMerge' => $rooms['merge'],
+            'canMove'   => $canMove,
             'syncWarning' => \App\Models\Sheet\SyncWarning::open()->where('stay_id', $stay->id)->first(),
             // The Google Sheet change log needs Daily Sheet → History.
             'canHistory'  => $canHistory = request()->user()->canRoute('admin.sheet.rooms.history'),
@@ -291,40 +295,42 @@ class StayController extends Controller
         })->all()]);
     }
 
-    /** Move the guest to another room during the stay. The reason is required and kept with the move. */
+    /**
+     * Move the guest to another room during the stay. The reason is required and kept with the move. When the room is held by the SAME
+     * guest (the sheet typed them into the new room as a second record) the move is a merge into that record; for somebody else it is
+     * refused, unless a super admin ticks Force (the same merge, which deletes this record). See App\Services\Sheet\StayMerge.
+     */
     public function move(Request $request, Stay $stay)
     {
         $data = $request->validate([
             'to_room_id' => ['required', 'exists:cs_rooms,id'],
             'moved_on'   => ['required', 'date'],
             'reason'     => ['required', 'string', 'min:3', 'max:255'],
+            'amounts'    => ['nullable', 'in:carried,added'],
+            'force'      => ['nullable', 'boolean'],
         ], ['to_room_id.required' => 'Choose the room the guest is moving to.', 'reason.required' => 'Say why the guest is being moved.', 'reason.min' => 'Say why the guest is being moved.']);
+        $to = Room::with('building', 'floor')->findOrFail($data['to_room_id']);
+        $on = Carbon::parse($data['moved_on']);
+        $user = $request->user();
+        $was = $stay->room->number;
 
         try {
-            $move = $this->stays->move($stay, Room::with('building', 'floor')->findOrFail($data['to_room_id']), Carbon::parse($data['moved_on']), $data['reason'], $request->user()->id);
+            $plan = $this->merges->decide($stay, $to, $on, $request->boolean('force'), $user);
+            if ($plan['mode'] === 'move') {
+                $move = $this->stays->move($stay, $to, $on, $data['reason'], $user->id);
+
+                return $this->backToSheet($request, $stay)->with('success', "{$stay->guest_name} moved from {$move->from_label} to {$move->to_label}.");
+            }
+            $done = $this->merges->merge($stay, $plan['into'], $on, $data['reason'], $data['amounts'] ?? null, $plan['mode'] === 'force', $user->id);
         } catch (ValidationException $e) {
             return $this->backToSheet($request, $stay)->with('error', collect($e->errors())->flatten()->first());
         }
 
-        return $this->backToSheet($request, $stay)->with('success', "{$stay->guest_name} moved from {$move->from_label} to {$move->to_label}.");
-    }
+        $into = $plan['into'];
 
-    /** Buildings → floors → rooms for the move form, with what is in each room today. */
-    private function moveTree(Stay $stay): array
-    {
-        $busy = Stay::whereIn('status', ['reserved', 'in_house'])->where('id', '!=', $stay->id)->pluck('guest_name', 'room_id');
-
-        return \App\Models\Sheet\Building::active()->orderBy('name')->with(['floors' => fn ($q) => $q->orderBy('number'), 'floors.rooms' => fn ($q) => $q->orderByRaw('LENGTH(number), number')])->get()
-            ->map(fn ($b) => [
-                'id' => $b->id, 'name' => $b->name,
-                'floors' => $b->floors->filter(fn ($f) => $f->rooms->isNotEmpty())->map(fn ($f) => [
-                    'id' => $f->id, 'name' => $f->heading(),
-                    'rooms' => $f->rooms->reject(fn ($r) => $r->id === $stay->room_id)->map(fn ($r) => [
-                        'id' => $r->id, 'number' => $r->number,
-                        'note' => $r->isBlocked() ? 'blocked' : (isset($busy[$r->id]) ? 'occupied' : ''),
-                    ])->values()->all(),
-                ])->values()->all(),
-            ])->all();
+        return $this->backToSheet($request, $into)->with('success', $plan['mode'] === 'force'
+            ? "Room {$was} is empty. The record of {$stay->guest_name} was deleted and the record of {$into->displayName()} in room {$to->number} stays."
+            : "{$stay->guest_name} was already in room {$to->number}: the two records are now one (the one in room {$to->number}). Room {$was} is empty.");
     }
 
     public function checkIn(Request $request, Stay $stay)

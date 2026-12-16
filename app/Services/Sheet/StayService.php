@@ -46,14 +46,21 @@ class StayService
             throw ValidationException::withMessages(['room_id' => "Room {$room->number} is blocked ({$room->block_reason})."]);
         }
 
-        foreach ($room->stays()->where('status', '!=', 'cancelled')->when($ignoreStayId, fn ($q) => $q->where('id', '!=', $ignoreStayId))->get() as $other) {
-            $otherEnd = $other->checked_out_on ?? $other->planned_departure; // null = still open
-            $startsBeforeNewEnds = $to === null || $other->arrival_date->lt($to);
-            $endsAfterNewStarts = $otherEnd === null || $otherEnd->gt($from);
-            if ($startsBeforeNewEnds && $endsAfterNewStarts) {
-                throw ValidationException::withMessages(['room_id' => "Room {$room->number} is taken by {$other->guest_name} from {$other->arrival_date->format('d M')}" . ($otherEnd ? ' to ' . $otherEnd->format('d M') : '') . '.']);
-            }
+        if ($other = $this->conflicts($room, $from, $to, $ignoreStayId)->first()) {
+            $otherEnd = $other->checked_out_on ?? $other->planned_departure;
+            throw ValidationException::withMessages(['room_id' => "Room {$room->number} is taken by {$other->guest_name} from {$other->arrival_date->format('d M')}" . ($otherEnd ? ' to ' . $otherEnd->format('d M') : '') . '.']);
         }
+    }
+
+    /** The stays of the room that overlap [from, to] (`to` null = open ended); the check-out day itself is free. */
+    public function conflicts(Room $room, Carbon $from, ?Carbon $to, ?int $ignoreStayId = null): \Illuminate\Support\Collection
+    {
+        return $room->stays()->where('status', '!=', 'cancelled')->when($ignoreStayId, fn ($q) => $q->where('id', '!=', $ignoreStayId))->get()
+            ->filter(function (Stay $other) use ($from, $to) {
+                $otherEnd = $other->checked_out_on ?? $other->planned_departure; // null = still open
+
+                return ($to === null || $other->arrival_date->lt($to)) && ($otherEnd === null || $otherEnd->gt($from));
+            })->values();
     }
 
     public function create(Room $room, array $d, ?int $userId): Stay
@@ -96,20 +103,7 @@ class StayService
     {
         $reason = trim($reason);
         $on = $on->copy()->startOfDay();
-        $fail = fn (string $m) => throw ValidationException::withMessages(['to_room_id' => $m]);
-
-        if (!in_array($stay->status, ['reserved', 'in_house'], true)) {
-            $fail('Only a guest who is reserved or in the house can be moved to another room.');
-        }
-        if ($to->id === $stay->room_id) {
-            $fail('The guest is already in that room.');
-        }
-        if ($on->lt($stay->arrival_date)) {
-            $fail('The move date cannot be before the arrival date (' . $stay->arrival_date->format('d/m/Y') . ').');
-        }
-        if ($reason === '') {
-            throw ValidationException::withMessages(['reason' => 'Say why the guest is being moved.']);
-        }
+        $this->assertMovable($stay, $to, $on, $reason);
         $planned = $stay->planned_departure && $stay->planned_departure->gt($on) ? $stay->planned_departure : null;   // overdue = still open
         $this->assertRoomFree($to, $on, $planned, $stay->id);
 
@@ -126,6 +120,27 @@ class StayService
                 'moved_on' => $on, 'reason' => mb_substr($reason, 0, 255), 'user_id' => $userId,
             ]);
         });
+    }
+
+    /** What has to be true before a guest can be moved (to a free room, or merged into the same guest's record): not the room they are in, a date and a reason. */
+    public function assertMovable(Stay $stay, Room $to, Carbon $on, string $reason): void
+    {
+        $reason = trim($reason);
+        $on = $on->copy()->startOfDay();
+        $fail = fn (string $m) => throw ValidationException::withMessages(['to_room_id' => $m]);
+
+        if (!in_array($stay->status, ['reserved', 'in_house'], true)) {
+            $fail('Only a guest who is reserved or in the house can be moved to another room.');
+        }
+        if ($to->id === $stay->room_id) {
+            $fail('The guest is already in that room.');
+        }
+        if ($on->lt($stay->arrival_date)) {
+            $fail('The move date cannot be before the arrival date (' . $stay->arrival_date->format('d/m/Y') . ').');
+        }
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'Say why the guest is being moved.']);
+        }
     }
 
     public function checkIn(Stay $stay): void

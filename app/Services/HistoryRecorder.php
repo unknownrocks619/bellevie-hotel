@@ -106,12 +106,20 @@ class HistoryRecorder
     private bool $active = false;
     private array $changes = [];
     private ?Model $firstCreated = null;
+    private ?string $described = null;
 
     public function start(): void
     {
         $this->active = true;
         $this->changes = [];
         $this->firstCreated = null;
+        $this->described = null;
+    }
+
+    /** Words for this request's History entry when "Move stay “Name”" does not say what happened (a merge of two records). */
+    public function describeAs(string $text): void
+    {
+        $this->described = $text;
     }
 
     public function isActive(): bool
@@ -187,7 +195,8 @@ class HistoryRecorder
         $verb  = self::ROUTE_VERBS[$route] ?? self::VERBS[$segment] ?? Str::headline($segment);
         $what  = $subject ? $this->label($subject) : null;
         $type  = $subject ? Str::lower(Str::headline(class_basename($subject))) : null;
-        $description = trim($verb . ' ' . ($what ? "{$type} “{$what}”" : Str::lower(ActivityLog::moduleLabel($module))));
+        $description = $this->described ?? trim($verb . ' ' . ($what ? "{$type} “{$what}”" : Str::lower(ActivityLog::moduleLabel($module))));
+        $this->described = null;
 
         $this->write([
             'module'        => $module,

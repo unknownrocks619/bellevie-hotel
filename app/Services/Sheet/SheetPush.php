@@ -7,6 +7,7 @@ use App\Models\Sheet\Building;
 use App\Models\Sheet\PushItem;
 use App\Models\Sheet\Stay;
 use App\Support\PersonName;
+use App\Support\SheetNames;
 use App\Models\Sheet\Status;
 use App\Models\Sheet\SyncChange;
 use App\Models\Sheet\SyncLink;
@@ -456,7 +457,7 @@ class SheetPush
             return;
         }
         $from = $tab->date($row, 'F');
-        if (PersonName::slug($sheetGuest) !== PersonName::slug($guest) || !$from || !$from->isSameDay($arrival)) {
+        if (SheetNames::key($sheetGuest) !== PersonName::slug($guest) || !$from || !$from->isSameDay($arrival)) {   // "A & B" is still A's row
             $this->note($ctx + ['message' => "Room {$room->number} on tab “{$tab->title}” now shows {$sheetGuest} instead of {$guest}, so the row was not cleared."], $items);
 
             return;
@@ -519,7 +520,8 @@ class SheetPush
         }
         $f = fn (string $col) => $tab->raw($row, $col);
 
-        $r->put('B', 'string', $this->norm($stay->displayName()), 'guest', $this->show($f('B')), $this->norm($stay->displayName()));
+        $names = $this->nameCell($stay, '', false);
+        $r->put('B', 'string', $names, 'guest', $this->show($f('B')), $names);
         if ($r->enabled('pax')) {
             $r->put('D', 'number', (int) $stay->pax, 'pax', $this->show($f('D')), (string) (int) $stay->pax);
         }
@@ -599,9 +601,8 @@ class SheetPush
         }
         $f = fn (string $col) => $tab->raw($row, $col);
 
-        $name = $this->norm($stay->displayName());
-        $now = PersonName::slug($tab->text($row, 'B'));
-        if ($tab->isFormula($f('B')) || ($now !== PersonName::slug($name) && $now !== PersonName::slug($stay->guest_name))) {
+        $name = $this->nameCell($stay, $tab->isFormula($f('B')) ? '' : $tab->text($row, 'B'), false);   // null: the cell already has this guest and everyone in the room
+        if ($name !== null) {
             $r->put('B', 'string', $name, 'guest', $this->show($f('B')), $name);
         }
         if ($r->enabled('pax')) {
@@ -680,7 +681,7 @@ class SheetPush
         $keyDate = Carbon::parse(end($parts))->startOfDay();
         $sheetGuest = $this->norm($tab->text($row, 'B'));
         $from = $tab->date($row, 'F');
-        $sameGuest = PersonName::slug($sheetGuest) === PersonName::slug($st['guest'] ?? '') || PersonName::slug($sheetGuest) === PersonName::slug($stay->guest_name);
+        $sameGuest = SheetNames::key($sheetGuest) === SheetNames::key($st['guest'] ?? '') || SheetNames::key($sheetGuest) === PersonName::slug($stay->guest_name);   // the first person of "A & B" is the guest
         $sameDay = $from && ($from->isSameDay($keyDate) || $from->isSameDay($stay->arrival_date));
         if (!$sameGuest || !$sameDay) {
             $this->note($r->ctx + ['message' => "Room {$stay->room->number} on tab “{$tab->title}” now shows " . ($sheetGuest !== '' ? $sheetGuest : 'no guest') . ' instead of ' . $stay->guest_name . ', so nothing was sent.'], $r->items);
@@ -702,8 +703,8 @@ class SheetPush
         if ($has('guest')) {
             if (!$r->enabled('name')) {
                 $off('name', 'Guest name');
-            } elseif (PersonName::slug($sheetGuest) !== PersonName::slug($stay->guest_name)) {
-                $r->put('B', 'string', $this->norm($stay->displayName()), 'guest', $sheetGuest, $this->norm($stay->displayName()));
+            } elseif (($name = $this->nameCell($stay, $sheetGuest, true)) !== null) {
+                $r->put('B', 'string', $name, 'guest', $sheetGuest, $name);
             }
         }
         if ($has('pax')) {
@@ -1017,6 +1018,29 @@ class SheetPush
     private function stayKey(string $tab, string $number, Carbon $from): string
     {
         return 's|' . mb_strtolower($tab) . '|' . mb_strtolower($number) . '|' . $from->toDateString();
+    }
+
+    /**
+     * What column B has to read for a guest, or null when it already does and is left alone. The cell holds everyone in the room
+     * ("Mr A & Mrs B"): when its first person is this guest it is never cut down to the guest alone, and people this system has that the
+     * cell lacks are added to it. For another guest (a replaced row, a renamed main guest) it is the main guest and the people here;
+     * `$keepSheetNames` also keeps the other names the sheet had (a rename is the same room, so nobody it names is dropped).
+     */
+    private function nameCell(Stay $stay, string $sheetText, bool $keepSheetNames): ?string
+    {
+        $main = $this->norm($stay->displayName());
+        $mine = $stay->people()->get()->map(fn ($p) => $this->norm($p->displayName()))->filter()->values()->all();
+        $text = $this->norm($sheetText);
+        $parts = SheetNames::split($text) ?? ($text === '' ? [] : [$text]);
+
+        if ($parts && PersonName::slug($parts[0]) === PersonName::slug($stay->guest_name)) {
+            $have = array_map(fn ($p) => PersonName::slug($p), $parts);
+            $missing = array_values(array_filter($mine, fn ($n) => !in_array(PersonName::slug($n), $have, true)));
+
+            return $missing ? SheetNames::compose($parts[0], [...array_slice($parts, 1), ...$missing]) : null;
+        }
+
+        return SheetNames::compose($main, [...($keepSheetNames ? array_slice($parts, 1) : []), ...$mine]);
     }
 
     private function norm(?string $s): string

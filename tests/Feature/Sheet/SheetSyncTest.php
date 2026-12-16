@@ -1257,4 +1257,275 @@ class SheetSyncTest extends TestCase
         $this->assertSame(['Jean Kabila', 'Ana Paul'], $stay->people()->pluck('name')->all());
         $this->assertSame(3, $stay->refresh()->pax);
     }
+
+    // ------------------------------------------------------------ two people in the name column ("A & B", "A and B")
+
+    private function people(Stay $stay): array
+    {
+        return $stay->fresh()->people()->pluck('name')->all();
+    }
+
+    public function test_a_name_with_two_people_is_the_main_guest_and_a_person_in_the_room(): void
+    {
+        $this->sheet([
+            101 => $this->guest('Mr Mayala BANDA & Mrs Simakala Mutombo', '2026-12-10', ['D' => 1]),
+            102 => $this->guest('Jean Paul and Ana Maria', '2026-12-10', ['D' => 4]),
+        ]);
+        $run = $this->sync();
+
+        $a = $this->stay('101');
+        $this->assertSame('Mayala Banda', $a->guest_name);
+        $this->assertSame('Mr', $a->guest_initials);
+        $this->assertSame(['Simakala Mutombo'], $this->people($a));
+        $this->assertSame('Mrs', $a->people()->first()->initials);
+        $this->assertSame(2, $a->fresh()->pax, 'the sheet says 1 but two people are named');
+        $this->assertSame(0, $a->fresh()->unnamed(), 'nobody is left unnamed');
+
+        $b = $this->stay('102');
+        $this->assertSame('Jean Paul', $b->guest_name);
+        $this->assertSame(['Ana Maria'], $this->people($b));
+        $this->assertSame(4, $b->fresh()->pax, 'a bigger number in the sheet is kept');
+        $this->assertSame(2, $run->counts['created']);
+        $this->assertNull(Stay::where('guest_name', 'like', '%&%')->first(), 'the combined text is never stored as a guest');
+    }
+
+    public function test_the_same_row_read_again_adds_nobody_twice_and_logs_nothing(): void
+    {
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-10', ['D' => 2])]);
+        $this->sync();
+        $stay = $this->stay('101');
+
+        $this->sync(true);   // forced: the whole sheet is read again
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-10', ['D' => 2, 'K' => 30])]);   // another cell changes
+        $run = $this->sync();
+
+        $this->assertSame(['Simakala Mutombo'], $this->people($stay));
+        $this->assertSame(1, $stay->people()->count());
+        $this->assertSame(1, \App\Models\Guest::where('first_name', 'Simakala')->count(), 'one guest-list entry for the second person');
+        $this->assertSame([], SyncChange::where('run_id', $run->id)->whereIn('field', ['guest', 'people'])->pluck('id')->all());
+    }
+
+    public function test_a_person_staff_deleted_or_renamed_is_not_brought_back_or_overwritten_while_the_cell_is_unchanged(): void
+    {
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-10', ['D' => 2])]);
+        $this->sync();
+        $stay = $this->stay('101');
+
+        // staff correct the spelling of the second person, and later remove the main guest's name change too
+        $stay->people()->first()->update(['name' => 'Simakala M. Mutombo']);
+        $stay->update(['guest_name' => 'Mayala B. Banda']);
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-10', ['D' => 2, 'K' => 10])]);
+        $this->sync();
+        $this->assertSame(['Simakala M. Mutombo'], $this->people($stay));
+        $this->assertSame('Mayala B. Banda', $stay->fresh()->guest_name);
+
+        // staff take the second person out: another cell changing in the sheet does not put them back
+        $stay->people()->delete();
+        $stay->update(['pax' => 1]);
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-10', ['D' => 2, 'K' => 20])]);
+        $this->sync();
+        $this->assertSame([], $this->people($stay));
+        $this->assertSame('Mayala B. Banda', $stay->fresh()->guest_name);
+    }
+
+    public function test_the_sheet_changing_the_names_changes_them_here(): void
+    {
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-10', ['D' => 2])]);
+        $this->sync();
+        $stay = $this->stay('101');
+
+        $this->sheet([101 => $this->guest('Mayala Banda & Ana Maria', '2026-12-10', ['D' => 2])]);
+        $run = $this->sync();
+        $this->assertSame('Mayala Banda', $stay->fresh()->guest_name);
+        $this->assertSame(['Simakala Mutombo', 'Ana Maria'], $this->people($stay), 'a name is never lost: the new one is added next to the old');
+        $this->assertSame(['Ana Maria'], SyncChange::where('run_id', $run->id)->where('field', 'people')->pluck('new_value')->all());
+
+        // a different first person is a different main guest, the names still in the cell stay
+        $this->sheet([101 => $this->guest('Peter Kasa & Ana Maria', '2026-12-10', ['D' => 2])]);
+        $this->sync();
+        $this->assertSame('Peter Kasa', $stay->fresh()->guest_name);
+        $this->assertSame(1, Stay::count(), 'still one stay');
+        $this->assertContains('Ana Maria', $this->people($stay));
+    }
+
+    public function test_a_second_person_staff_already_typed_is_not_added_again(): void
+    {
+        $this->sheet([101 => $this->guest('Mayala Banda', '2026-12-10', ['D' => 2])]);
+        $this->sync();
+        $stay = $this->stay('101');
+        $stay->people()->create(['name' => 'Simakala Mutombo']);
+
+        $this->sheet([101 => $this->guest('Mayala Banda & MR SIMAKALA MUTOMBO', '2026-12-10', ['D' => 2])]);
+        $this->sync();
+
+        $this->assertSame(['Simakala Mutombo'], $this->people($stay));
+        $this->assertSame('Mayala Banda', $stay->fresh()->guest_name);
+    }
+
+    public function test_the_people_swapped_in_the_cell_do_not_rename_anybody(): void
+    {
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-10', ['D' => 2])]);
+        $this->sync();
+        $stay = $this->stay('101');
+
+        $this->sheet([101 => $this->guest('Simakala Mutombo & Mayala Banda', '2026-12-10', ['D' => 2])]);
+        $this->sync();
+
+        $this->assertSame('Mayala Banda', $stay->fresh()->guest_name);
+        $this->assertSame(['Simakala Mutombo'], $this->people($stay));
+        $this->assertSame(1, Stay::count());
+    }
+
+    public function test_more_than_two_names_all_become_people_and_pax_follows(): void
+    {
+        $this->sheet([101 => $this->guest('Ana Paul, Ben Ray & Cleo Sun', '2026-12-10', ['D' => 1])]);
+        $this->sync();
+        $stay = $this->stay('101');
+
+        $this->assertSame('Ana Paul', $stay->guest_name);
+        $this->assertSame(['Ben Ray', 'Cleo Sun'], $this->people($stay));
+        $this->assertSame(3, $stay->fresh()->pax);
+    }
+
+    public function test_names_that_are_not_two_guests_stay_one_name(): void
+    {
+        $this->sheet([
+            101 => $this->guest('Smith and Sons', '2026-12-10'),
+            102 => $this->guest('Mr & Mrs John Smith', '2026-12-10'),
+            103 => $this->guest('Bell & Co', '2026-12-10'),
+            104 => $this->guest('Smith, John', '2026-12-10'),
+        ]);
+        $this->sync();
+
+        $this->assertSame('Smith And Sons', $this->stay('101')->guest_name);
+        $this->assertSame('John Smith', $this->stay('102')->guest_name);
+        $this->assertSame('Mr Mrs', $this->stay('102')->guest_initials);
+        $this->assertSame('Bell & Co', $this->stay('103')->guest_name);
+        $this->assertSame('Smith, John', $this->stay('104')->guest_name);
+        $this->assertSame(0, \App\Models\Sheet\StayPerson::count());
+    }
+
+    public function test_a_stay_that_was_stored_with_the_combined_name_is_split_once_and_never_again(): void
+    {
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-10', ['D' => 2])]);
+        $this->sync();
+        $stay = $this->stay('101');
+
+        // what an earlier version of the sync left: the whole cell as the guest, no people, no marker on the row
+        $stay->people()->delete();
+        $stay->update(['guest_name' => 'Mayala Banda & Simakala Mutombo', 'guest_initials' => null]);
+        $link = \App\Models\Sheet\SyncLink::where('stay_id', $stay->id)->firstOrFail();
+        $state = $link->last_state;
+        unset($state['split']);
+        $link->update(['last_state' => $state, 'row_hash' => sha1('before the split existed')]);
+        Setting::set('sheet_sync_hash', '', 'sheet');
+
+        $run = $this->sync();
+        $this->assertSame('Mayala Banda', $stay->fresh()->guest_name);
+        $this->assertSame(['Simakala Mutombo'], $this->people($stay));
+        $change = SyncChange::where('run_id', $run->id)->where('field', 'guest')->first();
+        $this->assertSame('Mayala Banda & Simakala Mutombo', $change->old_value, 'the sync history keeps the old name, so it can be put back by hand');
+
+        // staff put the combined name back on purpose: the sheet does not undo that
+        $stay->refresh()->update(['guest_name' => 'Mayala Banda & Simakala Mutombo']);
+        $stay->people()->delete();
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-10', ['D' => 2, 'K' => 5])]);
+        $this->sync();
+        $this->assertSame('Mayala Banda & Simakala Mutombo', $stay->fresh()->guest_name);
+        $this->assertSame([], $this->people($stay));
+    }
+
+    public function test_the_second_person_does_not_make_the_row_look_like_another_guest(): void
+    {
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-10', ['D' => 2])]);
+        $this->sync();
+        $stay = $this->stay('101');
+
+        // the arrival date is corrected: still one stay, not a removal plus a new guest
+        $this->sheet([101 => $this->guest('Mayala Banda & Simakala Mutombo', '2026-12-11', ['D' => 2])]);
+        $this->sync();
+        $this->assertSame(1, Stay::count());
+        $this->assertSame('2026-12-11', $stay->fresh()->arrival_date->toDateString());
+        $this->assertSame(0, SyncWarning::count());
+
+        // the row goes away after check-out: nothing odd either
+        $this->sheet([101 => ['Q' => 'EMPTY']]);
+        $this->sync();
+        $this->assertSame(1, SyncWarning::count(), 'removed without check-out: the usual warning, for the main guest');
+        $this->assertSame('Mayala Banda', SyncWarning::first()->stay->guest_name);
+    }
+
+    // ------------------------------------------------------------ the removed-row banner offers the merge
+
+    private function mergeForm(Stay $stay, string $to, array $more = [], ?\App\Models\User $u = null)
+    {
+        return $this->act($u ?? $this->admin())->from(route('admin.sheet.index'))->post(route('admin.sheet.stays.move', $stay), $more + ['to_room_id' => $this->roomNo($to)->id, 'moved_on' => '2026-12-14', 'reason' => 'Moved in the Google Sheet']);
+    }
+
+    public function test_the_banner_says_where_the_guest_looks_to_have_moved_and_offers_the_merge(): void
+    {
+        $this->movedInTheSheet(['K' => 50, 'N' => 100], ['K' => 50, 'N' => 100]);
+        $this->assertSame(2, Stay::count(), 'the sync cannot know it was a move: it changes nothing by itself');
+        $url = route('admin.sheet.index', ['building' => 'all']);
+
+        $this->act($this->admin('staff', ['sheet.view', 'sheet.sync_warnings', 'sheet.move']))->get($url)->assertOk()
+            ->assertSee('Looks like they moved to')->assertSee('Merge into 102')->assertSee('removed from the Google Sheet without check-out information');
+        $this->act($this->admin('staff', ['sheet.view', 'sheet.sync_warnings']))->get($url)->assertOk()
+            ->assertSee('removed from the Google Sheet without check-out information')->assertDontSee('Looks like they moved to')->assertDontSee('Merge into 102');
+        $this->assertSame(2, Stay::count());
+    }
+
+    public function test_the_banner_does_not_offer_a_one_click_merge_when_the_amounts_differ_or_it_is_another_guest(): void
+    {
+        $this->movedInTheSheet(['K' => 50], ['K' => 70]);
+        $url = route('admin.sheet.index', ['building' => 'all']);
+        $this->act($this->admin())->get($url)->assertSee('Looks like they moved to')->assertDontSee('Merge into 102')->assertSee('use Move');
+    }
+
+    public function test_a_different_arrival_date_in_the_new_room_is_not_offered_as_a_move(): void
+    {
+        $this->movedInTheSheet(['K' => 50], ['K' => 50], '2026-12-11');
+        $this->act($this->admin())->get(route('admin.sheet.index', ['building' => 'all']))->assertSee('removed from the Google Sheet without check-out information')->assertDontSee('Looks like they moved to');
+    }
+
+    public function test_one_click_merge_from_the_banner_leaves_one_stay_and_the_next_sync_neither_duplicates_nor_warns(): void
+    {
+        $old = $this->movedInTheSheet(['K' => 50, 'N' => 100], ['K' => 50, 'N' => 100]);
+        $new = $this->stay('102');
+
+        $this->mergeForm($old, '102')->assertSessionHas('success');
+
+        $this->assertNull(Stay::find($old->id));
+        $this->assertSame(1, Stay::count());
+        $this->assertSame(0, SyncWarning::count(), 'the warning went with the record');
+        $this->assertSame(['resto' => 50.0, 'paid' => 100.0], $this->sums($new), 'the sheet showed the same money in both rows: counted once');
+        $this->assertSame(0, \App\Models\Sheet\SyncLink::where('stay_id', $old->id)->count());
+
+        $this->sync();   // the sheet is unchanged: 101 empty, the guest in 102
+        $this->assertSame(1, Stay::count(), 'no second record');
+        $this->assertSame(0, SyncWarning::count(), 'no stray warning');
+        $this->assertSame(['resto' => 50.0, 'paid' => 100.0], $this->sums($new));
+        $this->assertSame($new->id, $this->stay('102')->id);
+        $this->assertNull($this->stay('101'));
+
+        $this->sync(true);   // and a forced re-read of every row changes nothing either
+        $this->assertSame(1, Stay::count());
+        $this->assertSame(0, SyncWarning::count());
+        $this->assertSame(['resto' => 50.0, 'paid' => 100.0], $this->sums($new));
+    }
+
+    public function test_merging_by_hand_when_the_sheet_amounts_differ_needs_the_choice_and_keeps_the_new_rows_amounts_when_carried(): void
+    {
+        $old = $this->movedInTheSheet(['K' => 50], ['K' => 70]);
+        $new = $this->stay('102');
+
+        $this->mergeForm($old, '102')->assertSessionHas('error');
+        $this->assertSame(2, Stay::count());
+
+        $this->mergeForm($old, '102', ['amounts' => 'carried'])->assertSessionHas('success');
+        $this->assertSame(['resto' => 70.0, 'paid' => 0.0], $this->sums($new));
+        $this->sync();
+        $this->assertSame(1, Stay::count());
+        $this->assertSame(['resto' => 70.0, 'paid' => 0.0], $this->sums($new), 'the row still says 70: nothing to apply');
+    }
 }

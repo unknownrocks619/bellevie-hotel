@@ -172,15 +172,16 @@
     <section class="cp-sec">
         <details class="cp-edit" id="cpMove">
             <summary><i class="bi bi-arrow-left-right"></i>Move to another room<i class="bi bi-chevron-down cp-chev"></i></summary>
-            <form method="POST" action="{{ route('admin.sheet.stays.move', $stay) }}" class="cp-form cp-edit-form" data-move-tree="{{ json_encode($moveTree) }}">
+            <form method="POST" action="{{ route('admin.sheet.stays.move', $stay) }}" class="cp-form cp-edit-form" data-move-tree="{{ json_encode($moveTree) }}" data-move-merge="{{ json_encode($moveMerge ?? [], JSON_FORCE_OBJECT) }}" data-move-guest="{{ $stay->displayName() }}" data-move-room="{{ $stay->room->number }}" data-currency="{{ $currency }}">
                 @csrf<input type="hidden" name="_back" value="{{ $back }}">
                 <div class="cp-f c12 cs-small cs-muted"><i class="bi bi-info-circle me-1"></i>Currently in <b>{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }} · Room {{ $stay->room->number }}</b>. The stay continues (days, charges and payments stay as they are); the old room is free from the move date.</div>
                 <div class="cp-f c4"><label class="cs-l">Building</label><select name="mv_b" class="form-select" onchange="cpMoveFill(this.form,'b')"><option value="">Choose building…</option>@foreach($moveTree as $mb)<option value="{{ $mb['id'] }}">{{ $mb['name'] }}</option>@endforeach</select></div>
                 <div class="cp-f c4"><label class="cs-l">Floor</label><select name="mv_f" class="form-select" onchange="cpMoveFill(this.form,'f')" disabled><option value="">Choose floor…</option></select></div>
-                <div class="cp-f c4"><label class="cs-l">Room</label><select name="to_room_id" class="form-select" required disabled><option value="">Choose room…</option></select></div>
+                <div class="cp-f c4"><label class="cs-l">Room</label><select name="to_room_id" class="form-select" required disabled onchange="cpMoveFill(this.form,'r')"><option value="">Choose room…</option></select></div>
                 <div class="cp-f c4"><label class="cs-l">Moved on</label><input type="date" name="moved_on" value="{{ today()->toDateString() }}" min="{{ $stay->arrival_date->toDateString() }}" class="form-control" required></div>
                 <div class="cp-f c8"><label class="cs-l">Why is the guest moving?</label><input type="text" name="reason" class="form-control" required minlength="3" maxlength="255" placeholder="e.g. air conditioning broke, guest asked for a quieter room"></div>
-                <div class="cp-f c12"><button class="cs-btn gold" data-confirm="Move {{ $stay->guest_name }} to the chosen room? The old room becomes free."><i class="bi bi-arrow-left-right"></i>Move guest</button></div>
+                <div class="cp-f c12" data-move-merge hidden></div>
+                <div class="cp-f c12"><button class="cs-btn gold" data-move-btn data-plain="Move {{ $stay->guest_name }} to the chosen room? The old room becomes free." data-confirm="Move {{ $stay->guest_name }} to the chosen room? The old room becomes free."><i class="bi bi-arrow-left-right"></i>Move guest</button></div>
             </form>
         </details>
     </section>

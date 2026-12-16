@@ -11,6 +11,7 @@ use App\Models\Sheet\Stay;
 use App\Models\Sheet\Tag;
 use App\Models\UserPreference;
 use App\Services\Sheet\SheetService;
+use App\Services\Sheet\StayMerge;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
@@ -117,7 +118,10 @@ class SheetController extends Controller
             // The "row removed from the Google Sheet" warning is its own permission (sheet.sync_warnings; super admin always).
             'syncWarnings' => $user->hasPermission('sheet', 'sync_warnings')
                 ? \App\Models\Sheet\SyncWarning::open()->whereHas('stay', fn ($q) => $q->whereIn('status', ['reserved', 'in_house']))->with(['stay.room.building', 'stay.company'])->orderBy('raised_at')->get()
+                    ->each(fn ($w) => $w->setRelation('twin', $user->canRoute('admin.sheet.stays.move') ? app(StayMerge::class)->twin($w->stay) : null))   // "looks like they moved to room 216"
                 : collect(),
+            // Guests who are in two rooms at once: the super admin picks the room that is the final one.
+            'duplicates'  => $user->isSuperAdmin() ? app(StayMerge::class)->duplicates() : collect(),
             'hotel'       => Setting::get('hotel_name', 'Bellevie Hotel'),
             'companies'   => Company::active()->orderBy('name')->get(['id', 'name']),
             'tags'        => Tag::orderBy('name')->get(['id', 'name']),

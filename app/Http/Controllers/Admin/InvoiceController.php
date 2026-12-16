@@ -67,7 +67,7 @@ class InvoiceController extends Controller
                     ->orWhereHas('bookings', fn ($b) => $b->where('booking_reference', 'like', $like)
                         ->orWhereRaw("CONCAT(guest_first_name, ' ', guest_last_name) like ?", [$like]))
                     ->orWhereHas('company', fn ($c) => $c->where('name', 'like', $like))
-                    ->orWhereHas('stays', fn ($t) => $t->where('guest_name', 'like', $like))
+                    ->orWhereHas('stays', fn ($t) => $t->where('guest_name', 'like', $like)->orWhereHas('people', fn ($p) => $p->where('name', 'like', $like)))
                     ->orWhereHas('lead', fn ($l) => $l->where('reference', 'like', $like)->orWhere('organization', 'like', $like));
             }))
             ->when(in_array($request->query('type'), ['internal', 'normalisee', 'collated', 'stay'], true), fn ($q) => $q->where('type', $request->query('type')))

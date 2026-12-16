@@ -169,7 +169,7 @@ class SheetMoves
     }
 
     /** The sheet-owned amounts of one record. */
-    private function figures(Stay $stay): array
+    public function figures(Stay $stay): array
     {
         $charges = Charge::where('stay_id', $stay->id)->where('from_sheet', true)->get()->groupBy('kind')->map(fn ($g) => round((float) $g->sum('amount'), 2));
 
@@ -183,7 +183,7 @@ class SheetMoves
     }
 
     /** Only when both rows show an amount and they differ can we not tell "carried over" from "extra". */
-    private function needsChoice(array $old, array $new): bool
+    public function needsChoice(array $old, array $new): bool
     {
         return collect([...self::KINDS, 'paid'])->contains(fn ($k) => $old[$k] > 0 && $new[$k] > 0 && abs($old[$k] - $new[$k]) >= 0.005);
     }

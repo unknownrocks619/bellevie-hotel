@@ -13,6 +13,7 @@ use App\Models\Sheet\PaymentAllocation;
 use App\Models\Sheet\Room;
 use App\Models\Sheet\Stay;
 use App\Support\PersonName;
+use App\Support\SheetNames;
 use App\Models\Sheet\Status;
 use App\Models\Sheet\SyncChange;
 use App\Models\Sheet\SyncLink;
@@ -40,7 +41,7 @@ class SheetSync
     public const GUARD_SHARE = 0.30; // a run that would remove / flag more than this share of the synced stays is stopped
     public const GUARD_MIN = 10;     // …but only once at least this many stays are synced
     /** Bump when the rules change: an unchanged file is then read again once, so the new rules reach rows that did not change. */
-    private const LOGIC = 2;
+    private const LOGIC = 3;   // 3: "A & B" in the name column is a main guest and a person in the room
     /** A scheduled run gives Google this many seconds to hand over the file, then gives up so the next scheduled check can run. */
     public const SCHEDULED_LIMIT = 30;
 
@@ -446,7 +447,8 @@ class SheetSync
     {
         $key = $this->stayKey($b, $room->number, $s['from']);
         $snap = $this->snapshot($s);
-        $hash = sha1(json_encode($snap));
+        $names = SheetNames::people($s['guest']);   // "A & B": null when the cell holds one person
+        $hash = sha1(json_encode($snap) . ($names ? '|names' : ''));   // a row with several people is read once more by this version
         $link = $this->links[$key] ?? null;
         $ctx = ['building' => $b['name'], 'room' => $room->number, 'room_id' => $room->id, 'guest' => $s['guest']];
 
@@ -470,7 +472,7 @@ class SheetSync
             $stay = Stay::where('room_id', $room->id)->whereDate('arrival_date', $s['from'])->where('status', '!=', 'cancelled')->first();
             if (!$stay) { // moved here earlier: the row may carry the day of the move as its arrival date
                 $stay = Stay::where('room_id', $room->id)->whereIn('status', ['reserved', 'in_house'])->whereDate('arrival_date', '<=', $s['from'])->get()
-                    ->first(fn (Stay $x) => PersonName::slug($x->guest_name) === PersonName::slug($s['guest']) && $moves->awaitsItsRow($x, $room));
+                    ->first(fn (Stay $x) => PersonName::slug($x->guest_name) === SheetNames::key($s['guest']) && $moves->awaitsItsRow($x, $room));
             }
             if ($stay) {
                 $adopted = true;
@@ -484,7 +486,7 @@ class SheetSync
                 }
                 $this->counts['created']++;
                 $this->log('created', $ctx + ['stay_id' => $stay->id, 'message' => "{$s['guest']} was added to room {$room->number} (arrived {$s['from']->format('d/m/Y')})."]);
-                $this->saveLink($link, $key, $stay, $snap, $hash);
+                $this->saveLink($link, $key, $stay, $snap + ($names ? ['split' => 1] : []), $hash);
 
                 return;
             }
@@ -499,7 +501,7 @@ class SheetSync
         }
 
         $this->applyFields($stay, $room, $s, $snap, $old, $ctx, $b['as_of']);
-        $this->saveLink($link, $key, $stay, $snap, $hash);
+        $this->saveLink($link, $key, $stay, $snap + ($names ? ['split' => 1] : []), $hash);   // 'split': this row's people were read, staff edits are theirs from now on
     }
 
     private function createStay(Room $room, array $s, array $snap, array $ctx, Carbon $asOf): ?Stay
@@ -512,12 +514,15 @@ class SheetSync
             return null;
         }
         $company = $this->company($s['company'], $ctx);
+        $names = SheetNames::people($s['guest']);
+        $main = $names['main'] ?? PersonName::parse($s['guest']);
         $stay = Stay::create([
-            'room_id' => $room->id, 'company_id' => $company?->id, 'guest_initials' => PersonName::parse($s['guest'])['initials'] ?: null, 'guest_name' => PersonName::parse($s['guest'])['name'], 'pax' => $s['pax'],
+            'room_id' => $room->id, 'company_id' => $company?->id, 'guest_initials' => $main['initials'] ?: null, 'guest_name' => $main['name'], 'pax' => max((int) $s['pax'], $names ? 1 + count($names['others']) : 0),
             'arrival_date' => $s['from'], 'planned_departure' => null, 'checked_out_on' => $s['out_on'], 'status' => $s['status'],
             'status_id' => $this->statusId($s), 'rate' => $s['rate'],
         ]);
         $this->money($stay, $snap, null, $asOf);
+        $names && $this->addPeople($stay, $names['others']);
 
         return $stay;
     }
@@ -543,16 +548,31 @@ class SheetSync
             $this->log('updated', $ctx + ['field' => $field, 'old' => (string) $from, 'new' => (string) $to, 'message' => "{$field}: {$from} → {$to}"]);
         };
 
+        // "A & B": the first person is the main guest, the others are people in the room. Read when the cell changed in the sheet, and once for
+        // a row seen before this existed (a stay already stored with the combined name is split then, and never again), so what staff
+        // correct here is not put back every time the sheet is read.
+        $names = SheetNames::people($s['guest']);
+        $firstRead = $names !== null && ($old === null || empty($old['split']));
+        $cell = $names ? [$names['main'], ...$names['others']] : [PersonName::parse($snap['guest'])];
+        $peopleAdded = [];
+        $before = $stay->displayName();
         // names are compared without initials and case ("Mr. NWANZIA Moses" = "Nwanzia Moses"); a real change is stored in the standard form
-        if ($changed('guest') && PersonName::slug($stay->guest_name) !== PersonName::slug($snap['guest'])) {
-            $p = PersonName::parse($snap['guest']);
-            $note('guest', $stay->displayName(), PersonName::display($p['initials'], $p['name']));
-            $update['guest_name'] = $p['name'];
-            $update['guest_initials'] = $p['initials'] ?: null;
+        if ($changed('guest') || $firstRead) {
+            $inCell = collect($cell)->contains(fn ($p) => PersonName::slug($p['name']) === PersonName::slug($stay->guest_name));   // swapped places in the cell: nobody is renamed
+            if (!$inCell) {
+                $p = $cell[0];
+                $note('guest', $before, PersonName::display($p['initials'], $p['name']));
+                $update['guest_name'] = $p['name'];
+                $update['guest_initials'] = $p['initials'] ?: null;
+                if (SheetNames::split($stay->guest_name) || SheetNames::split($before)) {   // was linked to a guest-list entry called "A & B"
+                    $update['guest_id'] = null;
+                }
+            }
         }
-        if ($changed('pax') && (int) $stay->pax !== $snap['pax']) {
-            $note('pax', $stay->pax, $snap['pax']);
-            $update['pax'] = $snap['pax'];
+        $want = max($snap['pax'], $names ? count($cell) : 1);   // the sheet's number is never below the people it names
+        if (($changed('pax') || $firstRead) && (int) $stay->pax !== $want) {
+            $note('pax', $stay->pax, $want);
+            $update['pax'] = $want;
         }
         if ($changed('rate') && round((float) $stay->rate, 2) !== $snap['rate']) {
             $note('rate', number_format((float) $stay->rate, 2, '.', ''), number_format($snap['rate'], 2, '.', ''));
@@ -566,6 +586,11 @@ class SheetSync
             }
         }
         $update && $stay->update($update);
+        if ($changed('guest') || $firstRead) {
+            foreach ($this->addPeople($stay, $cell, $update['guest_name'] ?? $stay->guest_name) as $name) {
+                $note('people', '–', $name);
+            }
+        }
 
         // in the house / checked out
         if ($changed('status') || $changed('out_on') || $changed('word')) {
@@ -711,6 +736,31 @@ class SheetSync
         return [implode(' ', $had), implode(' ', array_values(array_unique(array_merge(array_diff($had, $dropped), $added))))];
     }
 
+    /**
+     * The others of a cell become people in the room: never twice, and never the main guest's own name. Each is also an entry of the guest
+     * list (one per name, source Google Sheet). Returns the names added, as written ("Mrs Simakala Mutombo").
+     *
+     * @param array<int, array{initials: string, name: string}> $people
+     * @return array<int, string>
+     */
+    private function addPeople(Stay $stay, array $people, ?string $main = null): array
+    {
+        $have = collect([$main ?? $stay->guest_name])->merge($stay->people()->pluck('name'))->map(fn ($n) => PersonName::slug($n))->all();
+        $added = [];
+        foreach ($people as $p) {
+            $slug = PersonName::slug($p['name']);
+            if ($slug === '' || in_array($slug, $have, true)) {
+                continue;
+            }
+            $display = PersonName::display($p['initials'], $p['name']);
+            $stay->people()->create(['guest_id' => $this->guests->ensure($display)?->id, 'initials' => $p['initials'] ?: null, 'name' => $p['name']]);
+            $have[] = $slug;
+            $added[] = $display;
+        }
+
+        return $added;
+    }
+
     // ---------------------------------------------------------------- companies and statuses
 
     private function company(?string $name, array $ctx): ?Company
@@ -765,7 +815,7 @@ class SheetSync
                 continue;
             }
             foreach ($desired as $newKey => [$b, $r]) {
-                if (isset($this->links[$newKey]) || PersonName::slug($r['stay']['guest']) !== PersonName::slug($stay->guest_name)) {
+                if (isset($this->links[$newKey]) || SheetNames::key($r['stay']['guest']) !== PersonName::slug($stay->guest_name)) {
                     continue;
                 }
                 $room = Room::query()->where('id', $stay->room_id)->whereRaw('lower(number) = ?', [mb_strtolower($r['number'])])->first();

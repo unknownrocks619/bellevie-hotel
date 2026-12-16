@@ -89,7 +89,7 @@
     @else
 
     <div class="sx-wrap"><div id="sxMain">
-    <div id="sxWarnings">@include('admin.sheet._sync-warnings')</div>
+    <div id="sxWarnings">@include('admin.sheet._sync-warnings')@include('admin.sheet._duplicates')</div>
     @if($kpiRooms || $kpiMoney)
     <div class="cs-card"><div class="cs-kpis {{ $kpiRooms && $kpiMoney ? 'k6' : 'k3' }}">
         @if($kpiRooms)
@@ -521,13 +521,47 @@ document.addEventListener('DOMContentLoaded', function () {
         var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
         var fill = function (sel, items, ph) { sel.innerHTML = '<option value="">' + ph + '</option>' + items.join(''); sel.disabled = !items.length; };
         var bld = tree.filter(function (x) { return String(x.id) === b.value; })[0];
+        if (level === 'r') { return window.cpMoveHint(f); }
         if (level === 'b') {
             fill(fl, bld ? bld.floors.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '</option>'; }) : [], 'Choose floor…');
             fill(r, [], 'Choose room…');
         } else {
             var flo = bld && bld.floors.filter(function (x) { return String(x.id) === fl.value; })[0];
-            fill(r, flo ? flo.rooms.map(function (x) { return '<option value="' + x.id + '">' + esc(x.number) + (x.note ? ' · ' + x.note : '') + '</option>'; }) : [], 'Choose room…');
+            // a room that is taken by somebody else, or blocked, cannot be picked; the same guest's room (a merge) can, and a super admin may force
+            fill(r, flo ? flo.rooms.map(function (x) { return '<option value="' + x.id + '"' + (x.state === 'taken' || x.state === 'blocked' ? ' disabled' : '') + '>' + esc(x.number) + (x.note ? ' · ' + esc(x.note) : '') + '</option>'; }) : [], 'Choose room…');
         }
+        window.cpMoveHint(f);
+    };
+    // What choosing that room means: free = a plain move, the same guest = the two records are merged, somebody else = a super admin can force.
+    window.cpMoveHint = function (f) {
+        var merge = JSON.parse(f.dataset.moveMerge || '{}'), info = merge[f.elements.to_room_id.value];
+        var box = f.querySelector('[data-move-merge]'), btn = f.querySelector('[data-move-btn]');
+        var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+        var cur = f.dataset.currency || '$', guest = f.dataset.moveGuest, was = f.dataset.moveRoom;
+        btn.disabled = false; btn.dataset.confirm = btn.dataset.plain;
+        if (!info) { box.hidden = true; box.innerHTML = ''; return; }
+        var html;
+        if (info.kind === 'same') {
+            html = '<b>' + esc(info.name) + ' is already in room ' + esc(info.room) + '</b> (same name, company and arrival date). The two records become one: the record in room ' + esc(info.room) + ' stays as the guest\'s record and this one (room ' + esc(was) + ') ends, so room ' + esc(was) + ' is empty. Its charges, payments, factures, notes and people are carried over and nothing is counted twice. Nothing is written to the Google Sheet.';
+            btn.dataset.confirm = 'Merge ' + guest + ' into the record in room ' + info.room + '? Room ' + was + ' becomes empty.';
+        } else {
+            html = '<b>Room ' + esc(info.room) + ' is held by ' + esc(info.name) + ', who is not the same guest.</b> Force keeps that record and deletes this one (' + esc(guest) + ', room ' + esc(was) + '). Its charges, payments, factures, notes and people are added to the record in room ' + esc(info.room) + '; its room days are not (that record keeps its own dates, rate and company). It cannot be undone. Nothing is written to the Google Sheet.' +
+                '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer;"><input type="checkbox" name="force" value="1" required style="margin-top:3px;"> <span><b>Force:</b> delete the record of ' + esc(guest) + ' and keep the one of ' + esc(info.name) + '</span></label>';
+            btn.dataset.confirm = 'FORCE: delete the record of ' + guest + ' (room ' + was + ') and keep the record of ' + info.name + ' in room ' + info.room + '? This cannot be undone.';
+        }
+        if (info.invoiced) {
+            html += '<div style="color:#B91C1C;margin-top:8px;"><b>This record is on an invoice.</b> Delete that invoice first, then merge.</div>';
+            btn.disabled = true;
+        }
+        if (info.choose) {
+            var line = function (label, v) { return '<tr><td>' + label + '</td>' + ['resto', 'laundry', 'other', 'paid'].map(function (k) { return '<td style="text-align:right;">' + (v[k] ? cur + Number(v[k]).toFixed(2) : '–') + '</td>'; }).join('') + '</tr>'; };
+            html += '<div style="margin-top:10px;"><b>The two records show different amounts</b>' +
+                '<table style="width:100%;margin:6px 0;font-size:12.5px;"><thead><tr><th></th><th style="text-align:right;">Resto</th><th style="text-align:right;">Laundry</th><th style="text-align:right;">Other</th><th style="text-align:right;">Paid</th></tr></thead><tbody>' + line('This record (room ' + esc(was) + ')', info.old) + line('Room ' + esc(info.room), info.new) + '</tbody></table>' +
+                '<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;"><input type="radio" name="amounts" value="carried" required style="margin-top:3px;"> <span><b>Same money, carried over.</b> Use the amounts of room ' + esc(info.room) + '; anything it leaves empty is kept.</span></label>' +
+                '<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;"><input type="radio" name="amounts" value="added" required style="margin-top:3px;"> <span><b>Extra.</b> Add them to the amounts of room ' + esc(info.room) + '.</span></label></div>';
+        }
+        box.innerHTML = '<div class="cs-small" style="background:' + (info.kind === 'same' ? '#ECFDF5;border:1px solid #A7F3D0;color:#065F46' : '#FEF2F2;border:1px solid #FCA5A5;color:#7F1D1D') + ';border-radius:9px;padding:10px 12px;">' + html + '</div>';
+        box.hidden = false;
     };
     var panelEl = $('#csPanel'), body = $('#csPanelBody'), panel = new bootstrap.Offcanvas(panelEl);
     function openStay(id, focus) {

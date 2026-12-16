@@ -1223,4 +1223,197 @@ class SheetPushTest extends TestCase
         $this->artisan('sheet:prune-history', ['--months' => 1])->assertSuccessful();
         $this->assertEqualsCanonicalizing([$recentPush, $streak->id], SyncRun::pluck('id')->all(), 'a shorter window removes more');
     }
+
+    // ---- two people in the name column ("A & B")
+
+    public function test_a_row_that_reads_a_and_b_is_not_cut_down_to_a(): void
+    {
+        $stay = $this->guestIn('BV2', '101', 'ALPHA GUEST', $this->occupied('ALPHA GUEST & BETA PERSON'), [], ['guest' => 'ALPHA GUEST & BETA PERSON', 'split' => 1]);
+        $stay->people()->create(['name' => 'Beta Person']);
+        $this->publish();
+        $this->actingAs($this->admin('Rita Staff'));
+
+        // a rent change leaves the name cell alone
+        $stay->update(['rate' => 100]);
+        // the main guest's title typed in: the sheet already holds this guest and the other person, so B is not rewritten
+        $stay->update(['guest_initials' => 'Mr']);
+        $this->push();
+
+        $this->assertSame(['BV2!H3' => 100.0], $this->api->written());
+        $this->assertSame('ALPHA GUEST & BETA PERSON', $this->cell('BV2', '101', 'B'));
+        $this->assertSame(0, PushItem::pending()->count());
+    }
+
+    public function test_renaming_the_main_guest_keeps_the_other_names_of_the_cell(): void
+    {
+        // the sheet has two people, this system only knows the first (nobody was added here)
+        $stay = $this->guestIn('BV2', '101', 'ALPHA GUEST', $this->occupied('ALPHA GUEST & BETA PERSON'), [], ['guest' => 'ALPHA GUEST & BETA PERSON', 'split' => 1]);
+        $this->publish();
+
+        $stay->update(['guest_name' => 'ALPHA GUEST SR']);
+        $this->push();
+
+        $this->assertSame('ALPHA GUEST SR & BETA PERSON', $this->cell('BV2', '101', 'B'), 'the second person is still in the cell');
+        $link = SyncLink::where('stay_id', $stay->id)->first();
+        $this->assertSame('ALPHA GUEST SR & BETA PERSON', $link->last_state['guest']);
+        $this->assertSame(1, $link->last_state['split'] ?? null, 'the marker that the row was read as several people survives a push');
+    }
+
+    public function test_a_person_added_here_is_added_to_the_cell_when_the_name_is_sent_anyway(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $stay->people()->create(['initials' => 'Mrs', 'name' => 'Beta Person']);
+        $this->publish();
+
+        $stay->update(['guest_name' => 'ALPHA GUEST SR']);
+        $this->push();
+
+        $this->assertSame('ALPHA GUEST SR & Mrs Beta Person', $this->cell('BV2', '101', 'B'));
+    }
+
+    public function test_a_new_guest_with_a_named_person_is_written_as_both_names_and_the_pull_reads_them_back_as_the_same_two(): void
+    {
+        $room = $this->emptyRoom('BV2', '102', ['Q' => 'EMPTY']);
+        $this->publish();
+        $this->actingAs($this->admin('Rita Staff'));
+
+        $stay = app(StayService::class)->create($room, ['guest_name' => 'NEW GUEST', 'arrival_date' => '2026-12-14', 'pax' => 1, 'rate' => 70, 'company_id' => null,
+            'people' => [['initials' => 'Mrs', 'name' => 'Beta Person']]], null);
+        $this->push();
+
+        $this->assertSame('New Guest & Mrs Beta Person', $this->cell('BV2', '102', 'B'));
+        $this->assertEquals(2, $this->cell('BV2', '102', 'D'), 'two people in the room');
+
+        $file = $this->workbook();
+        app(GoogleSheetFetcher::class)::$file = $file;
+        $run = app(\App\Services\Sheet\SheetSync::class)->run('manual');
+        @unlink($file);
+
+        $this->assertSame('ok', $run->status, (string) $run->message);
+        $this->assertSame(1, Stay::where('room_id', $room->id)->count());
+        $this->assertSame(['Beta Person'], $stay->fresh()->people()->pluck('name')->all(), 'not added a second time');
+        $this->assertSame('New Guest', $stay->fresh()->guest_name);
+        $this->assertSame(0, PushItem::pending()->count());
+    }
+
+    public function test_send_writes_both_names_and_leaves_a_cell_that_already_has_them(): void
+    {
+        $room = $this->emptyRoom('BV2', '102', ['B' => 'LEFT YESTERDAY', 'Q' => 'CHECKOUT']);
+        $this->publish();
+        $by = $this->admin('Rita Staff');
+        $this->actingAs($by);
+        $stay = app(StayService::class)->create($room, ['guest_name' => 'NEW GUEST', 'arrival_date' => '2026-12-14', 'pax' => 2, 'rate' => 70, 'people' => [['name' => 'Beta Person']]], null);
+
+        $this->send($stay, $by);
+        $this->assertSame('New Guest & Beta Person', $this->cell('BV2', '102', 'B'));
+
+        $before = count($this->api->batches);
+        $this->send($stay->fresh(), $by);   // pressed again: the cell already has the same two people
+        $this->assertSame($before, count($this->api->batches), 'nothing to write');
+
+        // the sheet spells the second person differently: still the same two people, not rewritten
+        $this->api->grids['BV2'][$this->staysByRoom['BV2']['102']][1] = 'new guest and BETA PERSON';
+        $this->send($stay->fresh(), $by);
+        $this->assertSame('new guest and BETA PERSON', $this->cell('BV2', '102', 'B'));
+    }
+
+    public function test_a_guest_deleted_here_is_cleared_even_when_the_row_reads_a_and_b(): void
+    {
+        $stay = $this->guestIn('BV2', '101', 'ALPHA GUEST', $this->occupied('ALPHA GUEST & BETA PERSON'), [], ['guest' => 'ALPHA GUEST & BETA PERSON', 'split' => 1]);
+        $stay->people()->create(['name' => 'Beta Person']);
+        $this->publish();
+        $this->actingAs($this->admin('Rita Staff'));
+
+        $stay->delete();
+        $run = $this->push();
+
+        $this->assertSame('ok', $run->status, (string) $run->message);
+        $this->assertSame('', $this->cell('BV2', '101', 'B'), 'the row was recognised as the guest who was deleted');
+        $this->assertSame('EMPTY', $this->cell('BV2', '101', 'Q'));
+    }
+
+    public function test_a_row_that_now_shows_a_different_first_person_is_still_not_touched(): void
+    {
+        $stay = $this->guestIn('BV2', '101', 'ALPHA GUEST', $this->occupied('SOMEONE ELSE & BETA PERSON'));
+        $this->publish();
+
+        $stay->update(['rate' => 100]);
+        $this->push();
+
+        $this->assertSame([], $this->api->written());
+        $this->assertSame('SOMEONE ELSE & BETA PERSON', $this->cell('BV2', '101', 'B'));
+    }
+
+    // ---- a move or a merge is never written back to the sheet
+
+    private function moveStay(Stay $stay, Room $to)
+    {
+        $u = $this->admin();
+
+        return $this->act($u)->post(route('admin.sheet.stays.move', $stay), ['to_room_id' => $to->id, 'moved_on' => '2026-12-14', 'reason' => 'Moved in the Google Sheet']);
+    }
+
+    public function test_merging_a_guest_into_the_room_the_sheet_already_shows_them_in_writes_nothing_back_to_the_sheet(): void
+    {
+        $old = $this->guestIn('BV2', '101');
+        $new = $this->guestIn('BV2', '102');
+        $this->rows['BV2']['101'] = ['Q' => 'EMPTY'];   // in the sheet they were moved: 101 cleared, the guest typed into 102
+        $this->publish();
+        $before = $this->api->grids;
+
+        $this->moveStay($old, $new->room)->assertSessionHas('success')->assertSessionMissing('error');
+
+        $this->assertNull(Stay::find($old->id), 'the record that moved ends');
+        $this->assertSame(0, PushItem::count(), 'nothing is waiting for the sheet: not for the ending record, not for the one that stays');
+        $this->push();
+        $this->assertSame([], $this->api->batches, 'the push writes nothing');
+        $this->assertSame($before, $this->api->grids, 'the sheet is exactly as it was');
+        $this->assertFalse(PushQueue::$paused);
+    }
+
+    public function test_a_merge_does_not_clear_the_old_rooms_row_even_when_the_sheet_still_shows_the_guest_there(): void
+    {
+        $old = $this->guestIn('BV2', '101');
+        $new = $this->guestIn('BV2', '102');
+        $this->publish();   // both rows still hold the guest
+
+        $this->moveStay($old, $new->room)->assertSessionHas('success');
+
+        $this->assertSame(0, PushItem::count(), 'no "clear this row" is queued for the deleted record');
+        $this->push();
+        $this->assertSame([], $this->api->batches);
+        $this->assertSame('ALPHA GUEST', $this->cell('BV2', '101', 'B'));
+        $this->assertSame('ALPHA GUEST', $this->cell('BV2', '102', 'B'));
+    }
+
+    public function test_a_plain_move_to_a_free_room_writes_nothing_to_the_sheet_either(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $free = $this->emptyRoom('BV2', '103');
+        $this->publish();
+        $before = $this->api->grids;
+
+        $this->moveStay($stay, $free)->assertSessionHas('success');
+
+        $this->assertSame($free->id, $stay->fresh()->room_id);
+        $this->assertSame(0, PushItem::count());
+        $this->push();
+        $this->assertSame([], $this->api->batches);
+        $this->assertSame($before, $this->api->grids);
+    }
+
+    public function test_after_a_merge_the_surviving_record_is_still_pushed_normally(): void
+    {
+        $old = $this->guestIn('BV2', '101');
+        $new = $this->guestIn('BV2', '102');
+        $this->rows['BV2']['101'] = ['Q' => 'EMPTY'];
+        $this->publish();
+
+        $this->moveStay($old, $new->room)->assertSessionHas('success');
+        $this->actingAs($this->admin('Rita Staff'));
+        $new->refresh()->update(['rate' => 95]);
+
+        $this->push();
+        $this->assertSame(['BV2!H4' => 95.0], $this->api->written(), 'only the real edit is written, to the surviving record\'s own row');
+    }
 }

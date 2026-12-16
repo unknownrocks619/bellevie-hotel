@@ -68,7 +68,7 @@ class HandoverList
                 'building_id' => $s->room->building_id,
                 'building'    => $s->room->building->name,
                 'room'        => (string) $s->room->number,
-                'name'        => $s->displayName(),
+                'name'        => \App\Support\SheetNames::compose($s->displayName(), $s->people->map(fn ($p) => $p->displayName())->all()),   // "Mr A & Mrs B": everyone in the room, as the Excel sheet shows it
                 'pax'         => self::pax($s),
                 'from'        => $s->arrival_date->format('d/m/Y'),
                 'state'       => self::state($s, $today),
