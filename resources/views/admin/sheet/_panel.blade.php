@@ -176,7 +176,8 @@
                     'email' => \App\Support\Contact::inputValue(old('email'), $stay->guest_email), 'emailPh' => \App\Support\Contact::placeholder($stay->guest_email, 'name@example.com'),
                     'phone' => \App\Support\Contact::inputValue(old('phone'), $stay->guest_phone), 'phonePh' => \App\Support\Contact::placeholder($stay->guest_phone, '+243 …'),
                     'requests' => old('special_requests', $stay->special_requests)]])
-                <div class="cp-f c8"><label class="cs-l">Company</label><select name="company_id" class="form-select"><option value="">Individual (no company)</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected($stay->company_id == $c->id)>{{ $c->name }}</option>@endforeach</select></div>
+                @php($companyLocked = $stay->company_id !== null && !$me->hasPermission('sheet', 'edit_company')) {{-- adding is free; changing or clearing needs sheet.edit_company --}}
+                <div class="cp-f c8"><label class="cs-l">Company</label><select name="company_id" class="form-select" @disabled($companyLocked)><option value="">Individual (no company)</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected($stay->company_id == $c->id)>{{ $c->name }}</option>@endforeach</select>@if($companyLocked)<div class="cs-small cs-muted mt-1">Changing or removing a company needs the “Change or remove a guest's company” permission.</div>@endif</div>
                 <div class="cp-f c4"><label class="cs-l">Guests</label><input type="number" name="pax" min="1" max="20" class="form-control" value="{{ $stay->pax }}" required></div>
                 <div class="cp-f c12"><label class="cs-l">Room</label>
                     <div class="cp-roomrow"><b>{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }} · Room {{ $stay->room->number }}</b>

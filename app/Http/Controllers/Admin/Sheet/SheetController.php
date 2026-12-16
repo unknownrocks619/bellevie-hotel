@@ -114,7 +114,10 @@ class SheetController extends Controller
             'movement'    => $sheet->movement($day),
             'syncInfo'    => self::syncInfo(),
             'sheet'       => $sheet,
-            'syncWarnings' => \App\Models\Sheet\SyncWarning::open()->whereHas('stay', fn ($q) => $q->whereIn('status', ['reserved', 'in_house']))->with(['stay.room.building', 'stay.company'])->orderBy('raised_at')->get(),
+            // The "row removed from the Google Sheet" warning is its own permission (sheet.sync_warnings; super admin always).
+            'syncWarnings' => $user->hasPermission('sheet', 'sync_warnings')
+                ? \App\Models\Sheet\SyncWarning::open()->whereHas('stay', fn ($q) => $q->whereIn('status', ['reserved', 'in_house']))->with(['stay.room.building', 'stay.company'])->orderBy('raised_at')->get()
+                : collect(),
             'hotel'       => Setting::get('hotel_name', 'Bellevie Hotel'),
             'companies'   => Company::active()->orderBy('name')->get(['id', 'name']),
             'tags'        => Tag::orderBy('name')->get(['id', 'name']),

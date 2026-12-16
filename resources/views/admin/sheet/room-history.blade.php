@@ -13,6 +13,7 @@
     $keep = request()->except(['page', 'restore']);
     $filtered = $f['q'] !== '' || $f['company'] !== '' || $f['status'] !== '' || $f['from'] !== '' || $f['to'] !== '';
     $tone = ['in_house' => 'green', 'reserved' => 'blue', 'checked_out' => '', 'cancelled' => 'red'];
+    $canEditOut = $me->canRoute('admin.sheet.stays.checkout-details'); // sheet.edit_checkout: correct dates / days / total of a guest who has left
 @endphp
 <div class="cs">
     <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Daily Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>{{ $room->building->name }}</span><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Room {{ $room->number }}</span></div>
@@ -77,6 +78,7 @@
                 <th class="r">{!! $sortLink('paid', 'Paid') !!}</th>
                 <th class="r">{!! $sortLink('due', 'Due') !!}</th>
                 <th>Status</th>
+                @if($canEditOut)<th></th>@endif
             </tr></thead>
             <tbody>
             @forelse($rows as $r)
@@ -92,9 +94,22 @@
                     <td class="r">{{ $m($fig['paid']) }}</td>
                     <td class="r" style="color:{{ $dueColor($fig['due']) }};font-weight:600;">{{ $s->status === 'cancelled' ? '–' : $m(abs($fig['due'])) }}@if($fig['due'] < -0.004 && $s->status !== 'cancelled')<div class="cs-small">credit</div>@endif</td>
                     <td><span class="cs-pill {{ $tone[$s->status] ?? '' }}">{{ \App\Models\Sheet\Stay::STATUS_LABELS[$s->status] ?? $s->status }}</span></td>
+                    @if($canEditOut)
+                        <td class="r">
+                            @if($s->status === 'checked_out' && $s->checked_out_on)
+                                @if($s->invoices->isNotEmpty())
+                                    <span class="cs-small cs-muted" title="This stay is on an invoice. Delete the invoice to change it."><i class="bi bi-lock"></i> Invoiced</span>
+                                @else
+                                    <button type="button" class="cs-btn sm" data-edit-stay="{{ route('admin.sheet.stays.checkout-details', $s) }}" data-guest="{{ $s->guest_name }}" data-room="{{ $room->number }}"
+                                        data-arrival="{{ $s->arrival_date->toDateString() }}" data-out="{{ $s->checked_out_on->toDateString() }}" data-days="{{ $fig['days'] }}"
+                                        data-rate="{{ $s->rate }}" data-extras="{{ $fig['charges'] }}" data-total="{{ $fig['total'] }}"><i class="bi bi-pencil"></i> Edit</button>
+                                @endif
+                            @endif
+                        </td>
+                    @endif
                 </tr>
             @empty
-                <tr><td colspan="10" class="text-center py-5 cs-muted">@if($filtered)No stays match these filters.@else Nobody has stayed in this room yet.@endif</td></tr>
+                <tr><td colspan="{{ $canEditOut ? 11 : 10 }}"class="text-center py-5 cs-muted">@if($filtered)No stays match these filters.@else Nobody has stayed in this room yet.@endif</td></tr>
             @endforelse
             </tbody>
         </table></div>
@@ -115,4 +130,5 @@
     </div>
     @endif
 </div>
+@if($canEditOut)@include('admin.sheet._checkout-edit-modal')@endif
 @endsection

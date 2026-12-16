@@ -82,7 +82,8 @@ Route::post('/sheet/stays/{stay}/people', [StayPersonController::class, 'store']
 Route::put('/sheet/stays/{stay}/people/{person}', [StayPersonController::class, 'update'])->name('sheet.stays.people.update');
 Route::delete('/sheet/stays/{stay}/people/{person}', [StayPersonController::class, 'destroy'])->name('sheet.stays.people.destroy');
 Route::put('/sheet/stays/{stay}', [StayController::class, 'update'])->name('sheet.stays.update');
-Route::post('/sheet/stays/{stay}/check-in', [StayController::class, 'checkIn'])->name('sheet.stays.check-in');
+Route::put('/sheet/stays/{stay}/checkout-details', [StayController::class, 'updateCheckedOut'])->name('sheet.stays.checkout-details');
+Route::post('/sheet/stays/{stay}/check-in',[StayController::class, 'checkIn'])->name('sheet.stays.check-in');
 Route::post('/sheet/stays/{stay}/status', [StayController::class, 'setStatus'])->name('sheet.stays.status');
 Route::post('/sheet/stays/{stay}/check-out', [StayController::class, 'checkOut'])->name('sheet.stays.check-out');
 Route::post('/sheet/stays/{stay}/reopen', [StayController::class, 'reopen'])->name('sheet.stays.reopen');

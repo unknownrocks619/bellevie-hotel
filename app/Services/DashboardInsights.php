@@ -426,7 +426,7 @@ class DashboardInsights
                 'admin.sheet.index', 'Daily Sheet', ['f' => 'action']);
             $c = Stay::where('status', 'reserved')->whereDate('arrival_date', '<', $today)->count();
             $add('warn', $c, $n($c, 'Arrival not checked in', 'Arrivals not checked in'), 'Expected before today', 'admin.sheet.index', 'Daily Sheet', ['f' => 'action']);
-            $c = SyncWarning::open()->count();
+            $c = $this->user->hasPermission('sheet', 'sync_warnings') ? SyncWarning::open()->count() : 0;
             $add('warn', $c, $n($c, 'Row removed from the Google Sheet', 'Rows removed from the Google Sheet'), 'Without a check-out', 'admin.sheet.index', 'Daily Sheet');
         }
 

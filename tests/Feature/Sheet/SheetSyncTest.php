@@ -460,16 +460,35 @@ class SheetSyncTest extends TestCase
         $this->sheet([101 => ['Q' => 'EMPTY']]);
         $this->sync();
         $w = SyncWarning::first();
-        $viewer = $this->admin('staff', ['sheet.view']);
+        $viewer = $this->admin('staff', ['sheet.view', 'sheet.sync_warnings']);
 
         $this->act($viewer)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee('removed from the Google Sheet without check-out information')->assertSee('Alpha Guest')->assertDontSee('Dealt with');
         $this->act($viewer)->post(route('admin.sheet.sync-warnings.resolve', $w))->assertForbidden();
 
-        $staff = $this->admin('staff', ['sheet.view', 'sheet.status']);
+        $staff = $this->admin('staff', ['sheet.view', 'sheet.sync_warnings', 'sheet.status']);
         $this->act($staff)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee('Dealt with');
         $this->act($staff)->post(route('admin.sheet.sync-warnings.resolve', $w))->assertRedirect();
         $this->assertNotNull($w->fresh()->resolved_at);
         $this->act($staff)->get(route('admin.sheet.index', ['building' => 'all']))->assertDontSee('without check-out information');
+    }
+
+    public function test_the_removed_row_warning_has_its_own_permission_and_super_admin_always_sees_it(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST')]);
+        $this->sync();
+        $this->sheet([101 => ['Q' => 'EMPTY']]);
+        $this->sync();
+        $url = route('admin.sheet.index', ['building' => 'all']);
+
+        // Opening the sheet, and even acting on warnings, is not enough: the warning itself needs sheet.sync_warnings.
+        $without = $this->admin('staff', ['sheet.view', 'sheet.status', 'sheet.move']);
+        $this->act($without)->get($url)->assertOk()->assertDontSee('without check-out information')->assertDontSee('Dealt with')->assertDontSee('data-moved=', false); // the guest is still a row on the sheet; only the warning is hidden
+
+        $with = $this->admin('staff', ['sheet.view', 'sheet.sync_warnings']);
+        $this->act($with)->get($url)->assertOk()->assertSee('without check-out information')->assertSee('Alpha Guest');
+
+        $this->act($this->admin())->get($url)->assertOk()->assertSee('without check-out information');
+        $this->assertTrue(isset(\App\Support\Permissions::EXTRAS['sheet']['sync_warnings']), 'listed in the staff permission matrix');
     }
 
     public function test_a_checked_out_guest_no_longer_shows_the_warning(): void
@@ -1213,12 +1232,12 @@ class SheetSyncTest extends TestCase
         $this->sync();
         $w = SyncWarning::where('stay_id', $stay->id)->firstOrFail();
 
-        $status = $this->admin('staff', ['sheet.view', 'sheet.status']);
+        $status = $this->admin('staff', ['sheet.view', 'sheet.sync_warnings', 'sheet.status']);
         $this->act($status)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee('Dealt with')->assertDontSee('data-moved=', false);
         $this->moved($stay, '103', [], $status)->assertForbidden();
         $this->act($status)->getJson(route('admin.sheet.sync-warnings.rooms', $w))->assertForbidden();
 
-        $mover = $this->admin('staff', ['sheet.view', 'sheet.move']);
+        $mover = $this->admin('staff', ['sheet.view', 'sheet.sync_warnings', 'sheet.move']);
         $this->act($mover)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee('data-moved=', false)->assertSee('id="sxMoved"', false);
         $this->moved($stay, '103', [], $mover)->assertSessionHas('error');
         $this->assertNull($w->fresh()->resolved_at);

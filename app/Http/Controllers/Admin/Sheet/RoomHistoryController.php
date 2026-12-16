@@ -109,7 +109,7 @@ class RoomHistoryController extends Controller
     private function rows(Room $room, array $f): Collection
     {
         $today = today();
-        $q = Stay::query()->where('room_id', $room->id)->with(['company', 'charges', 'allocations.payment', 'factures', 'people']);
+        $q = Stay::query()->where('room_id', $room->id)->with(['company', 'charges', 'allocations.payment', 'factures', 'people', 'invoices']);
 
         if ($f['status'] === '') {
             $q->where('status', '!=', 'cancelled');

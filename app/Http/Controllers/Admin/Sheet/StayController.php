@@ -153,8 +153,14 @@ class StayController extends Controller
         // only this stay changes: the guest list is never edited from here (a chosen existing guest is copied onto the stay)
         $who = app(\App\Services\Sheet\SheetGuests::class)->forForm($data, $stay);
 
+        // Company: anyone who may edit can ADD one to a guest that has none; changing or clearing one needs sheet.edit_company (super admin always).
+        $company = ($data['company_id'] ?? null) ?: null;
+        if ($stay->company_id !== null && !$request->user()->hasPermission('sheet', 'edit_company')) {
+            $company = $stay->company_id;
+        }
+
         $stay->update($who + [
-            'company_id'        => $data['company_id'] ?: null,
+            'company_id'        => $company,
             'pax'               => $data['pax'],
             'arrival_date'      => $data['arrival_date'],
             'planned_departure' => ($data['planned_departure'] ?? null) ?: null,
@@ -163,6 +169,73 @@ class StayController extends Controller
         ]);
 
         return $this->backToSheet($request, $stay)->with('success', 'Stay saved.');
+    }
+
+    /**
+     * Room history → Edit on a guest who has already left: check-in, check-out, days and total, kept consistent.
+     *  - Changed dates give the days (their counting rule: both the arrival and the departure day count, unless the setting says nights).
+     *  - Changed days (dates untouched) move the check-out date.
+     *  - A total that is not what the days and the current rate give changes the daily rate: rate = (total - extras) / days.
+     * The stay's own figures (rate, dates) are what is recorded, so the sheet, statements and Google Sheet push all follow; History keeps before → after.
+     */
+    public function updateCheckedOut(Request $request, Stay $stay)
+    {
+        $inclusive = Stay::inclusiveDays();
+        $data = $request->validate([
+            'arrival_date'   => ['required', 'date'],
+            'checked_out_on' => ['required', 'date', 'after_or_equal:arrival_date', 'before_or_equal:today'],
+            'days'           => ['required', 'integer', 'min:' . ($inclusive ? 1 : 0), 'max:3650'],
+            'total'          => ['required', 'numeric', 'min:0', 'max:9999999999'],
+        ], [
+            'checked_out_on.before_or_equal' => 'The check-out date cannot be after today: this guest has already left.',
+            'checked_out_on.after_or_equal'  => 'The check-out date cannot be before the check-in date.',
+        ]);
+
+        if ($stay->status !== 'checked_out' || !$stay->checked_out_on) {
+            return back()->with('error', 'Only a guest who has already left can be corrected here. Use Edit on the Daily Sheet for the others.');
+        }
+        if ($stay->invoices()->exists()) {
+            return back()->with('error', "{$stay->guest_name} is on an invoice, so the dates and total are locked. Delete the invoice first to change them.");
+        }
+
+        $arrival = Carbon::parse($data['arrival_date'])->startOfDay();
+        $out = Carbon::parse($data['checked_out_on'])->startOfDay();
+        $oldDays = $stay->days($stay->checked_out_on);
+        $oldRate = (float) $stay->rate;
+        $extras = (float) $stay->load('charges')->figures(today())['charges'];
+
+        if (!$arrival->isSameDay($stay->arrival_date) || !$out->isSameDay($stay->checked_out_on)) {
+            $days = (int) $arrival->diffInDays($out) + ($inclusive ? 1 : 0);     // the dates decide
+        } elseif ((int) $data['days'] !== $oldDays) {
+            $days = (int) $data['days'];                                            // days decide: the check-out date follows
+            $out = $arrival->copy()->addDays($days - ($inclusive ? 1 : 0));
+        } else {
+            $days = $oldDays;
+        }
+
+        $total = round((float) $data['total'], 2);
+        $rate = $oldRate;
+        if (abs($total - round($days * $oldRate + $extras, 2)) > 0.004) {          // the total was typed: the daily rate follows
+            if ($days < 1) {
+                return back()->with('error', 'A stay of 0 days cannot take a total. Change the dates first.');
+            }
+            if ($total < $extras - 0.004) {
+                return back()->with('error', 'The total cannot be lower than the extras already charged (' . number_format($extras, 2) . ').');
+            }
+            $rate = round(($total - $extras) / $days, 2);
+        }
+
+        try {
+            $this->stays->assertRoomFree($stay->room, $arrival, $out, $stay->id);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        $stay->update(['arrival_date' => $arrival, 'checked_out_on' => $out, 'rate' => $rate]);
+
+        $saved = $stay->fresh()->load('charges')->figures(today());
+
+        return back()->with('success', "{$stay->guest_name}: {$saved['days']} " . ($saved['days'] === 1 ? 'day' : 'days') . ' at ' . number_format($rate, 2) . ', total ' . number_format($saved['total'], 2) . '.');
     }
 
     /** Every room for the dates chosen in the New check-in dialog, as floors of room cells, each flagged free or not (with the reason). */
