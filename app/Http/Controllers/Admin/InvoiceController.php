@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\CollatedInvoice;
 use App\Services\InvoicePdf;
 use App\Services\StayBilling;
+use App\Support\InvoiceNumbering;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -328,6 +329,34 @@ class InvoiceController extends Controller
     }
 
     /** Delete a collated, guest or Normalisée-only invoice. Booking and lead invoices are deleted from their own page. */
+    /** Super admin only: correct an invoice's number (App\Support\InvoiceNumbering::rename). */
+    public function renumber(Request $request, Invoice $invoice, InvoicePdf $pdf)
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403);
+        abort_unless($invoice->number, 404); // a Normalisée-only record has no number of ours
+        $number = $request->validate(
+            ['number' => ['required', 'string', 'max:40', 'regex:~^[A-Za-z0-9][A-Za-z0-9 ._/-]*$~']],
+            ['number.regex' => 'A number can use letters, numbers, spaces, dots, dashes and slashes.']
+        )['number'];
+        $old = $invoice->number;
+        if ($number === $old) {
+            return back();
+        }
+        InvoiceNumbering::rename($invoice, $number);
+
+        // the stored PDF copy shows the old number: make it again (a failed upload is rebuilt on the next download)
+        if ($invoice->pdf_public_id) {
+            Invoice::whereKey($invoice->id)->update(['pdf_public_id' => null]);
+            $invoice->pdf_public_id = null;
+            $pdf->store($invoice);
+        }
+        if ($lead = $invoice->lead) {
+            $lead->log('proforma', "Invoice {$old} renumbered to {$number}");
+        }
+
+        return back()->with('success', "Invoice {$old} is now {$number}.");
+    }
+
     public function destroy(Request $request, Invoice $invoice)
     {
         // From the guest panel the answer goes back to the sheet with the panel open again.

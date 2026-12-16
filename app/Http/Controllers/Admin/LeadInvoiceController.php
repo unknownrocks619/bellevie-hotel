@@ -88,7 +88,7 @@ class LeadInvoiceController extends Controller
                 ];
 
                 if ($record = $lead->normaliseeRecord()) {
-                    $record->forceFill($attrs + ['type' => 'internal', 'number' => Invoice::nextNumber()])->save();
+                    $record->forceFill($attrs + ['type' => 'internal'])->save();
 
                     return $record;
                 }

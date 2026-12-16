@@ -5,6 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Image;
 use App\Models\Setting;
 use App\Services\ImageService;
+use App\Support\InvoiceNumbering;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -86,7 +87,14 @@ class SettingsController extends Controller
             'payment_banks.*.account_number' => 'nullable|string|max:60',
             'payment_banks.*.swift'          => 'nullable|string|max:20',
             'normalisee_url'       => 'nullable|url|max:255',
+            // Invoices tab (App\Support\InvoiceNumbering)
+            'invoice_prefix'       => ['required_with:invoice_settings_present', 'string', 'max:12', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/'],
+            'invoice_numbering'    => ['required_with:invoice_settings_present', \Illuminate\Validation\Rule::in(array_keys(InvoiceNumbering::MODES))],
+            'invoice_format'       => ['required_with:invoice_settings_present', \Illuminate\Validation\Rule::in(array_keys(InvoiceNumbering::FORMATS))],
+            'invoice_digits'       => ['required_with:invoice_settings_present', \Illuminate\Validation\Rule::in(InvoiceNumbering::DIGITS)],
+            'invoice_last_number'  => ['nullable', 'integer', 'min:0', 'max:9999999'],
         ], [
+            'invoice_prefix.regex' => 'The prefix can use letters, numbers, dots, dashes and slashes, with no spaces.',
             'no_show_reasons.*.max' => 'A no-show reason can be at most 255 characters.',
             'document_link_days.max' => 'Signing links can last at most 90 days.',
             'document_link_days.min' => 'Signing links must last at least 1 day.',
@@ -128,6 +136,20 @@ class SettingsController extends Controller
             Setting::set('payment_banks', json_encode($banks, JSON_UNESCAPED_UNICODE), 'payments');
             if ($request->filled('normalisee_url')) {
                 Setting::set('normalisee_url', $request->input('normalisee_url'), 'payments');
+            }
+        }
+
+        // Invoices tab: how invoice numbers are written and counted.
+        if ($request->has('invoice_settings_present')) {
+            Setting::set('invoice_prefix', rtrim($request->input('invoice_prefix'), '-/._'), 'invoices');
+            foreach (['invoice_numbering', 'invoice_format', 'invoice_digits'] as $key) {
+                Setting::set($key, (string) $request->input($key), 'invoices');
+            }
+            Setting::set('invoice_include_year', $request->boolean('invoice_include_year') ? '1' : '0', 'invoices');
+            $last = (int) $request->input('invoice_last_number', 0);
+            if ($last !== (int) Setting::get('invoice_last_number', 0)) {   // the figure belongs to the year it was entered in
+                Setting::set('invoice_last_number', (string) $last, 'invoices');
+                Setting::set('invoice_last_number_year', (string) now()->year, 'invoices');
             }
         }
 

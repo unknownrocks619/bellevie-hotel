@@ -69,7 +69,7 @@ class LeadMailer
             if ($inv && $inv->number && $inv->type !== 'normalisee') {
                 $docs["invoice:{$inv->id}"] = [
                     'kind' => 'invoice', 'model' => $inv, 'number' => $inv->number, 'label' => "Invoice {$inv->number}",
-                    'filename' => "Invoice-{$inv->number}.pdf", 'template' => 'lead_invoice',
+                    'filename' => "Invoice-{$inv->fileStem()}.pdf", 'template' => 'lead_invoice',
                     'print' => route('admin.leads.invoices.show', [$lead, $inv]),
                 ];
             }

@@ -13,7 +13,7 @@ class Invoice extends Model
 {
     use SoftDeletes;
 
-    protected $guarded = ['id', 'number', 'normalisee_active'];
+    protected $guarded = ['id', 'number', 'number_year', 'number_seq', 'normalisee_active'];
 
     /**
      * internal = our INV-… invoice of one booking or lead; normalisee = only the official DGI number; collated = one invoice for a
@@ -48,14 +48,17 @@ class Invoice extends Model
         ];
     }
 
-    public array $historyHidden = ['booking_snapshot', 'lead_snapshot', 'company_snapshot', 'normalisee_active', 'items', 'pdf_public_id', 'pdf_bytes', 'pdf_stored_at', 'pdf_error'];
+    public array $historyHidden = ['number_year', 'number_seq', 'booking_snapshot', 'lead_snapshot', 'company_snapshot', 'normalisee_active', 'items', 'pdf_public_id', 'pdf_bytes', 'pdf_stored_at', 'pdf_error'];
 
     protected static function booted(): void
     {
         static::creating(function (Invoice $i) {
             $i->type ??= 'internal';
-            if ($i->type !== 'normalisee') {
-                $i->number = static::nextNumber();
+        });
+        // Every invoice but a Normalisée-only record is numbered, including such a record when it becomes our invoice.
+        static::saving(function (Invoice $i) {
+            if ($i->needsNumber()) {
+                \App\Support\InvoiceNumbering::assign($i);
             }
         });
         static::created(function (Invoice $i) {
@@ -109,13 +112,23 @@ class Invoice extends Model
         return $this->belongsTo(Booking::class);
     }
 
-    /** Next INV-YYYY-0001 number (deleted invoices keep theirs, so numbers are never reused). */
-    public static function nextNumber(): string
+    public function needsNumber(): bool
     {
-        $prefix = 'INV-' . now()->format('Y') . '-';
-        $last = static::withTrashed()->where('number', 'like', $prefix . '%')->orderByDesc('number')->value('number');
+        return $this->number === null && ($this->type ?? 'internal') !== 'normalisee';
+    }
 
-        return $prefix . str_pad((string) (($last ? (int) substr($last, strlen($prefix)) : 0) + 1), 4, '0', STR_PAD_LEFT);
+    /** The number is handed out under a lock that must last until the row is written. */
+    public function save(array $options = [])
+    {
+        return $this->needsNumber()
+            ? \Illuminate\Support\Facades\DB::transaction(fn () => parent::save($options))
+            : parent::save($options);
+    }
+
+    /** The number made safe for a file name (formats can contain "/"). */
+    public function fileStem(): string
+    {
+        return trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $this->number), '-');
     }
 
     /** INV number, or the Normalisée number for a Normalisée-only record. */
@@ -257,7 +270,7 @@ class Invoice extends Model
 
     public function pdfFilename(): string
     {
-        return $this->number . '.pdf';
+        return $this->fileStem() . '.pdf';
     }
 
     public function deleter(): BelongsTo

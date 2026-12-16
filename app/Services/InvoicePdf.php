@@ -153,7 +153,7 @@ class InvoicePdf
         try {
             $folder = trim(config('cloudinary.upload_folder', 'bellevie_hotel'), '/') . '/invoices/' . ($invoice->issue_date?->format('Y') ?? now()->format('Y'));
             $r = $this->client()->uploadApi()->upload($tmp, [
-                'folder' => $folder, 'public_id' => $invoice->number . '-' . substr(bin2hex(random_bytes(4)), 0, 8),
+                'folder' => $folder, 'public_id' => $invoice->fileStem() . '-' . substr(bin2hex(random_bytes(4)), 0, 8),
                 'type' => self::DELIVERY_TYPE, 'resource_type' => 'image', 'format' => 'pdf', 'overwrite' => false,
             ]);
         } finally {

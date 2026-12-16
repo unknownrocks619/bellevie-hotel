@@ -220,6 +220,9 @@
                                         @if($canNrm && !$inv->trashed() && ($inv->normalisee_number ? $canAmend : !$inv->normaliseeBlocker()))
                                             <li><button type="button" class="dropdown-item" data-nrm data-action="{{ route('admin.invoices.normalisee', $inv) }}" data-number="{{ $inv->normalisee_number }}" data-date="{{ $inv->normalisee_date?->toDateString() }}" data-title="{{ $inv->normalisee_number ? 'Amend Normalisée number' : 'Normalisée number for ' . $inv->displayNumber() }}"><i class="bi bi-patch-check me-2"></i>{{ $inv->normalisee_number ? 'Amend Normalisée number' : 'Add Normalisée number' }}</button></li>
                                         @endif
+                                        @if(!$inv->trashed() && $inv->number && $me->isSuperAdmin())
+                                            <li><button type="button" class="dropdown-item" data-renumber data-action="{{ route('admin.invoices.number', $inv) }}" data-number="{{ $inv->number }}"><i class="bi bi-pencil me-2"></i>Edit invoice number</button></li>
+                                        @endif
                                         @if(!$inv->trashed() && in_array($inv->type, ['collated', 'stay', 'normalisee'], true) && $me->canRoute('admin.invoices.destroy'))
                                             <li><hr class="dropdown-divider"></li>
                                             <li><form method="POST" action="{{ route('admin.invoices.destroy', $inv) }}" data-confirm="Delete {{ $inv->displayNumber() }}? {{ $inv->type === 'collated' ? 'Its stays are unlocked; queued ones go back to the queue.' : ($inv->type === 'stay' ? 'What it billed can be invoiced again.' : 'The booking is unlocked.') }} The number is never reused.">@csrf @method('DELETE')<button class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete</button></form></li>
@@ -252,6 +255,23 @@
 
 @include('admin.invoices._nrm-modal')
 
+@if(auth()->user()->isSuperAdmin())
+    <div class="modal fade" id="renumberModal" tabindex="-1" aria-labelledby="renumberTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="POST" class="modal-content">
+                @csrf @method('PATCH')
+                <div class="modal-header"><h5 class="modal-title" id="renumberTitle">Edit invoice number</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                <div class="modal-body">
+                    <label class="form-label" for="renumberNumber">Invoice number</label>
+                    <input type="text" name="number" id="renumberNumber" class="form-control" maxlength="40" required autocomplete="off">
+                    <div class="form-text">It must not be used by another invoice of the same year. A number written in your current format also moves the count: the next invoice follows the highest one. The PDF copy is made again; copies already sent keep the old number.</div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn text-white" style="background:#C9A227;">Save number</button></div>
+            </form>
+        </div>
+    </div>
+@endif
+
 @if($canCollate)
     @include('admin.invoices._collate-modal')
 @endif
@@ -264,6 +284,12 @@ document.addEventListener('DOMContentLoaded', function () {
     // Filters apply as soon as they change.
     document.querySelectorAll('#ivFilters [data-auto]').forEach(el => el.addEventListener('change', () => el.form.requestSubmit()));
 
+    document.querySelectorAll('[data-renumber]').forEach(b => b.addEventListener('click', () => {
+        const m = document.getElementById('renumberModal');
+        m.querySelector('form').action = b.dataset.action;
+        m.querySelector('[name=number]').value = b.dataset.number;
+        bootstrap.Modal.getOrCreateInstance(m).show();
+    }));
     document.querySelectorAll('[data-invoice-email]').forEach(b => b.addEventListener('click', () => bmOpenComposer(b.dataset.invoiceEmail, b)));
     @if(session('open_invoice_email'))
     bmOpenComposer(@json(route('admin.invoices.email-composer', session('open_invoice_email'))));

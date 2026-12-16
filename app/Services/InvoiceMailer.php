@@ -84,7 +84,7 @@ class InvoiceMailer
 
     public function filename(Invoice $invoice): string
     {
-        return 'Invoice-' . $invoice->number . '.pdf';
+        return 'Invoice-' . $invoice->fileStem() . '.pdf';
     }
 
     /** Shortcode values of the standard text. */

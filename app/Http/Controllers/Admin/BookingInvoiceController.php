@@ -135,7 +135,7 @@ class BookingInvoiceController extends Controller
             }
 
             if ($upgrade) {
-                $upgrade->forceFill($attrs + ['type' => 'internal', 'number' => Invoice::nextNumber(), 'company_id' => $booking->company_id])->save();
+                $upgrade->forceFill($attrs + ['type' => 'internal', 'company_id' => $booking->company_id])->save();
                 $upgrade->bookings()->updateExistingPivot($booking->id, ['amount' => $upgrade->total]);
                 $upgrade->afterIssued();
 

@@ -42,6 +42,7 @@ Route::get('/invoices/{invoice}/email', [InvoiceEmailController::class, 'compose
 Route::post('/invoices/{invoice}/email/preview', [InvoiceEmailController::class, 'preview'])->name('invoices.email-preview');
 Route::post('/invoices/{invoice}/email', [InvoiceEmailController::class, 'send'])->name('invoices.email-send');
 Route::get('/invoices/{invoice}/emails/{email}', [InvoiceEmailController::class, 'show'])->name('invoices.emails.show');
+Route::patch('/invoices/{invoice}/number', [InvoiceController::class, 'renumber'])->name('invoices.number'); // super admin
 Route::patch('/invoices/{invoice}/normalisee', [InvoiceController::class, 'normalisee'])->name('invoices.normalisee');
 Route::delete('/invoices/{invoice}', [InvoiceController::class, 'destroy'])->name('invoices.destroy');
 

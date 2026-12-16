@@ -38,6 +38,10 @@
                         type="button" role="tab">Payments</button>
                 </li>
                 <li class="nav-item px-1" role="presentation">
+                    <button class="nav-link px-3 text-dark" id="invoices-tab" data-bs-toggle="tab" data-bs-target="#invoices"
+                        type="button" role="tab">Invoices</button>
+                </li>
+                <li class="nav-item px-1" role="presentation">
                     <button class="nav-link px-3 text-dark" id="documents-tab" data-bs-toggle="tab" data-bs-target="#documents"
                         type="button" role="tab">Documents</button>
                 </li>
@@ -666,6 +670,10 @@
                     </div>
 
                     <!-- Leads & Analytics Tab -->
+                    <div class="tab-pane fade" id="invoices" role="tabpanel">
+                        @include('admin.settings._invoices')
+                    </div>
+
                     <div class="tab-pane fade" id="leads" role="tabpanel">
                         <h6 class="mb-3">Lead Alerts</h6>
                         <div class="mb-3">

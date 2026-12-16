@@ -218,7 +218,7 @@ class Permissions
     ];
 
     /** Routes only a super admin may use. */
-    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.documents.requests.code', 'admin.documents.signing-record', 'admin.documents.restore', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse', 'admin.leads.spam', 'admin.device-approvals.'];
+    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.documents.requests.code', 'admin.documents.signing-record', 'admin.documents.restore', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse', 'admin.leads.spam', 'admin.device-approvals.', 'admin.invoices.number'];
 
     /** Exact route-name → action overrides (where the last segment is misleading). */
     private const ACTION_OVERRIDES = [
