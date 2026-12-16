@@ -64,10 +64,12 @@ class StayService
         // the guest is saved in the guest list first (or an existing guest is chosen), then those details go onto the stay
         $who = (new SheetGuests)->forForm($d);
 
-        return Stay::create($who + [
+        $others = StayPeople::filled($d['people'] ?? []);
+
+        $stay = Stay::create($who + [
             'room_id'           => $room->id,
             'company_id'        => $d['company_id'] ?? null,
-            'pax'               => $d['pax'] ?? 1,
+            'pax'               => max((int) ($d['pax'] ?? 1), 1 + count($others)),
             'arrival_date'      => $arrival,
             'planned_departure' => $planned,
             'rate'              => $d['rate'] ?? 0,
@@ -75,6 +77,11 @@ class StayService
             'status'            => ($d['arrived'] ?? true) ? 'in_house' : 'reserved',
             'created_by'        => $userId,
         ]);
+        foreach ($others as $person) {
+            app(StayPeople::class)->add($stay, $person);
+        }
+
+        return $stay;
     }
 
     /**

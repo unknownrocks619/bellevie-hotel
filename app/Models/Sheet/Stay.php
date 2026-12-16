@@ -70,6 +70,18 @@ class Stay extends Model
         return $this->belongsTo(\App\Models\Guest::class);
     }
 
+    /** The others sharing the room (the main guest is the stay itself). */
+    public function people(): HasMany
+    {
+        return $this->hasMany(StayPerson::class, 'stay_id')->orderBy('id');
+    }
+
+    /** How many of the room's guests have no name recorded yet. */
+    public function unnamed(): int
+    {
+        return max(0, (int) $this->pax - 1 - $this->people->count());
+    }
+
     /** Room moves during the stay, oldest first. */
     public function moves(): HasMany
     {

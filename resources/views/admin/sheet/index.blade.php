@@ -231,6 +231,7 @@
                             <tr class="stay tinted {{ $i > 0 ? 'again' : '' }}" data-stay="{{ $s->id }}" @if($i === 0) id="room-{{ $room->id }}" @endif style="--co:{{ $fg }};{{ $rst->style() }}">
                                 <td class="no">@if($canHistory)<a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@else{{ $room->number }}@endif {{-- --}}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
                                 <td><div class="fw-semibold">{{ $s->displayName() }}@if($s->pax > 1)<span class="cs-muted fw-normal"> · {{ $s->pax }} guests</span>@endif @if($s->moves->isNotEmpty())@php $mv = $s->moves->last(); @endphp<i class="bi bi-arrow-left-right ms-1 cs-muted" title="Moved from {{ $mv->from_label }} on {{ $mv->moved_on->format('d/m') }}: {{ $mv->reason }}"></i>@endif @if($s->notes)<i class="bi bi-chat-left-text ms-1 cs-muted" title="{{ $s->notes }}"></i>@endif</div>
+                                    @if($s->people->isNotEmpty())<div class="sx-with">with {{ $s->people->map->displayName()->implode(', ') }}{{ $s->unnamed() ? ' · +' . $s->unnamed() . ' not named' : '' }}</div>@endif
                                     @if($s->factures->isNotEmpty())<div class="cs-small cs-muted">Facture {{ $s->factures->pluck('number')->implode(' · ') }}</div>@endif</td>
                                 <td><span class="cs-co" style="background:{{ $bg }};color:{{ $fg }};">{{ $s->company->name ?? 'Individual' }}</span></td>
                                 <td class="sx-stay">{{ $dd($s->arrival_date) }} <i class="bi bi-arrow-right cs-muted"></i> {{ $dd($to) }}<span class="cs-muted"> · {{ $f['days'] }} d</span>@if($s->planned_departure && $s->status === 'in_house')<div class="cs-small cs-muted">plans {{ $s->planned_departure->format('d/m') }}</div>@endif</td>
@@ -337,6 +338,7 @@
                 <div class="cs-hint">Companies are managed in System → Companies.</div></div>
             <div class="col-4"><label class="cs-l">Guests</label><input type="number" name="pax" class="form-control" min="1" max="20" value="{{ old('pax', 1) }}" required></div>
             <div class="col-4"><label class="cs-l">Rate / night</label><div class="input-group"><span class="input-group-text">{{ $currency }}</span><input type="number" step="0.01" min="0" name="rate" id="csNSRate" class="form-control" value="{{ old('rate') }}" required></div></div>
+            @include('admin.sheet._checkin-people')
             <div class="col-12"><div class="d-flex gap-2">
                 <label class="cs-btn flex-fill" style="cursor:pointer;"><input type="radio" name="arrived" value="1" class="me-1" checked>Has arrived</label>
                 <label class="cs-btn flex-fill" style="cursor:pointer;"><input type="radio" name="arrived" value="0" class="me-1">Expected later</label>
@@ -348,6 +350,8 @@
 </div>
 @endif
 
+
+@if(auth()->user()->canRoute('admin.sheet.sync-warnings.moved'))@include('admin.sheet._moved-modal')@endif
 
 <div class="modal fade cs-modal" id="sxSaveView" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-sm"><form method="POST" action="{{ route('admin.sheet.views.store') }}" class="modal-content" style="border-radius:14px;">
@@ -411,6 +415,7 @@
     .cs-t { width:100%; min-width:1100px; border-collapse:separate; border-spacing:0; font-size:.83rem; }
     .cs-t th { font-size:.68rem; text-transform:uppercase; letter-spacing:.05em; color:var(--ink3); font-weight:700; padding:9px 10px; border-bottom:1px solid var(--line); background:#FAFBFC; white-space:nowrap; position:sticky; top:0; z-index:2; }
     .cs-t td { padding:9px 10px; border-bottom:1px solid #F1F3F5; vertical-align:middle; }
+    .sx-with { font-size:.76rem; color:#6B7280; line-height:1.3; }
     .sx-compact .cs-t td { padding:4px 10px; } .sx-compact .sx-stay .cs-small, .sx-compact td .cs-small { display:none; }
     .cs-t .r { text-align:right; font-variant-numeric:tabular-nums; } .cs-t .c { text-align:center; }
     .sx-sync { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; border:1px solid var(--line2); background:#fff; color:#15803D; font-size:.9rem; padding:0; cursor:pointer; vertical-align:middle; margin-left:4px; }
@@ -877,8 +882,23 @@ document.addEventListener('DOMContentLoaded', function () {
         f.addEventListener('submit', function (e) {
             if (pickMode && !f.action.match(/\/rooms\/\d+\/stays/)) { e.preventDefault(); chosen.innerHTML = '<span style="color:#991B1B;">Pick a room first.</span>'; mapBlock.scrollIntoView({ block: 'center' }); }
         });
+        var peopleBox = $('#csNSPeople'), personTpl = $('#csNSPersonTpl'), paxEl = f.querySelector('[name=pax]'), personNo = 0;
+        function addPerson(v) {
+            var n = personNo++, row = personTpl.content.firstElementChild.cloneNode(true);
+            row.querySelectorAll('[data-f]').forEach(function (x) { x.name = 'people[' + n + '][' + x.dataset.f + ']'; x.value = (v && v[x.dataset.f]) || ''; });
+            peopleBox.appendChild(row);
+            if (+paxEl.value < 1 + peopleBox.children.length) paxEl.value = 1 + peopleBox.children.length;   // the number follows the names
+            return row;
+        }
+        $('#csNSAddPerson').addEventListener('click', function () { addPerson().querySelector('[data-f=name]').focus(); });
+        peopleBox.addEventListener('click', function (e) {
+            var x = e.target.closest('[data-remove-person]'); if (!x) return;
+            var was = peopleBox.children.length; x.closest('.ns-person').remove();
+            if (+paxEl.value === 1 + was) paxEl.value = was;
+        });
         function open(b, keep) {
             setPicker(false);
+            if (!keep) peopleBox.innerHTML = '';
             f.action = b.dataset.url; $('#csNSRoom').textContent = b.dataset.number; roomRate = b.dataset.rate || '';
             if (!keep) { rate.value = roomRate ? parseFloat(roomRate) : ''; touched = false; }
             modal.show(); setTimeout(function () { $('#csNewStayForm [name=guest_name]').focus(); }, 300);
@@ -886,13 +906,15 @@ document.addEventListener('DOMContentLoaded', function () {
         document.addEventListener('click', function (e) { var b = e.target.closest('[data-new-stay]'); if (b) open(b, false); });
         document.addEventListener('click', function (e) {
             if (!e.target.closest('[data-new-stay-any]')) return;
-            f.reset(); rate.value = ''; touched = false; roomRate = '';
+            f.reset(); rate.value = ''; touched = false; roomRate = ''; peopleBox.innerHTML = '';
             if (!{{ $isToday ? 'true' : 'false' }}) return;
             setPicker(true); fromEl.value = '{{ $day->toDateString() }}'; modal.show(); loadMap();
         });
         var auto = $('#sxAutoCheckin');   // arriving from a room's history page: open the check-in form for that room
         if (auto) { open(auto, false); history.replaceState(null, '', location.href.replace(/([?&])checkin=\d+&?/, '$1').replace(/[?&]$/, '')); }
         @if(session('open_stay_modal'))
+        @php $oldPeople = array_values((array) old('people', [])); @endphp
+        @json($oldPeople).forEach(addPerson);
         var again = $('[data-new-stay][data-room="{{ session('open_stay_modal') }}"]'); if (again) open(again, true);
         @endif
     }

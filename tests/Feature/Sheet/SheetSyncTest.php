@@ -1067,4 +1067,175 @@ class SheetSyncTest extends TestCase
         $this->assertSame([], app(StayBilling::class)->unbilled($stay->fresh())['charges']);
         $this->assertSame(1, Charge::where('stay_id', $stay->id)->where('kind', 'resto')->count());
     }
+
+    // ------------------------------------------------------------ "Moved": a removed row that was really a room move
+
+    private function roomNo(string $number): Room
+    {
+        return Room::whereHas('building', fn ($q) => $q->where('code', 'TB9'))->where('number', $number)->firstOrFail();
+    }
+
+    /** Guest synced in 101, then the sheet empties 101 and (optionally) types them into 102. */
+    private function movedInTheSheet(array $before, ?array $after, ?string $from = null): Stay
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST', '2026-12-10', $before), 102 => ['Q' => 'EMPTY']]);
+        $this->sync();
+        $stay = $this->stay('101');
+        $this->sheet([101 => ['Q' => 'EMPTY'], 102 => $after === null ? ['Q' => 'EMPTY'] : $this->guest('ALPHA GUEST', $from ?? '2026-12-10', $after)]);
+        $this->sync();
+
+        return $stay;
+    }
+
+    private function moved(Stay $stay, string $to, array $more = [], ?\App\Models\User $u = null)
+    {
+        $w = SyncWarning::where('stay_id', $stay->id)->firstOrFail();
+
+        return $this->act($u ?? $this->admin())->from(route('admin.sheet.index'))->post(route('admin.sheet.sync-warnings.moved', $w), $more + ['to_room_id' => $this->roomNo($to)->id, 'moved_on' => '2026-12-14']);
+    }
+
+    private function sums(Stay $stay): array
+    {
+        $stay = $stay->fresh();
+
+        return ['resto' => (float) Charge::where('stay_id', $stay->id)->where('kind', 'resto')->sum('amount'), 'paid' => (float) \App\Models\Sheet\PaymentAllocation::where('stay_id', $stay->id)->sum('amount')];
+    }
+
+    public function test_the_options_point_at_the_room_the_sheet_now_shows_the_guest_in(): void
+    {
+        $stay = $this->movedInTheSheet(['K' => 50, 'N' => 100], ['K' => 50, 'N' => 100]);
+        $this->assertSame(2, Stay::count(), 'the sync cannot know it was a move');
+
+        $w = SyncWarning::where('stay_id', $stay->id)->firstOrFail();
+        $json = $this->act($this->admin())->getJson(route('admin.sheet.sync-warnings.rooms', $w))->assertOk()->json();
+        $this->assertSame($this->roomNo('102')->id, $json['suggested']);
+        $this->assertFalse($json['same'][$this->roomNo('102')->id]['choose'], 'the same amounts were simply carried over');
+        $states = collect($json['buildings'])->flatMap(fn ($b) => collect($b['floors'])->flatMap(fn ($f) => $f['rooms']))->pluck('state', 'number');
+        $this->assertSame('same', $states['102']);
+        $this->assertArrayNotHasKey('101', $states->all(), 'not the room they are already in');
+    }
+
+    public function test_moved_joins_the_new_row_to_the_stay_without_counting_money_twice(): void
+    {
+        $stay = $this->movedInTheSheet(['K' => 50, 'N' => 100, 'R' => '8017'], ['K' => 50, 'N' => 100, 'R' => '8017']);
+        Setting::set('sheet_push_mode', 'on', 'sheet');
+
+        $this->moved($stay, '102')->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame(1, Stay::count());
+        $kept = Stay::first();
+        $this->assertSame($stay->id, $kept->id);
+        $this->assertSame($this->roomNo('102')->id, $kept->room_id);
+        $this->assertSame(['resto' => 50.0, 'paid' => 100.0], $this->sums($kept));
+        $this->assertSame(['8017'], $kept->factures()->pluck('number')->all());
+        $this->assertSame('moved', SyncWarning::where('stay_id', $kept->id)->first()->resolution);
+        $move = $kept->moves()->first();
+        $this->assertSame('2026-12-14', $move->moved_on->toDateString());
+        $this->assertStringContainsString('Google Sheet', $move->reason);
+        $this->assertSame(0, \App\Models\Sheet\PushItem::count(), 'nothing is written back to (or cleared from) the sheet');
+
+        // the row in the new room keeps feeding the same stay
+        $this->sheet([101 => ['Q' => 'EMPTY'], 102 => $this->guest('ALPHA GUEST', '2026-12-10', ['K' => 80, 'N' => 100, 'R' => '8017'])]);
+        $this->sync();
+        $this->assertSame(1, Stay::count());
+        $this->assertSame(['resto' => 80.0, 'paid' => 100.0], $this->sums($kept));
+    }
+
+    public function test_different_amounts_on_the_new_row_have_to_be_said_to_be_the_same_money_or_extra(): void
+    {
+        $stay = $this->movedInTheSheet(['K' => 50, 'N' => 100], ['K' => 20], '2026-12-14');
+
+        $this->moved($stay, '102')->assertSessionHas('error');
+        $this->assertSame(2, Stay::count(), 'nothing happens until it is said');
+
+        $this->moved($stay, '102', ['amounts' => 'added'])->assertSessionHas('success');
+        $kept = Stay::first();
+        $this->assertSame(1, Stay::count());
+        $this->assertSame('2026-12-10', $kept->arrival_date->toDateString(), 'one continuous stay from the first arrival');
+        $this->assertSame(['resto' => 70.0, 'paid' => 100.0], $this->sums($kept), 'the payment the new row does not show is kept');
+
+        $this->sheet([101 => ['Q' => 'EMPTY'], 102 => $this->guest('ALPHA GUEST', '2026-12-14', ['K' => 35])]);
+        $this->sync();
+        $this->assertSame(['resto' => 85.0, 'paid' => 100.0], $this->sums($kept));
+
+        // a corrected date on the new row does not shorten the stay
+        $this->sheet([101 => ['Q' => 'EMPTY'], 102 => $this->guest('ALPHA GUEST', '2026-12-13', ['K' => 35])]);
+        $this->sync();
+        $this->assertSame(1, Stay::count());
+        $this->assertSame('2026-12-10', Stay::first()->arrival_date->toDateString());
+    }
+
+    public function test_amounts_that_were_carried_over_replace_the_old_ones_on_the_same_line(): void
+    {
+        $stay = $this->movedInTheSheet(['K' => 50, 'N' => 100], ['K' => 65, 'N' => 150], '2026-12-14');
+        $line = Charge::where('stay_id', $stay->id)->first();
+
+        $this->moved($stay, '102', ['amounts' => 'carried'])->assertSessionHas('success');
+
+        $this->assertSame(['resto' => 65.0, 'paid' => 150.0], $this->sums($stay));
+        $this->assertSame([$line->id], Charge::where('stay_id', $stay->id)->pluck('id')->all(), 'the same charge line, so an invoice that billed it still knows it');
+    }
+
+    public function test_a_move_the_sheet_does_not_show_yet_is_picked_up_when_the_row_is_typed_in(): void
+    {
+        $stay = $this->movedInTheSheet(['K' => 50, 'N' => 100], null);
+
+        $this->moved($stay, '102')->assertSessionHas('success');
+        $this->assertSame($this->roomNo('102')->id, $stay->fresh()->room_id);
+
+        $this->sheet([101 => ['Q' => 'EMPTY'], 102 => $this->guest('ALPHA GUEST', '2026-12-14')]);
+        $run = $this->sync();
+        $this->assertSame(1, Stay::count(), 'no second guest and no "room taken"');
+        $this->assertSame(0, $run->counts['skipped']);
+        $this->assertSame(['resto' => 50.0, 'paid' => 100.0], $this->sums($stay), 'an empty new row does not wipe what was there');
+        $this->assertSame('2026-12-10', $stay->fresh()->arrival_date->toDateString());
+    }
+
+    public function test_the_old_room_can_take_a_new_guest_without_renaming_the_one_who_moved(): void
+    {
+        $stay = $this->movedInTheSheet(['K' => 50], ['K' => 50]);
+        $this->moved($stay, '102')->assertSessionHas('success');
+
+        $this->sheet([101 => $this->guest('BETA PERSON', '2026-12-10'), 102 => $this->guest('ALPHA GUEST', '2026-12-10', ['K' => 50])]);
+        $this->sync();
+
+        $this->assertSame(2, Stay::count());
+        $this->assertSame('Alpha Guest', $stay->fresh()->guest_name);
+        $this->assertSame('Beta Person', $this->stay('101')->guest_name);
+    }
+
+    public function test_moved_needs_the_move_permission_and_a_room_that_is_not_somebody_elses(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST'), 103 => $this->guest('GAMMA OTHER')]);
+        $this->sync();
+        $stay = $this->stay('101');
+        $this->sheet([101 => ['Q' => 'EMPTY'], 103 => $this->guest('GAMMA OTHER')]);
+        $this->sync();
+        $w = SyncWarning::where('stay_id', $stay->id)->firstOrFail();
+
+        $status = $this->admin('staff', ['sheet.view', 'sheet.status']);
+        $this->act($status)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee('Dealt with')->assertDontSee('data-moved=', false);
+        $this->moved($stay, '103', [], $status)->assertForbidden();
+        $this->act($status)->getJson(route('admin.sheet.sync-warnings.rooms', $w))->assertForbidden();
+
+        $mover = $this->admin('staff', ['sheet.view', 'sheet.move']);
+        $this->act($mover)->get(route('admin.sheet.index', ['building' => 'all']))->assertSee('data-moved=', false)->assertSee('id="sxMoved"', false);
+        $this->moved($stay, '103', [], $mover)->assertSessionHas('error');
+        $this->assertNull($w->fresh()->resolved_at);
+        $this->assertSame('101', $stay->fresh()->room->number);
+    }
+
+    public function test_moved_keeps_the_names_of_everyone_on_both_records(): void
+    {
+        $stay = $this->movedInTheSheet([], []);
+        $second = Stay::where('room_id', $this->roomNo('102')->id)->firstOrFail();
+        $stay->people()->create(['name' => 'Jean Kabila']);
+        $second->people()->create(['name' => 'jean kabila']);   // typed on both: once is enough
+        $second->people()->create(['name' => 'Ana Paul']);
+
+        $this->moved($stay, '102')->assertSessionHas('success');
+
+        $this->assertSame(['Jean Kabila', 'Ana Paul'], $stay->people()->pluck('name')->all());
+        $this->assertSame(3, $stay->refresh()->pax);
+    }
 }

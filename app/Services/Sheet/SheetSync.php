@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -461,13 +462,21 @@ class SheetSync
 
         $old = $stay ? ($link->last_state ?? null) : null; // null = compare with what the system holds
         $adopted = false;
+        $moves = app(SheetMoves::class);
         if (!$stay) {
             if (PushQueue::removalPending($room->id, $s['from'])) {   // deleted here, the sheet row is about to be cleared: don't bring the guest back
                 return;
             }
             $stay = Stay::where('room_id', $room->id)->whereDate('arrival_date', $s['from'])->where('status', '!=', 'cancelled')->first();
+            if (!$stay) { // moved here earlier: the row may carry the day of the move as its arrival date
+                $stay = Stay::where('room_id', $room->id)->whereIn('status', ['reserved', 'in_house'])->whereDate('arrival_date', '<=', $s['from'])->get()
+                    ->first(fn (Stay $x) => PersonName::slug($x->guest_name) === PersonName::slug($s['guest']) && $moves->awaitsItsRow($x, $room));
+            }
             if ($stay) {
                 $adopted = true;
+                if ($moves->awaitsItsRow($stay, $room)) {
+                    $old = $moves->keepWhatTheRowDoesNotCarry($stay, $snap);
+                }
             } else {
                 $stay = $this->createStay($room, $s, $snap, $ctx, $b['as_of']);
                 if (!$stay) {
@@ -769,7 +778,9 @@ class SheetSync
                     continue;
                 }
                 // Same arrival date = the row was moved to the room the guest was moved to here (Move to another room): only the key changes.
-                if (!$stay->arrival_date->isSameDay($r['stay']['from'])) {
+                // A moved guest's row may carry the day of the move; correcting it must not shorten the whole stay.
+                $rowWasTheArrival = Str::afterLast($key, '|') === $stay->arrival_date->toDateString();
+                if ($rowWasTheArrival && !$stay->arrival_date->isSameDay($r['stay']['from'])) {
                     $oldDate = $stay->arrival_date->format('d/m/Y');
                     $stay->update(['arrival_date' => $r['stay']['from']]);
                     $this->counts['updated']++;

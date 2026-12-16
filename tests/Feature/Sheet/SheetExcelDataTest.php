@@ -210,6 +210,18 @@ class SheetExcelDataTest extends TestCase
         $this->assertArrayHasKey('stay', $out['removed']);
     }
 
+    public function test_remove_keeps_a_loaded_guest_who_has_other_people_named(): void
+    {
+        app(SheetSeeder::class)->seed($this->workbook());
+        $alpha = Stay::where('guest_name', 'Alpha Guest')->firstOrFail();
+        $alpha->people()->create(['name' => 'Jean Kabila']);
+
+        app(SheetSeeder::class)->remove();
+
+        $this->assertSame(1, $alpha->people()->count());
+        $this->assertNotNull(Stay::find($alpha->id));
+    }
+
     public function test_remove_with_nothing_kept_leaves_no_trace(): void
     {
         $before = ['b' => Building::count(), 'r' => Room::count(), 's' => Stay::count(), 'c' => Company::count(), 'p' => Payment::count(), 'f' => Floor::count()];

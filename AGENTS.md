@@ -1061,3 +1061,17 @@ A won (or open) lead **without a booking** now follows the same path as a bookin
 - **A stay can be on several invoices, nothing twice:** each `invoice_stay` link stores `days`, `room_amount`, `charges` {charge id: amount}. `StayBilling::unbilled()` is what is left (later days, new charges, a charge's increase); guest and collated invoices bill only that. The statement shows **Part invoiced**. So the Google Sheet sync keeps an invoiced charge at 0 (instead of deleting it) when its cell is emptied.
 - **Money:** `StayBilling::paidByInvoice()` — payments recorded against an invoice (`cs_payments.invoice_id`) count there first, other money on the stay pays the oldest invoice first. The guest payment dialog (`_pay-invoice`) and the statement's "Against invoice" offer the open ones; the ledger keeps the cash icon while an invoice asks money even if the sheet says PAID.
 - Tests: `tests/Feature/Sheet/SheetStayInvoiceTest.php`, `StayBillingTest.php`.
+
+## "Moved" on a removed sheet row (2026-12-16)
+
+- The Google Sheet can't say a guest changed rooms: the old row just disappears (warning), and a row typed into the new room is added as a second guest. Each warning on the Daily Sheet has **Moved** (needs `sheet.move`): pick the room (preselected when the sheet shows the same name elsewhere), date and note. Routes `admin.sheet.sync-warnings.rooms|moved`, logic `App\Services\Sheet\SheetMoves`, dialog `admin/sheet/_moved-modal.blade.php`.
+- It is **one continuous stay** (first arrival date kept): the second record's charges, payments, factures and sheet row are joined onto it and the record deleted (push paused, so nothing is written to or cleared from the sheet). When both rows show different amounts the user says whether they were carried over (new amounts replace, on the same charge line) or are extra (added; old lines stop being sheet-owned). Refused when the second record is already invoiced.
+- The old room's `cs_sync_links` row is deleted, so a new guest there is not mistaken for the one who moved. A move recorded before the sheet shows the new row: the sync adopts that row into the moved stay (empty cells don't wipe money), and correcting its date doesn't shorten the stay.
+- Not handled: a second record that has already checked out. Tests: the "Moved" block at the end of `SheetSyncTest`.
+
+## Several people in one Daily Sheet room (2026-12-16)
+
+- `cs_stay_people` (`Sheet\StayPerson`, `Stay::people()`) holds the **others** in the room; the main guest stays on `cs_stays`. Migration `2026_12_16_000002_create_sheet_stay_people.php` — **run it with the code** (the Daily Sheet loads `people`).
+- `cs_stays.pax` is still the number in the room (the Google Sheet only gives a number) and is never below 1 + the named others (`App\Services\Sheet\StayPeople`). `Stay::unnamed()` is how many have no name yet. Names are not sent to the sheet; the number is (existing push).
+- **Check-in dialog:** "Other people in this room" rows (`_checkin-people`, `people[n][initials|name|email|phone]`; blank rows ignored, contact without a name refused). **Guest panel:** "Guests in this room" (`_panel-people`): add / edit / remove (`admin.sheet.stays.people.*`, permission `sheet.edit`; contacts masked as elsewhere). Each person is also saved in the guest list (by email when it exists, else new).
+- The ledger shows "with … · +n not named" (class `sx-with`: compact rows hide `.cs-small`); search, room history, "Moved" joins and "Remove loaded Excel data" all keep the names.

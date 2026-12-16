@@ -15,7 +15,7 @@ class SheetService
     /** Every stay that appears on the sheet of a day, with what the figures need. */
     public function stays(Carbon $day): Collection
     {
-        return Stay::onSheet($day)->with(['company', 'charges', 'allocations.payment', 'factures', 'moves', 'invoices'])->get();
+        return Stay::onSheet($day)->with(['company', 'charges', 'allocations.payment', 'factures', 'moves', 'invoices', 'people'])->get();
     }
 
     /**
@@ -133,7 +133,7 @@ class SheetService
                 if ($tag && !$room->tags->contains(fn ($t) => mb_strtolower($t->name) === $tag)) {
                     continue;
                 }
-                $hay = fn (array $row = null) => mb_strtolower($room->number . ' ' . $room->tags->pluck('name')->implode(' ') . ($row ? ' ' . $row['stay']->guest_name . ' ' . ($row['stay']->company->name ?? 'individual') . ' ' . $row['stay']->factures->pluck('number')->implode(' ') : ($room->isBlocked() ? ' blocked ' . $room->block_reason : ' vacant empty')));
+                $hay = fn (array $row = null) => mb_strtolower($room->number . ' ' . $room->tags->pluck('name')->implode(' ') . ($row ? ' ' . $row['stay']->guest_name . ' ' . $row['stay']->people->pluck('name')->implode(' ') . ' ' . ($row['stay']->company->name ?? 'individual') . ' ' . $row['stay']->factures->pluck('number')->implode(' ') : ($room->isBlocked() ? ' blocked ' . $room->block_reason : ' vacant empty')));
                 if (!$r['rows']) {
                     if ($company !== '' || ($quick !== '' && $quick !== 'empty') || ($quick === 'empty' && $room->isBlocked())) {
                         continue;

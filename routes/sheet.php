@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\Sheet\SheetController;
 use App\Http\Controllers\Admin\Sheet\SheetViewController;
 use App\Http\Controllers\Admin\Sheet\StatusController;
 use App\Http\Controllers\Admin\Sheet\StayController;
+use App\Http\Controllers\Admin\Sheet\StayPersonController;
 use App\Http\Controllers\Admin\Sheet\SyncController;
 use Illuminate\Support\Facades\Route;
 
@@ -55,6 +56,8 @@ Route::post('/sheet/setup/data/push/settings', [PushController::class, 'settings
 Route::post('/sheet/setup/data/push/run', [PushController::class, 'run'])->name('sheet-setup.data.push.run');
 Route::post('/sheet/setup/data/push/test', [PushController::class, 'test'])->name('sheet-setup.data.push.test');
 Route::post('/sheet/sync-warnings/{warning}/resolve', [SyncController::class, 'resolve'])->name('sheet.sync-warnings.resolve');
+Route::get('/sheet/sync-warnings/{warning}/rooms', [SyncController::class, 'moveOptions'])->name('sheet.sync-warnings.rooms');
+Route::post('/sheet/sync-warnings/{warning}/moved', [SyncController::class, 'moved'])->name('sheet.sync-warnings.moved');
 
 Route::get('/sheet/setup/statuses', [StatusController::class, 'index'])->name('sheet-setup.statuses.index');
 Route::post('/sheet/setup/statuses', [StatusController::class, 'store'])->name('sheet-setup.statuses.store');
@@ -75,6 +78,9 @@ Route::post('/sheet/rooms/{room}/stays', [StayController::class, 'store'])->name
 Route::get('/sheet/availability', [StayController::class, 'availability'])->name('sheet.availability');
 Route::get('/sheet/guests/lookup', [StayController::class, 'guestLookup'])->name('sheet.guests.lookup');
 Route::post('/sheet/stays/{stay}/move', [StayController::class, 'move'])->name('sheet.stays.move');
+Route::post('/sheet/stays/{stay}/people', [StayPersonController::class, 'store'])->name('sheet.stays.people.store');
+Route::put('/sheet/stays/{stay}/people/{person}', [StayPersonController::class, 'update'])->name('sheet.stays.people.update');
+Route::delete('/sheet/stays/{stay}/people/{person}', [StayPersonController::class, 'destroy'])->name('sheet.stays.people.destroy');
 Route::put('/sheet/stays/{stay}', [StayController::class, 'update'])->name('sheet.stays.update');
 Route::post('/sheet/stays/{stay}/check-in', [StayController::class, 'checkIn'])->name('sheet.stays.check-in');
 Route::post('/sheet/stays/{stay}/status', [StayController::class, 'setStatus'])->name('sheet.stays.status');

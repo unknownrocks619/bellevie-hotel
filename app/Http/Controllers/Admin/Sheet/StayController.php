@@ -15,6 +15,7 @@ use App\Services\Sheet\StayService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /** A guest in a room: check in, edit, check out, reopen, remove. */
@@ -28,7 +29,7 @@ class StayController extends Controller
     public function show(Request $request, Stay $stay)
     {
         $day = $request->query('date') ? Carbon::parse($request->query('date'))->startOfDay() : today();
-        $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'charges', 'allocations.payment', 'factures', 'invoices.company']);
+        $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'people', 'charges', 'allocations.payment', 'factures', 'invoices.company']);
 
         return view('admin.sheet._panel', [
             'stay'      => $stay,
@@ -80,7 +81,7 @@ class StayController extends Controller
 
     public function store(Request $request, Room $room)
     {
-        $data = $request->validate([
+        $v = Validator::make($request->all(), [
             'guest_initials'    => ['nullable', 'string', 'max:20'],
             'guest_name'        => ['required', 'string', 'max:160'],
             'guest_id'          => ['nullable', 'integer', 'exists:guests,id'],
@@ -94,7 +95,16 @@ class StayController extends Controller
             'rate'              => ['required', 'numeric', 'min:0'],
             'arrived'           => ['nullable', 'boolean'],
             'notes'             => ['nullable', 'string', 'max:500'],
-        ]);
+            'people'            => ['nullable', 'array', 'max:19'],
+            'people.*.initials' => ['nullable', 'string', 'max:20'],
+            'people.*.name'     => ['nullable', 'string', 'max:160', 'required_with:people.*.email,people.*.phone'],
+            'people.*.email'    => ['nullable', 'email', 'max:255'],
+            'people.*.phone'    => ['nullable', 'string', 'max:40'],
+        ], ['people.*.name.required_with' => 'Type the name of each person you added.'], ['people.*.email' => 'email', 'people.*.phone' => 'phone']);
+        if ($v->fails()) {
+            return back()->withInput()->withErrors($v, 'stay')->with('open_stay_modal', $room->id);
+        }
+        $data = $v->validated();
         $data['arrived'] = $request->boolean('arrived', true);
 
         try {
@@ -122,6 +132,11 @@ class StayController extends Controller
             'rate'              => ['required', 'numeric', 'min:0'],
             'notes'             => ['nullable', 'string', 'max:500'],
         ]);
+
+        $named = 1 + $stay->people()->count();
+        if ($data['pax'] < $named) {
+            return $this->backToSheet($request, $stay)->with('error', "{$named} people are named on this stay. Remove one under \"Guests in this room\" first.");
+        }
 
         $room = $stay->room;   // the room changes only through "Move to another room" (reason and audit trail)
         $ends = $stay->checked_out_on ?? (($data['planned_departure'] ?? null) ? Carbon::parse($data['planned_departure']) : null);

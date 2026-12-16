@@ -279,7 +279,12 @@ class Permissions
         'admin.sheet-setup.data.sync.run'      => 'sync',      // Google Sheet: Sync now
         'admin.sheet.availability'             => 'create',    // rooms free for the dates in the New check-in dialog
         'admin.sheet.guests.lookup'            => 'view',      // is this email / phone already a guest?
+        'admin.sheet.stays.people.store'       => 'edit',      // names of the others in the room are guest details
+        'admin.sheet.stays.people.update'      => 'edit',
+        'admin.sheet.stays.people.destroy'     => 'edit',
         'admin.sheet.stays.move'               => 'move',      // move a guest to another room (reason required)
+        'admin.sheet.sync-warnings.rooms'      => 'move',      // "Moved" on a removed-row warning
+        'admin.sheet.sync-warnings.moved'      => 'move',
         'admin.sheet.sync'                     => 'sync',      // Daily Sheet: the Sync icon (module sheet, extra "sync")
         'admin.sheet-setup.data.sync.settings' => 'connect',   // Google Sheet: choose the sheet, switch automatic sync on / off
         'admin.sheet-setup.data.sync.test'     => 'connect',   // Google Sheet: Test connection (writes nothing)

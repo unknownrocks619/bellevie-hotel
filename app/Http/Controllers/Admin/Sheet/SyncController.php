@@ -8,6 +8,11 @@ use App\Models\Sheet\Building;
 use App\Models\Sheet\SyncChange;
 use App\Models\Sheet\SyncRun;
 use App\Models\Sheet\SyncWarning;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Carbon;
+use Illuminate\Http\JsonResponse;
+use App\Services\Sheet\SheetMoves;
+use App\Models\Sheet\Room;
 use App\Services\Sheet\GoogleSheetFetcher;
 use App\Services\Sheet\SheetSync;
 use App\Services\Sheet\SyncConnectionTest;
@@ -107,6 +112,33 @@ class SyncController extends Controller
     private function after(Request $request): RedirectResponse
     {
         return $request->boolean('back') ? back() : redirect(route('admin.sheet-setup.data.index') . '#googleSheet');
+    }
+
+    /** Rooms to choose from in the "Moved" dialog of a removed-row warning. */
+    public function moveOptions(SyncWarning $warning, SheetMoves $moves): JsonResponse
+    {
+        abort_if($warning->resolved_at || !$warning->stay, 404);
+
+        return response()->json($moves->options($warning));
+    }
+
+    /** The row left the sheet because the guest changed rooms: record the move. */
+    public function moved(Request $request, SyncWarning $warning, SheetMoves $moves): RedirectResponse
+    {
+        $data = $request->validate([
+            'to_room_id' => ['required', 'exists:cs_rooms,id'],
+            'moved_on'   => ['required', 'date', 'before_or_equal:today'],
+            'amounts'    => ['nullable', 'in:carried,added'],
+            'note'       => ['nullable', 'string', 'max:200'],
+        ], ['to_room_id.required' => 'Choose the room the guest moved to.']);
+
+        try {
+            $move = $moves->move($warning, Room::with('building', 'floor')->findOrFail($data['to_room_id']), Carbon::parse($data['moved_on']), $data['amounts'] ?? null, $data['note'] ?? null, $request->user()->id);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('success', "{$warning->stay->guest_name} moved from {$move->from_label} to {$move->to_label}.");
     }
 
     /** Staff dealt with a "row removed without check-out" warning (usually by checking the guest out). */

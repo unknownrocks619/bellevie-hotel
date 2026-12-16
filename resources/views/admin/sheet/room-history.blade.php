@@ -82,7 +82,7 @@
             @forelse($rows as $r)
                 @php($s = $r['stay'])@php($fig = $r['fig'])
                 <tr @if($s->status === 'cancelled') style="opacity:.55;" @endif>
-                    <td><a href="{{ route('admin.sheet.index', ['open' => $s->id]) }}" class="fw-semibold" style="color:inherit;text-decoration:none;">{{ $s->guest_name }}</a>@if($s->factures->isNotEmpty())<div class="cs-small cs-muted">Facture {{ $s->factures->pluck('number')->implode(', ') }}</div>@endif</td>
+                    <td><a href="{{ route('admin.sheet.index', ['open' => $s->id]) }}" class="fw-semibold" style="color:inherit;text-decoration:none;">{{ $s->guest_name }}</a>@if($s->people->isNotEmpty())<div class="cs-small cs-muted">with {{ $s->people->map->displayName()->implode(', ') }}</div>@endif @if($s->factures->isNotEmpty())<div class="cs-small cs-muted">Facture {{ $s->factures->pluck('number')->implode(', ') }}</div>@endif</td>
                     <td>@if($s->company)<a href="{{ route('admin.sheet.companies.show', $s->company) }}" style="color:inherit;">{{ $s->company->name }}</a>@else<span class="cs-muted">Individual</span>@endif</td>
                     <td class="c">{{ $s->pax }}</td>
                     <td>{{ $d($s->arrival_date) }} <i class="bi bi-arrow-right cs-muted"></i> {{ $s->checked_out_on ? $d($s->checked_out_on) : ($s->planned_departure && $s->status !== 'cancelled' ? 'plans ' . $s->planned_departure->format('d/m/Y') : 'open') }}</td>

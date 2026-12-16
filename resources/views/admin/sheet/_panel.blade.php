@@ -21,7 +21,7 @@
             <div class="d-flex gap-2 flex-wrap mt-2">
                 <span class="cs-co" style="background:{{ $bg }};color:{{ $fg }};">{{ $stay->company->name ?? 'Individual' }}</span>
                 <span class="cs-pill {{ $st['tone'] === 'grey' ? '' : $st['tone'] }}">{{ $st['label'] }}</span>
-                <span class="cs-pill">{{ $stay->pax }} {{ \Illuminate\Support\Str::plural('guest', $stay->pax) }}</span>
+                <button type="button" class="cs-pill" style="border:0;cursor:pointer;" title="See who is in the room" onclick="document.getElementById('cpPeople').scrollIntoView({block:'start',behavior:'smooth'})">{{ $stay->pax }} {{ \Illuminate\Support\Str::plural('guest', $stay->pax) }} <i class="bi bi-chevron-down"></i></button>
                 @foreach($stay->room->tags as $t)<span class="cs-tag" style="background:{{ $t->color }}14;color:{{ $t->color }};border-color:{{ $t->color }}33;">{{ $t->name }}</span>@endforeach
             </div>
         </div>
@@ -52,6 +52,8 @@
         @endif
     </div>
     @endif
+
+    @include('admin.sheet._panel-people')
 
     {{-- Charges --}}
     <section class="cp-sec" data-focus="charge">
