@@ -155,6 +155,10 @@
             @if($filtered)<a href="{{ route('admin.sheet.companies.show', $company) }}" class="cs-btn" style="height:34px">Clear</a>@endif
         </form>
 
+        @if($win)
+        <div class="cs-small px-3 py-2" style="background:#F5F8FF;border-top:1px solid var(--line);color:#1E3A8A;" id="cpWinNote"><i class="bi bi-calendar-range me-1"></i><b>{{ ($win['from'] ?? null) ? $win['from']->format('d/m/Y') . ' to ' . (($win['to'] ?? null) ?: $asOf)->format('d/m/Y') : 'Up to ' . $win['to']->format('d/m/Y') }}</b>: From, To, Days and Billed count only this period (extras charged inside it). Paid and Due are each stay's real balance, so Billed less Paid is not always Due.</div>
+        @endif
+
         @if($canPick)
         <div id="cpSelBar" class="d-none align-items-center justify-content-between gap-3 px-3 py-2" style="background:#FFFBEB;border-top:1px solid var(--line);border-bottom:1px solid var(--line);">
             <span class="cs-small"><b id="cpSelN">0</b> stays selected · owed <b id="cpSelDue">0.00</b></span>
@@ -194,9 +198,10 @@
                             @if($r['billing'] === 'part')<span class="cs-pill amber" title="Not billed on any invoice yet">Part invoiced · {{ $m($r['unbilled']) }} left</span>
                             @elseif(abs($r['invoiced_amount'] - $fg['total']) > 0.004)<span class="cs-small cs-muted ms-1" title="The amount changed after the invoice was issued">invoiced {{ $m($r['invoiced_amount']) }}</span>@endif</div>@endif</td>
                     <td>{{ $s->room->number }} <span class="cs-muted">{{ $s->room->building->tabLabel() }}</span></td>
-                    <td>{{ $s->arrival_date->format('d/m/Y') }}</td><td>{{ $s->countedUntil($asOf)->format('d/m/Y') }}</td>
-                    <td class="c">{{ $fg['days'] }}</td><td class="r">{{ $m($s->rate) }}</td>
-                    <td class="r">{{ $m($fg['total']) }}@if($fg['charges'] > 0.004)<div class="cs-small cs-muted">incl. {{ $m($fg['charges']) }} extras</div>@endif</td>
+                    @php $pp = $r['p']; @endphp
+                    <td @if($pp['cut'] && !$pp['from']->isSameDay($s->arrival_date)) title="Arrived {{ $s->arrival_date->format('d/m/Y') }}" @endif>{{ $pp['from']->format('d/m/Y') }}</td><td>{{ $pp['to']->format('d/m/Y') }}</td>
+                    <td class="c">{{ $pp['days'] }}</td><td class="r">{{ $m($s->rate) }}</td>
+                    <td class="r">{{ $m($pp['total']) }}@if($pp['charges'] > 0.004)<div class="cs-small cs-muted">incl. {{ $m($pp['charges']) }} extras</div>@endif</td>
                     <td class="r">{{ $m($fg['paid']) }}</td>
                     <td class="r fw-bold" style="color:{{ $dueColor($fg['due']) }}">{{ $m($fg['due']) }}</td>
                     <td class="cs-small">@if($r['state'] === 'overdue')<span class="cs-pill red">{{ $r['age'] }} days</span>@elseif($r['age'] !== null && $r['stay']->status !== 'in_house'){{ $r['age'] }} days @elseif($r['state'] === 'credit')<span class="cs-pill blue">Credit</span>@elseif($r['state'] === 'settled')<span class="cs-pill green">Settled</span>@else<span class="cs-muted">–</span>@endif</td>

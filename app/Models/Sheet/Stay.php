@@ -243,6 +243,56 @@ class Stay extends Model
     }
 
     /**
+     * The part of the stay inside a period, as of a day, for statements of a period: days (or nights) counted exactly as days() counts
+     * them but only from `$from` to `$to` (null = no limit), and only the charges dated inside it. `from` and `to` are the dates a page
+     * shows for the row. What was paid is not cut: a payment is a payment whatever the period. Nothing is saved.
+     *
+     * @return array{from: Carbon, to: Carbon, days: int, room: float, resto: float, laundry: float, other: float, charges: float, total: float}
+     */
+    public function figuresWithin(Carbon $asOf, ?Carbon $from, ?Carbon $to): array
+    {
+        $from = $from?->copy()->startOfDay();
+        $to = $to?->copy()->startOfDay();
+        $start = $this->arrival_date->copy()->startOfDay();
+        if ($from && $from->gt($start)) {
+            $start = $from;
+        }
+        $end = $this->lastBilledDay($asOf);
+        if ($to && $to->lt($end)) {
+            $end = $to->copy();
+        }
+        $days = ($this->days($asOf) === 0 || $end->lt($start)) ? 0 : (int) $start->diffInDays($end) + (self::inclusiveDays() ? 1 : 0);
+        $shownTo = $this->countedUntil($asOf);
+        if ($to && $to->lt($shownTo)) {
+            $shownTo = $to->copy();
+        }
+        if ($shownTo->lt($start)) {
+            $shownTo = $start->copy();
+        }
+
+        $c = array_fill_keys(array_keys(self::KINDS), 0.0);
+        foreach ($this->charges as $ch) {
+            if ($ch->charged_on->lte($asOf) && (!$from || $ch->charged_on->gte($from)) && (!$to || $ch->charged_on->lte($to))) {
+                $c[$ch->kind] = ($c[$ch->kind] ?? 0) + (float) $ch->amount;
+            }
+        }
+        $c = array_map(fn ($v) => round($v, 2), $c);
+        $room = round($days * (float) $this->rate, 2);
+
+        return [
+            'from'    => $start,
+            'to'      => $shownTo,
+            'days'    => $days,
+            'room'    => $room,
+            'resto'   => $c['resto'],
+            'laundry' => $c['laundry'],
+            'other'   => $c['other'],
+            'charges' => round(array_sum($c), 2),
+            'total'   => round($room + array_sum($c), 2),
+        ];
+    }
+
+    /**
      * What the figures will be once the guest has checked out on a day (nothing is saved). A guest who leaves is billed by nights, so
      * this can be lower than figures() of a guest still in the house: use it for "still due on check-out" messages.
      */

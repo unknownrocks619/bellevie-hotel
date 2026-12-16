@@ -226,15 +226,26 @@ class CompanyStatementController extends Controller
     {
         $f = $this->stayFilters($request);
         $asOf = $this->asOf($request);
+        // The period the rows are counted in: "Stays in" and "Arrived to" together (a day has to be inside both). Null = no period.
+        // "Arrived from" never cuts anything: every stay listed arrived on or after it, so its first day is already inside.
+        [$pf, $pt] = $f['period'] !== '' ? $this->periodRange($f['period'], $asOf) : [null, null];
+        $et = $f['to'] !== '' ? Carbon::parse($f['to'])->startOfDay() : null;
+        $wFrom = $pf;
+        $wTo = $pt && $et ? $pt->min($et) : ($pt ?? $et);
+        $win = $wFrom || $wTo ? ['from' => $wFrom, 'to' => $wTo] : null;
+
         $stays = $this->statements->query($company, $f['building'] !== '' ? (int) $f['building'] : null)->whereDate('arrival_date', '<=', $asOf)
             ->when($f['from'] !== '', fn ($q) => $q->whereDate('arrival_date', '>=', $f['from']))
             ->when($f['to'] !== '', fn ($q) => $q->whereDate('arrival_date', '<=', $f['to']))
-            ->when($f['period'] !== '', function ($q) use ($f, $asOf) {
-                [$pf, $pt] = $this->periodRange($f['period'], $asOf);
-                $q->whereDate('arrival_date', '<=', $pt)->where(fn ($w) => $w->whereNull('checked_out_on')->orWhereDate('checked_out_on', '>=', $pf));
-            })
+            // in the house on at least one day of the period (a guest who left counts up to their last night)
+            ->when($pf, fn ($q) => $q->whereDate('arrival_date', '<=', $pt)->where(fn ($w) => $w->whereNull('checked_out_on')->orWhereRaw(Stay::sqlLastDay() . ' >= ?', [$pf->toDateString()])))
             ->orderBy('arrival_date')->get();
-        $all = $this->statements->rows($stays, $asOf);
+        // Each row also carries 'p': From, To, Days and what was billed inside the period (the whole stay when there is none). Paid and Due stay real.
+        $all = $this->statements->rows($stays, $asOf)->map(function (array $r) use ($asOf, $win) {
+            $r['p'] = $r['stay']->figuresWithin($asOf, $win['from'] ?? null, $win['to'] ?? null) + ['cut' => $win !== null];
+
+            return $r;
+        });
 
         $counts = ['all' => $all->count()];
         foreach (array_keys(self::STAY_STATUSES) as $k) {
@@ -253,18 +264,33 @@ class CompanyStatementController extends Controller
         $key = fn ($r) => match ($f['sort']) {
             'guest'  => mb_strtolower($r['stay']->guest_name),
             'room'   => $r['stay']->room->number,
-            'to'     => $r['stay']->countedUntil($this->asOf($request))->timestamp,
-            'days'   => $r['fig']['days'],
+            'to'     => $r['p']['to']->timestamp,
+            'days'   => $r['p']['days'],
             'rate'   => (float) $r['stay']->rate,
-            'billed' => $r['fig']['total'],
+            'billed' => $r['p']['total'],
             'paid'   => $r['fig']['paid'],
             'due'    => $r['fig']['due'],
             'age'    => $r['age'] ?? -1,
-            default  => $r['stay']->arrival_date->timestamp,
+            default  => $r['p']['from']->timestamp,
         };
         $rows = ($f['dir'] === 'desc' ? $rows->sortByDesc($key, SORT_NATURAL | SORT_FLAG_CASE) : $rows->sortBy($key, SORT_NATURAL | SORT_FLAG_CASE))->values();
 
-        return [$f, $asOf, $all, $rows, $counts];
+        return [$f, $asOf, $all, $rows, $counts, $win];
+    }
+
+    /** The totals of the rows shown, with Billed (and its room / extras parts) for the period when the rows are cut to one. */
+    private function shownTotals(Collection $rows, ?array $win): array
+    {
+        $sum = $this->statements->summarise($rows);
+        if (!$win) {
+            return $sum;
+        }
+
+        return [
+            'billed' => round($rows->sum(fn ($r) => $r['p']['total']), 2),
+            'room'   => round($rows->sum(fn ($r) => $r['p']['room']), 2),
+            'extras' => round($rows->sum(fn ($r) => $r['p']['charges']), 2),
+        ] + $sum;
     }
 
     private function rowMatches(array $r, string $status): bool
@@ -284,9 +310,9 @@ class CompanyStatementController extends Controller
 
     public function show(Request $request, Company $company)
     {
-        [$f, $asOf, $all, $rows, $counts] = $this->statement($company, $request);
+        [$f, $asOf, $all, $rows, $counts, $win] = $this->statement($company, $request);
         $sum = $this->statements->summarise($all);
-        $shownSum = $this->statements->summarise($rows);
+        $shownSum = $this->shownTotals($rows, $win);
         $page = min(max(1, (int) $request->query('page', 1)), max(1, (int) ceil($rows->count() / self::STAY_PER_PAGE)));
         $pager = new LengthAwarePaginator($rows->forPage($page, self::STAY_PER_PAGE)->values(), $rows->count(), self::STAY_PER_PAGE, $page, [
             'path'  => route('admin.sheet.companies.show', $company),
@@ -337,6 +363,7 @@ class CompanyStatementController extends Controller
             'f'          => $f,
             'rows'       => $pager,
             'shown'      => $shownSum,
+            'win'        => $win,
             'sum'        => $sum,
             'counts'     => $counts,
             'owing'      => $all->filter(fn ($r) => $r['fig']['due'] > 0.004)->sortBy(fn ($r) => $r['stay']->arrival_date->timestamp)->values(),
@@ -362,15 +389,16 @@ class CompanyStatementController extends Controller
                 $s = $r['stay'];
                 $f = $r['fig'];
 
-                return [$s->guest_name, $s->room->number, $s->room->building->tabLabel(), $s->arrival_date->format('Y-m-d'), $s->countedUntil($asOf)->format('Y-m-d'), $f['days'], $s->rate, $f['room'], $f['resto'], $f['laundry'], $f['other'], $f['total'], $f['paid'], $f['due'], $r['state'], $r['age'], $s->factures->pluck('number')->implode(' ')];
+                return [$s->guest_name, $s->room->number, $s->room->building->tabLabel(), $r['p']['from']->format('Y-m-d'), $r['p']['to']->format('Y-m-d'), $r['p']['days'], $s->rate, $r['p']['room'], $r['p']['resto'], $r['p']['laundry'], $r['p']['other'], $r['p']['total'], $f['paid'], $f['due'], $r['state'], $r['age'], $s->factures->pluck('number')->implode(' ')];
             })->all());
     }
 
     public function print(Request $request, Company $company)
     {
-        [$f, $asOf, $all, $rows] = $this->statement($company, $request);
+        [$f, $asOf, $all, $rows, , $win] = $this->statement($company, $request);
 
         return view('admin.sheet.company-print', [
+            'win'      => $win,
             'company'  => $company,
             'asOf'     => $asOf,
             'f'        => $f,

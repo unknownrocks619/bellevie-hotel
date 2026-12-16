@@ -1,7 +1,7 @@
 {{-- Printable statement of one company. Standalone page (no admin layout); the shielded admin pages block printing, this one allows it. --}}
 @php
     $m = fn ($v) => number_format((float) $v, 2);
-    $total = fn ($rows, $key) => $rows->sum(fn ($r) => $r['fig'][$key]);
+    $total = fn ($rows, $key) => $rows->sum(fn ($r) => in_array($key, ['room', 'resto', 'laundry', 'other', 'total'], true) ? $r['p'][$key] : $r['fig'][$key]);   // what was billed is the period's; paid and due are the real balance
     $owed = round($rows->sum(fn ($r) => max(0, $r['fig']['due'])), 2);
     $credit = round($rows->sum(fn ($r) => min(0, $r['fig']['due'])) * -1, 2);
 @endphp
@@ -31,7 +31,7 @@
 <div class="sheet">
     <table class="head"><tr>
         <td>@if($hotel['logo'])<img src="{{ $hotel['logo'] }}" alt="" style="max-height:44px;margin-bottom:6px"><br>@endif<b>{{ $hotel['name'] }}</b><div class="muted">{{ $hotel['address'] }}@if($hotel['phone']) · {{ $hotel['phone'] }}@endif @if($hotel['email']) · {{ $hotel['email'] }}@endif</div>@if($hotel['pan'])<div class="muted">Tax no. {{ $hotel['pan'] }}</div>@endif</td>
-        <td style="text-align:right"><h1>Statement of account</h1><div class="muted">As of {{ $asOf->format('d F Y') }}</div><div class="muted">{{ $statuses[$f['status']] ?? '' }}@if($f['from'] || $f['to']) · arrivals {{ $f['from'] ?: '…' }} to {{ $f['to'] ?: '…' }}@endif</div></td>
+        <td style="text-align:right"><h1>Statement of account</h1><div class="muted">As of {{ $asOf->format('d F Y') }}</div><div class="muted">{{ $statuses[$f['status']] ?? '' }}@if($f['from'] || $f['to']) · arrivals {{ $f['from'] ?: '…' }} to {{ $f['to'] ?: '…' }}@endif</div>@if($win)<div class="muted">Period {{ ($win['from'] ?? null) ? $win['from']->format('d/m/Y') . ' to ' . (($win['to'] ?? null) ?: $asOf)->format('d/m/Y') : 'up to ' . $win['to']->format('d/m/Y') }}: From, To, Days and Billed count only this period. Paid and Due are each stay's real balance.</div>@endif</td>
     </tr></table>
 
     <table class="sum"><tr>
@@ -49,8 +49,8 @@
 
     <table class="t">
         <thead><tr><th>Guest</th><th>Room</th><th>From</th><th>To</th><th class="r">Days</th><th class="r">Rate</th><th class="r">Room</th><th class="r">Resto</th><th class="r">Laundry</th><th class="r">Other</th><th class="r">Billed</th><th class="r">Paid</th><th class="r">Due</th><th>Factures</th></tr></thead>
-        <tbody>@foreach($rows as $r) @php $s = $r['stay']; $g = $r['fig']; @endphp
-            <tr><td>{{ $s->guest_name }}</td><td>{{ $s->room->number }}</td><td>{{ $s->arrival_date->format('d/m/Y') }}</td><td>{{ $s->countedUntil($asOf)->format('d/m/Y') }}</td><td class="r">{{ $g['days'] }}</td><td class="r">{{ $m($s->rate) }}</td><td class="r">{{ $m($g['room']) }}</td><td class="r">{{ $g['resto'] ? $m($g['resto']) : '' }}</td><td class="r">{{ $g['laundry'] ? $m($g['laundry']) : '' }}</td><td class="r">{{ $g['other'] ? $m($g['other']) : '' }}</td><td class="r">{{ $m($g['total']) }}</td><td class="r">{{ $m($g['paid']) }}</td><td class="r"><b>{{ $m($g['due']) }}</b></td><td>{{ $s->factures->pluck('number')->implode(' ') }}</td></tr>
+        <tbody>@foreach($rows as $r) @php $s = $r['stay']; $g = $r['fig']; $pp = $r['p']; @endphp
+            <tr><td>{{ $s->guest_name }}</td><td>{{ $s->room->number }}</td><td>{{ $pp['from']->format('d/m/Y') }}</td><td>{{ $pp['to']->format('d/m/Y') }}</td><td class="r">{{ $pp['days'] }}</td><td class="r">{{ $m($s->rate) }}</td><td class="r">{{ $m($pp['room']) }}</td><td class="r">{{ $pp['resto'] ? $m($pp['resto']) : '' }}</td><td class="r">{{ $pp['laundry'] ? $m($pp['laundry']) : '' }}</td><td class="r">{{ $pp['other'] ? $m($pp['other']) : '' }}</td><td class="r">{{ $m($pp['total']) }}</td><td class="r">{{ $m($g['paid']) }}</td><td class="r"><b>{{ $m($g['due']) }}</b></td><td>{{ $s->factures->pluck('number')->implode(' ') }}</td></tr>
         @endforeach</tbody>
         <tfoot><tr><td colspan="6">{{ $rows->count() }} stays</td><td class="r">{{ $m($total($rows, 'room')) }}</td><td class="r">{{ $m($total($rows, 'resto')) }}</td><td class="r">{{ $m($total($rows, 'laundry')) }}</td><td class="r">{{ $m($total($rows, 'other')) }}</td><td class="r">{{ $m($total($rows, 'total')) }}</td><td class="r">{{ $m($total($rows, 'paid')) }}</td><td class="r">{{ $m($total($rows, 'due')) }}</td><td></td></tr></tfoot>
     </table>
