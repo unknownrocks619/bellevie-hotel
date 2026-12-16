@@ -24,7 +24,7 @@
                         @php $others = collect($g['stays'])->where('id', '!=', $s['id'])->pluck('room')->implode(', '); @endphp
                         <button type="submit" name="keep" value="{{ $s['id'] }}" class="cs-btn sm" data-dup-room
                                 data-confirm="Keep room {{ $s['room'] }} as the final record of {{ $g['name'] }}? Room {{ $others }} will be emptied: the {{ str_contains($others, ',') ? 'records' : 'record' }} there {{ str_contains($others, ',') ? 'are' : 'is' }} merged into room {{ $s['room'] }} (charges, payments, factures, notes and people carried over). Nothing is written to the Google Sheet.">
-                            <i class="bi bi-check2-circle"></i> {{ $s['label'] }}@if($s['figures']['paid'] || $s['figures']['resto'] || $s['figures']['laundry'] || $s['figures']['other']) <span class="cs-muted">· {{ $cur }}{{ number_format($s['figures']['resto'] + $s['figures']['laundry'] + $s['figures']['other'], 2) }}</span>@endif
+                            <i class="bi bi-check2-circle"></i> {{ $s['label'] }} <span class="cs-muted">· paid {{ $cur }}{{ number_format($s['paid'], 2) }} · due {{ $cur }}{{ number_format($s['due'], 2) }}</span>
                         </button>
                     @endforeach
                 </span>

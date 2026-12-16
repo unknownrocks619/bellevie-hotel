@@ -417,6 +417,17 @@ class StayMergeTest extends TestCase
         $this->act($this->staff())->get($url)->assertOk()->assertDontSee('in more than one room');
     }
 
+    public function test_each_room_button_says_what_that_record_has_paid_and_still_owes(): void
+    {
+        $a = $this->armand($this->r216);
+        $this->armand($this->r222);
+        $this->sheetPaid($a, 250);   // a payment and no extras must not read as a bare "$0.00"
+
+        $html = $this->act($this->admin())->get(route('admin.sheet.index', ['building' => 'all']))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/· 216\s*<span class="cs-muted">· paid \S*250\.00 · due \S*\d[\d,]*\.\d\d<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/· 222\s*<span class="cs-muted">· paid \S*0\.00 · due \S*\d[\d,]*\.\d\d<\/span>/', $html);
+    }
+
     public function test_clicking_a_room_makes_it_final_and_empties_the_others(): void
     {
         $a = $this->armand($this->r216);

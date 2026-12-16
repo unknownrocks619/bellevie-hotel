@@ -122,12 +122,15 @@ class StayMerge
             ->map(function ($group) {
                 $group = $group->sortBy(fn (Stay $s) => $s->room->building->name . ' ' . str_pad((string) $s->room->number, 8, '0', STR_PAD_LEFT))->values();
                 $figures = $group->map(fn (Stay $s) => $this->moves->figures($s));
+                $real = $group->map(fn (Stay $s) => $s->figures(today()));
                 $choose = $figures->contains(fn ($a, $i) => $figures->contains(fn ($b, $j) => $i < $j && $this->moves->needsChoice($a, $b)));
                 $first = $group->first();
 
                 return [
                     'name' => $first->displayName(), 'company' => $first->company->name ?? 'Individual', 'arrival' => $first->arrival_date->format('d/m/Y'), 'choose' => $choose,
-                    'stays' => $group->map(fn (Stay $s, $i) => ['id' => $s->id, 'room' => $s->room->number, 'label' => $s->room->building->name . ' · ' . $s->room->number, 'figures' => $figures[$i]])->all(),
+                    'stays' => $group->map(fn (Stay $s, $i) => ['id' => $s->id, 'room' => $s->room->number, 'label' => $s->room->building->name . ' · ' . $s->room->number, 'figures' => $figures[$i],
+                        // what the Daily Sheet table shows for this record (all payments, not only the ones the sheet typed), to tell the records apart
+                        'paid' => $real[$i]['paid'], 'due' => $real[$i]['due']])->all(),
                 ];
             })->values();
     }
