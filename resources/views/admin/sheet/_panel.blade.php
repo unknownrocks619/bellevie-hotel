@@ -98,9 +98,13 @@
             <div class="cs-small cs-muted mb-2">No payment yet.</div>
         @endforelse
         @if($canPay)
-        <button type="button" class="cs-btn gold" data-pay="{{ json_encode(['action' => route('admin.sheet.payments.store', $stay), 'ref' => $stay->guest_name . ' · room ' . $stay->room->number, 'balance' => round(max(0, $fig['due']), 2), 'stay' => $stay->id]) }}"><i class="bi bi-cash-coin"></i>Record payment</button>
+        <button type="button" class="cs-btn gold" data-pay="{{ json_encode(['action' => route('admin.sheet.payments.store', $stay), 'ref' => $stay->guest_name . ' · room ' . $stay->room->number, 'balance' => round(max(0, $fig['due']), 2), 'stay' => $stay->id, 'invoices' => app(\App\Services\StayBilling::class)->openInvoices($stay)->all()]) }}"><i class="bi bi-cash-coin"></i>Record payment</button>
         @endif
     </section>
+
+    @if($billing)
+        @include('admin.sheet._panel-invoices')
+    @endif
 
     {{-- Factures --}}
     <section class="cp-sec" data-focus="facture">
@@ -184,7 +188,7 @@
                 <div class="cp-f c12"><button class="cs-btn gold"><i class="bi bi-check-lg"></i>Save changes</button></div>
             </form>
             @canroute('admin.sheet.stays.destroy')
-            <form method="POST" action="{{ route('admin.sheet.stays.destroy', $stay) }}" class="cp-remove" data-confirm="Remove the stay of {{ $stay->guest_name }}? Only possible while it has no charges, payments or factures.">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn sm danger"><i class="bi bi-trash"></i>Remove this stay</button><span class="cs-small cs-muted">Only possible while it has no charges, payments or factures.</span></form>
+            <form method="POST" action="{{ route('admin.sheet.stays.destroy', $stay) }}" class="cp-remove" data-confirm="Remove the stay of {{ $stay->guest_name }}? Only possible while it has no charges, payments, factures or invoices.">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn sm danger"><i class="bi bi-trash"></i>Remove this stay</button><span class="cs-small cs-muted">Only possible while it has no charges, payments, factures or invoices.</span></form>
             @endcanroute
         </details>
     </section>

@@ -34,9 +34,9 @@ class InvoicePdf
             throw new \RuntimeException('PDF support is not installed on the server (run: composer require dompdf/dompdf).');
         }
         $hotel = ['logo' => $this->logoDataUri()] + Setting::hotelProfile();
-        if ($invoice->type === 'collated') {
+        if ($invoice->coversStays()) {
             $invoice->loadMissing(['company' => fn ($q) => $q->withTrashed(), 'creator', 'bookings.payments', 'stays.allocations.payment']);
-            $html = view('admin.invoices.collated', [
+            $html = view($invoice->type === 'stay' ? 'admin.invoices.stay' : 'admin.invoices.collated', [
                 'invoice' => $invoice, 'currency' => Setting::get('currency_symbol', '$'), 'hotel' => $hotel, 'pdf' => true,
             ])->render();
         } elseif ($invoice->booking_id && $invoice->type === 'internal') {

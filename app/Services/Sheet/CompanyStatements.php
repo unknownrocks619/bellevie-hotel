@@ -42,10 +42,12 @@ class CompanyStatements
         return [match (true) { $days <= 30 => 'd30', $days <= 60 => 'd60', $days <= 90 => 'd90', default => 'd90p' }, $days];
     }
 
-    /** @return Collection<int, array{stay: Stay, fig: array, bucket: ?string, age: ?int, state: string, invoice: mixed, invoiced_amount: ?float}> */
+    /** @return Collection<int, array{stay: Stay, fig: array, bucket: ?string, age: ?int, state: string, invoices: Collection, invoiced_amount: ?float, unbilled: float, billing: string}> */
     public function rows(Collection $stays, Carbon $asOf): Collection
     {
-        return $stays->map(function (Stay $s) use ($asOf) {
+        $billing = app(\App\Services\StayBilling::class);
+
+        return $stays->map(function (Stay $s) use ($asOf, $billing) {
             $fig = $s->figures($asOf);
             $owes = $fig['due'] > 0.004;
             [$bucket, $age] = $owes ? self::age($s, $asOf) : [null, null];
@@ -57,10 +59,13 @@ class CompanyStatements
                 default => 'owing',
             };
 
-            // The collated invoice this stay is billed on (a deleted invoice frees the stay), and what it said then.
-            $inv = $s->relationLoaded('invoices') ? $s->invoices->first() : null;
+            // The invoices this stay is billed on (a deleted one frees what it billed), and what is left to bill today.
+            $invoices = $s->loadMissing('invoices')->invoices->sortBy([['issue_date', 'asc'], ['id', 'asc']])->values();
+            $left = $billing->unbilled($s)['total'];
 
-            return ['stay' => $s, 'fig' => $fig, 'bucket' => $bucket, 'age' => $age, 'state' => $state, 'invoice' => $inv, 'invoiced_amount' => $inv ? (float) $inv->pivot->amount : null];
+            return ['stay' => $s, 'fig' => $fig, 'bucket' => $bucket, 'age' => $age, 'state' => $state, 'invoices' => $invoices,
+                'invoiced_amount' => $invoices->isNotEmpty() ? round((float) $invoices->sum('pivot.amount'), 2) : null,
+                'unbilled' => $left, 'billing' => $invoices->isEmpty() ? 'none' : ($left > 0.004 ? 'part' : 'full')];
         })->values();
     }
 

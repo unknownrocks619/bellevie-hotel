@@ -83,7 +83,7 @@ class InvoiceEmailController extends Controller
 
         // No address was on file: the one typed here can be kept on the company for next time.
         $kept = '';
-        if ($noAddress && !empty($data['save_address']) && $invoice->type === 'collated' && ($co = Company::find($invoice->company_id)) && !$co->email) {
+        if ($noAddress && !empty($data['save_address']) && $invoice->coversStays() && $invoice->company_id && ($co = Company::find($invoice->company_id)) && !$co->email) {
             $co->update(['email' => $data['to']]);
             $kept = " It is now saved as {$co->name}'s email address.";
         }

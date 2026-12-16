@@ -276,8 +276,8 @@ class CompanyStatementController extends Controller
             'inhouse'   => $r['stay']->status === 'in_house',
             'credit'    => $r['fig']['due'] < -0.004,
             'settled'   => abs($r['fig']['due']) <= 0.004,
-            'invoiced'  => $r['invoice'] !== null,
-            'uninvoiced' => $r['invoice'] === null,
+            'invoiced'  => $r['billing'] === 'full',
+            'uninvoiced' => $r['billing'] !== 'full',
             default     => true,
         };
     }
@@ -306,15 +306,18 @@ class CompanyStatementController extends Controller
             ];
         }
 
-        // The company's collated invoices (print / PDF / email / Normalisée / what was sent), and what each still lets a payment settle.
-        $invoices = Invoice::where('company_id', $company->id)->where('type', 'collated')
+        // The company's invoices (collated, and one guest's own) (print / PDF / email / Normalisée / what was sent), and what each still lets a payment settle.
+        $invoices = Invoice::where('company_id', $company->id)->whereIn('type', ['collated', 'stay'])
             ->with(['stays.allocations.payment', 'bookings.payments', 'emails.user:id,name', 'creator:id,name'])->withCount(['stays', 'bookings'])
             ->orderByDesc('issue_date')->orderByDesc('id')->limit(30)->get();
-        $stayInvoice = [];   // stay id => [invoice id, still to pay against it]
+        $stayInvoice = [];   // stay id => [invoice id => still to pay against it, ...] (a stay can be on several invoices)
         $openInvoices = $invoices->map(function (Invoice $iv) use (&$stayInvoice) {
             $rem = $iv->stayRemaining();
             foreach ($rem as $sid => $left) {
-                $stayInvoice[$sid] = ['inv' => $iv->id, 'rem' => $left, 'number' => $iv->displayNumber()];
+                if ($left > 0.004) {
+                    $stayInvoice[$sid]['asks'][$iv->id] = round($left, 2);
+                    $stayInvoice[$sid]['numbers'][] = $iv->displayNumber();
+                }
             }
 
             return $rem->sum() > 0.004 ? ['id' => $iv->id, 'number' => $iv->displayNumber(), 'period' => $iv->period_from?->format('M Y') . ($iv->period_to && !$iv->period_to->isSameMonth($iv->period_from) ? ' – ' . $iv->period_to->format('M Y') : ''), 'balance' => round($rem->sum(), 2)] : null;
@@ -324,7 +327,9 @@ class CompanyStatementController extends Controller
             'invoices'   => $invoices,
             'openInvoices' => $openInvoices,
             'stayInvoice' => $stayInvoice,
-            'invoiceStayIds' => $rows->filter(fn ($r) => !$r['invoice'])->pluck('stay.id')->take(500)->values()->all(),
+            'invoiceStayIds' => $rows->filter(fn ($r) => $r['unbilled'] > 0.004)->pluck('stay.id')->take(500)->values()->all(),
+            // "Add to company invoice" on a guest's panel: the dialog opens with just that stay.
+            'collateStay' => $all->first(fn ($r) => $r['stay']->id === (int) $request->query('collate_stay'))['stay'] ?? null,
             'normaliseeUrl' => \App\Http\Controllers\Admin\InvoiceController::normaliseeUrl(),
             'periods'    => self::PERIODS,
             'company'    => $company,
@@ -400,7 +405,7 @@ class CompanyStatementController extends Controller
         $today = today();
         $owing = $this->statements->query($company)->get()->mapWithKeys(fn (Stay $s) => [$s->id => max(0, $s->figures($today)['due'])]);
         // Against an invoice the limit is what that invoice still asks (it may include TVA the sheet does not know about).
-        $against = $request->filled('invoice_id') ? Invoice::where('type', 'collated')->where('company_id', $company->id)->find((int) $request->input('invoice_id')) : null;
+        $against = $request->filled('invoice_id') ? Invoice::whereIn('type', ['collated', 'stay'])->where('company_id', $company->id)->find((int) $request->input('invoice_id')) : null;
         $room = $against ? round($against->stayRemaining()->sum(), 2) : round($owing->sum(), 2);
         [$attrs, $stored] = $this->paymentInput($request, $room); // errors go to the "payment" bag and reopen the dialog
 
@@ -423,7 +428,7 @@ class CompanyStatementController extends Controller
             $invoice = null;
             $left = null;
             if ($request->filled('invoice_id')) {
-                $invoice = Invoice::where('type', 'collated')->where('company_id', $company->id)->find((int) $request->input('invoice_id'));
+                $invoice = Invoice::whereIn('type', ['collated', 'stay'])->where('company_id', $company->id)->find((int) $request->input('invoice_id'));
                 if (!$invoice) {
                     throw ValidationException::withMessages(['apply' => 'That invoice does not belong to this company.'])->errorBag('payment');
                 }

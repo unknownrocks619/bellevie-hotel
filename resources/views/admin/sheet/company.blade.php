@@ -186,11 +186,13 @@
             <tbody>
             @foreach($rows as $r)
                 @php $s = $r['stay']; $fg = $r['fig']; @endphp
-                <tr data-stay="{{ $s->id }}" data-due="{{ $fg['due'] > 0.004 ? round($fg['due'], 2) : 0 }}" data-invoiced="{{ $r['invoice'] ? 1 : 0 }}">
-                    @if($canPick)<td>@if(($canPay && $fg['due'] > 0.004) || ($canInvoice && !$r['invoice']))<input type="checkbox" class="form-check-input cp-pick" aria-label="Select {{ $s->guest_name }}">@endif</td>@endif
+                <tr data-stay="{{ $s->id }}" data-due="{{ $fg['due'] > 0.004 ? round($fg['due'], 2) : 0 }}" data-invoiced="{{ $r['billing'] === 'full' ? 1 : 0 }}">
+                    @if($canPick)<td>@if(($canPay && $fg['due'] > 0.004) || ($canInvoice && $r['unbilled'] > 0.004))<input type="checkbox" class="form-check-input cp-pick" aria-label="Select {{ $s->guest_name }}">@endif</td>@endif
                     <td class="fw-semibold">{{ $s->guest_name }}@if($s->status === 'in_house')<span class="cs-pill green ms-2">In house</span>@endif
-                        @if($r['invoice'])<div class="mt-1">@if($canInvView)<a href="{{ route('admin.invoices.show', $r['invoice']) }}" class="cs-pill navy text-decoration-none" title="Billed on this invoice">@else<span class="cs-pill navy">@endif<i class="bi bi-receipt"></i>Invoiced · {{ $r['invoice']->number }}@if($canInvView)</a>@else</span>@endif
-                            @if($r['invoiced_amount'] !== null && abs($r['invoiced_amount'] - $fg['total']) > 0.004)<span class="cs-small cs-muted ms-1" title="The amount changed after the invoice was issued">invoiced {{ $m($r['invoiced_amount']) }}</span>@endif</div>@endif</td>
+                        @if($r['invoices']->isNotEmpty())<div class="mt-1">
+                            @foreach($r['invoices'] as $iv)@if($canInvView)<a href="{{ route('admin.invoices.show', $iv) }}" class="cs-pill navy text-decoration-none me-1" title="Billed on this invoice"><i class="bi bi-receipt"></i>Invoiced · {{ $iv->number }}</a>@else<span class="cs-pill navy me-1"><i class="bi bi-receipt"></i>Invoiced · {{ $iv->number }}</span>@endif @endforeach
+                            @if($r['billing'] === 'part')<span class="cs-pill amber" title="Not billed on any invoice yet">Part invoiced · {{ $m($r['unbilled']) }} left</span>
+                            @elseif(abs($r['invoiced_amount'] - $fg['total']) > 0.004)<span class="cs-small cs-muted ms-1" title="The amount changed after the invoice was issued">invoiced {{ $m($r['invoiced_amount']) }}</span>@endif</div>@endif</td>
                     <td>{{ $s->room->number }} <span class="cs-muted">{{ $s->room->building->tabLabel() }}</span></td>
                     <td>{{ $s->arrival_date->format('d/m/Y') }}</td><td>{{ $s->countedUntil($asOf)->format('d/m/Y') }}</td>
                     <td class="c">{{ $fg['days'] }}</td><td class="r">{{ $m($s->rate) }}</td>
@@ -268,12 +270,16 @@ document.addEventListener('DOMContentLoaded', function () {
         b.addEventListener('click', function () { var r = document.querySelector('[data-sent-row="' + b.dataset.sentToggle + '"]'); if (r) r.classList.toggle('d-none'); });
     });
     document.querySelectorAll('[data-invoice-email]').forEach(function (b) { b.addEventListener('click', function () { bmOpenComposer(b.dataset.invoiceEmail, b); }); });
+    // Arrived from a guest's panel ("Add to company invoice"): open the dialog for that stay, once.
+    var one = document.getElementById('cpCollateStay');
+    if (one) { setTimeout(function () { one.click(); }, 0); var u = new URL(location.href); u.searchParams.delete('collate_stay'); history.replaceState(null, '', u); }
     @if(session('open_invoice_email') && $canInvEmail)
     bmOpenComposer(@json(route('admin.invoices.email-composer', session('open_invoice_email'))));
     @endif
 });
 </script>
 @if($canInvoice)
+@if($collateStay)<button type="button" hidden id="cpCollateStay" data-collate data-company="{{ $company->id }}" data-company-name="{{ $company->name }}" data-stays="[{{ $collateStay->id }}]"></button>@endif
 @include('admin.invoices._collate-modal', ['lockCompany' => $company, 'collateCompany' => null])
 @endif
 @endsection

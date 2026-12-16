@@ -638,7 +638,11 @@ class SheetSync
             return null;
         }
         if ($new <= 0) {
-            $line?->delete();
+            // A charge that is on an invoice stays (at 0): filled in again it is the same charge, not a new one to bill twice.
+            if ($line) {
+                $billed = app(\App\Services\StayBilling::class)->billed($stay->load('invoices'))['charges'][$line->id] ?? 0;
+                $billed > 0 ? $line->update(['amount' => 0, 'from_sheet' => true]) : $line->delete();
+            }
         } elseif ($line) {
             $line->update(['amount' => $new, 'from_sheet' => true]);
         } else {

@@ -225,7 +225,8 @@
                                     ['id' => 0, 'name' => \App\Models\Sheet\Status::key('payment', 'due')->name, 'color' => \App\Models\Sheet\Status::key('payment', 'due')->color, 'hint' => 'Automatic: it stays due until payments cover the amount', 'state' => $f['due'] > 0.004 ? 'current' : 'off', 'why' => 'Set by the amounts, not by hand', 'confirm' => '', 'act' => 'none'],
                                 ], 'foot' => 'This follows what is owed. Record a payment to settle it.'];
                                 $extra = $f['resto'] + $f['laundry'] + $f['other'];
-                                $payCfg = ['action' => route('admin.sheet.payments.store', $s), 'ref' => $s->guest_name . ' · room ' . $room->number, 'balance' => round(max(0, $f['due']), 2), 'stay' => $s->id];
+                                $asks = $canPay ? app(\App\Services\StayBilling::class)->openInvoices($s) : collect();   // an invoice may still ask (TVA) when the sheet says PAID
+                                $payCfg = ['action' => route('admin.sheet.payments.store', $s), 'ref' => $s->guest_name . ' · room ' . $room->number, 'balance' => round(max(0, $f['due']), 2), 'stay' => $s->id, 'invoices' => $asks->all()];
                             @endphp
                             <tr class="stay tinted {{ $i > 0 ? 'again' : '' }}" data-stay="{{ $s->id }}" @if($i === 0) id="room-{{ $room->id }}" @endif style="--co:{{ $fg }};{{ $rst->style() }}">
                                 <td class="no">@if($canHistory)<a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@else{{ $room->number }}@endif {{-- --}}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
@@ -245,7 +246,7 @@
                                     @if($issue && in_array($row['state'], ['overdue', 'noshow'], true))<div class="rs-note">{{ $issue[1] }}</div>@endif
                                 </td>
                                 <td class="r act">
-                                    @if($canPay && $f['due'] > 0.004)<button type="button" class="cs-btn sm icon" data-pay="{{ json_encode($payCfg) }}" title="Record a payment" aria-label="Record a payment for {{ $s->guest_name }}"><i class="bi bi-cash-coin"></i></button>@endif
+                                    @if($canPay && ($f['due'] > 0.004 || $asks->isNotEmpty()))<button type="button" class="cs-btn sm icon" data-pay="{{ json_encode($payCfg) }}" title="Record a payment" aria-label="Record a payment for {{ $s->guest_name }}"><i class="bi bi-cash-coin"></i></button>@endif
                                     <button type="button" class="cs-btn sm icon" data-open-stay="{{ $s->id }}" title="Open" aria-label="Open {{ $s->guest_name }}"><i class="bi bi-three-dots"></i></button>
                                 </td>
                             </tr>
@@ -307,6 +308,7 @@
 </div>
 
 @include('admin.sheet._stay-pay')
+@include('admin.sheet._panel-invoices-js')
 @if($canCreate)
 @if($checkinRoom && $isToday && !$checkinRoom->isBlocked())<button type="button" hidden id="sxAutoCheckin" data-new-stay data-room="{{ $checkinRoom->id }}" data-number="{{ $checkinRoom->number }}" data-rate="{{ $checkinRoom->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $checkinRoom) }}"></button>@endif
 

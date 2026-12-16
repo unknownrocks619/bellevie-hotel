@@ -4,7 +4,7 @@
     guest panel closes the panel first (the panel traps focus). After a refused payment the page reloads with the dialog open again.
 --}}
 @php
-    $reStay = old('_stay') ? \App\Models\Sheet\Stay::with(['room', 'charges', 'allocations.payment'])->find(old('_stay')) : null;
+    $reStay = old('_stay') ? \App\Models\Sheet\Stay::with(['room', 'charges', 'allocations.payment', 'invoices'])->find(old('_stay')) : null;
     $reDue = $reStay ? max(0, $reStay->figures(today())['due']) : 0;
 @endphp
 @canroute('admin.sheet.payments.store')
@@ -15,13 +15,14 @@
     'balance'   => round($reDue, 2),
     'currency'  => \App\Models\Setting::get('currency_symbol', '$'),
     'payHidden' => ['_stay' => '', '_back' => request()->getRequestUri()],
+    'payExtra'  => 'admin.sheet._pay-invoice',
 ])
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var form = document.getElementById('payForm'), modalEl = document.getElementById('paymentModal');
     if (!form || !modalEl) return;
     @if($reStay)
-    form.dispatchEvent(new CustomEvent('pm:configure', { detail: { action: @json(route('admin.sheet.payments.store', $reStay)), ref: @json($reStay->guest_name . ' · room ' . $reStay->room->number), balance: {{ round($reDue, 2) }}, label: 'due now', what: 'what is due', cap: false, amount: @json(old('amount')), stay: {{ $reStay->id }} } }));
+    form.dispatchEvent(new CustomEvent('pm:configure', { detail: { action: @json(route('admin.sheet.payments.store', $reStay)), ref: @json($reStay->guest_name . ' · room ' . $reStay->room->number), balance: {{ round($reDue, 2) }}, label: 'due now', what: 'what is due', cap: false, amount: @json(old('amount')), stay: {{ $reStay->id }}, invoices: @json(app(\App\Services\StayBilling::class)->openInvoices($reStay)->all()), invoice: @json(old('invoice_id')) } }));
     @endif
     document.addEventListener('click', function (e) {
         var b = e.target.closest('[data-pay]'); if (!b) return;

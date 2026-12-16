@@ -4,6 +4,8 @@ namespace Tests\Feature\Sheet;
 
 use App\Models\Company;
 use App\Models\Setting;
+use App\Models\User;
+use App\Services\StayBilling;
 use App\Models\Sheet\Building;
 use App\Models\Sheet\Charge;
 use App\Models\Sheet\Room;
@@ -1045,5 +1047,24 @@ class SheetSyncTest extends TestCase
         $this->fail = null;
         $this->failTransient = false;
         $this->assertSame('ok', $this->scheduled()->status, 'the very next check runs');
+    }
+
+    public function test_an_invoiced_charge_emptied_and_refilled_in_the_sheet_is_not_billed_twice(): void
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST', '2026-12-10', ['K' => 46])]);
+        $this->sync();
+        $stay = $this->stay('101');
+        $charge = Charge::where('stay_id', $stay->id)->where('kind', 'resto')->firstOrFail();
+        $admin = User::create(['name' => 'Super', 'email' => uniqid('sy') . '@example.test', 'password' => bcrypt('x'), 'role' => 'super_admin', 'is_active' => true]);
+        app(StayBilling::class)->issue($stay, ['issue_date' => '2026-12-14', 'charge_ids' => [$charge->id]], $admin);
+
+        $this->sheet([101 => $this->guest('ALPHA GUEST', '2026-12-10')]);          // the cell is emptied
+        $this->sync();
+        $this->assertEquals(0, (float) $charge->fresh()->amount);
+        $this->sheet([101 => $this->guest('ALPHA GUEST', '2026-12-10', ['K' => 46])]);   // and typed again
+        $this->sync();
+
+        $this->assertSame([], app(StayBilling::class)->unbilled($stay->fresh())['charges']);
+        $this->assertSame(1, Charge::where('stay_id', $stay->id)->where('kind', 'resto')->count());
     }
 }

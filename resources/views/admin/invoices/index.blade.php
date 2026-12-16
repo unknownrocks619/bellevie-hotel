@@ -135,6 +135,7 @@
                 <option value="lead" @selected(request('type') === 'lead')>Lead invoices</option>
                 <option value="normalisee" @selected(request('type') === 'normalisee')>Normalisée only</option>
                 <option value="collated" @selected(request('type') === 'collated')>Collated</option>
+                <option value="stay" @selected(request('type') === 'stay')>Guest stays</option>
             </select>
             <select name="normalisee" class="form-select {{ request('normalisee') ? 'on' : '' }}" aria-label="Normalisée number" data-auto>
                 <option value="">Normalisée: any</option>
@@ -168,7 +169,8 @@
                             $ts = $inv->typeStyle();
                             $isLead = $inv->lead_id && !$inv->booking_id && $inv->type === 'internal';
                             $p = $payments[$inv->id] ?? ['methods' => [], 'last' => null, 'paid' => 0];
-                            $client = $inv->company->name ?? $inv->booking?->company?->name ?? ($isLead ? ($inv->lead?->organization ?: $inv->lead?->contact_name) : $inv->booking?->guest_name);
+                            $guest = $inv->type === 'stay' ? ($inv->booking_snapshot['name'] ?? null) : null;
+                            $client = $inv->company->name ?? $guest ?? $inv->booking?->company?->name ?? ($isLead ? ($inv->lead?->organization ?: $inv->lead?->contact_name) : $inv->booking?->guest_name);
                             $url = $inv->trashed() ? null : $inv->adminUrl();
                             $paidOff = $p['paid'] + 0.009 >= (float) $inv->total && $p['paid'] > 0;
                         @endphp
@@ -190,11 +192,12 @@
                             </td>
                             <td>
                                 @if($inv->type === 'collated'){{ $inv->bookings_count + $inv->stays_count }} {{ \Illuminate\Support\Str::plural('stay', $inv->bookings_count + $inv->stays_count) }}<div class="fx-small fx-muted">{{ $inv->period_from?->format('M Y') }}{{ $inv->period_to && $inv->period_from && !$inv->period_to->isSameMonth($inv->period_from) ? ' – ' . $inv->period_to->format('M Y') : '' }}</div>
+                                @elseif($inv->type === 'stay'){{ $inv->booking_snapshot['room'] ?? '—' }}<div class="fx-small fx-muted">Daily sheet</div>
                                 @elseif($inv->booking)<a href="{{ route('admin.bookings.show', $inv->booking) }}" class="fx-name fw-normal">{{ $inv->booking->booking_reference }}</a>
                                 @elseif($isLead && $inv->lead){{ $inv->lead->reference }}
                                 @else<span class="fx-muted">—</span>@endif
                             </td>
-                            <td style="max-width:220px;"><div class="text-truncate">{{ $client ?: '—' }}</div>@if($inv->type !== 'collated' && $inv->booking?->company)<div class="fx-small fx-muted text-truncate">{{ $inv->booking->guest_name }}</div>@endif</td>
+                            <td style="max-width:220px;"><div class="text-truncate">{{ $client ?: '—' }}</div>@if($inv->type !== 'collated' && $inv->booking?->company)<div class="fx-small fx-muted text-truncate">{{ $inv->booking->guest_name }}</div>@elseif($inv->company && $guest)<div class="fx-small fx-muted text-truncate">{{ $guest }}</div>@endif</td>
                             <td>@if($p['methods'])<span class="fx-small">{{ count($p['methods']) > 2 ? 'Several' : implode(', ', $p['methods']) }}</span>@if($paidOff)<div class="fx-small fx-up">Paid</div>@elseif($p['paid'] > 0)<div class="fx-small" style="color:#B45309;">{{ $fmt($p['paid']) }} paid</div>@endif @else<span class="fx-muted fx-small">—</span>@endif</td>
                             <td class="fx-small">{{ $p['last'] ? \Illuminate\Support\Carbon::parse($p['last'])->format('d M Y') : '—' }}</td>
                             <td class="fx-small">{{ $inv->issue_date?->format('d M Y') }}</td>
@@ -210,16 +213,16 @@
                                     <button type="button" class="fx-menu" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Actions for {{ $inv->displayNumber() }}"><i class="bi bi-three-dots"></i></button>
                                     <ul class="dropdown-menu dropdown-menu-end fx-drop">
                                         @if($url)<li><a class="dropdown-item" href="{{ $url }}"><i class="bi bi-box-arrow-up-right me-2"></i>Open</a></li>@endif
-                                        @if($inv->type === 'collated' && $me->canRoute('admin.invoices.pdf'))<li><a class="dropdown-item" href="{{ route('admin.invoices.pdf', $inv) }}"><i class="bi bi-file-earmark-pdf me-2"></i>Download PDF</a></li>@endif
-                                        @if(!$inv->trashed() && in_array($inv->type, ['collated', 'internal'], true) && $inv->number && $me->canRoute('admin.invoices.email-composer') && ($inv->type === 'collated' || $inv->booking_id))
+                                        @if($inv->coversStays() && $me->canRoute('admin.invoices.pdf'))<li><a class="dropdown-item" href="{{ route('admin.invoices.pdf', $inv) }}"><i class="bi bi-file-earmark-pdf me-2"></i>Download PDF</a></li>@endif
+                                        @if(!$inv->trashed() && in_array($inv->type, ['collated', 'stay', 'internal'], true) && $inv->number && $me->canRoute('admin.invoices.email-composer') && ($inv->coversStays() || $inv->booking_id))
                                             <li><button type="button" class="dropdown-item" data-invoice-email="{{ route('admin.invoices.email-composer', $inv) }}"><i class="bi bi-envelope-paper me-2"></i>Email invoice</button></li>
                                         @endif
                                         @if($canNrm && !$inv->trashed() && ($inv->normalisee_number ? $canAmend : !$inv->normaliseeBlocker()))
                                             <li><button type="button" class="dropdown-item" data-nrm data-action="{{ route('admin.invoices.normalisee', $inv) }}" data-number="{{ $inv->normalisee_number }}" data-date="{{ $inv->normalisee_date?->toDateString() }}" data-title="{{ $inv->normalisee_number ? 'Amend Normalisée number' : 'Normalisée number for ' . $inv->displayNumber() }}"><i class="bi bi-patch-check me-2"></i>{{ $inv->normalisee_number ? 'Amend Normalisée number' : 'Add Normalisée number' }}</button></li>
                                         @endif
-                                        @if(!$inv->trashed() && in_array($inv->type, ['collated', 'normalisee'], true) && $me->canRoute('admin.invoices.destroy'))
+                                        @if(!$inv->trashed() && in_array($inv->type, ['collated', 'stay', 'normalisee'], true) && $me->canRoute('admin.invoices.destroy'))
                                             <li><hr class="dropdown-divider"></li>
-                                            <li><form method="POST" action="{{ route('admin.invoices.destroy', $inv) }}" data-confirm="Delete {{ $inv->displayNumber() }}? {{ $inv->type === 'collated' ? 'Its stays are unlocked; queued ones go back to the queue.' : 'The booking is unlocked.' }} The number is never reused.">@csrf @method('DELETE')<button class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete</button></form></li>
+                                            <li><form method="POST" action="{{ route('admin.invoices.destroy', $inv) }}" data-confirm="Delete {{ $inv->displayNumber() }}? {{ $inv->type === 'collated' ? 'Its stays are unlocked; queued ones go back to the queue.' : ($inv->type === 'stay' ? 'What it billed can be invoiced again.' : 'The booking is unlocked.') }} The number is never reused.">@csrf @method('DELETE')<button class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete</button></form></li>
                                         @endif
                                     </ul>
                                 </div>

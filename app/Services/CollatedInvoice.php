@@ -17,8 +17,8 @@ use Illuminate\Validation\ValidationException;
  * One invoice for a company's stays over a period (Invoices → Collate invoice).
  *
  * Mode B = the stays queued for collation; mode A = every checked-out stay of the period, including ones already
- * invoiced on their own (the collated invoice is then the company's statement). A stay is never on two collated
- * invoices. Each stay is one line: its own invoice's figures when it has one, else what its individual invoice would
+ * invoiced on their own (the collated invoice is then the company's statement). A booking is never on two collated
+ * invoices; a daily-sheet stay can be on several invoices, each billing only what the earlier ones didn't. Each is one line: its own invoice's figures when it has one, else what its individual invoice would
  * say (Invoice::draftFor: room line, booking discount, service charge and tax rate).
  */
 class CollatedInvoice
@@ -58,21 +58,27 @@ class CollatedInvoice
     }
 
     /**
-     * The line of one daily-sheet stay: what the sheet says it costs (room days × rate + restaurant / laundry / other),
+     * The line of one daily-sheet stay: what no invoice has billed yet (room days × rate + restaurant / laundry / other),
      * without TVA (or with it, when $gross), plus the TVA at the Settings rate. The sheet has no discount of its own.
+     * "bill" is what the invoice will remember as billed (StayBilling); it is not stored in the invoice's lines.
      */
-    public function stayLine(Stay $s, Carbon $asOf, float $taxRate = 0.0, bool $gross = false): array
+    public function stayLine(Stay $s, float $taxRate = 0.0, bool $gross = false): array
     {
         $s->loadMissing('room.building');
-        $fig = $s->figures($asOf);
+        $u = app(StayBilling::class)->unbilled($s);
         // Sheet prices are without TVA: TVA is added on top. With $gross the sheet price already contains it, so it is taken out
         // (net + TVA = the sheet price again).
-        $sheet = round((float) $fig['total'], 2);
+        $sheet = $u['total'];
         $net = $gross && $taxRate > 0 ? round($sheet / (1 + $taxRate / 100), 2) : $sheet;
         $tax = $gross && $taxRate > 0 ? round($sheet - $net, 2) : round($net * $taxRate / 100, 2);
         $k = $gross && $taxRate > 0 ? 1 / (1 + $taxRate / 100) : 1.0;
-        $days = (int) $fig['days'];
+        $days = $u['days'];
         $room = 'Room ' . $s->room->number . ' · ' . $s->room->building->tabLabel();
+        $charged = collect($u['charges']);
+        $billedBefore = $s->loadMissing('invoices')->invoices->map->displayNumber()->implode(', ');
+        // The first invoice covers from arrival; a later one from the first day not billed yet. Extras only: their dates.
+        $from = $days ? ($billedBefore === '' ? $s->arrival_date : $u['from']) : ($charged->min('date') ?? $s->arrival_date);
+        $to = $days ? $s->countedUntil(today()) : ($charged->max('date') ?? $s->arrival_date);
 
         return [
             'booking_id'  => null,
@@ -82,35 +88,36 @@ class CollatedInvoice
             'guest'       => $s->displayName(),
             'category'    => 'room',
             'description' => $s->displayName() . ' · ' . $room,
-            'qty_label'   => $days . ' ' . \Illuminate\Support\Str::plural('day', $days),
+            'qty_label'   => $days ? $days . ' ' . \Illuminate\Support\Str::plural('day', $days) : 'extras only',
             'quantity'    => 1.0,
             'duration'    => (float) $days,
             'unit_price'  => round((float) $s->rate * $k, 4),
-            'extras'      => round((float) $fig['charges'] * $k, 2),
+            'extras'      => round((float) $charged->sum('amount') * $k, 2),
             'amount'      => $net,
-            'check_in'    => $s->arrival_date->toDateString(),
-            'check_out'   => $s->countedUntil($asOf)->toDateString(),
+            'check_in'    => $from->toDateString(),
+            'check_out'   => $to->toDateString(),
             'own_invoice' => null,
+            'billed_before' => $billedBefore ?: null,
             'in_house'    => $s->status === 'in_house',
             'money'       => ['subtotal' => $net, 'discount' => 0.0, 'service_charge' => 0.0, 'tax' => $tax, 'total' => round($net + $tax, 2)],
+            'bill'        => ['days' => $days, 'room_amount' => $u['room'], 'charges' => (object) $charged->pluck('amount', 'id')->all()],
         ];
     }
 
     /** TVA rate applied to sheet stays: the Settings rate, none for a company whose exemption is in order. */
-    public function stayTaxRate(Company $company): float
+    public function stayTaxRate(?Company $company): float
     {
-        return ($company->tax_exempt && $company->taxExemptionReady()) ? 0.0 : (float) Setting::get('tax_rate', 10);
+        return ($company?->tax_exempt && $company->taxExemptionReady()) ? 0.0 : (float) Setting::get('tax_rate', 10);
     }
 
     /**
-     * Sheet stays of a company that can go on a collated invoice: not on another one, checked out (or, with $inHouse,
-     * still in the house, billed up to today). With a period: checked out inside it, or in house and arrived by its end.
+     * Sheet stays of a company that could go on a collated invoice: checked out (or, with $inHouse, still in the house,
+     * billed up to today). preview() keeps those with something not billed yet. With a period: checked out inside it, or in house and arrived by its end.
      */
     public function stayQuery(Company $company, ?Carbon $from, ?Carbon $to, bool $inHouse = false, ?array $ids = null): Builder
     {
         return Stay::query()->where('company_id', $company->id)
             ->whereIn('status', $inHouse || $ids !== null ? ['checked_out', 'in_house'] : ['checked_out'])
-            ->whereDoesntHave('invoices')
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids), fn ($q) => $q->where(function ($w) use ($from, $to) {
                 $w->where(fn ($x) => $x->where('status', 'checked_out')
                     ->when($from, fn ($y) => $y->whereDate('checked_out_on', '>=', $from))->whereDate('checked_out_on', '<=', $to))
@@ -132,12 +139,16 @@ class CollatedInvoice
         $lines = $bookings->map(fn (Booking $b) => $this->lineFor($b) + ['paid' => round((float) $b->paid_amount, 2), 'queued' => (bool) $b->collate_queued_at])->values()->all();
 
         $stays = ($stayIds === null || $stayIds)
-            ? $this->stayQuery($company, $from, $to, $inHouse, $stayIds)->with(['room.building', 'charges', 'allocations.payment'])->get()
+            ? $this->stayQuery($company, $from, $to, $inHouse, $stayIds)->with(['room.building', 'charges', 'allocations.payment', 'invoices'])->get()
             : collect();
+        $billing = app(StayBilling::class);
+        $stays = $stays->filter(fn (Stay $s) => $billing->unbilled($s)['total'] > 0.004)->values();
         $asOf = today();
         $rate = $this->stayTaxRate($company);
         foreach ($stays as $s) {
-            $lines[] = $this->stayLine($s, $asOf, $rate, $gross) + ['paid' => $s->paidTotal($asOf), 'queued' => false];
+            // money already counted on an earlier invoice isn't "already paid" on this one
+            $paid = max(0, round($s->paidTotal($asOf) - array_sum($billing->paidByInvoice($s)), 2));
+            $lines[] = $this->stayLine($s, $rate, $gross) + ['paid' => $paid, 'queued' => false];
         }
         usort($lines, fn ($a, $b) => [$a['check_out'], $a['booking_ref']] <=> [$b['check_out'], $b['booking_ref']]);
 
@@ -184,7 +195,7 @@ class CollatedInvoice
                 'period_to'           => $to->copy()->endOfMonth()->toDateString(),
                 'collate_mode'        => $mode,
                 'issue_date'          => $data['issue_date'],
-                'items'               => array_map(fn ($l) => array_diff_key($l, array_flip(['paid', 'queued'])), $p['lines']),
+                'items'               => array_map(fn ($l) => array_diff_key($l, array_flip(['paid', 'queued', 'bill', 'billed_before'])), $p['lines']),
                 'subtotal'            => $t['subtotal'],
                 'discount'            => $t['discount'],
                 'service_charge_rate' => $t['service_charge_rate'],
@@ -205,7 +216,9 @@ class CollatedInvoice
                 'company_snapshot'    => $company->snapshot() + ['previous_last_collated_until' => $company->last_collated_until?->toDateString()],
             ]);
             $invoice->bookings()->attach(collect($p['lines'])->filter(fn ($l) => $l['booking_id'])->mapWithKeys(fn ($l) => [$l['booking_id'] => ['amount' => $l['money']['total']]])->all());
-            $invoice->stays()->attach(collect($p['lines'])->filter(fn ($l) => !empty($l['stay_id']))->mapWithKeys(fn ($l) => [$l['stay_id'] => ['amount' => $l['money']['total']]])->all());
+            $invoice->stays()->attach(collect($p['lines'])->filter(fn ($l) => !empty($l['stay_id']))->mapWithKeys(fn ($l) => [$l['stay_id'] => [
+                'amount' => $l['money']['total'], 'days' => $l['bill']['days'], 'room_amount' => $l['bill']['room_amount'], 'charges' => json_encode($l['bill']['charges']),
+            ]])->all());
 
             Booking::whereIn('id', $ids)->update(['collate_queued_at' => null, 'collate_queued_by' => null]);
             $end = $to->copy()->endOfMonth()->startOfDay();

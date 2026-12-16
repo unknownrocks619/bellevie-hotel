@@ -1,20 +1,16 @@
 {{--
     "Apply to stays" block inside the shared payment dialog (admin/bookings/_payment-modal) on a company statement:
     spreads what the company paid over the stays it settles (inputs apply[stay_id]). Vars: $rows (statement rows), $currency, $errors,
-    $openInvoices (collated invoices that still ask for money on their sheet stays: id, number, period, balance) and
-    $stayInvoice (stay id => [inv, rem]: the invoice a stay is billed on and what it still owes against it).
+    $openInvoices (invoices that still ask for money on their sheet stays: id, number, period, balance) and
+    $stayInvoice (stay id => [asks: invoice id => still to pay, numbers]: a stay can be billed on several invoices).
     "Against invoice": picking one fills the amount with that invoice's balance and shows only its stays (capped at what
     the invoice still asks of each); the payment is then saved with the invoice, so it counts as paid on that invoice.
 --}}
 @php
     $openInvoices = $openInvoices ?? collect();
     $stayInvoice = $stayInvoice ?? [];
-    // A stay billed on an invoice is listed only while that invoice still asks for money on it; a stay on no invoice while it owes.
-    $owe = $rows->filter(function ($r) use ($stayInvoice) {
-        $si = $stayInvoice[$r['stay']->id] ?? null;
-
-        return $si ? $si['rem'] > 0.004 : $r['fig']['due'] > 0.004;
-    })->values();
+    // A stay is listed while it owes on the sheet or an invoice still asks for money on it.
+    $owe = $rows->filter(fn ($r) => $r['fig']['due'] > 0.004 || isset($stayInvoice[$r['stay']->id]))->values();
 @endphp
 @if($openInvoices->isNotEmpty())
 <div class="pm-head"><span class="pm-head-i"><i class="bi bi-receipt"></i></span>
@@ -37,12 +33,12 @@
         <tbody>
         @foreach($owe as $r)
             @php $s = $r['stay']; $si = $stayInvoice[$s->id] ?? null; @endphp
-            <tr data-inv="{{ $si['inv'] ?? '' }}" data-rem="{{ isset($si) ? round($si['rem'], 2) : '' }}">
+            <tr data-asks="{{ json_encode((object) ($si['asks'] ?? [])) }}">
                 <td class="fw-semibold">{{ $s->guest_name }}</td>
                 <td>{{ $s->room->number }}</td>
                 <td>{{ $s->arrival_date->format('d/m/Y') }}</td>
-                <td class="text-end"><span class="sp-due">{{ number_format(max(0, $r['fig']['due']), 2) }}</span>@if(isset($si))<span class="sp-ask" hidden>{{ number_format($si['rem'], 2) }}</span><div class="text-muted sp-note" style="font-size:.7rem;">on {{ $si['number'] ?? 'an invoice' }}</div>@endif</td>
-                <td><input type="number" step="0.01" min="0" max="{{ round(max($r['fig']['due'], $si['rem'] ?? 0), 2) }}" name="apply[{{ $s->id }}]" data-due="{{ round(max(0, $r['fig']['due']), 2) }}" value="{{ old('apply.' . $s->id) }}" class="form-control form-control-sm text-end" aria-label="Amount applied to {{ $s->guest_name }}"></td>
+                <td class="text-end"><span class="sp-due">{{ number_format(max(0, $r['fig']['due']), 2) }}</span>@if(isset($si))<span class="sp-ask" hidden></span><div class="text-muted sp-note" style="font-size:.7rem;">on {{ implode(', ', $si['numbers']) }}</div>@endif</td>
+                <td><input type="number" step="0.01" min="0" max="{{ round(max($r['fig']['due'], ...array_values($si['asks'] ?? [0])), 2) }}" name="apply[{{ $s->id }}]" data-due="{{ round(max(0, $r['fig']['due']), 2) }}" value="{{ old('apply.' . $s->id) }}" class="form-control form-control-sm text-end" aria-label="Amount applied to {{ $s->guest_name }}"></td>
             </tr>
         @endforeach
         </tbody>
@@ -59,9 +55,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var round = function (v) { return Math.round(v * 100) / 100; };
     // What one stay can take: its due, and with an invoice picked no more than the invoice still asks of it (stays not on it take nothing).
     function cap(i) {
-        var due = parseFloat(i.dataset.due), tr = i.closest('tr');
-        if (!invSel || !invSel.value) return due;
-        return tr.dataset.inv === invSel.value ? parseFloat(tr.dataset.rem || 0) : 0;
+        if (!invSel || !invSel.value) return parseFloat(i.dataset.due);
+        return parseFloat(JSON.parse(i.closest('tr').dataset.asks || '{}')[invSel.value] || 0);
     }
     function applied() { return round(ins.reduce(function (a, i) { return a + (parseFloat(i.value) || 0); }, 0)); }
     function refresh() {
@@ -83,7 +78,7 @@ document.addEventListener('DOMContentLoaded', function () {
             tr.style.display = c <= 0 ? 'none' : '';
             i.max = c.toFixed(2); if (c <= 0) i.value = '';
             var on = !!(invSel && invSel.value), d = tr.querySelector('.sp-due'), k = tr.querySelector('.sp-ask');
-            if (k) { k.hidden = !on; d.hidden = on; }   // with an invoice picked the column shows what the invoice asks
+            if (k) { k.hidden = !on; d.hidden = on; k.textContent = on ? c.toFixed(2) : ''; }   // with an invoice picked the column shows what the invoice asks
         });
     }
     showRows();   // rows that only an invoice still asks for stay hidden until it is picked

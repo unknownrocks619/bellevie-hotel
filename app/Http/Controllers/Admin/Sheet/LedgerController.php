@@ -45,8 +45,16 @@ class LedgerController extends Controller
     public function storePayment(Request $request, Stay $stay)
     {
         // A guest may pay ahead (a deposit), so there is no cap at what is due now; the trait is given a ceiling that never bites.
+        // Recorded against an invoice, it can't be more than that invoice still asks of this stay.
+        $against = null;
+        if ($request->filled('invoice_id')) {
+            $against = app(\App\Services\StayBilling::class)->openInvoices($stay)->firstWhere('id', (int) $request->input('invoice_id'));
+            if (!$against) {
+                return $this->backToSheet($request, $stay, 'payment')->withErrors(['invoice_id' => 'That invoice asks nothing more of this guest.'], 'payment')->withInput();
+            }
+        }
         try {
-            [$attrs, $stored] = $this->paymentInput($request, 99999999);
+            [$attrs, $stored] = $this->paymentInput($request, $against['remaining'] ?? 99999999);
         } catch (ValidationException $e) {
             return $this->backToSheet($request, $stay, 'payment')->withErrors($e->errors(), 'payment')->withInput();
         }
@@ -54,8 +62,8 @@ class LedgerController extends Controller
         unset($attrs['paid_at']);
 
         try {
-            DB::transaction(function () use ($attrs, $stay) {
-                $payment = Payment::create($attrs);
+            DB::transaction(function () use ($attrs, $stay, $against) {
+                $payment = Payment::create($attrs + ['invoice_id' => $against['id'] ?? null]);
                 $payment->allocations()->create(['stay_id' => $stay->id, 'amount' => $attrs['amount']]);
             });
         } catch (\Throwable $e) {
@@ -65,7 +73,7 @@ class LedgerController extends Controller
             throw $e;
         }
 
-        return $this->backToSheet($request, $stay, 'payment')->with('success', 'Payment recorded.');
+        return $this->backToSheet($request, $stay, 'payment')->with('success', 'Payment recorded' . ($against ? ' against invoice ' . $against['number'] : '') . '.');
     }
 
     /** Open a payment's proof through a short-lived signed link (never a public URL). */

@@ -91,10 +91,10 @@ class Stay extends Model
         return $this->hasMany(PaymentAllocation::class, 'stay_id');
     }
 
-    /** Collated invoices this stay is billed on (deleted invoices don't count, so deleting one frees the stay). */
+    /** Invoices this stay is billed on, its own and collated (deleted ones don't count, so deleting one frees what it billed). */
     public function invoices(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
     {
-        return $this->belongsToMany(\App\Models\Invoice::class, 'invoice_stay')->withPivot('amount');
+        return $this->belongsToMany(\App\Models\Invoice::class, 'invoice_stay')->withPivot('amount', 'days', 'room_amount', 'charges');
     }
 
     public function factures(): HasMany

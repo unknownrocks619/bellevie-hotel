@@ -276,7 +276,7 @@ class SheetSeeder
             $drop('charge', Charge::query());
             $drop('allocation', PaymentAllocation::query());
             $drop('payment', Payment::query()->whereDoesntHave('allocations'));
-            $drop('stay', Stay::query()->whereDoesntHave('charges')->whereDoesntHave('allocations')->whereDoesntHave('factures'));
+            $drop('stay', Stay::query()->whereDoesntHave('charges')->whereDoesntHave('allocations')->whereDoesntHave('factures')->whereDoesntHave('invoices'));
             // statuses the loader created, once no guest carries them any more (system statuses are never touched)
             $drop('status', Status::query()->whereNull('key')->whereNotIn('id', DB::table('cs_stays')->whereNotNull('status_id')->select('status_id')));
             $drop('room', Room::query()->whereDoesntHave('stays'));

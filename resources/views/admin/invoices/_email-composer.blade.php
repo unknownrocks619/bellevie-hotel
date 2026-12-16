@@ -19,7 +19,7 @@
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-lg-5">
-                            <p class="text-muted small mb-3">Goes to {{ $kind === 'collated' ? 'the company\'s billing contact' : 'the guest of this booking' }} with the invoice as a PDF attachment. Edit the text before sending; the preview shows exactly what they receive.@canroute('admin.email-templates.index') <a href="{{ route('admin.email-templates.index') }}" target="_blank">Edit the standard text</a>.@endcanroute</p>
+                            <p class="text-muted small mb-3">Goes to {{ $invoice->coversStays() && $invoice->company_id ? 'the company\'s billing contact' : ($kind === 'stay' ? 'the guest' : 'the guest of this booking') }} with the invoice as a PDF attachment. Edit the text before sending; the preview shows exactly what they receive.@canroute('admin.email-templates.index') <a href="{{ route('admin.email-templates.index') }}" target="_blank">Edit the standard text</a>.@endcanroute</p>
                             <div class="bm-field"><label for="{{ $id }}From">From</label>
                                 @if($mailAccounts->count() > 1 || (auth()->user()->isSuperAdmin() && $mailAccounts->count() === 1))
                                     <select name="mail_account_id" id="{{ $id }}From" class="form-select form-select-sm" data-bm-preview>
@@ -34,7 +34,7 @@
                             <div class="bm-field"><label for="{{ $id }}To">To</label>
                                 @if($toVisible)<input type="email" name="to" id="{{ $id }}To" class="form-control form-control-sm" value="{{ old('to', $recipient['email']) }}" required @if($noAddress ?? false) placeholder="Type the address to send to" @endif>
                                 @if(($noAddress ?? false))
-                                    <div class="small text-muted" style="grid-column:2;line-height:1.35;">No email address is on file for {{ $recipient['label'] }}.@if($kind === 'collated')<br><label class="d-inline-flex align-items-center gap-2 mt-1" style="white-space:nowrap;"><input type="checkbox" class="form-check-input mt-0" name="save_address" value="1" checked> Save it on the company</label>@endif</div>
+                                    <div class="small text-muted" style="grid-column:2;line-height:1.35;">No email address is on file for {{ $recipient['label'] }}.@if($invoice->coversStays() && $invoice->company_id)<br><label class="d-inline-flex align-items-center gap-2 mt-1" style="white-space:nowrap;"><input type="checkbox" class="form-check-input mt-0" name="save_address" value="1" checked> Save it on the company</label>@endif</div>
                                 @endif
                                 @else<input type="text" id="{{ $id }}To" class="form-control form-control-sm" value="{{ \App\Support\Contact::email($recipient['email']) }}" readonly disabled title="Sent to the address on file">@endif
                             </div>

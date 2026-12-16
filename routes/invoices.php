@@ -31,6 +31,8 @@ Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.ind
 Route::get('/invoices/export', [InvoiceController::class, 'export'])->name('invoices.export');
 Route::get('/invoices/collate/preview', [InvoiceController::class, 'collatePreview'])->name('invoices.collate-preview');
 Route::post('/invoices/collate', [InvoiceController::class, 'collate'])->name('invoices.collate');
+// One of a daily-sheet guest's own invoices (several per stay, each for what isn't billed yet).
+Route::post('/invoices/stay/{stay}', [InvoiceController::class, 'stayStore'])->name('invoices.stay-store');
 Route::post('/invoices/normalisee/lead/{lead}', [InvoiceController::class, 'leadNormalisee'])->name('invoices.lead-normalisee');
 Route::post('/invoices/normalisee/booking/{booking}', [InvoiceController::class, 'bookingNormalisee'])->name('invoices.booking-normalisee');
 Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show')->withTrashed();

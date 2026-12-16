@@ -8,6 +8,8 @@ use App\Models\Setting;
 use App\Models\Sheet\Payment;
 use App\Models\Sheet\Room;
 use App\Models\Sheet\Stay;
+use App\Services\CollatedInvoice;
+use App\Services\StayBilling;
 use App\Models\Sheet\Status;
 use App\Services\Sheet\StayService;
 use Illuminate\Http\Request;
@@ -26,7 +28,7 @@ class StayController extends Controller
     public function show(Request $request, Stay $stay)
     {
         $day = $request->query('date') ? Carbon::parse($request->query('date'))->startOfDay() : today();
-        $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'charges', 'allocations.payment', 'factures']);
+        $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'charges', 'allocations.payment', 'factures', 'invoices.company']);
 
         return view('admin.sheet._panel', [
             'stay'      => $stay,
@@ -42,8 +44,38 @@ class StayController extends Controller
             'canHistory'  => $canHistory = request()->user()->canRoute('admin.sheet.rooms.history'),
             'syncChanges' => $canHistory ? \App\Models\Sheet\SyncChange::where('stay_id', $stay->id)->orderByDesc('id')->limit(40)->get() : collect(),
             'methods'   => Payment::methods(),
+            'billing'   => $this->billing($request, $stay),
             'currency'  => Setting::get('currency_symbol', '$'),
         ]);
+    }
+
+    /** The panel's Invoices section, or null for someone who may neither see nor make invoices. */
+    private function billing(Request $request, Stay $stay): ?array
+    {
+        $user = $request->user();
+        if (!$user->canRoute('admin.invoices.index') && !$user->canRoute('admin.invoices.stay-store')) {
+            return null;
+        }
+        $service = app(StayBilling::class);
+        $company = $stay->company;
+        $paid = $service->paidByInvoice($stay);
+        $unbilled = $service->unbilled($stay);
+
+        return [
+            'invoices'  => $stay->invoices->sortBy([['issue_date', 'asc'], ['id', 'asc']])->values(),
+            'paid'      => $paid,
+            'unbilled'  => $unbilled,
+            'upto'      => $stay->countedUntil(today()),
+            'inclusive' => Stay::inclusiveDays(),
+            'warnings'  => $service->warnings($stay),
+            'rate'      => app(CollatedInvoice::class)->stayTaxRate($company),
+            'exempt'    => (bool) ($company?->tax_exempt && $company->taxExemptionReady()),
+            // the guest's own invoice (not for a company that only takes collated ones) / the company's collated invoice
+            'own'       => !$company || $company->invoice_type !== 'collate',
+            'collates'  => (bool) ($company && $company->is_active && $company->collates()),
+            'hasPayments' => $stay->allocations->isNotEmpty(),
+            'terms'     => Setting::get('invoice_terms', 'Thank you for staying with us.'),
+        ];
     }
 
     public function store(Request $request, Room $room)
@@ -295,8 +327,8 @@ class StayController extends Controller
 
     public function destroy(Request $request, Stay $stay)
     {
-        if ($stay->charges()->exists() || $stay->allocations()->exists() || $stay->factures()->exists()) {
-            return $this->backToSheet($request, $stay)->with('error', 'This stay has charges, payments or factures. Remove those first, or check the guest out instead.');
+        if ($stay->charges()->exists() || $stay->allocations()->exists() || $stay->factures()->exists() || $stay->invoices()->exists()) {
+            return $this->backToSheet($request, $stay)->with('error', 'This stay has charges, payments, factures or an invoice. Remove those first, or check the guest out instead.');
         }
         $name = $stay->guest_name;
         $stay->delete();

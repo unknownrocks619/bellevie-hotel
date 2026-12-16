@@ -15,11 +15,15 @@ class Invoice extends Model
 
     protected $guarded = ['id', 'number', 'normalisee_active'];
 
-    /** internal = our INV-… invoice of one booking or lead; normalisee = only the official DGI number; collated = one invoice for a company's bookings. */
+    /**
+     * internal = our INV-… invoice of one booking or lead; normalisee = only the official DGI number; collated = one invoice for a
+     * company's stays; stay = one of the invoices of a single daily-sheet guest (App\Services\StayBilling).
+     */
     public const TYPES = [
         'internal'   => ['label' => 'Internal',   'bg' => '#EFF4FF', 'fg' => '#1D4ED8', 'icon' => 'bi-receipt'],
         'normalisee' => ['label' => 'Normalisée', 'bg' => '#ECFDF3', 'fg' => '#15803D', 'icon' => 'bi-patch-check'],
         'collated'   => ['label' => 'Collated',   'bg' => '#FBF6E6', 'fg' => '#8A6D12', 'icon' => 'bi-collection'],
+        'stay'       => ['label' => 'Guest stay', 'bg' => '#F5F3FF', 'fg' => '#6D28D9', 'icon' => 'bi-door-open'],
     ];
 
     protected function casts(): array
@@ -131,39 +135,50 @@ class Invoice extends Model
         return $this->belongsToMany(Booking::class, 'invoice_booking')->withPivot('amount')->withTimestamps();
     }
 
-    /** Daily-sheet stays billed on this (collated) invoice, with the amount each had when it was issued. */
+    /** Daily-sheet stays billed on this invoice (collated or guest stay), with the amount billed for each. */
     public function stays(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
     {
         return $this->belongsToMany(\App\Models\Sheet\Stay::class, 'invoice_stay')->withPivot('amount')->withTimestamps();
     }
 
-    /**
-     * What each sheet stay on this invoice still has to pay against it: the amount invoiced minus everything the stay
-     * has received so far (stay_id => remaining).
-     */
+    /** What each sheet stay on this invoice still has to pay against it (stay_id => remaining). */
     public function stayRemaining(): \Illuminate\Support\Collection
     {
-        $this->loadMissing('stays.allocations.payment');
+        $paid = $this->stayPaid();
 
-        return $this->stays->mapWithKeys(fn ($s) => [$s->id => max(0.0, round((float) $s->pivot->amount - $s->paidTotal(today()), 2))]);
+        return $this->stays->mapWithKeys(fn ($s) => [$s->id => max(0.0, round((float) $s->pivot->amount - $paid[$s->id], 2))]);
+    }
+
+    /** What counts on this invoice from each of its sheet stays' money (stay_id => paid); see StayBilling::paidByInvoice(). */
+    public function stayPaid(): \Illuminate\Support\Collection
+    {
+        $this->loadMissing('stays.invoices', 'stays.allocations.payment');
+        $billing = app(\App\Services\StayBilling::class);
+
+        return $this->stays->mapWithKeys(fn ($s) => [$s->id => $billing->paidByInvoice($s)[$this->id] ?? 0.0]);
     }
 
     /**
-     * Paid and balance of a collated invoice: payments on its website bookings plus what its sheet stays have received
-     * (counted per stay up to the amount invoiced). status = paid | part | unpaid.
+     * Paid and balance of a collated or guest-stay invoice: payments on its website bookings plus what counts on it from
+     * its sheet stays. status = paid | part | unpaid.
      */
     public function paidSummary(): array
     {
         $paid = 0.0;
-        if ($this->type === 'collated') {
-            $this->loadMissing('bookings.payments', 'stays.allocations.payment');
-            $paid += (float) $this->bookings->sum(fn ($b) => (float) $b->payments->sum('amount'));
-            $paid += (float) $this->stays->sum(fn ($s) => min((float) $s->pivot->amount, $s->paidTotal(today())));
+        if ($this->coversStays()) {
+            $this->loadMissing('bookings.payments');
+            $paid = (float) $this->bookings->sum(fn ($b) => (float) $b->payments->sum('amount')) + (float) $this->stayPaid()->sum();
         }
         $paid = round($paid, 2);
         $balance = max(0.0, round((float) $this->total - $paid, 2));
 
         return ['paid' => $paid, 'balance' => $balance, 'status' => $paid <= 0.004 ? 'unpaid' : ($balance <= 0.004 ? 'paid' : 'part')];
+    }
+
+    /** Invoices with their own page under Invoices (collated and guest stay), as opposed to a booking's or lead's. */
+    public function coversStays(): bool
+    {
+        return in_array($this->type, ['collated', 'stay'], true);
     }
 
     /** Has money been recorded against this invoice (on its bookings or its sheet stays)? */
@@ -186,7 +201,7 @@ class Invoice extends Model
     public function adminUrl(): ?string
     {
         return match (true) {
-            $this->type === 'collated'                   => route('admin.invoices.show', $this),
+            $this->coversStays()                         => route('admin.invoices.show', $this),
             $this->type === 'normalisee' && (bool) $this->booking_id => route('admin.bookings.show', $this->booking_id) . '#invoice',
             $this->type === 'normalisee' && (bool) $this->lead_id    => route('admin.leads.show', $this->lead_id) . '#lead-invoice',
             (bool) $this->booking_id                     => route('admin.bookings.invoice.show', $this->booking_id),
@@ -217,14 +232,14 @@ class Invoice extends Model
      */
     public function normaliseeBlocker(): ?string
     {
-        if ($this->type === 'collated') {
+        if ($this->coversStays()) {
             $paid = $this->relationLoaded('bookings')
                 ? $this->bookings->contains(fn ($b) => $b->relationLoaded('payments') ? $b->payments->isNotEmpty() : $b->payments()->exists())
                 : BookingPayment::whereIn('booking_id', $this->bookings()->pluck('bookings.id'))->exists();
             // Money received on one of its daily-sheet stays counts the same.
             $paid = $paid || \App\Models\Sheet\PaymentAllocation::whereIn('stay_id', \Illuminate\Support\Facades\DB::table('invoice_stay')->where('invoice_id', $this->id)->pluck('stay_id'))->exists();
 
-            return $paid ? null : 'Record a payment on one of its stays first: an invoice is sent to Normalisée only after a payment is recorded.';
+            return $paid ? null : 'Record a payment on ' . ($this->type === 'stay' ? 'this stay' : 'one of its stays') . ' first: an invoice is sent to Normalisée only after a payment is recorded.';
         }
         if ($this->booking_id) {
             $b = $this->booking ?? Booking::find($this->booking_id);

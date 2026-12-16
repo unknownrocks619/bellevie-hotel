@@ -22,10 +22,11 @@ class InvoiceMailer
 {
     public const BOOKING = 'booking';
     public const COLLATED = 'collated';
+    public const STAY = 'stay';
 
     public function __construct(private LeadMailer $letters, private InvoicePdf $pdf) {}
 
-    /** booking | collated, or null for invoices that can't be emailed from here (lead invoices, Normalisée-only records). */
+    /** booking | collated | stay (a daily-sheet guest's invoice), or null for invoices that can't be emailed from here (lead invoices, Normalisée-only records). */
     public function kind(Invoice $invoice): ?string
     {
         if ($invoice->trashed() || !$invoice->number || $invoice->type === 'normalisee') {
@@ -34,15 +35,23 @@ class InvoiceMailer
 
         return match (true) {
             $invoice->type === 'collated'                          => self::COLLATED,
+            $invoice->type === 'stay'                              => self::STAY,
             $invoice->type === 'internal' && $invoice->booking_id  => self::BOOKING,
             default                                                => null,
         };
     }
 
-    /** Where it goes: the guest of the booking, or the company's billing contact. */
+    /** Where it goes: the guest of the booking or of the stay, or the company's billing contact. */
     public function recipient(Invoice $invoice): array
     {
-        if ($this->kind($invoice) === self::COLLATED) {
+        if ($this->kind($invoice) === self::STAY && !$invoice->company_id) {
+            $snap = $invoice->booking_snapshot ?? [];
+            $name = $snap['name'] ?? 'Guest';
+
+            // The address on the stay today, so one added after invoicing is used.
+            return ['email' => $invoice->stays()->first()?->guest_email ?: ($snap['email'] ?? null), 'name' => $name, 'label' => $name];
+        }
+        if (in_array($this->kind($invoice), [self::COLLATED, self::STAY], true)) {
             $c = $invoice->company ?? Company::withTrashed()->find($invoice->company_id);
             $snap = $invoice->company_snapshot ?? [];
 
@@ -85,6 +94,21 @@ class InvoiceMailer
         $user = $user ?? auth()->user();
         $r = $this->recipient($invoice);
 
+        if ($this->kind($invoice) === self::STAY) {
+            $paid = $invoice->paidSummary()['paid'];
+            $snap = $invoice->booking_snapshot ?? [];
+            [$from, $to] = [$invoice->period_from, $invoice->period_to];
+
+            return [
+                'first_name' => $r['name'], 'contact_name' => $r['name'], 'guest_name' => $snap['name'] ?? $r['name'],
+                'company_name' => $invoice->company_id ? $r['label'] : '', 'organization' => $invoice->company_id ? $r['label'] : '',
+                'invoice_period' => !$from ? '' : (!$to || $from->isSameDay($to) ? $from->format('d M Y') : $from->format('d M') . ' – ' . $to->format('d M Y')),
+                'hotel_name' => Setting::get('hotel_name', 'Bellevie Hotel'), 'user' => $user->name ?? 'Bellevie Hotel Team',
+                'document_number' => $invoice->number, 'document_total' => $cur . ' ' . number_format((float) $invoice->total, 2),
+                'balance_due' => $cur . ' ' . number_format(max(0, round((float) $invoice->total - $paid, 2)), 2),
+            ];
+        }
+
         if ($this->kind($invoice) === self::COLLATED) {
             $paid = $invoice->paidSummary()['paid'];
             $first = trim(strtok((string) $r['name'], ' ') ?: '');
@@ -111,7 +135,11 @@ class InvoiceMailer
     /** Standard subject and text for this invoice, from its email template. */
     public function defaults(Invoice $invoice, ?User $user = null): array
     {
-        $key = $this->kind($invoice) === self::COLLATED ? 'invoice_collated' : 'invoice_booking';
+        $key = match ($this->kind($invoice)) {
+            self::COLLATED => 'invoice_collated',
+            self::STAY     => 'invoice_stay',
+            default        => 'invoice_booking',
+        };
         $t = EmailTemplate::where('key', $key)->first();
         $data = $this->data($invoice, $user);
 

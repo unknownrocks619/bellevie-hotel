@@ -15,7 +15,7 @@ class SheetService
     /** Every stay that appears on the sheet of a day, with what the figures need. */
     public function stays(Carbon $day): Collection
     {
-        return Stay::onSheet($day)->with(['company', 'charges', 'allocations.payment', 'factures', 'moves'])->get();
+        return Stay::onSheet($day)->with(['company', 'charges', 'allocations.payment', 'factures', 'moves', 'invoices'])->get();
     }
 
     /**

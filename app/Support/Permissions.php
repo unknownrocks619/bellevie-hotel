@@ -76,7 +76,8 @@ class Permissions
             'export' => ['label' => 'Export CSV', 'hint' => 'Download the filtered transactions as a spreadsheet.'],
         ],
         'invoices' => [
-            'print'            => ['label' => 'Open / download collated invoices', 'hint' => 'Open a collated invoice to print it, or download its PDF.'],
+            'print'            => ['label' => 'Open / download collated and guest invoices', 'hint' => 'Open a collated or daily-sheet guest invoice to print it, or download its PDF.'],
+            'stay_create'      => ['label' => 'Invoice daily-sheet guests', 'hint' => 'New invoice in a guest\'s panel on the Daily Sheet: their room days and charges that are not invoiced yet.'],
             'collate'          => ['label' => 'Generate collated invoices', 'hint' => 'Bill a company once for a period: its queued stays, or all its stays.'],
             'normalisee'       => ['label' => 'Send to Normalisée', 'hint' => 'Open the DGI Normalisée site and record the official invoice number on a booking or an invoice that has none.'],
             'normalisee_amend' => ['label' => 'Amend Normalisée numbers', 'hint' => 'Change a Normalisée number that was already recorded. Every change is kept in History.'],
@@ -156,7 +157,7 @@ class Permissions
         'Reservations' => [
             'bookings'   => ['label' => 'Bookings & Calendar', 'actions' => self::CRUD, 'routes' => ['admin.bookings.']],
             'transactions' => ['label' => 'Transactions', 'hint' => 'Every payment recorded in the system (bookings, leads, daily sheet guests and companies) in one list. Read-only: opening or deleting a payment happens where it was recorded.', 'actions' => ['view'], 'routes' => ['admin.transactions.']],
-            'invoices'   => ['label' => 'Invoices', 'hint' => 'Every invoice (internal, Normalisée, collated), its insights and the collate action', 'actions' => ['view', 'delete'], 'routes' => ['admin.invoices.']],
+            'invoices'   => ['label' => 'Invoices', 'hint' => 'Every invoice (internal, Normalisée, collated, guest stay), its insights and the collate action', 'actions' => ['view', 'delete'], 'routes' => ['admin.invoices.']],
         ],
         'Client Sheet' => [
             'sheet'           => ['label' => 'Daily Sheet',          'hint' => 'Who is in which room. Create = check a new guest into a room (the Check in button); Edit = change a stay\'s details; Delete = remove a stay', 'history_hint' => 'also opens Room history (everyone who stayed in a room) and the Google Sheet changes shown on a guest and a room', 'actions' => self::CRUD, 'routes' => ['admin.sheet.']],
@@ -320,6 +321,7 @@ class Permissions
         'admin.sheet.companies.print'            => 'print',
         'admin.invoices.export'            => 'export',
         'admin.transactions.csv'           => 'export',
+        'admin.invoices.stay-store'        => 'stay_create',
         'admin.invoices.collate'           => 'collate',
         'admin.invoices.collate-preview'   => 'collate',
         'admin.invoices.email-composer'    => 'email',
