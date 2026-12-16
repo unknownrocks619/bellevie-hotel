@@ -171,8 +171,14 @@ class DayCloseController extends Controller
             ->mapWithKeys(fn ($r) => [$r->id => $r->floor ? ['number' => (int) $r->floor->number, 'name' => $r->floor->heading()] : null])->filter();
         $buildings = \App\Models\Sheet\Building::whereIn('id', $close->lines->pluck('building_id')->filter()->unique())->orderBy('name')->get()->mapWithKeys(fn ($b) => [$b->id => $b->tabLabel()]);
 
+        // The lines keep the company's name, not its id, so a name is linked to its statement only when exactly one company has it
+        // (two companies with the same name, or one renamed or removed since, stay plain text rather than guessing). Needs the statements permission.
+        $companyIds = !$user->canRoute('admin.sheet.companies.show') ? collect()
+            : \App\Models\Company::whereIn('name', $close->lines->pluck('company_name')->filter()->unique()->values())->get(['id', 'name'])
+                ->groupBy(fn ($c) => mb_strtolower($c->name))->filter(fn ($g) => $g->count() === 1)->map(fn ($g) => $g->first()->id);
+
         return view('admin.sheet.audit.show', [
-            'close' => $close, 'lines' => $close->lines, 'floors' => $floors, 'buildings' => $buildings, 'revisions' => $close->revisions()->get(),
+            'close' => $close, 'lines' => $close->lines, 'floors' => $floors, 'buildings' => $buildings, 'companyIds' => $companyIds, 'revisions' => $close->revisions()->get(),
             'prev' => DayClose::whereDate('business_date', '<', $close->business_date)->orderByDesc('business_date')->first(),
             'next' => DayClose::whereDate('business_date', '>', $close->business_date)->orderBy('business_date')->first(),
             'currency' => Setting::get('currency_symbol', '$'), 'methods' => \App\Models\Sheet\Payment::methods(),

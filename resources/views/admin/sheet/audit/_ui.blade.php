@@ -38,6 +38,7 @@
     .au-table tbody tr:hover td { background:#FCFCFD; }
     .au-table .r { text-align:right; } .au-table .c { text-align:center; }
     .au-table td.mute, .au-table .mute { color:var(--ink3); }
+    .au-table a.au-co { color:inherit; text-decoration:none; border-bottom:1px dotted var(--ink3); } .au-table a.au-co:hover { color:#8A6D12; border-bottom-color:#8A6D12; }
     .au-link { color:var(--ink); font-weight:600; text-decoration:none; } .au-link:hover { color:var(--au-gold); }
     .au-wrap { overflow:auto; }
     .au-scroll { max-height:430px; overflow-y:auto; overscroll-behavior:contain; }

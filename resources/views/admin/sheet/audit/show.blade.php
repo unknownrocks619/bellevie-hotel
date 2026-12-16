@@ -196,7 +196,8 @@
                     <td class="num fw-semibold" data-v="{{ $l->room_label }}">{{ $l->room_label }}</td>
                     <td class="cs-small {{ $fl ? '' : 'mute' }}" data-v="{{ $fl['number'] ?? -1 }}">{{ $fl['name'] ?? '–' }}</td>
                     <td data-v="{{ mb_strtolower($l->guest_name) }}">{{ $l->guest_name }}</td>
-                    <td class="cs-small {{ $l->company_name ? '' : 'mute' }}" data-v="{{ mb_strtolower($l->company_name ?? '') }}">{{ $l->company_name ?: 'Individual' }}</td>
+                    @php $coId = $l->company_name ? ($companyIds[mb_strtolower($l->company_name)] ?? null) : null; @endphp
+                    <td class="cs-small {{ $l->company_name ? '' : 'mute' }}" data-v="{{ mb_strtolower($l->company_name ?? '') }}">@if($coId)<a href="{{ route('admin.sheet.companies.show', $coId) }}" class="au-co">{{ $l->company_name }}</a>@else{{ $l->company_name ?: 'Individual' }}@endif</td>
                     <td data-v="{{ $l->stateLabel() }}"><span class="cs-pill {{ $l->stateTone() }}">{{ $l->stateLabel() }}</span></td>
                     <td class="r num" data-v="{{ $l->days }}">{{ $l->days }}</td>
                     <td class="r num mute" data-v="{{ $l->rate }}">{{ $sm($l->rate) }}</td>

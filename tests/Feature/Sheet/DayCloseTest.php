@@ -372,6 +372,50 @@ class DayCloseTest extends TestCase
         $this->assertFalse(DayCloser::enabled(), 'unticked = off');
     }
 
+    public function test_a_company_on_a_closed_day_links_to_its_statement_and_an_individual_does_not(): void
+    {
+        $acme = \App\Models\Company::create(['name' => 'ACME Mining ' . uniqid(), 'invoice_type' => 'individual', 'is_active' => true]);
+        $this->stay($this->room('101'), ['guest_name' => 'Company Guest', 'company_id' => $acme->id]);
+        $this->stay($this->room('102'), ['guest_name' => 'Walk In Guest']);
+        $close = $this->closer()->close($this->d('2026-12-13'));
+        $url = route('admin.sheet.companies.show', $acme);
+
+        $page = $this->act($this->admin())->get(route('admin.sheet-audit.show', $close))->assertOk();
+
+        $page->assertSee('<a href="' . $url . '" class="au-co">' . e($acme->name) . '</a>', false);
+        $this->assertSame(1, substr_count($page->getContent(), 'class="au-co"'), 'only the company, not "Individual"');
+        $page->assertSee('Individual');
+    }
+
+    public function test_the_company_link_needs_permission_to_open_company_statements(): void
+    {
+        $acme = \App\Models\Company::create(['name' => 'ACME Mining ' . uniqid(), 'invoice_type' => 'individual', 'is_active' => true]);
+        $this->stay($this->room('101'), ['company_id' => $acme->id]);
+        $close = $this->closer()->close($this->d('2026-12-13'));
+
+        $viewer = $this->admin('staff', ['sheet_audit.view']);
+        $this->act($viewer)->get(route('admin.sheet-audit.show', $close))->assertOk()->assertSee($acme->name)->assertDontSee('class="au-co"', false);
+
+        $both = $this->admin('staff', ['sheet_audit.view', 'sheet_companies.view']);
+        $this->act($both)->get(route('admin.sheet-audit.show', $close))->assertOk()->assertSee('<a href="' . route('admin.sheet.companies.show', $acme) . '" class="au-co">', false);
+    }
+
+    public function test_a_company_name_shared_by_two_companies_or_no_longer_found_stays_plain_text(): void
+    {
+        $name = 'Twin Name ' . uniqid();
+        $a = \App\Models\Company::create(['name' => $name, 'invoice_type' => 'individual', 'is_active' => true]);
+        \App\Models\Company::create(['name' => $name, 'invoice_type' => 'individual', 'is_active' => true]);
+        $gone = \App\Models\Company::create(['name' => 'Renamed Later ' . uniqid(), 'invoice_type' => 'individual', 'is_active' => true]);
+        $this->stay($this->room('101'), ['company_id' => $a->id]);
+        $this->stay($this->room('102'), ['company_id' => $gone->id]);
+        $close = $this->closer()->close($this->d('2026-12-13'));
+        $gone->update(['name' => 'A New Name ' . uniqid()]);
+
+        $page = $this->act($this->admin())->get(route('admin.sheet-audit.show', $close))->assertOk();
+
+        $page->assertSee($name)->assertSee('Renamed Later')->assertDontSee('class="au-co"', false);
+    }
+
     public function test_staff_need_the_right_permission_for_each_part(): void
     {
         $this->stay($this->room('101'));
