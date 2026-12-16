@@ -117,6 +117,35 @@ class StayController extends Controller
         return $this->backToSheet($request, $stay)->with('success', 'Stay saved.');
     }
 
+    /** Every room for the dates chosen in the New check-in dialog, as floors of room cells, each flagged free or not (with the reason). */
+    public function availability(Request $request)
+    {
+        $d = $request->validate(['from' => ['required', 'date'], 'to' => ['nullable', 'date', 'after_or_equal:from']]);
+        $from = Carbon::parse($d['from'])->startOfDay();
+        $to = !empty($d['to']) ? Carbon::parse($d['to'])->startOfDay() : null;
+
+        $buildings = \App\Models\Sheet\Building::active()->with('floors.rooms')->orderBy('sort_order')->orderBy('name')->get();
+        $rooms = $buildings->flatMap(fn ($b) => $b->floors->flatMap->rooms);
+        $busy = $this->stays->unavailable($rooms, $from, $to);
+
+        $floors = [];
+        $free = 0;
+        foreach ($buildings as $b) {
+            foreach ($b->floors as $f) {
+                $cells = $f->rooms->sortBy('number', SORT_NATURAL)->map(fn ($r) => [
+                    'id' => $r->id, 'number' => $r->number, 'rate' => $r->default_rate !== null ? (float) $r->default_rate : null, 'url' => route('admin.sheet.stays.store', $r),
+                    'free' => !isset($busy[$r->id]), 'reason' => $busy[$r->id] ?? null,
+                ])->values();
+                if ($cells->isNotEmpty()) {
+                    $free += $cells->where('free', true)->count();
+                    $floors[] = ['name' => $b->name . ' ' . $f->heading(), 'rooms' => $cells];
+                }
+            }
+        }
+
+        return response()->json(['floors' => $floors, 'free' => $free, 'total' => $rooms->count(), 'busy' => count($busy)]);
+    }
+
     /**
      * Guests already in the guest list with this email or phone, so staff can use them instead of typing a duplicate.
      * Emails and phone numbers are masked for staff who may not see them (they are never filled into the form then).

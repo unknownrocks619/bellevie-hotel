@@ -53,6 +53,7 @@
             <div class="cs-sub mt-1">{{ $hotel }} · {{ $day->format('l, d F Y') }}@if($syncInfo['on'] && $syncInfo['editor'] !== '' && $syncInfo['edited_at'] !== '') @php $edAt = \Illuminate\Support\Carbon::parse($syncInfo['edited_at']); @endphp · <span title="Who Google says last edited the Google Sheet. The name is the last editor at that moment, not necessarily who changed a given row."><i class="bi bi-person-check"></i> Google Sheet last edited by <b>{{ $syncInfo['editor'] }}</b>, {{ $edAt->isToday() ? $edAt->format('H:i') : $edAt->format('d/m H:i') }}</span>@endif</div>
         </div>
         <div class="d-flex gap-2 flex-wrap align-items-center">
+            <span id="sxNewStayBtn">@if($canCreate && $isToday)<button type="button" class="cs-btn gold" data-new-stay-any title="Check in a guest into any free room"><i class="bi bi-person-plus"></i>New check-in</button>@elseif($canCreate)<span class="cs-small cs-muted" title="Check-ins are entered on today's sheet">Check-ins: open today</span>@endif</span>
             <form method="GET" action="{{ route('admin.sheet.index') }}" class="d-flex gap-1 align-items-center" id="sxDateNav">
                 @foreach($viewQ + array_filter($filters) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
                 <a href="{{ $u(['date' => $prevDay]) }}" class="cs-btn icon" title="Previous day" aria-label="Previous day"><i class="bi bi-chevron-left"></i></a>
@@ -310,18 +311,29 @@
 @if($checkinRoom && $isToday && !$checkinRoom->isBlocked())<button type="button" hidden id="sxAutoCheckin" data-new-stay data-room="{{ $checkinRoom->id }}" data-number="{{ $checkinRoom->number }}" data-rate="{{ $checkinRoom->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $checkinRoom) }}"></button>@endif
 
 <div class="modal fade cs-modal" id="csNewStay" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog"><form method="POST" id="csNewStayForm" class="modal-content" style="border-radius:14px;" data-guest-form data-lookup="{{ route('admin.sheet.guests.lookup') }}">
+    <div class="modal-dialog" id="csNSDialog"><form method="POST" id="csNewStayForm" class="modal-content" style="border-radius:14px;" data-guest-form data-lookup="{{ route('admin.sheet.guests.lookup') }}" data-avail="{{ route('admin.sheet.availability') }}">
         @csrf<input type="hidden" name="_back" value="{{ $back }}">
-        <div class="modal-header"><div><h5 class="modal-title" style="font-size:1rem;">Check in a guest</h5><div class="cs-small cs-muted">Room <b id="csNSRoom"></b></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-header"><div><h5 class="modal-title" style="font-size:1rem;">Check in a guest</h5><div class="cs-small cs-muted" id="csNSRoomLine">Room <b id="csNSRoom"></b></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body"><div class="row g-3">
             @if($errors->stay->any())<div class="col-12"><div class="alert alert-danger py-2 mb-0">{{ $errors->stay->first() }}</div></div>@endif
+            <div class="col-6"><label class="cs-l">Arrival</label><input type="date" name="arrival_date" id="csNSFrom" class="form-control" value="{{ old('arrival_date', $day->toDateString()) }}" required></div>
+            <div class="col-6"><label class="cs-l">Planned departure</label><input type="date" name="planned_departure" id="csNSTo" class="form-control" value="{{ old('planned_departure') }}"><div class="cs-hint" id="csNSToHint">Leave empty if you don't know yet: the room is then kept for an open-ended stay.</div></div>
+            <div class="col-12" id="csNSMapBlock" hidden>
+                <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-1">
+                    <label class="cs-l mb-0">Room <span class="cs-muted fw-normal" id="csNSMapInfo"></span></label>
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="csNSAll"><label class="form-check-label cs-small" for="csNSAll">Show all rooms, even taken or blocked</label></div>
+                        <input type="search" id="csNSSearch" class="form-control form-control-sm" style="width:170px;" placeholder="Search room number" autocomplete="off" aria-label="Search room number">
+                    </div>
+                </div>
+                <div id="csNSMap" class="sx-map" style="max-height:260px;border:1px solid var(--line);border-radius:10px;"></div>
+                <div class="cs-hint" id="csNSChosen">Pick a room from the map. Only rooms free for these dates are shown, so change the dates first if the room you want is missing.</div>
+            </div>
             @include('admin.sheet._guest-fields', ['grid' => 'bs', 'gf' => ['initials' => old('guest_initials'), 'name' => old('guest_name'), 'email' => old('email'), 'phone' => old('phone'), 'requests' => old('special_requests')]])
             <div class="col-8"><label class="cs-l">Company</label>
                 <select name="company_id" id="csNSCompany" class="form-select"><option value="">Individual (no company)</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected(old('company_id') == $c->id)>{{ $c->name }}</option>@endforeach</select>
                 <div class="cs-hint">Companies are managed in System → Companies.</div></div>
             <div class="col-4"><label class="cs-l">Guests</label><input type="number" name="pax" class="form-control" min="1" max="20" value="{{ old('pax', 1) }}" required></div>
-            <div class="col-4"><label class="cs-l">Arrival</label><input type="date" name="arrival_date" id="csNSFrom" class="form-control" value="{{ old('arrival_date', $day->toDateString()) }}" required></div>
-            <div class="col-4"><label class="cs-l">Planned departure</label><input type="date" name="planned_departure" class="form-control" value="{{ old('planned_departure') }}"></div>
             <div class="col-4"><label class="cs-l">Rate / night</label><div class="input-group"><span class="input-group-text">{{ $currency }}</span><input type="number" step="0.01" min="0" name="rate" id="csNSRate" class="form-control" value="{{ old('rate') }}" required></div></div>
             <div class="col-12"><div class="d-flex gap-2">
                 <label class="cs-btn flex-fill" style="cursor:pointer;"><input type="radio" name="arrived" value="1" class="me-1" checked>Has arrived</label>
@@ -380,6 +392,7 @@
     .sx-cell.bad { background:#FCE3E3; color:#991B1B; } .sx-cell.warn { background:#FDEFD3; color:#92400E; } .sx-cell.soon { background:#E0ECFB; color:#1E40AF; }
     .sx-cell.blk { background:repeating-linear-gradient(135deg,#F7F7F8 0 4px,#E4E7EB 4px 8px); color:#9CA3AF; }
     button.sx-cell:hover { box-shadow:0 0 0 2px rgba(201,162,39,.55); } .sx-cell.dim { opacity:.22; }
+    #csNSMap .sx-maprow { grid-template-columns:200px minmax(0,1fr); } #csNSMap .sx-cell { cursor:pointer; } #csNSMap span.sx-cell { cursor:not-allowed; min-width:56px; } #csNSMap span.sx-cell small { font-weight:500; } #csNSMap .sx-cell.sel { outline:2px solid var(--gold); outline-offset:1px; background:#FBF1CC; color:#6B5410; }
     .sx-cell.flash, tr.flash td { animation:sxflash 1.6s ease-out; }
     @keyframes sxflash { 0%,60% { background:#FFF3C4; } 100% { } }
     i.sx-cell { min-width:18px; height:14px; padding:0; border-radius:4px; cursor:default; }
@@ -554,7 +567,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 newF.replaceWith(oldF);
             }
             main.replaceChildren.apply(main, Array.prototype.slice.call(nm.childNodes));
-            ['#sxTitle', '#sxDateNav'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o) o.innerHTML = n.innerHTML; });
+            ['#sxTitle', '#sxDateNav', '#sxNewStayBtn'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o) o.innerHTML = n.innerHTML; });
             var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.date = np.dataset.date; pageEl.dataset.syncToken = np.dataset.syncToken || ''; }
             var nsv = doc.querySelector('#sxSaveView .modal-dialog'), osv = $('#sxSaveView .modal-dialog'); if (nsv && osv) osv.innerHTML = nsv.innerHTML;
             document.title = doc.title || document.title;
@@ -809,12 +822,72 @@ document.addEventListener('DOMContentLoaded', function () {
         var modal = new bootstrap.Modal(nm), f = $('#csNewStayForm'), rate = $('#csNSRate'), co = $('#csNSCompany'), last = @json($lastRates), roomRate = '', touched = false;
         rate.addEventListener('input', function () { touched = true; });
         co.addEventListener('change', function () { if (!touched && co.value && last[co.value]) rate.value = parseFloat(last[co.value]); });
+        var roomLine = $('#csNSRoomLine'), mapBlock = $('#csNSMapBlock'), mapEl = $('#csNSMap'), mapInfo = $('#csNSMapInfo'), chosen = $('#csNSChosen'), fromEl = $('#csNSFrom'), toEl = $('#csNSTo'), dlg = $('#csNSDialog');
+        var pickMode = false, pickedId = '', mapTimer = null, mapReq = 0, mapData = null, searchEl = $('#csNSSearch'), allEl = $('#csNSAll');
+        function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+        function setPicker(on) {
+            pickMode = on; mapBlock.hidden = !on; roomLine.hidden = on; dlg.classList.toggle('modal-lg', on);
+            if (on) { pickedId = ''; f.action = ''; mapData = null; searchEl.value = ''; allEl.checked = false; chosen.textContent = 'Pick a room from the map. Only rooms free for these dates are shown, so change the dates first if the room you want is missing.'; }
+        }
+        function loadMap() {
+            if (!pickMode) return;
+            if (!fromEl.value) { mapEl.innerHTML = '<div class="p-3 cs-muted cs-small">Choose the arrival date to see the free rooms.</div>'; return; }
+            var n = ++mapReq, q = '?from=' + encodeURIComponent(fromEl.value) + (toEl.value ? '&to=' + encodeURIComponent(toEl.value) : '');
+            mapEl.innerHTML = '<div class="p-3 cs-muted cs-small">Looking for free rooms…</div>';
+            fetch(f.dataset.avail + q, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (j) {
+                if (n !== mapReq) return;
+                mapData = j;
+                var still = false;
+                j.floors.forEach(function (fl) { fl.rooms.forEach(function (r) { if (r.free && String(r.id) === pickedId) still = true; }); });
+                if (pickedId && !still) { pickedId = ''; f.action = ''; chosen.textContent = 'The room you picked is not free for these dates any more. Pick another.'; }
+                drawMap();
+            }).catch(function () { if (n === mapReq) mapEl.innerHTML = '<div class="p-3 cs-small" style="color:#991B1B;">Could not load the rooms. Close and open this window again.</div>'; });
+        }
+        function drawMap() {
+            if (!mapData) return;
+            var term = searchEl.value.trim().toLowerCase(), all = allEl.checked, html = '', shown = 0;
+            mapData.floors.forEach(function (fl) {
+                var cells = '';
+                fl.rooms.forEach(function (r) {
+                    if (!r.free && !all) return;
+                    if (term && String(r.number).toLowerCase().indexOf(term) === -1) return;
+                    shown++;
+                    if (r.free) cells += '<button type="button" class="sx-cell in' + (String(r.id) === pickedId ? ' sel' : '') + '" data-pick-room="' + r.id + '" data-number="' + esc(r.number) + '" data-rate="' + (r.rate == null ? '' : r.rate) + '" data-url="' + esc(r.url) + '"><b>' + esc(r.number) + '</b>' + (r.rate ? '<small>' + esc(r.rate) + '</small>' : '') + '</button>';
+                    else cells += '<span class="sx-cell blk" title="' + esc(r.reason || 'Not free') + '" aria-disabled="true"><b>' + esc(r.number) + '</b><small>' + (/^Blocked/.test(r.reason || '') ? 'blocked' : 'taken') + '</small></span>';
+                });
+                if (cells) html += '<div class="sx-maprow"><div class="n">' + esc(fl.name) + '</div><div class="cells">' + cells + '</div></div>';
+            });
+            mapEl.innerHTML = shown ? html : '<div class="p-3 cs-small" style="color:#991B1B;">' + (term ? 'No ' + (all ? '' : 'free ') + 'room matches “' + esc(searchEl.value.trim()) + '”.' + (all ? '' : ' Switch on “Show all rooms” to see taken ones too.') : 'No room is free for these dates. Try other dates.') + '</div>';
+            mapInfo.textContent = '· ' + mapData.free + ' free of ' + mapData.total;
+        }
+        function laterLoad() { clearTimeout(mapTimer); mapTimer = setTimeout(loadMap, 250); }
+        fromEl.addEventListener('change', function () { if (pickMode && toEl.value && toEl.value < fromEl.value) toEl.value = ''; laterLoad(); });
+        toEl.addEventListener('change', laterLoad);
+        searchEl.addEventListener('input', drawMap); allEl.addEventListener('change', drawMap);
+        searchEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var one = mapEl.querySelectorAll('[data-pick-room]'); if (one.length === 1) one[0].click(); } });
+        mapEl.addEventListener('click', function (e) {
+            var c = e.target.closest('[data-pick-room]'); if (!c) return;
+            mapEl.querySelectorAll('.sel').forEach(function (x) { x.classList.remove('sel'); }); c.classList.add('sel');
+            pickedId = c.dataset.pickRoom; f.action = c.dataset.url; roomRate = c.dataset.rate || '';
+            if (!touched) rate.value = roomRate ? parseFloat(roomRate) : '';
+            chosen.innerHTML = 'Room <b>' + esc(c.dataset.number) + '</b> chosen for these dates.';
+        });
+        f.addEventListener('submit', function (e) {
+            if (pickMode && !f.action.match(/\/rooms\/\d+\/stays/)) { e.preventDefault(); chosen.innerHTML = '<span style="color:#991B1B;">Pick a room first.</span>'; mapBlock.scrollIntoView({ block: 'center' }); }
+        });
         function open(b, keep) {
+            setPicker(false);
             f.action = b.dataset.url; $('#csNSRoom').textContent = b.dataset.number; roomRate = b.dataset.rate || '';
             if (!keep) { rate.value = roomRate ? parseFloat(roomRate) : ''; touched = false; }
             modal.show(); setTimeout(function () { $('#csNewStayForm [name=guest_name]').focus(); }, 300);
         }
         document.addEventListener('click', function (e) { var b = e.target.closest('[data-new-stay]'); if (b) open(b, false); });
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest('[data-new-stay-any]')) return;
+            f.reset(); rate.value = ''; touched = false; roomRate = '';
+            if (!{{ $isToday ? 'true' : 'false' }}) return;
+            setPicker(true); fromEl.value = '{{ $day->toDateString() }}'; modal.show(); loadMap();
+        });
         var auto = $('#sxAutoCheckin');   // arriving from a room's history page: open the check-in form for that room
         if (auto) { open(auto, false); history.replaceState(null, '', location.href.replace(/([?&])checkin=\d+&?/, '$1').replace(/[?&]$/, '')); }
         @if(session('open_stay_modal'))

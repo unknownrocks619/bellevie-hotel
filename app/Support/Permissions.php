@@ -276,6 +276,7 @@ class Permissions
         'admin.sheet-setup.data.cancel'     => 'import',
         'admin.sheet-setup.data.remove'     => 'remove_seeded',
         'admin.sheet-setup.data.sync.run'      => 'sync',      // Google Sheet: Sync now
+        'admin.sheet.availability'             => 'create',    // rooms free for the dates in the New check-in dialog
         'admin.sheet.guests.lookup'            => 'view',      // is this email / phone already a guest?
         'admin.sheet.stays.move'               => 'move',      // move a guest to another room (reason required)
         'admin.sheet.sync'                     => 'sync',      // Daily Sheet: the Sync icon (module sheet, extra "sync")

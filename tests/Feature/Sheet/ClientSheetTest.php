@@ -392,6 +392,50 @@ class ClientSheetTest extends TestCase
         $this->assertStringContainsString('class="sx-cell', $with->getContent());
     }
 
+    public function test_the_header_has_a_new_check_in_button_that_picks_a_room_from_a_map_of_free_rooms(): void
+    {
+        $free = $this->room('21');
+        $taken = $this->room('22');
+        $blocked = $this->room('23');
+        $later = $this->room('24');
+        $blocked->update(['status' => 'blocked', 'block_reason' => 'Repairs']);
+        $this->stay($taken, ['arrival_date' => today()->subDay(), 'planned_departure' => today()->addDays(3)]);
+        $this->stay($later, ['arrival_date' => today()->addDays(10), 'planned_departure' => today()->addDays(12), 'status' => 'reserved']);
+        $u = $this->admin();
+        $btn = 'class="cs-btn gold" data-new-stay-any';
+
+        $this->act($u)->get(route('admin.sheet.index', ['building' => $free->building_id]))->assertOk()->assertSee($btn, false)->assertSee('New check-in')->assertSee('id="csNSMap"', false)->assertSee('id="csNSSearch"', false)->assertSee('id="csNSAll"', false);
+        // looking back at an earlier day, or without permission to check in, there is no button
+        $this->act($u)->get(route('admin.sheet.index', ['building' => $free->building_id, 'date' => today()->subDays(2)->toDateString()]))->assertDontSee($btn, false);
+        $view = $this->admin('staff', ['sheet.view']);
+        $this->act($view)->get(route('admin.sheet.index', ['building' => $free->building_id]))->assertOk()->assertDontSee($btn, false);
+        $this->act($view)->getJson(route('admin.sheet.availability', ['from' => today()->toDateString()]))->assertForbidden();
+
+        $cells = fn ($q) => collect($this->act($u)->getJson(route('admin.sheet.availability', $q))->assertOk()->json('floors'))->pluck('rooms')->flatten(1);
+        $ids = fn ($q) => $cells($q)->where('free', true)->pluck('number')->all();
+        // today to +2 days: 22 is in use, 23 is blocked, 24 is only booked later
+        $this->assertEqualsCanonicalizing(['21', '24'], $ids(['from' => today()->toDateString(), 'to' => today()->addDays(2)->toDateString()]));
+        // a stay that runs into the booking on the 10th loses room 24 (22 has left by then); open ended from tomorrow loses both
+        $this->assertEqualsCanonicalizing(['21', '22'], $ids(['from' => today()->addDays(8)->toDateString(), 'to' => today()->addDays(11)->toDateString()]));
+        $this->assertEqualsCanonicalizing(['21'], $ids(['from' => today()->addDay()->toDateString()]));
+        // after the guest in 22 leaves (planned day) it is free again; the check-out day itself is free for a new arrival
+        $this->assertContains('22', $ids(['from' => today()->addDays(3)->toDateString(), 'to' => today()->addDays(5)->toDateString()]));
+        $this->assertNotContains('23', $ids(['from' => today()->addDays(30)->toDateString(), 'to' => today()->addDays(31)->toDateString()]));
+
+        // every room comes back for the "show all" switch, with the reason it can't be picked
+        $all = $cells(['from' => today()->toDateString(), 'to' => today()->addDays(2)->toDateString()]);
+        $this->assertSame(['21', '22', '23', '24'], $all->pluck('number')->all());
+        $this->assertStringContainsString('Blocked', $all->firstWhere('number', '23')['reason']);
+        $this->assertStringContainsString('Taken by', $all->firstWhere('number', '22')['reason']);
+        $this->assertNull($all->firstWhere('number', '21')['reason']);
+
+        $this->act($u)->getJson(route('admin.sheet.availability', ['from' => today()->toDateString(), 'to' => today()->subDay()->toDateString()]))->assertStatus(422);
+
+        // the picked room's own address takes the check-in
+        $this->act($u)->post(route('admin.sheet.stays.store', $free), ['guest_name' => 'Pick Test', 'pax' => 1, 'arrival_date' => today()->toDateString(), 'rate' => 50, 'arrived' => 1])->assertSessionHas('success');
+        $this->assertSame('Pick Test', $free->stays()->first()->guest_name);
+    }
+
     public function test_an_empty_room_has_a_visible_check_in_button_here_and_on_its_history_page(): void
     {
         $r = $this->room('7');

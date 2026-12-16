@@ -12,6 +12,32 @@ use Illuminate\Validation\ValidationException;
 /** Stay lifecycle rules: a room holds one guest at a time (same-day turnover is fine). */
 class StayService
 {
+    /**
+     * Which of these rooms can't take a guest for [from, to] (`to` null = open ended): room id => why. One query for all rooms.
+     * Same rule as assertRoomFree(): a blocked room, or another stay that overlaps (the check-out day itself is free).
+     */
+    public function unavailable(\Illuminate\Support\Collection $rooms, Carbon $from, ?Carbon $to): array
+    {
+        $out = [];
+        foreach ($rooms as $room) {
+            if ($room->isBlocked()) {
+                $out[$room->id] = 'Blocked' . ($room->block_reason ? ' (' . $room->block_reason . ')' : '');
+            }
+        }
+        $stays = Stay::whereIn('room_id', $rooms->pluck('id'))->where('status', '!=', 'cancelled')->get(['id', 'room_id', 'guest_name', 'arrival_date', 'planned_departure', 'checked_out_on']);
+        foreach ($stays as $other) {
+            if (isset($out[$other->room_id])) {
+                continue;
+            }
+            $otherEnd = $other->checked_out_on ?? $other->planned_departure;
+            if (($to === null || $other->arrival_date->lt($to)) && ($otherEnd === null || $otherEnd->gt($from))) {
+                $out[$other->room_id] = "Taken by {$other->guest_name} from {$other->arrival_date->format('d M')}" . ($otherEnd ? ' to ' . $otherEnd->format('d M') : '');
+            }
+        }
+
+        return $out;
+    }
+
     /** Refuse when another stay overlaps [from, to] in the room. `to` null = open ended. */
     public function assertRoomFree(Room $room, Carbon $from, ?Carbon $to, ?int $ignoreStayId = null): void
     {

@@ -72,6 +72,7 @@ Route::get('/sheet/rooms/{room}/history', [RoomHistoryController::class, 'show']
 Route::get('/sheet/rooms/{room}/history.csv', [RoomHistoryController::class, 'csv'])->name('sheet.rooms.history.csv');
 Route::get('/sheet/stays/{stay}', [StayController::class, 'show'])->name('sheet.stays.show');
 Route::post('/sheet/rooms/{room}/stays', [StayController::class, 'store'])->name('sheet.stays.store');
+Route::get('/sheet/availability', [StayController::class, 'availability'])->name('sheet.availability');
 Route::get('/sheet/guests/lookup', [StayController::class, 'guestLookup'])->name('sheet.guests.lookup');
 Route::post('/sheet/stays/{stay}/move', [StayController::class, 'move'])->name('sheet.stays.move');
 Route::put('/sheet/stays/{stay}', [StayController::class, 'update'])->name('sheet.stays.update');
