@@ -12,6 +12,8 @@
     $canEdit   = $me->canRoute('admin.sheet.stays.update');
     $canStatus = $me->canRoute('admin.sheet.stays.status');
     $canPay    = $me->canRoute('admin.sheet.payments.store');
+    $canSend   = $me->canRoute('admin.sheet.stays.send-to-sheet') && \App\Services\Sheet\PushQueue::mode() !== 'off'; // Send on a row: this guest's whole row to the Google Sheet
+    $sendMode  = \App\Services\Sheet\PushQueue::mode();
     $back      = request()->getRequestUri();
     $m0  = fn ($v) => ((float) $v < 0 ? '−' : '') . $currency . number_format(abs((float) $v), 2);   // the hotel's currency symbol before every amount
     $m   = fn ($v) => abs($v) < 0.005 ? new \Illuminate\Support\HtmlString('<span class="z">–</span>') : $m0($v);
@@ -248,6 +250,7 @@
                                 </td>
                                 <td class="r act">
                                     @if($canPay && ($f['due'] > 0.004 || $asks->isNotEmpty()))<button type="button" class="cs-btn sm icon" data-pay="{{ json_encode($payCfg) }}" title="Record a payment" aria-label="Record a payment for {{ $s->guest_name }}"><i class="bi bi-cash-coin"></i></button>@endif
+                                    @if($canSend)<form method="POST" action="{{ route('admin.sheet.stays.send-to-sheet', $s) }}" class="d-inline m-0" data-confirm="{{ $sendMode === 'preview' ? 'Preview what would be sent for ' . $s->guest_name . ' (room ' . $room->number . ')? Nothing is written to the Google Sheet in Preview.' : 'Send ' . $s->guest_name . ' (room ' . $room->number . ') to the Google Sheet? This replaces what the sheet shows for room ' . $room->number . ' with this guest.' }}">@csrf<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn sm icon" title="Send this guest to the Google Sheet (replaces the room's row)" aria-label="Send {{ $s->guest_name }} to the Google Sheet"><i class="bi bi-cloud-upload"></i></button></form>@endif
                                     <button type="button" class="cs-btn sm icon" data-open-stay="{{ $s->id }}" title="Open" aria-label="Open {{ $s->guest_name }}"><i class="bi bi-three-dots"></i></button>
                                 </td>
                             </tr>

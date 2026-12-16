@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Sheet;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Models\Sheet\PushItem;
+use App\Models\Sheet\Stay;
 use App\Services\Sheet\PushQueue;
 use App\Services\Sheet\SheetPush;
 use App\Services\Sheet\SyncException;
@@ -14,6 +15,8 @@ use Illuminate\Http\Request;
 /** Client Sheet → Excel data → "Send changes to the Google Sheet": off / preview / on, the columns, send now, test sending. */
 class PushController extends Controller
 {
+    use ReturnsToSheet;
+
     public function settings(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -57,10 +60,39 @@ class PushController extends Controller
             return $this->back()->with('error', $e->getMessage());
         }
         if (!$run) {
-            return $this->back()->with('success', 'Nothing is waiting to be sent.');
+            return $this->back()->with('success', 'Nothing is waiting to be sent. A guest created while sending was off is not queued: use Send on the guest\'s row in the Daily Sheet.');
+        }
+        if ($run->status !== 'ok') {
+            return $this->back()->with('error', $run->message);
+        }
+        // a guest that was refused (the room's row in the sheet is taken, …) must not look like a success
+        $skipped = (int) ($run->counts['skipped'] ?? 0);
+        $sent = (int) ($run->counts['pushed'] ?? 0) + (int) ($run->counts['previewed'] ?? 0);
+
+        return $this->back()->with($skipped && !$sent ? 'error' : 'success', $run->message . ($skipped ? ' See "What was sent" for the reason; Send on the guest\'s row in the Daily Sheet replaces the room\'s row.' : ''));
+    }
+
+    /**
+     * "Send" on a row of the Daily Sheet: this one guest's whole row goes to the Google Sheet now and replaces what the sheet holds for
+     * that room. The outcome (or the reason it was refused) comes back as the message.
+     */
+    public function sendRow(Request $request, Stay $stay, SheetPush $push): RedirectResponse
+    {
+        try {
+            $run = $push->sendStay($stay, $request->user()->id);
+        } catch (SyncException $e) {
+            return $this->backToSheet($request)->with('error', $e->getMessage());
+        }
+        if ($run->status !== 'ok') {
+            return $this->backToSheet($request)->with('error', $run->message);
+        }
+        $counts = $run->counts ?? [];
+        $sent = (int) ($counts['pushed'] ?? 0) + (int) ($counts['previewed'] ?? 0);
+        if (!$sent && ($why = $run->changes()->where('kind', 'push_skipped')->orderBy('id')->value('message'))) {
+            return $this->backToSheet($request)->with('error', $why);
         }
 
-        return $run->status === 'ok' ? $this->back()->with('success', $run->message) : $this->back()->with('error', $run->message);
+        return $this->backToSheet($request)->with('success', $run->message);
     }
 
     /** Test sending: tabs found for every building and whether Google lets the account edit. Writes nothing. */

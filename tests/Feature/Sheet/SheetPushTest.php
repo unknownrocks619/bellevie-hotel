@@ -727,7 +727,7 @@ class SheetPushTest extends TestCase
 
         $this->act($admin)->post(route('admin.sheet-setup.data.push.run'))->assertSessionHas('success');
         $this->assertSame(['BV2!H3' => 100.0], $this->api->written());
-        $this->act($admin)->post(route('admin.sheet-setup.data.push.run'))->assertSessionHas('success', 'Nothing is waiting to be sent.');
+        $this->act($admin)->post(route('admin.sheet-setup.data.push.run'))->assertSessionHas('success', 'Nothing is waiting to be sent. A guest created while sending was off is not queued: use Send on the guest\'s row in the Daily Sheet.');
 
         $res = $this->act($admin)->post(route('admin.sheet-setup.data.push.test'));
         $test = $res->getSession()->get('sheet_push_test');
@@ -777,6 +777,182 @@ class SheetPushTest extends TestCase
         $this->push();
 
         $this->assertSame($before, \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken());
+    }
+
+    // ---- Send on one guest's row: the whole row, replacing what the sheet holds for the room
+
+    private function send(Stay $stay, ?User $by = null): SyncRun
+    {
+        return app(SheetPush::class)->sendStay($stay, $by?->id);
+    }
+
+    public function test_send_replaces_the_room_row_a_normal_push_refuses_to_write_into(): void
+    {
+        // room 102 still shows the guest who left; the new guest made here is refused by the normal push …
+        $old = $this->guestIn('BV2', '102', 'LEFT YESTERDAY', ['B' => 'LEFT YESTERDAY', 'D' => 1, 'E' => 'OLD CO', 'F' => $this->serial('2026-12-08'), 'G' => $this->serial('2026-12-13'), 'H' => 50, 'K' => '=10+5', 'L' => 12, 'N' => 40, 'Q' => 'CHECKOUT'],
+            ['arrival_date' => '2026-12-08', 'status' => 'checked_out', 'checked_out_on' => '2026-12-13'], ['word' => 'CHECKOUT', 'status' => 'checked_out']);
+        SyncLink::where('stay_id', $old->id)->update(['key' => 's|bv2|102|2026-12-08']);
+        $this->publish();
+        $by = $this->admin('Rita Staff');
+        $this->actingAs($by);
+        $company = Company::firstOrCreate(['name' => 'ACME LTD'], ['invoice_type' => 'individual', 'is_active' => true]);
+        $new = app(StayService::class)->create($old->room, ['guest_name' => 'NEW GUEST', 'arrival_date' => '2026-12-14', 'pax' => 2, 'rate' => 70, 'company_id' => $company->id], null);
+        $this->push();
+        $this->assertSame('LEFT YESTERDAY', $this->cell('BV2', '102', 'B'), 'the normal push does not write over someone else');
+        $this->assertSame(0, PushItem::pending()->count());
+
+        // … Send writes it over the row
+        $run = $this->send($new, $by);
+
+        $this->assertSame('ok', $run->status);
+        $this->assertStringContainsString('New Guest', $run->message);
+        $this->assertSame('New Guest', $this->cell('BV2', '102', 'B'));
+        $this->assertEquals(2, $this->cell('BV2', '102', 'D'));
+        $this->assertSame('ACME LTD', $this->cell('BV2', '102', 'E'));
+        $this->assertEquals($this->serial('2026-12-14'), $this->cell('BV2', '102', 'F'));
+        $this->assertSame('=$B$1', $this->cell('BV2', '102', 'G'), 'the previous guest\'s check-out date goes, the sheet\'s own "still here" formula comes back');
+        $this->assertEquals(70, $this->cell('BV2', '102', 'H'));
+        $this->assertSame('', $this->cell('BV2', '102', 'K'), 'the previous guest\'s typed sum is cleared, not extended');
+        $this->assertSame('', $this->cell('BV2', '102', 'L'));
+        $this->assertSame('', $this->cell('BV2', '102', 'N'));
+        $this->assertSame('CHECKIN', $this->cell('BV2', '102', 'Q'));
+        $this->assertSame(['Rita Staff'], SyncChange::where('run_id', $run->id)->pluck('user_name')->unique()->values()->all());
+
+        $this->assertNotNull(SyncLink::where('stay_id', $old->id)->first()->gone_at, 'the replaced guest is marked gone so the next read does not report a vanished row');
+        $link = SyncLink::where('stay_id', $new->id)->first();
+        $this->assertSame('s|bv2|102|2026-12-14', $link->key);
+        $this->assertNull($link->gone_at);
+        $this->assertSame('New Guest', $link->last_state['guest']);
+
+        // and what comes after is an ordinary push for a guest who is in the sheet
+        $new->update(['rate' => 75]);
+        $this->push();
+        $this->assertEquals(75, $this->cell('BV2', '102', 'H'));
+    }
+
+    public function test_send_overrides_a_cell_changed_in_the_sheet_but_never_the_sheets_formulas(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $this->api->grids['BV2'][2][7] = 90;   // someone typed a different rent in the sheet: the normal push would let the sheet win
+        $stay->update(['rate' => 100]);
+        $this->push();
+        $this->assertEquals(90, $this->cell('BV2', '101', 'H'));
+        $this->assertTrue(SyncChange::where('kind', 'push_skipped')->where('message', 'like', '%The sheet wins%')->exists());
+
+        $run = $this->send($stay);
+
+        $this->assertEquals(100, $this->cell('BV2', '101', 'H'));
+        $this->assertSame('=H3*I3', $this->cell('BV2', '101', 'J'));
+        $this->assertSame('=G3-F3+1', $this->cell('BV2', '101', 'I'));
+        $this->assertSame(['BV2!H3' => 100.0], $this->api->written(), 'only the cell that differed is written');
+        $this->assertStringContainsString('1 cell(s) updated', $run->message);
+    }
+
+    public function test_send_clears_what_was_waiting_for_the_guest_and_says_so_when_the_sheet_already_matches(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $stay->update(['rate' => 100]);
+        $this->assertSame(1, PushItem::pending()->count());
+
+        $this->send($stay);
+        $this->assertSame(0, PushItem::pending()->count(), 'the whole row covers what was queued');
+        $this->assertEquals(100, $this->cell('BV2', '101', 'H'));
+
+        $again = $this->send($stay);
+        $this->assertStringContainsString('already had these values', $again->message);
+    }
+
+    public function test_send_in_preview_writes_nothing_and_a_blocked_room_is_refused(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $blocked = $this->emptyRoom('BV2', '103', ['Q' => 'BLOCK', 'R' => 'Repairs']);
+        $this->publish();
+        $stay->update(['rate' => 100]);
+        Setting::set('sheet_push_mode', 'preview', 'sheet');
+
+        $run = $this->send($stay);
+        $this->assertSame([], $this->api->batches);
+        $this->assertStringContainsString('Preview', $run->message);
+        $this->assertSame(['push_preview'], SyncChange::where('run_id', $run->id)->pluck('kind')->unique()->values()->all());
+        $this->assertEquals(80, $this->cell('BV2', '101', 'H'));
+
+        Setting::set('sheet_push_mode', 'on', 'sheet');
+        $b = Stay::create(['room_id' => $blocked->id, 'guest_name' => 'OTHER GUEST', 'pax' => 1, 'arrival_date' => '2026-12-14', 'status' => 'in_house', 'rate' => 60]);
+        $run = $this->send($b);
+        $this->assertSame([], $this->api->batches);
+        $this->assertStringContainsString('marked BLOCK', SyncChange::where('run_id', $run->id)->value('message'));
+        $this->assertSame('BLOCK', $this->cell('BV2', '103', 'Q'));
+    }
+
+    public function test_send_does_not_start_when_sending_is_off_or_the_stay_is_cancelled_or_a_sync_is_running(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+
+        Setting::set('sheet_push_mode', 'off', 'sheet');
+        try {
+            $this->send($stay);
+            $this->fail('off');
+        } catch (SyncException $e) {
+            $this->assertStringContainsString('switched off', $e->getMessage());
+        }
+        Setting::set('sheet_push_mode', 'on', 'sheet');
+
+        $cancelled = $this->guestIn('BV2', '102', 'GONE GUEST', [], ['status' => 'cancelled']);
+        try {
+            $this->send($cancelled);
+            $this->fail('cancelled');
+        } catch (SyncException $e) {
+            $this->assertStringContainsString('cancelled', $e->getMessage());
+        }
+
+        $lock = Cache::lock('sheet-sync', 60);
+        $this->assertTrue($lock->get());
+        try {
+            $this->send($stay);
+            $this->fail('locked');
+        } catch (SyncException $e) {
+            $this->assertStringContainsString('Another sync is running', $e->getMessage());
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function test_the_send_button_is_its_own_permission_and_only_shows_while_sending_is_on_or_preview(): void
+    {
+        $stay = $this->guestIn('BV2', '101');
+        $this->publish();
+        $url = route('admin.sheet.stays.send-to-sheet', $stay);
+        $plain = $this->admin('Plain Staff', 'staff', ['sheet.view', 'sheet.status']);
+        $sender = $this->admin('Sender', 'staff', ['sheet.view', 'sheet.send_row']);
+
+        $this->act($plain)->get(route('admin.sheet.index'))->assertOk()->assertDontSee($url, false);
+        $this->act($plain)->post($url)->assertForbidden();
+        $this->act($sender)->get(route('admin.sheet.index'))->assertOk()->assertSee($url, false)->assertSee('replaces what the sheet shows for room 101', false);
+        $this->act($this->admin())->get(route('admin.sheet.index'))->assertSee($url, false);
+
+        $stay->update(['rate' => 100]);
+        $this->act($sender)->post($url)->assertRedirect()->assertSessionHas('success');
+        $this->assertEquals(100, $this->cell('BV2', '101', 'H'));
+
+        Setting::set('sheet_push_mode', 'off', 'sheet');
+        $this->act($sender)->get(route('admin.sheet.index'))->assertOk()->assertDontSee($url, false);
+        $this->act($sender)->post($url)->assertSessionHas('error');
+    }
+
+    public function test_send_now_reports_a_refused_guest_as_a_problem_not_a_success(): void
+    {
+        $room = $this->emptyRoom('BV2', '102', ['B' => 'LEFT YESTERDAY', 'Q' => 'CHECKOUT']);
+        $this->publish();
+        app(StayService::class)->create($room, ['guest_name' => 'NEW GUEST', 'arrival_date' => '2026-12-14', 'pax' => 1, 'rate' => 70], null);
+
+        $res = $this->act($this->admin())->post(route('admin.sheet-setup.data.push.run'));
+
+        $res->assertSessionHas('error');
+        $this->assertStringContainsString('Send on the guest', session('error'));
+        $this->assertSame([], $this->api->batches);
     }
 
     // ---- the two directions agree

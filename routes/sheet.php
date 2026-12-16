@@ -78,6 +78,7 @@ Route::post('/sheet/rooms/{room}/stays', [StayController::class, 'store'])->name
 Route::get('/sheet/availability', [StayController::class, 'availability'])->name('sheet.availability');
 Route::get('/sheet/guests/lookup', [StayController::class, 'guestLookup'])->name('sheet.guests.lookup');
 Route::post('/sheet/stays/{stay}/move', [StayController::class, 'move'])->name('sheet.stays.move');
+Route::post('/sheet/stays/{stay}/send-to-sheet', [PushController::class, 'sendRow'])->name('sheet.stays.send-to-sheet');
 Route::post('/sheet/stays/{stay}/people', [StayPersonController::class, 'store'])->name('sheet.stays.people.store');
 Route::put('/sheet/stays/{stay}/people/{person}', [StayPersonController::class, 'update'])->name('sheet.stays.people.update');
 Route::delete('/sheet/stays/{stay}/people/{person}', [StayPersonController::class, 'destroy'])->name('sheet.stays.people.destroy');

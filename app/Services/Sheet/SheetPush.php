@@ -55,6 +55,7 @@ class SheetPush
     private array $tabs = [];
     private ?array $tabList = null;
     private bool $tabsFresh = false;
+    private bool $single = false;   // one guest sent by hand (sendStay): reasons are never hidden as repeats
     private ?SyncRun $run = null;
 
     public function __construct(private GoogleSheetsApi $api, private WorkbookParser $parser)
@@ -120,9 +121,44 @@ class SheetPush
         }
     }
 
-    private function process(string $trigger, ?int $userId, string $mode): SyncRun
+    /**
+     * "Send" on a row of the Daily Sheet: write ONE guest's whole row to the Google Sheet now and replace what the sheet holds for that
+     * room. Unlike the outbox it does not wait for a change and skips the "the sheet wins" and "the row must be empty" checks, because a
+     * person asked for exactly this. It still never overwrites the sheet's own formulas (days, total, amount due, status), a BLOCKed
+     * room, or a column that is switched off. In Preview mode it only lists what would be written.
+     *
+     * @throws SyncException when it cannot start
+     */
+    public function sendStay(Stay $stay, ?int $userId = null): SyncRun
+    {
+        if (!GoogleSheetFetcher::enabled()) {
+            throw new SyncException(GoogleSheetFetcher::DISABLED);
+        }
+        $mode = PushQueue::mode();
+        if ($mode === 'off') {
+            throw new SyncException('Sending to the Google Sheet is switched off. Switch it on under Client Sheet → Excel data → Send changes to the Google Sheet.');
+        }
+        if (!self::ready()) {
+            throw new SyncException('Choose the Google Sheet and set up the service account key first (Client Sheet → Excel data).');
+        }
+        if ($stay->status === 'cancelled') {
+            throw new SyncException('A cancelled stay is not in the sheet, so there is nothing to send.');
+        }
+        $lock = Cache::lock('sheet-sync', 900);   // the same lock as the pull and the outbox; a running sync is not cut short for one row
+        if (!$lock->get()) {
+            throw new SyncException('Another sync is running. Try again in a minute.');
+        }
+        try {
+            return $this->process('manual', $userId, $mode, $stay);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function process(string $trigger, ?int $userId, string $mode, ?Stay $only = null): SyncRun
     {
         $this->cells = $this->entries = $this->notes = $this->after = $this->done = $this->tabs = [];
+        $this->single = $only !== null;
         $this->tabList = null;
         $this->tabsFresh = false;
         $this->counts = ['pushed' => 0, 'previewed' => 0, 'skipped' => 0, 'guests' => 0];
@@ -136,14 +172,20 @@ class SheetPush
             if (!$id) {
                 throw new SyncException('No Google Sheet has been chosen yet.');
             }
-            $items = PushItem::pending()->orderBy('id')->get();
-            $fresh = $items->filter(fn ($i) => $i->queued_at->gt(now()->subDays(self::EXPIRE_DAYS)));
-            foreach ($items->diffKeys($fresh) as $old) {
-                $this->done[] = $old->id;
-                $this->notes[] = ['stay_id' => $old->stay_id, 'message' => 'A change waited more than ' . self::EXPIRE_DAYS . ' days to be sent (the Google Sheet could not be updated), so it was dropped.', 'user_id' => $old->user_id, 'user_name' => $old->user_name, 'field' => $old->field];
-            }
-            foreach ($fresh->groupBy('stay_id') as $stayId => $group) {
-                $this->planStay((int) $stayId, $group, $id);
+            if ($only) {
+                // the whole row is sent, so whatever was waiting for this guest is covered by it
+                $this->done = PushItem::pending()->where('stay_id', $only->id)->pluck('id')->all();
+                $this->forceStay($only, $id, $userId);
+            } else {
+                $items = PushItem::pending()->orderBy('id')->get();
+                $fresh = $items->filter(fn ($i) => $i->queued_at->gt(now()->subDays(self::EXPIRE_DAYS)));
+                foreach ($items->diffKeys($fresh) as $old) {
+                    $this->done[] = $old->id;
+                    $this->notes[] = ['stay_id' => $old->stay_id, 'message' => 'A change waited more than ' . self::EXPIRE_DAYS . ' days to be sent (the Google Sheet could not be updated), so it was dropped.', 'user_id' => $old->user_id, 'user_name' => $old->user_name, 'field' => $old->field];
+                }
+                foreach ($fresh->groupBy('stay_id') as $stayId => $group) {
+                    $this->planStay((int) $stayId, $group, $id);
+                }
             }
 
             if ($mode === 'on' && $this->cells) {
@@ -161,7 +203,9 @@ class SheetPush
             });
             $mode === 'on' && $this->cells && $this->rememberWrite($id);
 
-            $run->update(['status' => 'ok', 'finished_at' => now(), 'counts' => $this->counts, 'message' => $this->summary($mode)]);
+            $message = $this->summary($mode);
+            $only && ($message = $only->displayName() . ' · room ' . $only->room->number . ' — ' . $message);
+            $run->update(['status' => 'ok', 'finished_at' => now(), 'counts' => $this->counts, 'message' => $message]);
             Setting::set('sheet_push_error', '', 'sheet');
             Setting::set('sheet_push_last_at', now()->toDateTimeString(), 'sheet');
             Setting::set('sheet_push_retry_after', '', 'sheet');
@@ -509,6 +553,117 @@ class SheetPush
         });
     }
 
+    // ---- one guest sent by hand: the whole row, replacing what the sheet holds for the room
+
+    private function forceStay(Stay $stay, string $sheetId, ?int $userId): void
+    {
+        $stay = Stay::with(['room.building', 'company', 'charges', 'allocations.payment'])->findOrFail($stay->id);
+        $room = $stay->room;
+        $b = $room->building;
+        $user = $userId ? \App\Models\User::find($userId) : null;
+        // PushRow / note() read who did it from the items: one stand-in item (never saved) carries the person who pressed Send
+        $who = collect([(new PushItem)->forceFill(['user_id' => $user?->id, 'user_name' => $user ? mb_substr((string) $user->name, 0, 120) : null, 'field' => 'send'])]);
+        $ctx = ['building' => $b->name, 'room' => $room->number, 'room_id' => $room->id, 'stay_id' => $stay->id, 'guest' => $stay->guest_name];
+
+        $tab = $this->tab($sheetId, $b);
+        if (!$tab) {
+            $this->note($ctx + ['message' => "There is no tab called “{$b->code}” in the Google Sheet, so nothing was sent for room {$room->number}."], $who);
+
+            return;
+        }
+        $row = $tab->findRoom($room->number);
+        if ($row === null) {
+            $this->note($ctx + ['message' => "Room {$room->number} was not found on tab “{$tab->title}” of the Google Sheet."], $who);
+
+            return;
+        }
+        $this->forceRow(new PushRow($stay, $tab, $row, $ctx, $who, self::enabledColumns()));
+    }
+
+    /** Every switched-on column of the guest into the room's row; only cells that differ are written, and formula cells of the sheet are never touched. */
+    private function forceRow(PushRow $r): void
+    {
+        $stay = $r->stay;
+        $tab = $r->tab;
+        $row = $r->row;
+        $skip = fn (string $field, string $why) => $this->note($r->ctx + ['field' => $field, 'message' => $why], $r->items);
+        if (!$r->enabled('name') || !$r->enabled('arrival')) {
+            $skip('Guest', 'A guest is only sent to the sheet when "Guest name" and "Date from" are both switched on in the Google Sheet settings.');
+
+            return;
+        }
+        if (strtoupper($this->norm($tab->text($row, 'Q'))) === 'BLOCK') {
+            $skip('Rooms status', "Room {$stay->room->number} is marked BLOCK in the sheet, so {$stay->guest_name} was not written there. Remove the block in the sheet first.");
+
+            return;
+        }
+        $f = fn (string $col) => $tab->raw($row, $col);
+
+        $name = $this->norm($stay->displayName());
+        $now = PersonName::slug($tab->text($row, 'B'));
+        if ($tab->isFormula($f('B')) || ($now !== PersonName::slug($name) && $now !== PersonName::slug($stay->guest_name))) {
+            $r->put('B', 'string', $name, 'guest', $this->show($f('B')), $name);
+        }
+        if ($r->enabled('pax')) {
+            $cur = $tab->num($row, 'D');
+            ($cur === null || (int) $cur !== (int) $stay->pax) && $r->put('D', 'number', (int) $stay->pax, 'pax', $this->show($f('D')), (string) (int) $stay->pax);
+        }
+        if ($r->enabled('company')) {
+            $co = $stay->company?->name ?? 'INDIVIDUAL';
+            ($tab->isFormula($f('E')) || $this->companyKey($tab->text($row, 'E')) !== $this->companyKey($co)) && $r->put('E', 'string', $co, 'company', $this->show($f('E')), $co);
+        }
+        $from = $tab->date($row, 'F');
+        if (!$from || !$from->isSameDay($stay->arrival_date)) {
+            $r->put('F', 'number', SheetTab::dateToSerial($stay->arrival_date), 'arrival', $this->show($f('F')), $stay->arrival_date->format('d/m/Y'));
+        }
+        if ($r->enabled('departure')) {
+            $curG = $f('G');
+            if ($stay->status === 'checked_out' && $stay->checked_out_on) {
+                $to = $tab->date($row, 'G');
+                if (!$to || !$to->isSameDay($stay->checked_out_on) || $tab->isFormula($curG)) {
+                    $r->put('G', 'number', SheetTab::dateToSerial($stay->checked_out_on), 'departure', $this->show($curG), $stay->checked_out_on->format('d/m/Y'));
+                }
+            } elseif ($stay->status === 'in_house') {
+                str_replace(' ', '', strtoupper((string) $curG)) !== '=$B$1' && $r->put('G', 'formula', '=$B$1', 'departure', $this->show($curG), '=$B$1');
+            } elseif (!$tab->isEmpty($row, 'G')) {   // not arrived yet: the previous guest's date must not stay behind
+                $r->put('G', 'blank', '', 'departure', $this->show($curG), '');
+            }
+        }
+        if ($r->enabled('rate')) {
+            $cur = $tab->num($row, 'H');
+            ($cur === null || abs($cur - (float) $stay->rate) >= 0.005) && $r->put('H', 'number', round((float) $stay->rate, 2), 'rate', $this->show($f('H')), $this->n((float) $stay->rate));
+        }
+        $this->money($r, null, true, null, $skip, true);
+        if ($r->enabled('status')) {
+            $word = $this->wordFor($stay);
+            if ($word === null) {
+                $skip('Rooms status', '“' . (Status::byId($stay->status_id ? (int) $stay->status_id : null)?->name ?? '') . '” is not one of the sheet\'s room statuses, so it was not sent.');
+            } elseif (strtoupper($this->norm($tab->text($row, 'Q'))) !== $word) {
+                $r->put('Q', 'string', $word, 'status', $this->show($f('Q')), $word);
+            }
+        }
+        $this->computed($r, true);
+
+        $key = $this->stayKey($tab->title, $stay->room->number, $stay->arrival_date);
+        $link = function () use ($r, $key, $stay) {
+            // whoever the sheet showed in this room before is replaced: mark them gone so the next read does not report a vanished row
+            SyncLink::where('kind', 'stay')->where('stay_id', '!=', $stay->id)->whereNull('gone_at')
+                ->where('key', 'like', 's|' . mb_strtolower($r->tab->title) . '|' . mb_strtolower($stay->room->number) . '|%')->update(['gone_at' => now()]);
+            $own = SyncLink::where('kind', 'stay')->where('stay_id', $stay->id)->orderByDesc('id')->first();
+            $data = ['kind' => 'stay', 'stay_id' => $stay->id, 'room_id' => $stay->room_id, 'last_state' => $this->snapshot($r), 'row_hash' => null, 'last_seen_at' => now(), 'gone_at' => null];
+            if ($own && ($own->key === $key || !SyncLink::where('key', $key)->where('id', '!=', $own->id)->exists())) {
+                $own->update($data + ['key' => $key]);
+            } else {
+                SyncLink::updateOrCreate(['key' => $key], $data);
+            }
+        };
+        if ($r->writes) {
+            $this->commit($r, $link);
+        } else {
+            $this->after[] = $link;   // nothing to change: the link is still set, so later edits are sent as usual
+        }
+    }
+
     // ---- a guest that is already in the sheet
 
     private function existingRow(PushRow $r, SyncLink $link): void
@@ -676,7 +831,7 @@ class SheetPush
     }
 
     /** RESTO / LAUNDRY / OTHER / PAYMENT. $new = a brand new row: empty cells are written too, and leftovers cleared. */
-    private function money(PushRow $r, ?array $st, bool $new, ?callable $conflict = null, ?callable $skip = null): void
+    private function money(PushRow $r, ?array $st, bool $new, ?callable $conflict = null, ?callable $skip = null, bool $replace = false): void
     {
         $stay = $r->stay;
         $tab = $r->tab;
@@ -696,7 +851,7 @@ class SheetPush
             $raw = $tab->raw($row, $col);
             $cur = $tab->num($row, $col);
             if ($cur === null) {
-                !$new && $skip && $skip($label, "{$tab->label($row, $col)} holds a formula the system cannot extend (" . $this->show($raw) . '), so it was not changed.');
+                ($replace || !$new) && $skip && $skip($label, "{$tab->label($row, $col)} holds a formula the system cannot " . ($replace ? 'replace' : 'extend') . ' (' . $this->show($raw) . '), so it was not changed.');
                 continue;
             }
             if (abs($cur - $want) < 0.005) {
@@ -708,7 +863,7 @@ class SheetPush
             }
             if ($want < 0.005) {
                 $r->put($col, 'blank', null, $kind, $this->show($raw), '');
-            } elseif (SheetTab::isSimpleSum($raw)) {   // a typed sum such as =46+32+20: keep it and add the difference
+            } elseif (!$replace && SheetTab::isSimpleSum($raw)) {   // a typed sum such as =46+32+20: keep it and add the difference (a replaced row starts afresh)
                 $delta = round($want - $cur, 2);
                 $extended = $raw . ($delta >= 0 ? '+' : '-') . $this->n(abs($delta));
                 $r->put($col, 'formula', $extended, $kind, $this->show($raw), $extended);
@@ -790,7 +945,7 @@ class SheetPush
             $rows[] = $e + ['kind' => $mode === 'on' ? 'pushed' : 'push_preview'];
         }
         foreach ($this->notes as $n) {
-            $dupe = SyncChange::where('direction', 'push')->where('kind', 'push_skipped')->where('stay_id', $n['stay_id'] ?? 0)->where('message', mb_substr((string) ($n['message'] ?? ''), 0, 255))->where('occurred_at', '>', now()->subHour())->exists();
+            $dupe = !$this->single && SyncChange::where('direction', 'push')->where('kind', 'push_skipped')->where('stay_id', $n['stay_id'] ?? 0)->where('message', mb_substr((string) ($n['message'] ?? ''), 0, 255))->where('occurred_at', '>', now()->subHour())->exists();
             if ($dupe) {
                 continue;
             }

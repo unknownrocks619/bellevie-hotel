@@ -55,6 +55,7 @@ class Permissions
             'sync'           => ['label' => 'Use the Sync icon',         'hint' => 'Show the Sync icon beside the date. Pressing it re-reads the Google Sheet right now and ends any sync that is stuck. Without this the icon is not shown.'],
             'edit_company'   => ['label' => 'Change or remove a guest\'s company', 'hint' => 'In Edit stay details, change a stay\'s company or set it back to Individual. Without this, staff can still add a company to a guest who has none, but cannot change or clear one that is already set. Edit (above) is still needed to open the form.'],
             'edit_checkout'  => ['label' => 'Edit checked-out guest details', 'hint' => 'On a room\'s History page, correct a guest who has already left: check-in date, check-out date, number of days and total. Days follow the dates; a new total changes the daily rate, so dates, days, rate and total always agree. Not possible once the stay is on an invoice.'],
+            'send_row'       => ['label' => 'Send a guest to the Google Sheet', 'hint' => 'The Send button on a guest\'s row: writes that guest\'s whole row to the Google Sheet right now and REPLACES what the sheet shows for that room (the sheet\'s own formulas and blocked rooms are never touched). Only shown while sending is Preview or On. Without this the button is not shown.'],
             'sync_warnings'  => ['label' => 'See removed-row warnings',  'hint' => 'The amber warning on the sheet (and the Dashboard attention list) about guests whose row was removed from the Google Sheet without check-out information. Without this it is not shown. Its Moved button needs "Move a guest to another room" and Dealt with needs "Change room status".'],
         ],
         'sheet_companies' => [
@@ -287,6 +288,7 @@ class Permissions
         'admin.sheet.stays.people.destroy'     => 'edit',
         'admin.sheet.stays.move'               => 'move',      // move a guest to another room (reason required)
         'admin.sheet.stays.checkout-details'   => 'edit_checkout', // Room history: correct dates / days / total of a guest who has left
+        'admin.sheet.stays.send-to-sheet'      => 'send_row',  // Daily Sheet: Send one guest's row to the Google Sheet (replaces the room's row)
         'admin.sheet.sync-warnings.rooms'      => 'move',      // "Moved" on a removed-row warning
         'admin.sheet.sync-warnings.moved'      => 'move',
         'admin.sheet.sync'                     => 'sync',      // Daily Sheet: the Sync icon (module sheet, extra "sync")
