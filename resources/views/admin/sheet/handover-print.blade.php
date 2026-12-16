@@ -10,6 +10,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 <title>Hand over — {{ $handover->building_label }} — {{ $when->format('d/m/Y H:i') }}</title>
 <style>
     * { box-sizing:border-box; }
@@ -36,9 +37,9 @@
     }
 </style>
 </head>
-<body @if($autoprint) data-autoprint="1" @endif>
+<body @if($autoprint) data-autoprint="1" @else data-reprint="{{ route('admin.sheet.handover.reprint', $handover) }}" @endif>
 @include('partials.protect', ['printable' => true])
-<div class="toolbar"><button type="button" onclick="window.print()">Print / save as PDF</button>@unless($autoprint)<span class="note">This is the list as it was recorded on {{ $when->format('d/m/Y H:i') }}. Printing it again does not record anything new.</span>@endunless</div>
+<div class="toolbar"><button type="button" onclick="window.print()">Print / save as PDF</button>@unless($autoprint)<span class="note">This is the list as it was recorded on {{ $when->format('d/m/Y H:i') }}. Printing it again is recorded in History as a reprint; the name below stays the one of who first printed it.</span>@endunless</div>
 <div class="sheet">
     <div class="hotel">{{ $hotel }}</div>
     <h1>HAND OVER LIST</h1>
@@ -80,13 +81,26 @@
         </table>
     @endif
 
-    {{-- the end of the page: the totals again, then who handed over; kept together so the signature never sits alone on a page of its own --}}
+    {{-- the end of the page: the totals again, then who printed it and who verified it; kept together so the signature never sits alone on a page of its own --}}
     <div class="sign">
         <div class="sum">Total occupied rooms: <b>{{ $grand['rooms'] }}</b> · Pax: <b>{{ $grand['pax'] }}</b>@if($grand['others']) · Also listed, not in the house: <b>{{ $grand['others'] }}</b> ({{ $grand['others_pax'] }} pax)@endif</div>
-        <div class="line">Name: {{ $handover->user_name }}</div>
+        <div class="line">Printed By: {{ $handover->user_name }}</div>
+        <div class="line">Verified By: <span class="blank"></span></div>
         <div class="line">Signature: <span class="blank"></span></div>
     </div>
 </div>
+@unless($autoprint)
+<script>
+    // the saved page opened on its own (View, Open the page): every print of it, by the button above or Ctrl+P, is kept in History as "Reprinted"
+    (function () {
+        var url = document.body.dataset.reprint, tok = document.querySelector('meta[name="csrf-token"]').content, last = 0;
+        window.addEventListener('beforeprint', function () {
+            var now = Date.now(); if (now - last < 3000) return; last = now;   // one print, one entry, even if the browser fires the event twice
+            fetch(url, { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'X-CSRF-TOKEN': tok, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+        });
+    })();
+</script>
+@endunless
 @if($autoprint)
 <script>
     // opened by Print in the Hand over dialog: the hand-over is already recorded, so open the print dialog as soon as the page is ready

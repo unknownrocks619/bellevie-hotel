@@ -92,6 +92,15 @@ class HandoverController extends Controller
         ]);
     }
 
+    /**
+     * The saved page was printed again (its Print button, or Ctrl+P): nothing is saved, History gets "Reprinted handover ..." for the person
+     * who did it (the middleware reads the hand-over from the route). The page that Print in the dialog just recorded does not call this.
+     */
+    public function reprint(Handover $handover): JsonResponse
+    {
+        return response()->json(['ok' => true]);
+    }
+
     /** The last hand-overs, newest first (the "Past hand-overs" list in the dialog). */
     public function history(): JsonResponse
     {

@@ -16,6 +16,7 @@
     'currency'  => \App\Models\Setting::get('currency_symbol', '$'),
     'payHidden' => ['_stay' => '', '_back' => request()->getRequestUri()],
     'payExtra'  => 'admin.sheet._pay-invoice',
+    'payTop'    => 'admin.sheet._quickpay-pick',   // Quick Pay: pick the room first (shown only when opened from the Quick Pay button)
 ])
 <script>
 document.addEventListener('DOMContentLoaded', function () {

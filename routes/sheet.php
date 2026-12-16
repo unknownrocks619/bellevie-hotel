@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\Sheet\CompanyStatementController;
 use App\Http\Controllers\Admin\Sheet\DataController;
 use App\Http\Controllers\Admin\Sheet\LedgerController;
 use App\Http\Controllers\Admin\Sheet\PushController;
+use App\Http\Controllers\Admin\Sheet\QuickPayController;
 use App\Http\Controllers\Admin\Sheet\SheetController;
 use App\Http\Controllers\Admin\Sheet\SheetViewController;
 use App\Http\Controllers\Admin\Sheet\StatusController;
@@ -73,9 +74,12 @@ Route::get('/sheet/pulse', [SheetController::class, 'pulse'])->name('sheet.pulse
 Route::post('/sheet/sync', [SyncController::class, 'run'])->name('sheet.sync'); // the Sync icon beside the date
 Route::post('/sheet/preferences', [SheetViewController::class, 'preferences'])->name('sheet.preferences.update');
 // Hand over: the guests in the house to tick and print (permission sheet.handover); a print is recorded before the print dialog opens
+// Quick Pay: the rooms that owe something, for the room picker on top of the Record payment dialog (permission sheet.payments)
+Route::get('/sheet/quick-pay', [QuickPayController::class, 'list'])->name('sheet.quickpay.list');
 Route::get('/sheet/hand-over', [HandoverController::class, 'list'])->name('sheet.handover.list');
 Route::get('/sheet/hand-over/history', [HandoverController::class, 'history'])->name('sheet.handover.history');
 Route::post('/sheet/hand-over', [HandoverController::class, 'store'])->name('sheet.handover.store');
+Route::post('/sheet/hand-over/{handover}/reprint', [HandoverController::class, 'reprint'])->whereNumber('handover')->name('sheet.handover.reprint');
 Route::get('/sheet/hand-over/{handover}', [HandoverController::class, 'show'])->whereNumber('handover')->name('sheet.handover.show');
 Route::get('/sheet/rooms/{room}/history', [RoomHistoryController::class, 'show'])->name('sheet.rooms.history');
 Route::get('/sheet/rooms/{room}/history.csv', [RoomHistoryController::class, 'csv'])->name('sheet.rooms.history.csv');

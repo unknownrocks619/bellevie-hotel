@@ -5,6 +5,7 @@
     ("the proforma" / "the invoice") are given instead of $booking.
     Client Sheet: the same dialog is configured from the page (form event "pm:configure": action, ref, balance, what, cap) and may carry
     an extra block after the date row ($payExtra = view name, e.g. admin.sheet._pay-spread).
+    $payTop (view name, optional): a block above everything else in the dialog (Daily Sheet → Quick Pay room picker).
 --}}
 @php
     use App\Models\BookingPayment;
@@ -26,6 +27,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body pm">
+                @isset($payTop)@include($payTop)@endisset
                 <div class="pm-head first"><span class="pm-head-i"><i class="bi bi-wallet2"></i></span><div><div class="pm-head-t">How was it paid?</div></div></div>
                 <div class="pm-methods" role="radiogroup" aria-label="Payment method">
                     @foreach(BookingPayment::METHODS as $k => $m)

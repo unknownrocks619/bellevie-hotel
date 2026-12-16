@@ -320,6 +320,8 @@ class Permissions
         'admin.sheet.views.destroy'         => 'view',
         'admin.sheet.preferences.update'    => 'view',
         'admin.sheet.pulse'                 => 'view',   // the open Daily Sheet asks "did the Google Sheet sync change anything?"
+        'admin.sheet.quickpay.list'         => 'payments',  // Quick Pay: which rooms owe something (the payment itself is admin.sheet.payments.store)
+        'admin.sheet.handover.reprint'      => 'handover',
         'admin.sheet.handover.list'         => 'handover', // Hand over: the list, Print (records it), a past hand-over's page and the list of past ones
         'admin.sheet.handover.store'        => 'handover',
         'admin.sheet.handover.show'         => 'handover',

@@ -101,6 +101,8 @@ class HandoverTest extends TestCase
 
         $h = $this->makeHandover($this->boss());
         $this->act($u)->get(route('admin.sheet.handover.show', $h))->assertForbidden();
+        $this->act($u)->postJson(route('admin.sheet.handover.reprint', $h))->assertForbidden();
+        $this->assertSame(0, ActivityLog::where('route', 'admin.sheet.handover.reprint')->count());
     }
 
     public function test_with_the_permission_the_button_sits_next_to_new_check_in_and_the_list_opens(): void
@@ -323,6 +325,44 @@ class HandoverTest extends TestCase
         $this->assertStringNotContainsString('Zunguluka', json_encode($log->changes), 'the guest list lives in the hand-over record, not in every history row');
     }
 
+    public function test_printing_a_saved_hand_over_again_is_recorded_in_history_as_a_reprint(): void
+    {
+        [$a, $b] = $this->house();
+        $first = $this->user(['sheet.view', 'sheet.handover'], 'staff', 'Amina Okello');
+        $second = $this->user(['sheet.view', 'sheet.handover'], 'staff', 'Balchandra');
+        $this->act($first)->postJson(route('admin.sheet.handover.store'), ['building' => $this->b1->id, 'stays' => [$a->id, $b->id]])->assertOk();
+        $h = Handover::latest('id')->firstOrFail();
+
+        $this->act($second)->postJson(route('admin.sheet.handover.reprint', $h))->assertOk();
+        $this->act($second)->postJson(route('admin.sheet.handover.reprint', $h))->assertOk();
+
+        $logs = ActivityLog::where('route', 'admin.sheet.handover.reprint')->orderBy('id')->get();
+        $this->assertCount(2, $logs, 'every print is kept, not only the first');
+        $this->assertSame('sheet', $logs[0]->module);
+        $this->assertSame($second->id, $logs[0]->user_id, 'the person who printed it again, not the one who first printed it');
+        $this->assertSame('Balchandra', $logs[0]->user_name);
+        $this->assertStringStartsWith('Reprinted handover', $logs[0]->description);
+        $this->assertStringContainsString('Building One, 2 rooms, 3 pax', $logs[0]->description);
+        $this->assertSame(Handover::class, $logs[0]->subject_type);
+        $this->assertSame($h->id, (int) $logs[0]->subject_id);
+        $this->assertSame(1, Handover::count(), 'a reprint is not a new hand-over');
+        $this->assertSame('Amina Okello', $h->fresh()->user_name, 'the saved page keeps the name of who first printed it');
+    }
+
+    public function test_the_saved_page_records_a_reprint_when_printed_but_the_page_that_was_just_recorded_does_not(): void
+    {
+        [$a] = $this->house();
+        $this->act($this->boss())->postJson(route('admin.sheet.handover.store'), ['building' => 'all', 'stays' => [$a->id]])->assertOk();
+        $h = Handover::latest('id')->firstOrFail();
+        $url = route('admin.sheet.handover.reprint', $h);
+
+        $opened = $this->act($this->boss())->get(route('admin.sheet.handover.show', $h))->assertOk();
+        $opened->assertSee($url, false)->assertSee('name="csrf-token"', false);
+        $this->assertStringContainsString('Printing it again is recorded in History', $opened->getContent());
+
+        $this->act($this->boss())->get(route('admin.sheet.handover.show', ['handover' => $h, 'print' => 1]))->assertOk()->assertDontSee($url, false);
+    }
+
     // ---------------------------------------------------------------- the printed page
 
     public function test_the_print_page_shows_the_list_totals_filter_time_name_and_signature(): void
@@ -334,13 +374,15 @@ class HandoverTest extends TestCase
 
         $html = $this->act($u)->get(route('admin.sheet.handover.show', $h) . '?print=1')->assertOk()->getContent();
 
-        foreach (['Building One', 'Building Two', 'Mr Mike Zunguluka', 'Mrs Joelle Tshimbalanga', '24/11/2026', 'R.NO.', 'CLIENT NAME', 'OCC', 'NO. OF PAX', 'DATE FROM', 'TOTAL OCCUPIED ROOMS', 'All buildings', '16/12/2026 18:30', 'Name: Amina Okello', 'Signature:'] as $needle) {
+        foreach (['Building One', 'Building Two', 'Mr Mike Zunguluka', 'Mrs Joelle Tshimbalanga', '24/11/2026', 'R.NO.', 'CLIENT NAME', 'OCC', 'NO. OF PAX', 'DATE FROM', 'TOTAL OCCUPIED ROOMS', 'All buildings', '16/12/2026 18:30', 'Printed By: Amina Okello', 'Verified By:', 'Signature:'] as $needle) {
             $this->assertStringContainsString($needle, $html, $needle);
         }
         $this->assertStringContainsString('data-autoprint="1"', $html, 'print=1 opens the print dialog');
         $this->assertStringContainsString('@media print', $html);
-        $this->assertLessThan(strpos($html, 'Signature:'), strpos($html, 'Name: Amina Okello'));
-        $this->assertGreaterThan(strpos($html, 'TOTAL OCCUPIED ROOMS'), strpos($html, 'Name: Amina Okello'), 'the name and signature close the page');
+        $this->assertLessThan(strpos($html, 'Verified By:'), strpos($html, 'Printed By: Amina Okello'), 'printed by, then verified by');
+        $this->assertLessThan(strpos($html, 'Signature:'), strpos($html, 'Verified By:'), 'then the signature');
+        $this->assertGreaterThan(strpos($html, 'TOTAL OCCUPIED ROOMS'), strpos($html, 'Printed By: Amina Okello'), 'the sign-off closes the page');
+        $this->assertStringNotContainsString('Name:', $html);
 
         $this->assertStringNotContainsString('data-autoprint="1"', $this->act($u)->get(route('admin.sheet.handover.show', $h))->getContent(), 'opening a past hand-over does not print by itself');
     }
