@@ -44,6 +44,8 @@ class Stay extends Model
             'arrival_date'      => 'date',
             'planned_departure' => 'date',
             'checked_out_on'    => 'date',
+            'checked_out_at'    => 'datetime',
+            'late_checkout'     => 'boolean',
             'rate'              => 'decimal:2',
         ];
     }
@@ -140,17 +142,53 @@ class Stay extends Model
         return in_array($this->status, ['reserved', 'in_house'], true);
     }
 
-    /** Last day the guest is counted on, as of a day: the check-out day once left, otherwise the day looked at. */
+    /**
+     * Hotel counting for a guest who has left: the day they check out is not a day of the stay, so 15/12 to 16/12 is 1 day, and a
+     * same-day stay is 1. Only the "arrival day and as-of day both count" mode needs this; the nights mode already works that way.
+     * A guest who is still in the house keeps counting today as before.
+     */
+    public function countsNights(): bool
+    {
+        return self::inclusiveDays() && $this->status === 'checked_out' && $this->checked_out_on !== null;
+    }
+
+    /** Days (or nights) of a stay from arrival to a check-out date, the way a guest who has left is billed. */
+    public static function daysBetween(Carbon $arrival, Carbon $out): int
+    {
+        $n = (int) $arrival->copy()->startOfDay()->diffInDays($out->copy()->startOfDay());
+
+        return self::inclusiveDays() ? max(1, $n) : $n;
+    }
+
+    /** SQL for the last day a checked-out stay is counted on (mirrors countedUntil() for the raw queries). Null while the guest is in. */
+    public static function sqlLastDay(string $out = 'checked_out_on', string $arrival = 'arrival_date'): string
+    {
+        return self::inclusiveDays() ? "GREATEST({$arrival}, DATE_SUB({$out}, INTERVAL 1 DAY))" : $out;
+    }
+
+    /** The date the stay runs to as of a day: the check-out day once left, otherwise the day looked at (what screens show after the arrow). */
     public function countedUntil(Carbon $asOf): Carbon
     {
         return ($this->checked_out_on && $this->checked_out_on->lt($asOf) ? $this->checked_out_on : $asOf)->copy()->startOfDay();
     }
 
-    /** Days (or nights) billed as of a day. Their sheet counts both the arrival day and the day looked at. */
+    /** The last day that is billed as of a day: the same as countedUntil(), except that a guest who has left stops at their last night. */
+    public function lastBilledDay(Carbon $asOf): Carbon
+    {
+        $to = $this->countedUntil($asOf);
+        $from = $this->arrival_date->copy()->startOfDay();
+        if (!$this->countsNights() || !$this->checked_out_on->copy()->startOfDay()->lte($asOf->copy()->startOfDay()) || $to->lt($from)) {
+            return $to;
+        }
+
+        return $to->copy()->subDay()->max($from)->copy();
+    }
+
+    /** Days (or nights) billed as of a day. Their sheet counts both the arrival day and the day looked at; the check-out day of a guest who has left is not a day. */
     public function days(Carbon $asOf): int
     {
         $from = $this->arrival_date->copy()->startOfDay();
-        $to = $this->countedUntil($asOf);
+        $to = $this->lastBilledDay($asOf);
         if ($this->status === 'cancelled' || $to->lt($from) || ($this->status === 'reserved' && $from->gt($asOf))) {
             return 0;
         }
@@ -202,6 +240,21 @@ class Stay extends Model
             'due'     => $due,
             'pay'     => $due > 0.004 ? 'due' : ($due < -0.004 ? 'credit' : 'paid'),
         ];
+    }
+
+    /**
+     * What the figures will be once the guest has checked out on a day (nothing is saved). A guest who leaves is billed by nights, so
+     * this can be lower than figures() of a guest still in the house: use it for "still due on check-out" messages.
+     */
+    public function figuresIfLeftOn(Carbon $on): array
+    {
+        if ($this->status !== 'in_house') {
+            return $this->figures($on);
+        }
+        $left = clone $this;
+        $left->forceFill(['status' => 'checked_out', 'checked_out_on' => $on->copy()->startOfDay()]);
+
+        return $left->figures($on);
     }
 
     /** Row state for a day (CHECKIN / CONTINUE / CHECKOUT on their sheet, plus the cases they had to spot by eye). */

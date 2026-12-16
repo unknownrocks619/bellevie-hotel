@@ -222,7 +222,8 @@ class SheetService
         }
         $key = match ($row['state']) {
             'checkin', 'expected' => 'checkin',
-            'departing', 'checkout' => 'checkout',
+            'checkout' => $stay->late_checkout ? 'latecheckout' : 'checkout',   // a late check-out is a check-out that happened after the hotel's check-out time
+            'departing' => 'checkout',
             'noshow' => 'notarrived',
             'overdue' => 'overdue',
             default => null,
@@ -246,7 +247,7 @@ class SheetService
     {
         $s = $row['stay'];
         $now = $this->roomStatus($row);
-        $due = $row['fig']['due'];
+        $due = $s->status === 'in_house' ? $s->figuresIfLeftOn(today())['due'] : $row['fig']['due'];   // what is still due once they have left (nights)
         $cur = \App\Models\Setting::get('currency_symbol', '$');
         $items = [];
         foreach (Status::pickable() as $st) {
@@ -257,14 +258,16 @@ class SheetService
             } elseif ($st->key === 'continue') {
                 $hint = $s->status === 'checked_out' ? 'Undo the check-out: the guest is still here' : 'The guest is staying on';
                 if ($s->status === 'reserved') { $state = 'off'; $why = 'Not arrived yet'; }
-            } elseif ($st->key === 'checkout') {
-                $hint = 'The guest leaves and the stay is closed';
+            } elseif (in_array($st->key, ['checkout', 'latecheckout'], true)) {
+                $hint = $st->key === 'latecheckout' ? 'The guest leaves after the check-out time; the room is freed like any check-out' : 'The guest leaves and the stay is closed';
                 if ($s->status === 'reserved') { $state = 'off'; $why = 'Not arrived yet'; }
                 if ($s->status === 'in_house' && $due > 0.004) { $confirm = "Check out {$s->guest_name}? {$cur}" . number_format($due, 2) . ' is still due.'; }
             } elseif ($s->status === 'checked_out') {
                 $state = 'off'; $why = 'Already left';
             }
-            if ($st->id === $now->id || ($st->key === 'checkout' && $s->status === 'checked_out' && $now->key === 'checkout')) {
+            // A guest who leaves today only has CHECKOUT as the label the sheet works out; they are not checked out, so it can still be picked.
+            $leaving = $s->status === 'in_house' && in_array($st->key, ['checkout', 'latecheckout'], true);
+            if (!$leaving && ($st->id === $now->id || ($s->status === 'checked_out' && in_array($st->key, ['checkout', 'latecheckout'], true) && $st->key === $now->key))) {
                 $state = 'current';
             }
             $items[] = ['id' => $st->id, 'name' => $st->name, 'color' => $st->color, 'hint' => $hint, 'state' => $state, 'why' => $why, 'confirm' => $confirm, 'act' => 'post'];

@@ -151,7 +151,7 @@ class DayCloseTest extends TestCase
 
     public function test_guests_who_left_long_ago_still_count_in_the_balance_without_breaking_the_roll_forward(): void
     {
-        $old = $this->stay($this->room('101'), ['arrival_date' => '2026-09-01', 'status' => 'checked_out', 'checked_out_on' => '2026-09-03']);   // 3 days, 300, nothing paid
+        $old = $this->stay($this->room('101'), ['arrival_date' => '2026-09-01', 'status' => 'checked_out', 'checked_out_on' => '2026-09-04']);   // 3 days (nights 1, 2 and 3 Sep), 300, nothing paid
         $this->pay($old, 100, '2026-09-03');
         $this->stay($this->room('102'));
 
@@ -166,7 +166,7 @@ class DayCloseTest extends TestCase
 
     public function test_a_payment_on_an_old_guest_is_still_collected_that_day(): void
     {
-        $old = $this->stay($this->room('101'), ['arrival_date' => '2026-09-01', 'status' => 'checked_out', 'checked_out_on' => '2026-09-03']);
+        $old = $this->stay($this->room('101'), ['arrival_date' => '2026-09-01', 'status' => 'checked_out', 'checked_out_on' => '2026-09-04']);   // 3 days, 300
         $one = $this->closer()->close($this->d('2026-12-13'));
         $this->assertEquals(300.0, (float) $one->closing_due);
 

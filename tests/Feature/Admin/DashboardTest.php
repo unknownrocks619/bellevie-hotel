@@ -136,7 +136,7 @@ class DashboardTest extends TestCase
 
     public function test_old_balances_are_aged_and_listed_first_for_attention(): void
     {
-        $this->stay(['status' => 'checked_out', 'arrival_date' => '2026-09-01', 'checked_out_on' => '2026-09-02', 'planned_departure' => '2026-09-02', 'guest_name' => 'Long Gone']);
+        $this->stay(['status' => 'checked_out', 'arrival_date' => '2026-09-01', 'checked_out_on' => '2026-09-03', 'planned_departure' => '2026-09-03', 'guest_name' => 'Long Gone']);   // 2 days = 200
         $i = $this->insights();
         $money = $i->money($i->period('month'));
         $this->assertGreaterThanOrEqual(200, $money['overdue']);

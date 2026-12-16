@@ -54,7 +54,7 @@ class RoomHistoryTest extends TestCase
 
     private function stay(Room $room, string $guest, string $from, ?string $out, array $more = []): Stay
     {
-        return Stay::create($more + ['room_id' => $room->id, 'guest_name' => $guest, 'arrival_date' => $from, 'checked_out_on' => $out, 'rate' => 100, 'status' => $out ? 'checked_out' : 'in_house']);
+        return Stay::create($more + ['room_id' => $room->id, 'guest_name' => $guest, 'arrival_date' => $from, 'checked_out_on' => $out ? \Illuminate\Support\Carbon::parse($out)->addDay()->toDateString() : null, 'rate' => 100, 'status' => $out ? 'checked_out' : 'in_house']);
     }
 
     /** Three past guests (one with a company, extras and a payment), one in house now, one cancelled, plus a guest in another room. */

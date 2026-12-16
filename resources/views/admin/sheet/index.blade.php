@@ -221,7 +221,7 @@
                                 $s = $row['stay']; $f = $row['fig']; $st = Stay::STATES[$row['state']]; [$bg, $fg] = $s->companyColor();
                                 $to = $s->countedUntil($day); $issue = $sheet->issue($row, $day);
                                 $rst = $sheet->roomStatus($row); $pst = $sheet->payStatus($row);
-                                $roomMenu = ['kind' => 'room', 'title' => 'Room status', 'stay' => $s->id, 'items' => $sheet->roomMenu($row), 'foot' => 'CHECKIN, CONTINUE and CHECKOUT move the guest. Other statuses are labels. Names and colours are set under Statuses.'];
+                                $roomMenu = ['kind' => 'room', 'title' => 'Room status', 'stay' => $s->id, 'items' => $sheet->roomMenu($row), 'foot' => 'CHECKIN, CONTINUE, CHECKOUT and LATE CHECKOUT move the guest. Other statuses are labels. Names and colours are set under Statuses.'];
                                 $payMenu = ['kind' => 'pay', 'title' => 'Payment status', 'stay' => $s->id, 'items' => [
                                     ['id' => 0, 'name' => \App\Models\Sheet\Status::key('payment', 'paid')->name, 'color' => \App\Models\Sheet\Status::key('payment', 'paid')->color, 'hint' => $f['due'] > 0.004 ? 'Record the payment that settles it' : 'Nothing is owed', 'state' => $f['due'] > 0.004 ? ($canPay ? 'ok' : 'off') : 'current', 'why' => 'You cannot record payments', 'confirm' => '', 'act' => 'pay'],
                                     ['id' => 0, 'name' => \App\Models\Sheet\Status::key('payment', 'due')->name, 'color' => \App\Models\Sheet\Status::key('payment', 'due')->color, 'hint' => 'Automatic: it stays due until payments cover the amount', 'state' => $f['due'] > 0.004 ? 'current' : 'off', 'why' => 'Set by the amounts, not by hand', 'confirm' => '', 'act' => 'none'],
@@ -648,7 +648,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (it.act === 'pay') { closeMenu(); var pb = row && $('[data-pay]', row); if (pb) pb.click(); return; }
         if (it.act === 'newstay') { closeMenu(); var nb = row && $('[data-new-stay]', row); if (nb) nb.click(); return; }
         var run = function () {
-            menuEl.classList.add('busy'); busy(true);
+            if (menuEl) menuEl.classList.add('busy'); busy(true);   // the confirm dialog may already have closed the menu
             fetch(statusUrl.replace('/0/status', '/' + m.stay + '/status'), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify({ status_id: it.id }) })
                 .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
                 .then(function (res) {

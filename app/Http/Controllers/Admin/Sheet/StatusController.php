@@ -47,7 +47,7 @@ class StatusController extends Controller
         ]);
         $all = Status::cached()->keyBy('id');
         $default = $all->get((int) $data['default']);
-        if (!$default || $default->kind !== 'room' || in_array($default->key, ['empty', 'block'], true)) {
+        if (!$default || $default->kind !== 'room' || in_array($default->key, ['empty', 'block', 'latecheckout'], true)) {
             throw ValidationException::withMessages(['default' => 'Choose which room status is the default.']);
         }
 

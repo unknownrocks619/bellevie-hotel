@@ -173,7 +173,7 @@ class StayController extends Controller
 
     /**
      * Room history → Edit on a guest who has already left: check-in, check-out, days and total, kept consistent.
-     *  - Changed dates give the days (their counting rule: both the arrival and the departure day count, unless the setting says nights).
+     *  - Changed dates give the days, counted the hotel way for a guest who has left: the check-out day is not a day (15/12 to 16/12 is 1 day).
      *  - Changed days (dates untouched) move the check-out date.
      *  - A total that is not what the days and the current rate give changes the daily rate: rate = (total - extras) / days.
      * The stay's own figures (rate, dates) are what is recorded, so the sheet, statements and Google Sheet push all follow; History keeps before → after.
@@ -205,10 +205,13 @@ class StayController extends Controller
         $extras = (float) $stay->load('charges')->figures(today())['charges'];
 
         if (!$arrival->isSameDay($stay->arrival_date) || !$out->isSameDay($stay->checked_out_on)) {
-            $days = (int) $arrival->diffInDays($out) + ($inclusive ? 1 : 0);     // the dates decide
+            $days = Stay::daysBetween($arrival, $out);                              // the dates decide
         } elseif ((int) $data['days'] !== $oldDays) {
             $days = (int) $data['days'];                                            // days decide: the check-out date follows
-            $out = $arrival->copy()->addDays($days - ($inclusive ? 1 : 0));
+            $out = $arrival->copy()->addDays($days);                                // a guest who left is billed by nights
+            if ($out->gt(today())) {
+                return back()->with('error', "{$days} days from {$arrival->format('d/m/Y')} would put the check-out after today: this guest has already left.");
+            }
         } else {
             $days = $oldDays;
         }
@@ -344,10 +347,10 @@ class StayController extends Controller
         if ($on->lt($stay->arrival_date)) {
             return $this->backToSheet($request, $stay)->with('error', 'The check-out date cannot be before the arrival date.');
         }
-        $this->stays->checkOut($stay, $on);
+        $this->stays->checkOut($stay, $on, now());   // after the hotel's check-out time it is recorded as a late check-out
 
         $due = $stay->fresh(['charges', 'allocations.payment'])->figures($on)['due'];
-        $msg = "{$stay->guest_name} checked out.";
+        $msg = "{$stay->guest_name} checked out" . ($stay->late_checkout ? ' (late check-out, after ' . StayService::checkOutTime() . ')' : '') . '.';
         if ($due > 0.004) {
             return $this->backToSheet($request, $stay)->with('success', $msg . ' ' . Setting::get('currency_symbol', '$') . number_format($due, 2) . ' is still due.');
         }
@@ -356,15 +359,16 @@ class StayController extends Controller
     }
 
     /**
-     * Rooms status menu on the sheet: moving a stay to CHECKIN / CONTINUE / CHECKOUT does what the words say (check in, undo a
-     * check-out, check out); a custom status is only a label with a colour. JSON in, JSON out (the sheet reloads itself).
+     * Rooms status menu on the sheet: moving a stay to CHECKIN / CONTINUE / CHECKOUT / LATE CHECKOUT does what the words say (check in,
+     * undo a check-out, check out, check out after the check-out time); a custom status is only a label with a colour. Both check-outs
+     * free the room the same way. JSON in, JSON out (the sheet reloads itself).
      */
     public function setStatus(Request $request, Stay $stay)
     {
         $data = $request->validate(['status_id' => ['required', 'integer']]);
         $st = Status::byId((int) $data['status_id']);
         $fail = fn (string $m) => throw ValidationException::withMessages(['status_id' => $m]);
-        if (!$st || $st->kind !== 'room' || !$st->is_active || ($st->isSystem() && !in_array($st->key, ['checkin', 'continue', 'checkout'], true))) {
+        if (!$st || $st->kind !== 'room' || !$st->is_active || ($st->isSystem() && !in_array($st->key, Status::WORKFLOW, true))) {
             $fail('That status cannot be chosen.');
         }
 
@@ -385,12 +389,13 @@ class StayController extends Controller
                 }
                 break;
             case 'checkout':
+            case 'latecheckout':
                 $stay->status === 'in_house' || $fail('Only a guest who is in the house can be checked out.');
                 $on = today();
                 $on->lt($stay->arrival_date) && $fail('The check-out date cannot be before the arrival date.');
-                $this->stays->checkOut($stay, $on);
+                $this->stays->checkOut($stay, $on, now(), $st->key === 'latecheckout' ? true : null);
                 $due = $stay->fresh(['charges', 'allocations.payment'])->figures($on)['due'];
-                $msg = "{$stay->guest_name} checked out." . ($due > 0.004 ? ' ' . Setting::get('currency_symbol', '$') . number_format($due, 2) . ' is still due.' : '');
+                $msg = "{$stay->guest_name} checked out" . ($stay->late_checkout ? ' (late check-out)' : '') . '.' . ($due > 0.004 ? ' ' . Setting::get('currency_symbol', '$') . number_format($due, 2) . ' is still due.' : '');
                 break;
             default: // a custom status
                 $stay->status !== 'checked_out' || $fail('This guest has already left.');

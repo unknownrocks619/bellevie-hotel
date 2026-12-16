@@ -188,7 +188,7 @@ class RoomHistoryController extends Controller
                 continue;
             }
             $from = $s->arrival_date->copy()->startOfDay()->max($start);
-            $to = $s->countedUntil($today)->min($today);
+            $to = $s->lastBilledDay($today)->min($today);   // nights the room was occupied: the check-out day is not one
             for ($d = $from->copy(); $d->lte($to); $d->addDay()) {
                 $days[$d->toDateString()] = true;
             }

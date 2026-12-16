@@ -50,10 +50,10 @@ class CheckoutEditTest extends TestCase
         return $b->floors()->create(['number' => 1])->rooms()->create(['building_id' => $b->id, 'number' => '407']);
     }
 
-    /** Left on 12 Dec after arriving 10 Dec: 3 days at 100 = 300, plus 20 of resto = 320. */
+    /** Left on 13 Dec after arriving 10 Dec: 3 days (nights 10, 11 and 12) at 100 = 300, plus 20 of resto = 320. */
     private function left(Room $room, array $a = []): Stay
     {
-        $s = Stay::create($a + ['room_id' => $room->id, 'guest_name' => 'Joelle T', 'arrival_date' => '2026-12-10', 'checked_out_on' => '2026-12-12', 'rate' => 100, 'status' => 'checked_out']);
+        $s = Stay::create($a + ['room_id' => $room->id, 'guest_name' => 'Joelle T', 'arrival_date' => '2026-12-10', 'checked_out_on' => '2026-12-13', 'rate' => 100, 'status' => 'checked_out']);
         $s->charges()->create(['kind' => 'resto', 'amount' => 20, 'charged_on' => '2026-12-11']);
 
         return $s->fresh();
@@ -62,7 +62,7 @@ class CheckoutEditTest extends TestCase
     private function edit(User $u, Stay $s, array $over = [])
     {
         return $this->act($u)->from(route('admin.sheet.rooms.history', $s->room_id))->put(route('admin.sheet.stays.checkout-details', $s), $over + [
-            'arrival_date' => '2026-12-10', 'checked_out_on' => '2026-12-12', 'days' => 3, 'total' => 320,
+            'arrival_date' => '2026-12-10', 'checked_out_on' => '2026-12-13', 'days' => 3, 'total' => 320,
         ]);
     }
 
@@ -78,7 +78,7 @@ class CheckoutEditTest extends TestCase
 
         $s = $this->left($this->room());
         $this->edit($this->user(['sheet.view', 'sheet.edit', 'sheet.status']), $s, ['days' => 5])->assertForbidden();
-        $this->assertSame('2026-12-12', $s->fresh()->checked_out_on->toDateString());
+        $this->assertSame('2026-12-13', $s->fresh()->checked_out_on->toDateString());
 
         $this->edit($this->editor(), $s)->assertRedirect()->assertSessionHas('success');
         $this->edit($this->user([], 'super_admin'), $s)->assertRedirect()->assertSessionHas('success');
@@ -115,7 +115,7 @@ class CheckoutEditTest extends TestCase
         $this->edit($this->editor(), $s, ['days' => 2, 'total' => 220])->assertSessionHas('success'); // the form shows 2 x 100 + 20 as the days change
 
         $f = $s->fresh();
-        $this->assertSame('2026-12-11', $f->checked_out_on->toDateString(), 'arrival 10 Dec + 2 days counted on both ends = 11 Dec');
+        $this->assertSame('2026-12-12', $f->checked_out_on->toDateString(), 'arrival 10 Dec + 2 nights = out on 12 Dec');
         $this->assertSame(2, $f->figures(today())['days']);
         $this->assertSame(100.0, (float) $f->rate);
         $this->assertSame(220.0, $f->figures(today())['total']);
@@ -130,13 +130,27 @@ class CheckoutEditTest extends TestCase
         $this->assertSame(150.0, (float) $f->rate);
         $this->assertSame(3, $f->figures(today())['days']);
         $this->assertSame(470.0, $f->figures(today())['total']);
-        $this->assertSame('2026-12-12', $f->checked_out_on->toDateString());
+        $this->assertSame('2026-12-13', $f->checked_out_on->toDateString());
+    }
+
+    public function test_the_check_out_day_is_not_a_day_and_a_same_day_stay_is_one(): void
+    {
+        $s = $this->left($this->room());
+        // 15/12 to 16/12 style: arrive 10 Dec, leave 11 Dec = 1 day; the form sends the days it worked out
+        $this->edit($this->editor(), $s, ['checked_out_on' => '2026-12-11', 'days' => 1, 'total' => 120])->assertSessionHas('success');
+        $f = $s->fresh();
+        $this->assertSame(1, $f->figures(today())['days']);
+        $this->assertSame(120.0, $f->figures(today())['total']);   // 1 x 100 + 20 extras
+        $this->assertSame(100.0, (float) $f->rate);
+
+        $this->edit($this->editor(), $s, ['checked_out_on' => '2026-12-10', 'days' => 1, 'total' => 120])->assertSessionHas('success');
+        $this->assertSame(1, $s->fresh()->figures(today())['days'], 'leaving the day you arrive is still 1 day');
     }
 
     public function test_dates_and_a_typed_total_together_set_the_rate_for_the_new_days(): void
     {
         $s = $this->left($this->room());
-        $this->edit($this->editor(), $s, ['checked_out_on' => '2026-12-13', 'days' => 4, 'total' => 820])->assertSessionHas('success'); // 4 days: (820 - 20) / 4 = 200
+        $this->edit($this->editor(), $s, ['checked_out_on' => '2026-12-14', 'days' => 4, 'total' => 820])->assertSessionHas('success'); // 10 to 14 Dec = 4 days: (820 - 20) / 4 = 200
 
         $f = $s->fresh();
         $this->assertSame(200.0, (float) $f->rate);
@@ -151,17 +165,21 @@ class CheckoutEditTest extends TestCase
         $this->assertSame(100.0, (float) $s->fresh()->rate);
 
         Stay::create(['room_id' => $room->id, 'guest_name' => 'Next Guest', 'arrival_date' => '2026-12-12', 'rate' => 90, 'status' => 'in_house']);
-        $this->edit($this->editor(), $s, ['checked_out_on' => '2026-12-14', 'days' => 5, 'total' => 520])->assertSessionHas('error');
-        $this->assertSame('2026-12-12', $s->fresh()->checked_out_on->toDateString());
+        $this->edit($this->editor(), $s, ['checked_out_on' => '2026-12-14', 'days' => 4, 'total' => 420])->assertSessionHas('error');
+        $this->assertSame('2026-12-13', $s->fresh()->checked_out_on->toDateString());
     }
 
     public function test_a_guest_who_has_left_cannot_have_left_after_today(): void
     {
         $s = $this->left($this->room());   // today is 14 Dec in these tests
-        $this->edit($this->editor(), $s, ['checked_out_on' => '2026-12-15', 'days' => 6, 'total' => 620])->assertSessionHasErrors('checked_out_on');
-        $this->assertSame('2026-12-12', $s->fresh()->checked_out_on->toDateString());
+        $this->edit($this->editor(), $s, ['checked_out_on' => '2026-12-15', 'days' => 5, 'total' => 520])->assertSessionHasErrors('checked_out_on');
+        $this->assertSame('2026-12-13', $s->fresh()->checked_out_on->toDateString());
 
-        $this->edit($this->editor(), $s, ['checked_out_on' => '2026-12-14', 'days' => 5, 'total' => 520])->assertSessionHas('success'); // today itself is fine
+        // days that would carry the check-out past today are refused too (10 Dec + 9 nights = 19 Dec)
+        $this->edit($this->editor(), $s, ['days' => 9, 'total' => 920])->assertSessionHas('error');
+        $this->assertSame('2026-12-13', $s->fresh()->checked_out_on->toDateString());
+
+        $this->edit($this->editor(), $s, ['checked_out_on' => '2026-12-14', 'days' => 4, 'total' => 420])->assertSessionHas('success'); // today itself is fine
         $this->assertSame('2026-12-14', $s->fresh()->checked_out_on->toDateString());
     }
 

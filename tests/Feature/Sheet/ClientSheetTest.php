@@ -228,10 +228,30 @@ class ClientSheetTest extends TestCase
     {
         $r = $this->room();
         $s = $this->stay($r, ['arrival_date' => '2026-12-12', 'status' => 'checked_out', 'checked_out_on' => '2026-12-13']);
-        $this->assertSame(2, $s->days(today()));
+        $this->assertSame(1, $s->days(today())); // hotel counting: the check-out day is not a day, 12/12 to 13/12 is 1
+        $this->assertTrue($s->countsNights());
         Setting::set('sheet_inclusive_days', '0');
         $this->assertSame(1, $s->days(today()));
+        $this->assertFalse($s->countsNights());
         $this->assertEquals(95, $s->roomTotal(today()));
+    }
+
+    public function test_a_guest_who_has_left_is_counted_by_nights_and_one_still_in_the_house_by_days(): void
+    {
+        $r = $this->room();
+        $left = $this->stay($r, ['arrival_date' => '2026-12-10', 'status' => 'checked_out', 'checked_out_on' => '2026-12-13']);
+        $this->assertSame(3, $left->days(today()));                                  // nights: 10, 11, 12
+        $this->assertSame(3, $left->days(Carbon::parse('2026-12-20')));               // frozen once left
+        $this->assertSame(2, $left->days(Carbon::parse('2026-12-11')));               // still in the house on 11/12: both ends count
+        $this->assertSame(3, $left->days(Carbon::parse('2026-12-12')));
+        $this->assertSame(3, $left->days(Carbon::parse('2026-12-13')));               // the check-out day adds nothing
+        $this->assertEquals('2026-12-13', $left->countedUntil(today())->toDateString()); // screens still show the check-out date after the arrow
+
+        $same = $this->stay($this->room('2'), ['arrival_date' => '2026-12-12', 'status' => 'checked_out', 'checked_out_on' => '2026-12-12']);
+        $this->assertSame(1, $same->days(today()));                                  // a same-day stay is 1
+
+        $in = $this->stay($this->room('3'), ['arrival_date' => '2026-12-10']);
+        $this->assertSame(5, $in->days(Carbon::parse('2026-12-14')));                // in the house: both the arrival day and the day looked at
     }
 
     public function test_overpaying_shows_as_credit_not_paid(): void
@@ -524,7 +544,7 @@ class ClientSheetTest extends TestCase
         $this->act($u)->post(route('admin.sheet.stays.check-out', $s), ['date' => '2026-12-13'])->assertSessionHas('success');
         $s->refresh();
         $this->assertSame('checked_out', $s->status);
-        $this->assertSame(4, $s->days(today())); // frozen at check-out
+        $this->assertSame(3, $s->days(today())); // frozen at check-out: nights 10, 11 and 12 (the check-out day is not a day)
         $this->act($u)->post(route('admin.sheet.stays.reopen', $s));
         $this->assertSame('in_house', $s->fresh()->status);
     }

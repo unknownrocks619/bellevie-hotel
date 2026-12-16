@@ -7,7 +7,7 @@
     $canAdd = auth()->user()->canRoute('admin.sheet-setup.statuses.store');
     $canDelete = auth()->user()->canRoute('admin.sheet-setup.statuses.destroy');
     $words = [
-        'checkin' => ['The guest arrives today', 'bi-box-arrow-in-right'], 'continue' => ['Staying on (the default)', 'bi-arrow-repeat'], 'checkout' => ['Leaves or left today', 'bi-box-arrow-right'],
+        'checkin' => ['The guest arrives today', 'bi-box-arrow-in-right'], 'continue' => ['Staying on (the default)', 'bi-arrow-repeat'], 'checkout' => ['Leaves or left today', 'bi-box-arrow-right'], 'latecheckout' => ['Left after the check-out time (still a check-out)', 'bi-alarm'],
         'overdue' => ['Should have left already', 'bi-exclamation-triangle'], 'notarrived' => ['Booked, but has not arrived', 'bi-person-x'],
         'empty' => ['Room with no guest', 'bi-door-open'], 'block' => ['Room out of use', 'bi-slash-circle'],
         'due' => ['Money is still owed', 'bi-hourglass-split'], 'paid' => ['Nothing owed', 'bi-check2-circle'],
@@ -32,7 +32,7 @@
             <div class="cs-h"><h2><i class="bi bi-door-open"></i>Rooms status</h2><span class="cs-small cs-muted">The “Rooms status” column. Staff pick one from the menu on the row.</span></div>
             <div class="st-head"><span>Colour</span><span>Name</span><span>What it means</span><span class="c">Default</span><span class="c">On</span><span>Preview</span><span></span></div>
             @foreach($room as $s)
-                @php $isDefaultable = !in_array($s->key, ['empty', 'block'], true); @endphp
+                @php $isDefaultable = !in_array($s->key, ['empty', 'block', 'latecheckout'], true); @endphp
                 <div class="st-row">
                     <label class="st-col"><input type="color" name="statuses[{{ $s->id }}][color]" value="{{ $s->color }}" data-st-color @disabled(!$canEdit) aria-label="Colour of {{ $s->name }}"></label>
                     <input class="form-control" name="statuses[{{ $s->id }}][name]" value="{{ old("statuses.{$s->id}.name", $s->name) }}" maxlength="30" required data-st-name @disabled(!$canEdit) aria-label="Name">

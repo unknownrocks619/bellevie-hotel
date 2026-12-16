@@ -69,7 +69,7 @@ class CompanyStatementsTest extends TestCase
     /** A guest who left on $out (rate 100, so $from..$out inclusive × 100). */
     private function left(Company $c, string $guest, string $from, string $out): Stay
     {
-        return Stay::create(['room_id' => $this->room((string) random_int(100, 999))->id, 'guest_name' => $guest, 'company_id' => $c->id, 'arrival_date' => $from, 'checked_out_on' => $out, 'planned_departure' => $out, 'rate' => 100, 'status' => 'checked_out']);
+        return Stay::create(['room_id' => $this->room((string) random_int(100, 999))->id, 'guest_name' => $guest, 'company_id' => $c->id, 'arrival_date' => $from, 'checked_out_on' => $out ? \Illuminate\Support\Carbon::parse($out)->addDay()->toDateString() : null, 'planned_departure' => $out, 'rate' => 100, 'status' => 'checked_out']);
     }
 
     private function pay(float $amount, array $more = []): array
@@ -336,9 +336,9 @@ class CompanyStatementsTest extends TestCase
     public function test_the_statement_service_ages_balances_from_the_check_out_day(): void
     {
         $c = $this->company('AGE');
-        $s = $this->left($c, 'Aged', '2026-09-01', '2026-09-01');
+        $s = $this->left($c, 'Aged', '2026-08-31', '2026-08-31');       // left on 1 Sep (the helper's last day + 1)
         $this->assertSame(['d90p', 104], CompanyStatements::age($s, today()));
-        $s2 = $this->left($c, 'Fresh', '2026-12-13', '2026-12-13');
+        $s2 = $this->left($c, 'Fresh', '2026-12-12', '2026-12-12');     // left on 13 Dec
         $this->assertSame(['d30', 1], CompanyStatements::age($s2, today()));
     }
 }

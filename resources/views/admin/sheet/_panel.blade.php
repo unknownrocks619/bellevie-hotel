@@ -12,12 +12,19 @@
     $m = fn ($v) => number_format((float) $v, 2);
     $cur = fn ($v) => ((float) $v < 0 ? '−' : '') . $currency . number_format(abs((float) $v), 2);   // amount with the currency symbol
     $dt = fn ($c) => $c ? $c->format('d/m/Y') : '—';
+    // Late check-out: leaving after the hotel's check-out time (Settings). Still a check-out; the room is freed the same way.
+    $lateSt = \App\Models\Sheet\Status::key('room', 'latecheckout');
+    $limit = \App\Services\Sheet\StayService::checkOutTime();
+    $hotelToday = \App\Services\Sheet\DayCloser::clock()->toDateString();
+    $lateNow = $stay->status === 'in_house' && \App\Services\Sheet\StayService::isLate(\App\Services\Sheet\DayCloser::clock()->startOfDay(), now());
+    $leaveDue = $stay->status === 'in_house' ? $stay->figuresIfLeftOn(today())['due'] : $fig['due'];   // what is still due once they have left
+    $leftAt = $stay->checked_out_at ? \App\Services\Sheet\DayCloser::clock($stay->checked_out_at)->format('H:i') : null;
 @endphp
 <div class="cs cs-panel">
     <div class="cp-head">
         <div style="min-width:0;">
             <div class="cs-small cs-muted">{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }} {{-- --}}@if($canHistory ?? false) · <a href="{{ route('admin.sheet.rooms.history', $stay->room) }}" style="color:inherit;">Room history</a>@endif</div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">@if($canHistory ?? false)<a href="{{ route('admin.sheet.rooms.history', $stay->room) }}" class="cp-room" style="text-decoration:none;" title="Room history: everyone who has stayed here">{{ $stay->room->number }}</a>@else<span class="cp-room">{{ $stay->room->number }}</span>@endif<span class="cp-name">{{ $stay->displayName() }}</span></div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">@if($canHistory ?? false)<a href="{{ route('admin.sheet.rooms.history', $stay->room) }}" class="cp-room" style="text-decoration:none;" title="Room history: everyone who has stayed here">{{ $stay->room->number }}</a>@else<span class="cp-room">{{ $stay->room->number }}</span>@endif<span class="cp-name">{{ $stay->displayName() }}</span>@if($stay->status === 'checked_out' && $stay->late_checkout)<span class="rs" style="{{ $lateSt->style() }}" title="Checked out{{ $leftAt ? ' at ' . $leftAt : '' }}, after the {{ $limit }} check-out time. The room is free like after any check-out.">{{ $lateSt->name }}{{ $leftAt ? ' · ' . $leftAt : '' }}</span>@endif</div>
             <div class="d-flex gap-2 flex-wrap mt-2">
                 <span class="cs-co" style="background:{{ $bg }};color:{{ $fg }};">{{ $stay->company->name ?? 'Individual' }}</span>
                 <span class="cs-pill {{ $st['tone'] === 'grey' ? '' : $st['tone'] }}">{{ $st['label'] }}</span>
@@ -46,7 +53,7 @@
         @if($stay->status === 'reserved')
             <form method="POST" action="{{ route('admin.sheet.stays.check-in', $stay) }}">@csrf<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn gold"><i class="bi bi-box-arrow-in-right"></i>Guest has arrived</button></form>
         @elseif($stay->status === 'in_house')
-            <form method="POST" action="{{ route('admin.sheet.stays.check-out', $stay) }}" class="d-flex gap-2 align-items-center" data-confirm="Check out {{ $stay->guest_name }}{{ $fig['due'] > 0.004 ? ' — ' . $currency . $m($fig['due']) . ' is still due' : '' }}?">@csrf<input type="hidden" name="_back" value="{{ $back }}"><input type="date" name="date" value="{{ today()->toDateString() }}" class="form-control form-control-sm" style="width:140px;" aria-label="Check-out date"><button class="cs-btn dark"><i class="bi bi-box-arrow-right"></i>Check out</button></form>
+            <form method="POST" action="{{ route('admin.sheet.stays.check-out', $stay) }}" class="d-flex gap-2 align-items-center" data-confirm="Check out {{ $stay->guest_name }}{{ $leaveDue > 0.004 ? ' — ' . $currency . $m($leaveDue) . ' is still due' : '' }}?">@csrf<input type="hidden" name="_back" value="{{ $back }}"><input type="date" name="date" value="{{ today()->toDateString() }}" class="form-control form-control-sm" style="width:140px;" aria-label="Check-out date" oninput="this.form.querySelector('[data-late-now]').style.display = ({{ $lateNow ? 'true' : 'false' }} && this.value === '{{ $hotelToday }}') ? '' : 'none'"><button class="cs-btn dark"><i class="bi bi-box-arrow-right"></i>Check out</button><span class="rs" data-late-now style="{{ $lateSt->style() }}{{ $lateNow && today()->toDateString() === $hotelToday ? '' : 'display:none;' }}" title="It is past the {{ $limit }} check-out time, so this is recorded as a late check-out. The room is freed all the same.">{{ $lateSt->name }}</span></form>
         @else
             <form method="POST" action="{{ route('admin.sheet.stays.reopen', $stay) }}" data-confirm="Put {{ $stay->guest_name }} back in the house?">@csrf<input type="hidden" name="_back" value="{{ $back }}"><button class="cs-btn"><i class="bi bi-arrow-counterclockwise"></i>Undo check-out</button></form>
         @endif

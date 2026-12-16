@@ -2,6 +2,7 @@
 
 namespace App\Services\Sheet;
 
+use App\Models\Setting;
 use App\Models\Sheet\Room;
 use App\Models\Sheet\Stay;
 use App\Models\Sheet\StayMove;
@@ -132,14 +133,47 @@ class StayService
         $stay->update(['status' => 'in_house', 'status_id' => null]);
     }
 
-    public function checkOut(Stay $stay, Carbon $on): void
+    /**
+     * The hotel's check-out time (Settings), "HH:MM". Anything that is not a time falls back to 11:00.
+     */
+    public static function checkOutTime(): string
     {
-        $stay->update(['status' => 'checked_out', 'status_id' => null, 'checked_out_on' => $on->copy()->startOfDay()]);
+        $t = (string) Setting::get('check_out_time', '11:00');
+
+        return preg_match('/^([01]?\d|2[0-3]):([0-5]\d)/', $t, $m) ? sprintf('%02d:%s', $m[1], $m[2]) : '11:00';
+    }
+
+    /**
+     * Is a check-out recorded at this moment, for this check-out date, after the hotel's check-out time? The time of day is only known
+     * for a check-out recorded on the day itself (on the hotel's clock), so a back-dated check-out is never late.
+     */
+    public static function isLate(Carbon $on, ?Carbon $at): bool
+    {
+        if (!$at) {
+            return false;
+        }
+        $hotel = DayCloser::clock($at);
+
+        return $hotel->toDateString() === $on->toDateString() && $hotel->format('H:i') > self::checkOutTime();
+    }
+
+    /**
+     * Check the guest out. Pass `$at` (the moment of the check-out) to have a check-out after the hotel's check-out time marked as a late
+     * check-out, or `$late` to force it (the LATE CHECKOUT choice in the Rooms status menu). A late check-out is still a check-out: the
+     * room is freed and nothing is charged for it. Without `$at` (a check-out read from the Google Sheet) the time is unknown.
+     */
+    public function checkOut(Stay $stay, Carbon $on, ?Carbon $at = null, ?bool $late = null): void
+    {
+        $on = $on->copy()->startOfDay();
+        $stay->update([
+            'status' => 'checked_out', 'status_id' => null, 'checked_out_on' => $on,
+            'checked_out_at' => $at?->copy()->utc(), 'late_checkout' => $late ?? self::isLate($on, $at),
+        ]);
     }
 
     public function reopen(Stay $stay): void
     {
         $this->assertRoomFree($stay->room, $stay->arrival_date, $stay->planned_departure, $stay->id);
-        $stay->update(['status' => 'in_house', 'status_id' => null, 'checked_out_on' => null]);
+        $stay->update(['status' => 'in_house', 'status_id' => null, 'checked_out_on' => null, 'checked_out_at' => null, 'late_checkout' => false]);
     }
 }

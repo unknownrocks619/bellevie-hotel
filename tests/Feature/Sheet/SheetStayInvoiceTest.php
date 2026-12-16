@@ -466,4 +466,23 @@ class SheetStayInvoiceTest extends TestCase
         $this->act($admin)->withSession(['_old_input' => ['_stay' => $s->id, 'invoice_id' => $inv->id, 'amount' => '600']])->get(route('admin.sheet.index'))->assertOk()
             ->assertSee('invoice: ' . json_encode($inv->id), false);
     }
+
+    public function test_a_guest_who_has_left_is_invoiced_by_nights_and_one_still_in_the_house_by_days(): void
+    {
+        $admin = $this->admin();
+
+        $left = $this->stay(null, 'Nightly Guest', '2026-12-10', '2026-12-13');   // nights 10, 11 and 12
+        $inv = $this->issue($admin, $left);
+        $room = collect($inv->items)->firstWhere('category', 'room');
+        $this->assertSame('3 nights', $room['qty_label']);
+        $this->assertSame('10 Dec – 13 Dec 2026', $room['dates'], 'from the arrival to the check-out day');
+        $this->assertEquals(300, (float) $left->fresh()->invoices->first()->pivot->room_amount);
+        $this->assertEquals(0, $this->unbilled($left));
+
+        $in = $this->stay(null, 'Still Here', '2026-12-10', null);                  // in the house: today counts
+        $inv2 = $this->issue($admin, $in);
+        $room2 = collect($inv2->items)->firstWhere('category', 'room');
+        $this->assertSame('5 days', $room2['qty_label']);
+        $this->assertSame('10 Dec – 14 Dec 2026', $room2['dates']);
+    }
 }

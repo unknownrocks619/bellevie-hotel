@@ -423,7 +423,7 @@ class DayCloser
             SELECT COALESCE(SUM(CASE WHEN billed - paid > 0.004 THEN billed - paid ELSE 0 END), 0) AS owing,
                    COALESCE(SUM(CASE WHEN billed - paid < -0.004 THEN paid - billed ELSE 0 END), 0) AS credit
             FROM (
-                SELECT (CASE WHEN s.checked_out_on >= s.arrival_date THEN (DATEDIFF(s.checked_out_on, s.arrival_date) + ?) * s.rate ELSE 0 END)
+                SELECT (CASE WHEN s.checked_out_on >= s.arrival_date THEN (DATEDIFF(" . Stay::sqlLastDay('s.checked_out_on', 's.arrival_date') . ", s.arrival_date) + ?) * s.rate ELSE 0 END)
                        + COALESCE((SELECT SUM(c.amount) FROM cs_charges c WHERE c.stay_id = s.id AND c.charged_on <= ?), 0) AS billed,
                        COALESCE((SELECT SUM(a.amount) FROM cs_payment_allocations a JOIN cs_payments p ON p.id = a.payment_id WHERE a.stay_id = s.id AND p.paid_on <= ?), 0) AS paid
                 FROM cs_stays s

@@ -232,7 +232,7 @@ class DashboardInsights
         $f = $from->toDateString();
         $t = $to->toDateString();
         $before = $from->copy()->subDay()->toDateString();
-        $days = 'GREATEST(0, DATEDIFF(LEAST(COALESCE(checked_out_on, ?), ?), arrival_date) + ?)';
+        $days = 'GREATEST(0, DATEDIFF(LEAST(COALESCE(' . Stay::sqlLastDay() . ', ?), ?), arrival_date) + ?)'; // a guest who has left stops at their last night
 
         $rooms = (float) DB::table('cs_stays')->whereIn('status', ['in_house', 'checked_out'])->where('arrival_date', '<=', $t)
             ->where(fn ($q) => $q->whereNull('checked_out_on')->orWhere('checked_out_on', '>=', $before))
@@ -286,7 +286,7 @@ class DashboardInsights
             ->leftJoin('companies as co', 'co.id', '=', 's.company_id')
             ->whereIn('s.status', ['in_house', 'checked_out'])
             ->selectRaw('s.id, s.company_id, co.name AS company, s.guest_initials, s.guest_name, s.status, s.arrival_date, s.planned_departure, s.checked_out_on,
-                ROUND(GREATEST(0, DATEDIFF(LEAST(COALESCE(s.checked_out_on, ?), ?), s.arrival_date) + ?) * s.rate + COALESCE(ch.total, 0) - COALESCE(pd.total, 0), 2) AS due', [$today, $today, $inc])
+                ROUND(GREATEST(0, DATEDIFF(LEAST(COALESCE(' . Stay::sqlLastDay('s.checked_out_on', 's.arrival_date') . ', ?), ?), s.arrival_date) + ?) * s.rate + COALESCE(ch.total, 0) - COALESCE(pd.total, 0), 2) AS due', [$today, $today, $inc])
             ->having('due', '>', 0.004)->get();
 
         return $rows->map(function ($r) {

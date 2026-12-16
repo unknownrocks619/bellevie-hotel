@@ -79,7 +79,7 @@ class CompanyStatementInvoiceTest extends TestCase
         $b = Building::create(['name' => 'BV' . uniqid()]);
         $room = $b->floors()->create(['number' => 1])->rooms()->create(['building_id' => $b->id, 'number' => (string) random_int(100, 999)]);
 
-        return Stay::create($more + ['room_id' => $room->id, 'guest_name' => $guest, 'company_id' => $c->id, 'arrival_date' => $from, 'checked_out_on' => $out, 'planned_departure' => $out, 'rate' => 100, 'status' => $out ? 'checked_out' : 'in_house']);
+        return Stay::create($more + ['room_id' => $room->id, 'guest_name' => $guest, 'company_id' => $c->id, 'arrival_date' => $from, 'checked_out_on' => $out ? \Illuminate\Support\Carbon::parse($out)->addDay()->toDateString() : null, 'planned_departure' => $out, 'rate' => 100, 'status' => $out ? 'checked_out' : 'in_house']);
     }
 
     protected function pay(float $amount, array $more = []): array

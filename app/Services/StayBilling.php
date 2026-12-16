@@ -194,11 +194,13 @@ class StayBilling
             if ($days) {
                 $from = $u['from'];
                 $to = $from->copy()->addDays($days - 1);
-                $leaves = Stay::inclusiveDays() ? $to : $to->copy()->addDay();
+                // A guest who has left is billed by nights up to the day they checked out (15 Dec – 16 Dec is 1 night); a stay still running is billed by days.
+                $byNights = !Stay::inclusiveDays() || ($s->countsNights() && $to->copy()->addDay()->gte($s->checked_out_on));
+                $leaves = $byNights ? $to->copy()->addDay() : $to;
                 $value = round($days * (float) $s->rate, 2);
                 $items[] = [
                     'category' => 'room', 'description' => 'Accommodation · ' . $room, 'dates' => $this->span($from, $leaves),
-                    'qty_label' => $days . ' ' . \Illuminate\Support\Str::plural(Stay::inclusiveDays() ? 'day' : 'night', $days),
+                    'qty_label' => $days . ' ' . \Illuminate\Support\Str::plural($byNights ? 'night' : 'day', $days),
                     'quantity' => 1.0, 'duration' => (float) $days,
                     'unit_price' => $gross ? round((float) $s->rate / (1 + $rate / 100), 4) : (float) $s->rate, 'amount' => $net($value),
                 ];

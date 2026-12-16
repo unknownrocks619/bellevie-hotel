@@ -22,7 +22,7 @@ class Status extends Model
 
     /** Names and colours used when a row is missing (a fresh database, or the table not migrated yet). */
     public const FALLBACK = [
-        'room'    => ['checkin' => ['CHECKIN', '#2563EB'], 'continue' => ['CONTINUE', '#64748B'], 'checkout' => ['CHECKOUT', '#D97706'], 'overdue' => ['OVERDUE', '#DC2626'], 'notarrived' => ['NOT ARRIVED', '#DC2626'], 'empty' => ['EMPTY', '#9CA3AF'], 'block' => ['BLOCK', '#6B7280']],
+        'room'    => ['checkin' => ['CHECKIN', '#2563EB'], 'continue' => ['CONTINUE', '#64748B'], 'checkout' => ['CHECKOUT', '#D97706'], 'latecheckout' => ['LATE CHECKOUT', '#C2410C'], 'overdue' => ['OVERDUE', '#DC2626'], 'notarrived' => ['NOT ARRIVED', '#DC2626'], 'empty' => ['EMPTY', '#9CA3AF'], 'block' => ['BLOCK', '#6B7280']],
         'payment' => ['due' => ['DUE', '#DC2626'], 'paid' => ['PAID', '#16A34A']],
     ];
 
@@ -61,10 +61,13 @@ class Status extends Model
         return self::cached()->first(fn (self $s) => $s->kind === 'room' && $s->is_default && $s->is_active) ?? self::key('room', 'continue');
     }
 
-    /** Room statuses that can be picked on a stay: the three workflow ones, then custom ones. */
+    /** The system room statuses staff can move a stay to (they do what the word says); the rest are only labels the sheet works out. */
+    public const WORKFLOW = ['checkin', 'continue', 'checkout', 'latecheckout'];
+
+    /** Room statuses that can be picked on a stay: the workflow ones, then custom ones. */
     public static function pickable(): Collection
     {
-        return self::cached()->filter(fn (self $s) => $s->kind === 'room' && $s->is_active && ($s->key === null || in_array($s->key, ['checkin', 'continue', 'checkout'], true)))->values();
+        return self::cached()->filter(fn (self $s) => $s->kind === 'room' && $s->is_active && ($s->key === null || in_array($s->key, self::WORKFLOW, true)))->values();
     }
 
     public function isSystem(): bool

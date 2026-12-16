@@ -24,7 +24,7 @@
                     <div><span>Extras already charged (not changed)</span><b id="rhExtras"></b></div>
                 </div>
                 <div class="cs-small mt-2" id="rhWarn" style="color:#B91C1C;" hidden>The check-out date cannot be after today: this guest has already left.</div>
-                <div class="cs-small cs-muted mt-2">Days follow the dates; change the days and the check-out date moves. A new total changes the daily rate, so dates, days, rate and total always agree. The change is kept in History.</div>
+                <div class="cs-small cs-muted mt-2">Days follow the dates, counted the hotel way: the check-out day is not a day, so 15/12 to 16/12 is 1 day. Change the days and the check-out date moves. A new total changes the daily rate, so dates, days, rate and total always agree. The change is kept in History.</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="cs-btn" data-bs-dismiss="modal">Cancel</button>
@@ -63,12 +63,14 @@ document.addEventListener('DOMContentLoaded', function () {
     function fromDates() {
         if (!A.value || !O.value) return;
         O.min = A.value;
-        D.value = Math.round((ms(O.value) - ms(A.value)) / DAY) + (inc ? 1 : 0);
+        // a guest who has left is billed by nights: the check-out day is not a day (15/12 to 16/12 = 1), and a same-day stay is 1
+        var n = Math.round((ms(O.value) - ms(A.value)) / DAY);
+        D.value = inc ? Math.max(1, n) : n;
         afterDays();
     }
     function fromDays() {
         if (!A.value || D.value === '') return;
-        O.value = iso(ms(A.value) + (+D.value - (inc ? 1 : 0)) * DAY);
+        O.value = iso(ms(A.value) + (+D.value) * DAY);
         afterDays();
     }
     A.addEventListener('change', fromDates); O.addEventListener('change', fromDates);
