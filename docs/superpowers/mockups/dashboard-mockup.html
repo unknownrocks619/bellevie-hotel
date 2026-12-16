@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard mockup · sample data</title>
+<style>
+:root{--navy:#0D1B2A;--gold:#C9A227;--ink:#17202b;--ink2:#5d6876;--line:#e6e8ec;--bg:#f4f5f7;--card:#fff;
+--s1:#9a7b12;--s2:#2a78d6;--s3:#008300;--crit:#c02f2f;--warn:#9a5b00;--info:#2a62a8;--good:#0b7a3b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13.5px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+[hidden]{display:none!important}
+.app{display:flex;min-height:100vh}
+aside{width:190px;flex:none;background:var(--navy);color:#aeb8c6;padding:16px 0}
+aside .brand{color:var(--gold);font-weight:700;font-size:17px;padding:0 18px 14px}
+aside div.g{font-size:10px;text-transform:uppercase;letter-spacing:.08em;padding:12px 18px 4px;opacity:.6}
+aside span{display:block;padding:6px 18px}
+aside span.on{color:#fff;background:rgba(201,162,39,.16);border-left:3px solid var(--gold);padding-left:15px}
+main{flex:1;min-width:0;padding:16px 20px 40px}
+.demo{background:#fff8e1;border:1px dashed var(--gold);border-radius:8px;padding:8px 12px;margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:12.5px}
+header{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+h1{font-size:21px;margin:0}
+.sub{color:var(--ink2);font-size:12.5px}
+.seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:8px;padding:2px}
+.seg button{border:0;background:none;padding:5px 11px;border-radius:6px;cursor:pointer;font:inherit;color:var(--ink2)}
+.seg button.on{background:var(--navy);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:0 1px 2px rgba(13,27,42,.05)}
+h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink2);margin:20px 0 8px;display:flex;gap:8px;align-items:baseline}
+h2 small{text-transform:none;letter-spacing:0;font-weight:400}
+h3{font-size:13px;margin:0 0 10px}
+.grid{display:grid;gap:12px}
+.k4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.c2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.wide{grid-template-columns:2fr 1fr}
+@media(max-width:1000px){.wide{grid-template-columns:1fr}aside{display:none}}
+.kpi .l{color:var(--ink2);font-size:12px}
+.kpi .v{font-size:25px;font-weight:700;margin:2px 0}
+.kpi .d{font-size:12px;color:var(--ink2)}
+.up{color:var(--good);font-weight:600}.down{color:var(--crit);font-weight:600}
+a{color:var(--info);text-decoration:none;cursor:pointer}
+.att{padding:0;overflow:hidden}
+.att .head{display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:8px}
+.pill{display:inline-block;border-radius:20px;padding:2px 9px;font-size:11.5px;font-weight:600;border:1px solid}
+.p-crit{color:var(--crit);background:#fdecec;border-color:#f4c6c6}
+.p-warn{color:var(--warn);background:#fff3df;border-color:#f1d9ac}
+.p-info{color:var(--info);background:#eaf2fc;border-color:#c5daf3}
+.rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
+.row{display:flex;gap:11px;align-items:center;padding:9px 16px;border-bottom:1px solid var(--line);box-shadow:inset 1px 0 0 var(--line)}
+.row .n{width:46px;flex:none;padding:3px 0;border-radius:7px;text-align:center;font-weight:700;font-size:14px;line-height:1.15}
+.row .n small{display:block;font-size:10px;font-weight:600}
+.row .t{flex:1;min-width:0}
+.row .t b{display:block;font-size:13px}
+.row .t span{color:var(--ink2);font-size:12px}
+.row .where{font-size:11px;color:var(--ink2);white-space:nowrap;text-align:right}
+.meter{display:grid;grid-template-columns:42px 1fr 92px;gap:10px;align-items:center;margin:9px 0}
+.track{height:10px;background:#efe9d6;border-radius:4px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--s1);border-radius:0 4px 4px 0}
+.meter .r{text-align:right;color:var(--ink2);font-size:12px}
+.blist{display:grid;grid-template-columns:96px 1fr 66px;gap:8px;align-items:center;margin:7px 0;font-size:12.5px}
+.blist i{display:block;height:9px;border-radius:0 4px 4px 0;background:var(--s1)}
+.blist b{text-align:right;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--ink2);font-weight:500}
+td.num,th.num{text-align:right}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin-bottom:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+svg{display:block;width:100%;overflow:visible}
+svg text{fill:var(--ink2);font-size:10.5px}
+#tip{position:fixed;background:#fff;border:1px solid var(--line);box-shadow:0 6px 20px rgba(13,27,42,.16);border-radius:8px;padding:8px 10px;font-size:12px;pointer-events:none;z-index:9;min-width:150px}
+#tip div{display:flex;justify-content:space-between;gap:14px}
+.feed{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.feed time{color:var(--ink2);width:44px;flex:none}
+details{margin-top:6px;font-size:12px;color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brand">Bellevie</div>
+  <span class="on">Dashboard</span>
+  <div class="g">Hotel</div><span>Rooms</span><span>Reservations</span><span>Client Sheet</span><span>Inventory</span>
+  <div class="g">Sales</div><span>CRM</span><span>Analytics</span><span>Content</span>
+  <div class="g">System</div><span>Staffs</span><span>Settings</span>
+</aside>
+<main>
+  <div class="demo">
+    <span><b>Mockup with made-up figures.</b> Nothing here is read from your system.</span>
+    <span>Preview as <span class="seg" id="role"><button class="on" data-r="admin">Super admin</button><button data-r="desk">Front desk staff</button></span></span>
+  </div>
+
+  <header>
+    <div><h1>Good morning</h1><div class="sub">Wednesday 16 December 2026 · figures as of 09:40</div></div>
+    <div class="seg" id="period"><button data-p="today">Today</button><button data-p="7">7 days</button><button data-p="30">30 days</button><button class="on" data-p="month">This month</button></div>
+  </header>
+
+  <div class="card att">
+    <div class="head"><b>Needs attention</b><span id="sevCounts"></span></div>
+    <div class="rows" id="attention"></div>
+  </div>
+
+  <h2>Right now <small>· not affected by the period</small></h2>
+  <div class="grid wide">
+    <div class="card">
+      <h3>Occupancy by building</h3>
+      <div id="occ"></div>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;align-content:start">
+      <div class="card kpi"><div class="l">In house</div><div class="v">71</div><div class="d">86 people</div></div>
+      <div class="card kpi"><div class="l">Occupancy</div><div class="v">62%</div><div class="d"><span class="up">+4 pts</span> on last week</div></div>
+      <div class="card kpi"><div class="l">Arrivals today</div><div class="v">9</div><div class="d">3 checked in · 6 to come</div></div>
+      <div class="card kpi"><div class="l">Departures today</div><div class="v">7</div><div class="d">2 gone · 5 still in</div></div>
+    </div>
+  </div>
+
+  <section data-see="money">
+    <h2>Money <small class="pl"></small></h2>
+    <div class="grid k4" id="moneyKpis"></div>
+    <div class="grid wide" style="margin-top:12px">
+      <div class="card">
+        <h3 id="chartTitle">Collected per day</h3>
+        <div class="legend"><span><i style="background:var(--s1)"></i>Client Sheet</span><span><i style="background:var(--s2)"></i>Website bookings</span><span><i style="background:var(--s3)"></i>Leads and events</span></div>
+        <svg id="collect" viewBox="0 0 640 210" role="img" aria-label="Money collected per day by source"></svg>
+        <details><summary>Show as table</summary><div id="collectTable" style="max-height:180px;overflow:auto"></div></details>
+      </div>
+      <div class="card">
+        <h3>By source</h3><div id="bySource"></div>
+        <h3 style="margin-top:16px">By payment method</h3><div id="byMethod"></div>
+      </div>
+    </div>
+    <div class="grid c2" style="margin-top:12px">
+      <div class="card">
+        <h3>Who owes the most</h3>
+        <table><tr><th>Company or guest</th><th class="num">Oldest</th><th class="num">Owes</th></tr>
+        <tr><td><a>Company A</a></td><td class="num">74 days</td><td class="num">$6,420</td></tr>
+        <tr><td><a>Company B</a></td><td class="num">46 days</td><td class="num">$4,180</td></tr>
+        <tr><td><a>Company C</a></td><td class="num">31 days</td><td class="num">$2,950</td></tr>
+        <tr><td><a>Individual guest</a></td><td class="num">12 days</td><td class="num">$640</td></tr></table>
+      </div>
+      <div class="card">
+        <h3>Age of money owed</h3>
+        <div class="blist"><span>Still staying</span><div><i style="width:100%"></i></div><b>$11,240</b></div>
+        <div class="blist"><span>0–30 days</span><div><i style="width:61%"></i></div><b>$6,900</b></div>
+        <div class="blist"><span>31–60 days</span><div><i style="width:37%"></i></div><b>$4,180</b></div>
+        <div class="blist"><span>61–90 days</span><div><i style="width:57%"></i></div><b>$6,420</b></div>
+        <div class="blist"><span>Over 90 days</span><div><i style="width:8%"></i></div><b>$910</b></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-see="sales">
+    <h2>Sales and traffic <small class="pl"></small></h2>
+    <div class="grid k4" id="salesKpis"></div>
+    <div class="grid c2" style="margin-top:12px">
+      <div class="card"><h3>Website visitors per day</h3><svg id="visits" viewBox="0 0 440 170" role="img" aria-label="Website visitors per day"></svg></div>
+      <div class="card"><h3>Where visitors come from</h3><div id="traffic"></div></div>
+      <div class="card">
+        <h3>Enquiry pipeline <small class="sub">· open leads now</small></h3>
+        <table><tr><th>Stage</th><th class="num">Leads</th><th class="num">Value</th></tr>
+        <tr><td>New</td><td class="num">12</td><td class="num">$8,300</td></tr>
+        <tr><td>Contacted</td><td class="num">9</td><td class="num">$11,700</td></tr>
+        <tr><td>Proforma sent</td><td class="num">6</td><td class="num">$19,450</td></tr>
+        <tr><td>Negotiation</td><td class="num">3</td><td class="num">$14,200</td></tr></table>
+      </div>
+    </div>
+  </section>
+
+  <h2>Operations</h2>
+  <div class="grid c2">
+    <div class="card" data-see="ops">
+      <h3>Waiting on someone</h3>
+      <table>
+        <tr><td>Purchase orders to approve</td><td class="num"><a>2 · $3,180</a></td></tr>
+        <tr><td>Items at or below reorder level</td><td class="num"><a>14</a></td></tr>
+        <tr><td>Documents sent, not signed</td><td class="num"><a>3</a></td></tr>
+        <tr><td>Guest reviews to approve</td><td class="num"><a>5</a></td></tr>
+        <tr><td>Website bookings pending</td><td class="num"><a>4</a></td></tr>
+      </table>
+    </div>
+    <div class="card" data-see="activity">
+      <h3>Latest activity</h3>
+      <div class="feed"><time>09:31</time><span><b>Rita</b> recorded a payment of $240 on room 104 · BV2</span></div>
+      <div class="feed"><time>09:12</time><span><b>Mohan</b> checked in a guest in room 7 · BV1</span></div>
+      <div class="feed"><time>08:55</time><span><b>Rita</b> changed the room price on a booking</span></div>
+      <div class="feed"><time>08:40</time><span><b>Joseph</b> generated invoice INV-2026-0141</span></div>
+      <div class="feed"><time>02:00</time><span><b>System</b> closed 15 December</span></div>
+      <div style="padding-top:8px"><a>All history →</a></div>
+    </div>
+    <div class="card" data-see="mine">
+      <h3>My day</h3>
+      <table>
+        <tr><td>Guests to check in</td><td class="num"><a>6</a></td></tr>
+        <tr><td>Guests to check out</td><td class="num"><a>5</a></td></tr>
+        <tr><td>My lead follow-ups due</td><td class="num"><a>2</a></td></tr>
+      </table>
+    </div>
+  </div>
+</main>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const $=s=>document.querySelector(s), money=n=>'$'+Math.round(n).toLocaleString('en-US');
+// made-up daily series: 62 days ending 16 Dec 2026
+let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const days=[...Array(62)].map((_,i)=>{const d=new Date(2026,11,16-(61-i));return{d,
+  sheet:Math.round(900+rnd()*1500),web:Math.round(150+rnd()*700),lead:Math.round(rnd()<.55?rnd()*1300:0),
+  billed:Math.round(1900+rnd()*2100),visits:Math.round(60+rnd()*90+(d.getDay()%6===0?30:0))};});
+Object.assign(days[61],{sheet:640,web:220,lead:0,billed:2480,visits:47});
+const label=d=>d.getDate()+' '+d.toLocaleString('en',{month:'short'});
+const sum=(a,k)=>a.reduce((t,x)=>t+(k==='all'?x.sheet+x.web+x.lead:x[k]),0);
+function range(p){
+  if(p==='month') return {cur:days.slice(-16),prev:days.slice(16,32),vs:'vs 1–16 Nov',name:'this month'};
+  const n=p==='today'?1:+p;
+  return {cur:days.slice(-n),prev:days.slice(-2*n,-n),vs:p==='today'?'vs yesterday':'vs previous '+n+' days',name:p==='today'?'today':'last '+n+' days'};
+}
+const delta=(a,b,vs,goodUp=true)=>{const p=b?Math.round((a-b)/b*100):0;return `<span class="${(p>=0)===goodUp?'up':'down'}">${p>=0?'▲':'▼'} ${Math.abs(p)}%</span> ${vs}`};
+const kpi=(l,v,d)=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+const bars=(el,list,color)=>{const max=Math.max(...list.map(x=>x[1]));el.innerHTML=list.map(x=>`<div class="blist"><span>${x[0]}</span><div><i style="width:${x[1]/max*100}%;background:${x[2]||color||'var(--s1)'}"></i></div><b>${x[3]||money(x[1])}</b></div>`).join('')};
+
+const attention=[
+ ['crit',4,'Guests should have left','Oldest since 12 Dec · $1,180 still owed','Daily Sheet','desk'],
+ ['crit',1,'Google Sheet sync is failing','Last success 02:14 this morning','Excel Data','admin'],
+ ['crit',2,'Booking amounts changed','Price or nights edited after saving','Amount Changes','admin'],
+ ['crit',3,'Companies overdue for a collated invoice','November stays not invoiced yet','Invoices','admin'],
+ ['warn',6,'Balances older than 30 days','$11,510 in total','Company Statements','admin'],
+ ['warn',5,'Invoices without a Normalisée number','DGI entry still to be recorded','Invoices','admin'],
+ ['warn',3,'Arrivals not checked in','Expected yesterday or today','Daily Sheet','desk'],
+ ['warn',7,'Lead follow-ups overdue','$9,800 of pipeline waiting','Leads','desk'],
+ ['warn',2,'Stock-loss signals','Bar shortages above allowance','Inventory reports','admin'],
+ ['info',1,'Device waiting for login approval','Requested 09:22','Device approvals','admin'],
+ ['info',14,'Items need reordering','4 of them are out of stock','Reorder list','admin'],
+];
+let role='admin', period='month';
+function drawAttention(){
+  const list=attention.filter(a=>role==='admin'||a[5]==='desk');
+  const n=s=>list.filter(a=>a[0]===s).length;
+  $('#sevCounts').innerHTML=[['crit','urgent'],['warn','to check'],['info','to do']].filter(s=>n(s[0])).map(s=>`<span class="pill p-${s[0]}">${n(s[0])} ${s[1]}</span> `).join('');
+  const word={crit:'urgent',warn:'check',info:'to do'};
+  $('#attention').innerHTML=list.map(a=>`<div class="row"><div class="n p-${a[0]}">${a[1]}<small>${word[a[0]]}</small></div><div class="t"><b>${a[2]}</b><span>${role==='desk'?a[3].replace(/ · \$[\d,]+ still owed|\$[\d,]+ of pipeline waiting/,''):a[3]}</span></div><div class="where"><a>Open →</a><br>${a[4]}</div></div>`).join('');
+}
+$('#occ').innerHTML=[['BV1',28,36],['BV2',19,30],['BV3',17,24],['TB9',7,24]].map(b=>`<div class="meter"><b>${b[0]}</b><div class="track"><i style="width:${b[1]/b[2]*100}%"></i></div><div class="r">${b[1]}/${b[2]} · ${Math.round(b[1]/b[2]*100)}%</div></div>`).join('')+'<div class="sub">3 rooms blocked · 40 empty</div>';
+
+const tip=$('#tip');
+function hover(svg,html){svg.querySelectorAll('[data-i]').forEach(r=>{
+  r.addEventListener('mousemove',e=>{tip.innerHTML=html(+r.dataset.i);tip.hidden=false;tip.style.left=Math.min(e.clientX+14,innerWidth-180)+'px';tip.style.top=(e.clientY-20)+'px'});
+  r.addEventListener('mouseleave',()=>tip.hidden=true);});}
+const nice=m=>{const s=10**Math.floor(Math.log10(m||1));return Math.ceil(m/s*2)/2*s};
+function axis(W,H,L,B,max,fmt){return [0,.5,1].map(f=>{const y=H-B-f*(H-B-10);return `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="#e6e8ec"/><text x="${L-6}" y="${y+3}" text-anchor="end">${fmt(max*f)}</text>`}).join('')}
+function drawCollect(data){
+  const W=640,H=210,L=40,B=20,max=nice(Math.max(...data.map(x=>x.sheet+x.web+x.lead))),slot=(W-L)/data.length,bw=Math.min(28,slot*.68),sc=(H-B-10)/max;
+  let h=axis(W,H,L,B,max,v=>v>=1000?'$'+v/1000+'k':'$'+v);
+  data.forEach((x,i)=>{let y=H-B;const cx=L+i*slot+(slot-bw)/2;
+    const parts=[['sheet','--s1'],['web','--s2'],['lead','--s3']].filter(p=>x[p[0]]>0);
+    parts.forEach((p,j)=>{const hh=x[p[0]]*sc;y-=hh;const vis=Math.max(1,hh-2),top=j===parts.length-1,r=top?Math.min(4,vis,bw/2):0;
+      h+=`<path d="M${cx},${y+2+vis}V${y+2+r}q0,-${r} ${r},-${r}h${bw-2*r}q${r},0 ${r},${r}V${y+2+vis}Z" fill="var(${p[1]})"/>`;});
+    if(data.length<=10||i%Math.ceil(data.length/8)===0) h+=`<text x="${cx+bw/2}" y="${H-5}" text-anchor="middle">${label(x.d)}</text>`;
+    h+=`<rect data-i="${i}" x="${L+i*slot}" y="0" width="${slot}" height="${H-B}" fill="transparent"/>`;});
+  const s=$('#collect');s.innerHTML=h;
+  hover(s,i=>{const x=data[i];return `<b>${label(x.d)}</b><div><span>Client Sheet</span><b>${money(x.sheet)}</b></div><div><span>Website</span><b>${money(x.web)}</b></div><div><span>Leads</span><b>${money(x.lead)}</b></div><div style="border-top:1px solid var(--line)"><span>Total</span><b>${money(x.sheet+x.web+x.lead)}</b></div>`});
+  $('#collectTable').innerHTML='<table><tr><th>Day</th><th class="num">Client Sheet</th><th class="num">Website</th><th class="num">Leads</th></tr>'+data.map(x=>`<tr><td>${label(x.d)}</td><td class="num">${money(x.sheet)}</td><td class="num">${money(x.web)}</td><td class="num">${money(x.lead)}</td></tr>`).join('')+'</table>';
+}
+function drawVisits(data){
+  const W=440,H=170,L=30,B=20,max=nice(Math.max(...data.map(x=>x.visits))),step=(W-L-8)/(data.length-1);
+  const pt=(x,i)=>[L+4+i*step,H-B-x.visits/max*(H-B-10)];
+  let h=axis(W,H,L,B,max,v=>Math.round(v))+`<polyline fill="none" stroke="var(--s2)" stroke-width="2" stroke-linejoin="round" points="${data.map((x,i)=>pt(x,i).join(',')).join(' ')}"/>`;
+  data.forEach((x,i)=>{const[px,py]=pt(x,i);
+    if(i%Math.ceil(data.length/6)===0) h+=`<text x="${px}" y="${H-5}" text-anchor="middle">${label(x.d)}</text>`;
+    h+=`<circle cx="${px}" cy="${py}" r="${data.length<=16?4:0}" fill="var(--s2)" stroke="#fff" stroke-width="2"/><rect data-i="${i}" x="${px-step/2}" y="0" width="${step}" height="${H-B}" fill="transparent"/>`;});
+  const s=$('#visits');s.innerHTML=h;hover(s,i=>`<b>${label(data[i].d)}</b><div><span>Visitors</span><b>${data[i].visits}</b></div>`);
+}
+function draw(){
+  const r=range(period),c=sum(r.cur,'all'),pc=sum(r.prev,'all'),b=sum(r.cur,'billed'),pb=sum(r.prev,'billed');
+  document.querySelectorAll('.pl').forEach(e=>e.textContent='· '+r.name);
+  $('#moneyKpis').innerHTML=kpi('Collected',money(c),delta(c,pc,r.vs))+kpi('Billed',money(b),delta(b,pb,r.vs))
+    +kpi('Still owed (all time)',money(29650),'$11,240 by guests still staying')+kpi('Owed over 30 days',money(11510),'<span class="down">▲ $2,090</span> since last month');
+  const chartData=period==='today'?days.slice(-7):r.cur;
+  $('#chartTitle').textContent=period==='today'?'Collected per day · last 7 days':'Collected per day';
+  drawCollect(chartData);
+  bars($('#bySource'),[['Client Sheet',sum(r.cur,'sheet'),'var(--s1)'],['Website',sum(r.cur,'web'),'var(--s2)'],['Leads',sum(r.cur,'lead'),'var(--s3)']]);
+  bars($('#byMethod'),[['Cash',c*.52],['Bank transfer',c*.27],['Card',c*.13],['Cheque',c*.08]]);
+  const v=sum(r.cur,'visits'),pv=sum(r.prev,'visits'),enq=Math.max(1,Math.round(v*.022)),penq=Math.max(1,Math.round(pv*.02)),won=Math.round(enq*.28);
+  $('#salesKpis').innerHTML=kpi('Visitors',v.toLocaleString('en-US'),delta(v,pv,r.vs))+kpi('Enquiries',enq,delta(enq,penq,r.vs))
+    +kpi('Confirmed',won,enq?Math.round(won/enq*100)+'% of enquiries':'')+kpi('Open pipeline value','$53,650','30 open leads');
+  drawVisits(period==='today'?days.slice(-7):r.cur.length<7?days.slice(-7):r.cur);
+  bars($('#traffic'),[['Search',v*.41],['Direct',v*.28],['Social',v*.16],['Referral',v*.09],['Ads and email',v*.06]].map(x=>[x[0],x[1],null,Math.round(x[1]).toLocaleString('en-US')]));
+}
+function applyRole(){
+  const admin=role==='admin';
+  document.querySelectorAll('[data-see]').forEach(e=>e.hidden=e.dataset.see==='mine'?admin:!admin);
+  drawAttention();
+}
+$('#period').onclick=e=>{const p=e.target.dataset.p;if(!p)return;period=p;document.querySelectorAll('#period button').forEach(b=>b.classList.toggle('on',b===e.target));draw()};
+$('#role').onclick=e=>{const x=e.target.dataset.r;if(!x)return;role=x;document.querySelectorAll('#role button').forEach(b=>b.classList.toggle('on',b===e.target));applyRole()};
+draw();applyRole();
+</script>
+</body>
+</html>

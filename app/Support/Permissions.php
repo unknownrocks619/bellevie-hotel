@@ -145,7 +145,7 @@ class Permissions
     /** group => [module key => [label, actions, route prefixes / exact names]] */
     public const MODULES = [
         'General' => [
-            'dashboard'  => ['label' => 'Dashboard', 'hint' => 'Revenue, occupancy and booking figures', 'actions' => ['view'], 'routes' => ['admin.dashboard'], 'no_history' => true],
+            'dashboard'  => ['label' => 'Dashboard', 'hint' => 'The overview page. Each block also needs the permission of its own section (money needs Transactions, and so on)', 'actions' => ['view'], 'routes' => ['admin.dashboard'], 'no_history' => true],
         ],
         'Rooms' => [
             'rooms'      => ['label' => 'Rooms',             'actions' => self::CRUD, 'routes' => ['admin.rooms.']],
