@@ -7,6 +7,7 @@
     use Illuminate\Support\Str;
     $me = auth()->user();
     $canCreate = $me->canRoute('admin.sheet.stays.store');
+    $canHandover = $me->canRoute('admin.sheet.handover.list'); // Hand over: print the guests in the house (extra sheet.handover)
     $canHistory = $me->canRoute('admin.sheet.rooms.history'); // Daily Sheet → History
     $kpiRooms = $me->hasPermission('sheet', 'kpi_rooms'); $kpiMoney = $me->hasPermission('sheet', 'kpi_money'); $mapMoney = $me->hasPermission('sheet', 'map_amounts'); // the strip at the top
     $canEdit   = $me->canRoute('admin.sheet.stays.update');
@@ -55,7 +56,7 @@
             <div class="cs-sub mt-1">{{ $hotel }} · {{ $day->format('l, d F Y') }}@if($syncInfo['on'] && $syncInfo['editor'] !== '' && $syncInfo['edited_at'] !== '') @php $edAt = \Illuminate\Support\Carbon::parse($syncInfo['edited_at']); @endphp · <span title="Who Google says last edited the Google Sheet. The name is the last editor at that moment, not necessarily who changed a given row."><i class="bi bi-person-check"></i> Google Sheet last edited by <b>{{ $syncInfo['editor'] }}</b>, {{ $edAt->isToday() ? $edAt->format('H:i') : $edAt->format('d/m H:i') }}</span>@endif</div>
         </div>
         <div class="d-flex gap-2 flex-wrap align-items-center">
-            <span id="sxNewStayBtn">@if($canCreate && $isToday)<button type="button" class="cs-btn gold" data-new-stay-any title="Check in a guest into any free room"><i class="bi bi-person-plus"></i>New check-in</button>@elseif($canCreate)<span class="cs-small cs-muted" title="Check-ins are entered on today's sheet">Check-ins: open today</span>@endif</span>
+            <span id="sxNewStayBtn" class="d-inline-flex align-items-center gap-2">@if($canCreate && $isToday)<button type="button" class="cs-btn gold" data-new-stay-any title="Check in a guest into any free room"><i class="bi bi-person-plus"></i>New check-in</button>@elseif($canCreate)<span class="cs-small cs-muted" title="Check-ins are entered on today's sheet">Check-ins: open today</span>@endif @if($canHandover && $isToday)<button type="button" class="cs-btn" data-handover-open title="Print the guests in the house for the next shift, with your name and a signature line"><i class="bi bi-clipboard-check"></i>Hand over</button>@endif</span>
             <form method="GET" action="{{ route('admin.sheet.index') }}" class="d-flex gap-1 align-items-center" id="sxDateNav">
                 @foreach($viewQ + array_filter($filters) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
                 <a href="{{ $u(['date' => $prevDay]) }}" class="cs-btn icon" title="Previous day" aria-label="Previous day"><i class="bi bi-chevron-left"></i></a>
@@ -355,6 +356,7 @@
 
 
 @if(auth()->user()->canRoute('admin.sheet.sync-warnings.moved'))@include('admin.sheet._moved-modal')@endif
+@if($canHandover)@include('admin.sheet._handover-modal')@endif
 
 <div class="modal fade cs-modal" id="sxSaveView" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-sm"><form method="POST" action="{{ route('admin.sheet.views.store') }}" class="modal-content" style="border-radius:14px;">

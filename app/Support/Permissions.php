@@ -56,6 +56,7 @@ class Permissions
             'edit_company'   => ['label' => 'Change or remove a guest\'s company', 'hint' => 'In Edit stay details, change a stay\'s company or set it back to Individual. Without this, staff can still add a company to a guest who has none, but cannot change or clear one that is already set. Edit (above) is still needed to open the form.'],
             'edit_checkout'  => ['label' => 'Edit checked-out guest details', 'hint' => 'On a room\'s History page, correct a guest who has already left: check-in date, check-out date, number of days and total. Days follow the dates; a new total changes the daily rate, so dates, days, rate and total always agree. Not possible once the stay is on an invoice.'],
             'send_row'       => ['label' => 'Send a guest to the Google Sheet', 'hint' => 'The Send button on a guest\'s row: writes that guest\'s whole row to the Google Sheet right now and REPLACES what the sheet shows for that room (the sheet\'s own formulas and blocked rooms are never touched). Only shown while sending is Preview or On. Without this the button is not shown.'],
+            'handover'       => ['label' => 'Print the hand-over list',  'hint' => 'The Hand over button on today\'s Daily Sheet: lists the guests in the house (and those arriving today) with their pax per building, lets staff untick rooms and prints the list with the staff member\'s name and a signature line. Every print is kept in History and in the list of past hand-overs. Without it the button is not shown.'],
             'sync_warnings'  => ['label' => 'See removed-row warnings',  'hint' => 'The amber warning on the sheet (and the Dashboard attention list) about guests whose row was removed from the Google Sheet without check-out information. Without this it is not shown. Its Moved button needs "Move a guest to another room" and Dealt with needs "Change room status".'],
         ],
         'sheet_companies' => [
@@ -319,6 +320,10 @@ class Permissions
         'admin.sheet.views.destroy'         => 'view',
         'admin.sheet.preferences.update'    => 'view',
         'admin.sheet.pulse'                 => 'view',   // the open Daily Sheet asks "did the Google Sheet sync change anything?"
+        'admin.sheet.handover.list'         => 'handover', // Hand over: the list, Print (records it), a past hand-over's page and the list of past ones
+        'admin.sheet.handover.store'        => 'handover',
+        'admin.sheet.handover.show'         => 'handover',
+        'admin.sheet.handover.history'      => 'handover',
         'admin.sheet-audit.insights'             => 'insights',
         'admin.sheet-audit.review'               => 'review',
         'admin.sheet-audit.schedule'             => 'schedule',

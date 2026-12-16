@@ -76,6 +76,7 @@ class HistoryRecorder
         'admin.bookings.invoice.destroy'    => 'Deleted the invoice of',
         'admin.sheet.stays.checkout-details' => 'Corrected the dates, days and total of',
         'admin.sheet.stays.send-to-sheet'   => 'Sent to the Google Sheet the row of',
+        'admin.sheet.handover.store'        => 'Printed',   // "Printed handover “Building One, 12 rooms, 20 pax”"
         'admin.disparities.resolve'         => 'Resolved the invoice difference of',
         'admin.disparities.reject'          => 'Rejected the invoice of',
         'admin.settings.mail-accounts.test' => 'Sent a test email from',

@@ -10,6 +10,7 @@
 use App\Http\Controllers\Admin\Sheet\BuildingController;
 use App\Http\Controllers\Admin\Sheet\DayCloseController;
 use App\Http\Controllers\Admin\Sheet\FloorController;
+use App\Http\Controllers\Admin\Sheet\HandoverController;
 use App\Http\Controllers\Admin\Sheet\RoomController;
 use App\Http\Controllers\Admin\Sheet\RoomHistoryController;
 use App\Http\Controllers\Admin\Sheet\CompanyStatementController;
@@ -71,6 +72,11 @@ Route::delete('/sheet/views/{view}', [SheetViewController::class, 'destroy'])->n
 Route::get('/sheet/pulse', [SheetController::class, 'pulse'])->name('sheet.pulse');
 Route::post('/sheet/sync', [SyncController::class, 'run'])->name('sheet.sync'); // the Sync icon beside the date
 Route::post('/sheet/preferences', [SheetViewController::class, 'preferences'])->name('sheet.preferences.update');
+// Hand over: the guests in the house to tick and print (permission sheet.handover); a print is recorded before the print dialog opens
+Route::get('/sheet/hand-over', [HandoverController::class, 'list'])->name('sheet.handover.list');
+Route::get('/sheet/hand-over/history', [HandoverController::class, 'history'])->name('sheet.handover.history');
+Route::post('/sheet/hand-over', [HandoverController::class, 'store'])->name('sheet.handover.store');
+Route::get('/sheet/hand-over/{handover}', [HandoverController::class, 'show'])->whereNumber('handover')->name('sheet.handover.show');
 Route::get('/sheet/rooms/{room}/history', [RoomHistoryController::class, 'show'])->name('sheet.rooms.history');
 Route::get('/sheet/rooms/{room}/history.csv', [RoomHistoryController::class, 'csv'])->name('sheet.rooms.history.csv');
 Route::get('/sheet/stays/{stay}', [StayController::class, 'show'])->name('sheet.stays.show');
