@@ -1,4 +1,4 @@
-{{-- Settings → Invoices: how invoice numbers are written and counted (App\Support\InvoiceNumbering). --}}
+{{-- Settings → Invoices: how invoice numbers are written and counted (App\Support\InvoiceNumbering). Cards use the .st-* styles of settings/index. --}}
 @php
     use App\Support\InvoiceNumbering;
     $inv = InvoiceNumbering::config();
@@ -12,61 +12,70 @@
     ];
 @endphp
 <input type="hidden" name="invoice_settings_present" value="1">
-<h6 class="mb-1">Invoice numbers</h6>
-<p class="text-muted small mb-3">One series for every invoice: bookings, leads, daily-sheet guests and companies. A number is never used twice in a year, and a deleted invoice keeps its number. Invoices already issued don't change. Proformas and Normalisée numbers are not affected.</p>
+<div class="st-ph"><h2>Invoices</h2><p>One series for every invoice: bookings, leads, daily-sheet guests and companies. A number is never used twice in a year, and a deleted invoice keeps its number. Invoices already issued don't change. Proformas and Normalisée numbers are not affected.</p></div>
 
-<div id="invNumbering" data-state='@json($state)' style="max-width:760px;">
-    <div class="row">
-        <div class="col-md-4 mb-3">
-            <label class="form-label">Prefix</label>
-            <input type="text" name="invoice_prefix" class="form-control @error('invoice_prefix') is-invalid @enderror" value="{{ $v('prefix', $inv['prefix']) }}" maxlength="12" required>
-            @error('invoice_prefix')<div class="invalid-feedback">{{ $message }}</div>@enderror
-        </div>
-        <div class="col-md-8 mb-3">
-            <label class="form-label">Numbering</label>
-            <select name="invoice_numbering" class="form-select">
-                @foreach(InvoiceNumbering::MODES as $key => $label)<option value="{{ $key }}" @selected($v('numbering', $inv['numbering']) === $key)>{{ $label }}</option>@endforeach
-            </select>
+<div id="invNumbering" data-state='@json($state)'>
+    <div class="st-card">
+        <div class="st-ch"><h3>Invoice numbers</h3></div>
+        <div class="st-cb">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="invoice_prefix">Prefix</label>
+                    <input type="text" name="invoice_prefix" id="invoice_prefix" class="form-control @error('invoice_prefix') is-invalid @enderror" value="{{ $v('prefix', $inv['prefix']) }}" maxlength="12" required>
+                    @error('invoice_prefix')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label" for="invoice_numbering">Numbering</label>
+                    <select name="invoice_numbering" id="invoice_numbering" class="form-select @error('invoice_numbering') is-invalid @enderror">
+                        @foreach(InvoiceNumbering::MODES as $key => $label)<option value="{{ $key }}" @selected($v('numbering', $inv['numbering']) === $key)>{{ $label }}</option>@endforeach
+                    </select>
+                    @error('invoice_numbering')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+            </div>
+
+            <div class="st-sr mt-3">
+                <div><label class="t" for="invoice_include_year">Include the year in the number</label></div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" name="invoice_include_year" value="1" id="invoice_include_year" @checked($withYear)>
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-8" id="invFormatBox">
+                    <label class="form-label" for="invoice_format">Format</label>
+                    <select name="invoice_format" id="invoice_format" class="form-select @error('invoice_format') is-invalid @enderror">
+                        @foreach(InvoiceNumbering::FORMATS as $key => $template)<option value="{{ $key }}" data-template="{{ $template }}" @selected($v('format', $inv['format']) === $key)>{{ InvoiceNumbering::format(36, $year, ['include_year' => true, 'format' => $key] + $inv) }}</option>@endforeach
+                    </select>
+                    @error('invoice_format')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="invoice_digits">Digits in the number</label>
+                    <select name="invoice_digits" id="invoice_digits" class="form-select @error('invoice_digits') is-invalid @enderror">
+                        @foreach(InvoiceNumbering::DIGITS as $d)<option value="{{ $d }}" @selected((int) $v('digits', $inv['digits']) === $d)>{{ str_pad('36', $d, '0', STR_PAD_LEFT) }}</option>@endforeach
+                    </select>
+                    @error('invoice_digits')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+            </div>
         </div>
     </div>
 
-    <div class="form-check form-switch mb-2">
-        <input class="form-check-input" type="checkbox" name="invoice_include_year" value="1" id="invoice_include_year" @checked($withYear)>
-        <label class="form-check-label" for="invoice_include_year">Include the year in the number</label>
-    </div>
-    <div class="row">
-        <div class="col-md-8 mb-3" id="invFormatBox">
-            <label class="form-label">Format</label>
-            <select name="invoice_format" class="form-select @error('invoice_format') is-invalid @enderror">
-                @foreach(InvoiceNumbering::FORMATS as $key => $template)<option value="{{ $key }}" data-template="{{ $template }}" @selected($v('format', $inv['format']) === $key)>{{ InvoiceNumbering::format(36, $year, ['include_year' => true, 'format' => $key] + $inv) }}</option>@endforeach
-            </select>
-            @error('invoice_format')<div class="invalid-feedback">{{ $message }}</div>@enderror
-        </div>
-        <div class="col-md-4 mb-3">
-            <label class="form-label">Digits in the number</label>
-            <select name="invoice_digits" class="form-select">
-                @foreach(InvoiceNumbering::DIGITS as $d)<option value="{{ $d }}" @selected((int) $v('digits', $inv['digits']) === $d)>{{ str_pad('36', $d, '0', STR_PAD_LEFT) }}</option>@endforeach
-            </select>
-        </div>
-    </div>
+    <div class="st-card">
+        <div class="st-ch"><h3>Moving from the old system</h3></div>
+        <div class="st-cb">
+            <label class="form-label" for="invoice_last_number">Last number used in the old system</label>
+            <input type="number" name="invoice_last_number" id="invoice_last_number" class="form-control @error('invoice_last_number') is-invalid @enderror" style="max-width:240px;" value="{{ $v('last_number', $inv['last'] ?: '') }}" min="0" max="9999999" step="1" placeholder="e.g. 35">
+            @error('invoice_last_number')<div class="invalid-feedback">{{ $message }}</div>@enderror
+            <div class="form-text">Enter 35 and the next invoice is 36, unless a higher number is already used here. With yearly numbering it applies to the year you enter it in{{ $inv['last'] && $inv['last_year'] ? " (saved for {$inv['last_year']})" : '' }}.</div>
 
-    <div class="mb-3" style="max-width:320px;">
-        <label class="form-label">Last number used in the old system</label>
-        <input type="number" name="invoice_last_number" class="form-control @error('invoice_last_number') is-invalid @enderror" value="{{ $v('last_number', $inv['last'] ?: '') }}" min="0" max="9999999" step="1" placeholder="e.g. 35">
-        @error('invoice_last_number')<div class="invalid-feedback">{{ $message }}</div>@enderror
-    </div>
-    <div class="form-text mb-3" style="margin-top:-8px;">Enter 35 and the next invoice is 36, unless a higher number is already used here. With yearly numbering it applies to the year you enter it in{{ $inv['last'] && $inv['last_year'] ? " (saved for {$inv['last_year']})" : '' }}.</div>
-
-    <div class="alert alert-light border mb-3">
-        <div>Next invoice: <b id="invNext" class="ms-1"></b></div>
-        <div class="small text-muted">First invoice of {{ $year + 1 }}: <span id="invNextYear"></span></div>
-        <div class="small mt-1" id="invRepeat" style="color:#92400E;" hidden><i class="bi bi-exclamation-triangle me-1"></i>Without the year, {{ $year + 1 }} starts with the same numbers as {{ $year }}. Each number is unique within its year only.</div>
+            <div class="st-prev mt-3">
+                <div class="small text-muted">Next invoice</div>
+                <div class="big" id="invNext"></div>
+                <div class="small text-muted mt-1">First invoice of {{ $year + 1 }}: <span id="invNextYear"></span></div>
+                <div class="small mt-2" id="invRepeat" style="color:#92400E;" hidden><i class="bi bi-exclamation-triangle me-1"></i>Without the year, {{ $year + 1 }} starts with the same numbers as {{ $year }}. Each number is unique within its year only.</div>
+            </div>
+        </div>
     </div>
 </div>
-
-@canroute('admin.settings.update')
-<button type="submit" class="btn btn-primary" style="background:#C9A227;border:none;">Save Invoice Settings</button>
-@endcanroute
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
