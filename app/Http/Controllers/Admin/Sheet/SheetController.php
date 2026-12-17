@@ -13,7 +13,6 @@ use App\Models\UserPreference;
 use App\Services\Sheet\SheetService;
 use App\Services\Sheet\StayMerge;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 
 /**
@@ -27,7 +26,6 @@ class SheetController extends Controller
 
     /** Screen preferences kept per user (UserPreference key "ui"). */
     /** Rooms per page in the ledger. */
-    public const PER_PAGE = 24;
 
     /** Columns the ledger can be sorted by. */
     public const SORTS = ['room', 'guest', 'company', 'stay', 'rent', 'total', 'extras', 'paid', 'due', 'status', 'rooms'];
@@ -82,7 +80,7 @@ class SheetController extends Controller
             })->filter(fn ($b) => $b['rooms'])->values()->all();
         }
 
-        [$pageBlocks, $pager, $pageOf] = $this->paginate($visible, $request, $sheet, $filters, (bool) $ui['merge']);
+        $pageBlocks = $this->ledger($visible, $sheet, $filters, (bool) $ui['merge']);
 
         if ($activeView && self::normalise($filters) != self::normalise($activeView['query'])) {
             $activeView['query'] = self::normalise($filters);
@@ -102,8 +100,6 @@ class SheetController extends Controller
             'matchIds'    => $matchIds,
             'blocks'      => $visible,
             'pageBlocks'  => $pageBlocks,
-            'pager'       => $pager,
-            'pageOf'      => $pageOf,
             'counts'      => $sheet->counts($base),
             'filters'     => $filters,
             'hasFilters'  => collect($filters)->except(['building', 'dir'])->filter()->isNotEmpty(),
@@ -134,12 +130,12 @@ class SheetController extends Controller
     }
 
     /**
-     * The ledger shows PER_PAGE rooms at a time. A floor split over two pages keeps its name on both; its totals row (whole floor)
-     * sits under its last room.
+     * The ledger lists EVERY room of the chosen building (or of all buildings), floor by floor, on one page: no paging, so no room
+     * (114, 115...) is ever hidden behind a "page 2". Each floor ends with its totals row.
      *
-     * @return array{0: array, 1: LengthAwarePaginator, 2: array<int,int>} blocks for this page, the paginator, room id => page number
+     * @return array the blocks to draw
      */
-    private function paginate(array $visible, Request $request, SheetService $sheet, array $filters, bool $merge = false): array
+    private function ledger(array $visible, SheetService $sheet, array $filters, bool $merge = false): array
     {
         $sorted = $filters['sort'] !== '';
         $entries = [];
@@ -161,20 +157,13 @@ class SheetController extends Controller
             }
         }
         $flat = $sorted && $merge;
-        $last = max(1, (int) ceil(count($entries) / self::PER_PAGE));
-        $page = min(max(1, (int) $request->query('page', 1)), $last);
-
-        $pageOf = [];
-        foreach ($entries as $i => [, $r]) {
-            $pageOf[$r['room']->id] = intdiv($i, self::PER_PAGE) + 1;
-        }
 
         $lastOfBlock = [];
         foreach ($entries as $i => [$bi]) {
             $lastOfBlock[$bi] = $i;
         }
         $out = [];
-        foreach (array_slice($entries, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true) as $i => [$bi, $r]) {
+        foreach ($entries as $i => [$bi, $r]) {
             if ($flat) {
                 // merged sorted lists are flat: no floor headings or floor totals, each room says which floor it is on
                 $out[0] ??= ['floor' => null, 'building' => null, 'rooms' => [], 'last' => false, 'flat' => true, 'sum' => null, 'occupied' => 0, 'pax' => 0, 'due' => 0.0];
@@ -197,12 +186,7 @@ class SheetController extends Controller
             $out[$bi]['last'] = $lastOfBlock[$bi] === $i;
         }
 
-        $pager = new LengthAwarePaginator(array_slice($entries, ($page - 1) * self::PER_PAGE, self::PER_PAGE), count($entries), self::PER_PAGE, $page, [
-            'path'  => route('admin.sheet.index'),
-            'query' => collect($request->query())->except(['page', 'open', 'focus', 'restore', 'checkin'])->all(),
-        ]);
-
-        return [array_values($out), $pager, $pageOf];
+        return array_values($out);
     }
 
     /** Room entries ordered by a column; rooms without a stay (no value) always come last. */

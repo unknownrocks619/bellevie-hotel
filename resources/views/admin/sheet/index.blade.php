@@ -147,7 +147,7 @@
                                 $tip = $room->number . ' · ' . $s->guest_name . ' · ' . ($s->company->name ?? 'Individual') . ($mapMoney && $due > 0.004 ? ' · due ' . $currency . number_format($due, 2) : '') . (($is = $sheet->issue($row, $day)) ? ' · ' . $is[1] : '');
                             }
                         @endphp
-                        <button type="button" class="sx-cell {{ $cls }} {{ $matchIds->has($room->id) ? '' : 'dim' }}" data-cell-room="{{ $room->id }}" data-room-page="{{ $pageOf[$room->id] ?? '' }}" @if($row) data-cell-stay="{{ $row['stay']->id }}" @endif title="{{ $tip }}"><b>{{ $room->number }}</b><small>{{ $sub }}</small></button>
+                        <button type="button" class="sx-cell {{ $cls }} {{ $matchIds->has($room->id) ? '' : 'dim' }}" data-cell-room="{{ $room->id }}" @if($row) data-cell-stay="{{ $row['stay']->id }}" @endif title="{{ $tip }}"><b>{{ $room->number }}</b><small>{{ $sub }}</small></button>
                     @empty
                         <span class="cs-small cs-muted">No rooms yet</span>
                     @endforelse
@@ -278,10 +278,10 @@
             @endif
         </table>
         </div>
-        @if($pager->lastPage() > 1 || $pager->total() > 0)
+        @php $roomsListed = collect($pageBlocks)->sum(fn ($b) => count($b['rooms'])); @endphp
+        @if($roomsListed > 0)
         <div class="sx-pager">
-            <span class="cs-small cs-muted">Rooms {{ $pager->firstItem() }}–{{ $pager->lastItem() }} of {{ $pager->total() }}</span>
-            @if($pager->hasPages())<nav aria-label="Pages">{{ $pager->links('pagination::bootstrap-5') }}</nav>@endif
+            <span class="cs-small cs-muted">{{ $roomsListed }} {{ Str::plural('room', $roomsListed) }} listed, every floor shown</span>
         </div>
         @endif
     </div>
@@ -612,7 +612,6 @@ document.addEventListener('DOMContentLoaded', function () {
             var go = function () { var row = document.getElementById('room-' + cell.dataset.cellRoom); if (row) { var tb = row.closest('tbody.sx-fl.collapsed'); if (tb) toggleFloor(tb); row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('flash'); setTimeout(function () { row.classList.remove('flash'); }, 1700); } };
             if (cell.classList.contains('dim')) { if (cell.dataset.cellStay) openStay(cell.dataset.cellStay); return; }
             if (document.getElementById('room-' + cell.dataset.cellRoom)) go();
-            else if (cell.dataset.roomPage) { var pu = new URL(location.href); pu.searchParams.set('page', cell.dataset.roomPage); load(pu.toString(), { after: go }); }
             else if (cell.dataset.cellStay) openStay(cell.dataset.cellStay);
             return;
         }

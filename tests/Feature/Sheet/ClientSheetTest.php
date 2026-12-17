@@ -750,8 +750,10 @@ class ClientSheetTest extends TestCase
         $this->assertSame(2, $c->counts($c->board($x['b']->load('floors.rooms.tags'), today(), $c->stays(today())))['action']);
     }
 
-    public function test_the_ledger_shows_24_rooms_a_page_with_floor_totals_at_the_bottom_of_each_floor(): void
+    public function test_the_ledger_lists_every_room_on_one_page_with_floor_totals_at_the_bottom_of_each_floor(): void
     {
+        // Rooms 114 and 115 were hidden on "page 2" of a 24-rooms-a-page list. There is no paging: every room of the building
+        // (or of every building when "All" is picked) is in the list, floor by floor.
         $b = Building::create(['name' => 'Big ' . uniqid()]);
         $f1 = $b->floors()->create(['number' => 1]);
         $f2 = $b->floors()->create(['number' => 2]);
@@ -765,27 +767,50 @@ class ClientSheetTest extends TestCase
         $get = fn (array $q = []) => $this->act($u)->get(route('admin.sheet.index', ['building' => $b->id] + $q))->assertOk();
         $table = fn ($r) => substr($r->getContent(), strpos($r->getContent(), 'id="sxTable"'), strpos($r->getContent(), 'id="sxLoader"') - strpos($r->getContent(), 'id="sxTable"'));
 
-        $p1 = $table($get());
-        $this->assertSame(24, substr_count($p1, 'class="stay'));      // 24 rooms, not 31
-        $this->assertStringContainsString('GUEST 124', $p1);
-        $this->assertStringNotContainsString('GUEST 125', $p1);
-        $this->assertStringNotContainsString('sx-sub">', $p1);           // floor 1 continues on page 2: no totals row yet
-        $this->get(route('admin.sheet.index', ['building' => $b->id]))->assertSee('Rooms 1–24 of 31', false);
+        $all = $table($get());
+        $this->assertSame(30, substr_count($all, 'class="stay'));        // all 30 guests, not 24
+        $this->assertStringContainsString('GUEST 101', $all);
+        $this->assertStringContainsString('GUEST 124', $all);
+        $this->assertStringContainsString('GUEST 125', $all);            // the 25th room is no longer on a "page 2"
+        $this->assertStringContainsString('GUEST 130', $all);
+        $this->assertStringContainsString('id="room-' . $last->id . '"', $all);    // floor 2's empty room
+        $this->assertSame(2, substr_count($all, 'class="sx-sub"'));      // a totals row under the last room of each floor
+        $this->assertStringContainsString('Rooms occupied 30', $all);
+        $this->assertTrue(strpos($all, 'GUEST 130') < strpos($all, 'class="sx-sub"'));
+        $this->get(route('admin.sheet.index', ['building' => $b->id]))->assertSee('31 rooms listed', false)->assertDontSee('aria-label="Pages"', false);
 
-        $p2 = $table($get(['page' => 2]));
-        $this->assertStringContainsString('GUEST 125', $p2);
-        $this->assertStringContainsString('GUEST 130', $p2);
-        $this->assertSame(2, substr_count($p2, 'class="sx-sub"'));      // a totals row under the last room of each floor (floor 1 and floor 2)
-        $this->assertStringContainsString('Rooms occupied 30', $p2);
-        $this->assertStringContainsString('201', $p2);                  // floor 2's empty room
-        $this->assertTrue(strpos($p2, 'GUEST 130') < strpos($p2, 'class="sx-sub"'));
-
-        // the map knows which page a room is on, so a click can load it
-        $this->assertStringContainsString('data-room-page="2"', $get()->getContent());
-        // a page past the end falls back to the last one
-        $this->assertStringContainsString('GUEST 130', $table($get(['page' => 99])));
-        // the page filter is never remembered
+        // no pager and no page numbers: the floor map no longer needs to load a page for a room, and an old ?page=2 link is ignored
+        $this->assertStringNotContainsString('data-room-page', $get()->getContent());
+        $this->assertStringContainsString('GUEST 101', $table($get(['page' => 2])));
+        $this->assertStringContainsString('GUEST 130', $table($get(['page' => 2])));
         $this->assertArrayNotHasKey('page', UserPreference::read($u, 'admin.sheet.index') ?? []);
+    }
+
+    public function test_all_buildings_lists_every_room_of_every_building_and_one_building_lists_all_its_floors(): void
+    {
+        $x = Building::create(['name' => 'Alpha ' . uniqid()]);
+        $y = Building::create(['name' => 'Beta ' . uniqid()]);
+        foreach ([$x, $y] as $i => $bld) {
+            foreach ([1, 2] as $fl) {
+                $floor = $bld->floors()->create(['number' => $fl]);
+                foreach (range(1, 15) as $n) {
+                    $room = $floor->rooms()->create(['building_id' => $bld->id, 'number' => (string) (($i + 1) * 1000 + $fl * 100 + $n)]);
+                    $this->stay($room, ['guest_name' => 'G' . $room->number, 'rate' => 10]);
+                }
+            }
+        }
+        $u = $this->admin();
+        $table = fn ($r) => substr($r->getContent(), strpos($r->getContent(), 'id="sxTable"'), strpos($r->getContent(), 'id="sxLoader"') - strpos($r->getContent(), 'id="sxTable"'));
+
+        $one = $table($this->act($u)->get(route('admin.sheet.index', ['building' => $x->id]))->assertOk());
+        $this->assertSame(30, substr_count($one, 'class="stay'));         // both floors of the one building, 30 rooms (more than 24)
+        $this->assertStringContainsString('G1215', $one);
+        $this->assertStringNotContainsString('G2115', $one);               // the other building is not in it
+
+        $every = $table($this->act($u)->get(route('admin.sheet.index', ['building' => 'all']))->assertOk());
+        $this->assertSame(60, substr_count($every, 'class="stay'));       // 60 rooms from both buildings on one page
+        $this->assertStringContainsString('G1101', $every);
+        $this->assertStringContainsString('G2215', $every);
     }
 
     private function sheetStatus(string $key, string $kind = 'room'): \App\Models\Sheet\Status
