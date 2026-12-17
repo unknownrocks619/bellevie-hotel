@@ -626,10 +626,32 @@ class ClientSheetTest extends TestCase
         $this->assertSame(['reference' => $p->reference, 'note' => 'Settlement'], $p->details);
         $this->act($u)->get(route('admin.sheet.payments.proof', $p))->assertRedirectContains('api.cloudinary.test/proof/');
 
-        // a refused payment (here: no proof for a method that needs one) reopens the dialog on the same guest
+        // a refused payment (here: no proof from someone who has "Require proof of payment" ticked) reopens the dialog on the same guest
         $bad = $this->pay(10);
         unset($bad['proof']);
-        $this->act($u)->from(route('admin.sheet.index'))->post(route('admin.sheet.payments.store', $s), $bad + ['_stay' => $s->id])->assertSessionHasErrors('proof', null, 'payment');
+        $must = $this->admin('staff', ['sheet.view', 'sheet.payments', 'sheet.payment_proof_required']);
+        $this->act($must)->from(route('admin.sheet.index'))->post(route('admin.sheet.payments.store', $s), $bad + ['_stay' => $s->id])->assertSessionHasErrors('proof', null, 'payment');
+        $this->assertSame(1, Payment::count());
+        $this->act($must)->get(route('admin.sheet.index'))->assertOk()->assertSee('const proofRequired = true;', false);
+
+        // without the tick, and for a super admin, the proof is optional (the company statement's dialog follows the same Daily Sheet tick)
+        $this->act($this->admin('staff', ['sheet.view', 'sheet.payments']))->post(route('admin.sheet.payments.store', $s), $bad + ['_stay' => $s->id])->assertSessionHasNoErrors();
+        $this->act($u)->post(route('admin.sheet.payments.store', $s), $this->pay(5, ['proof' => null]) + ['_stay' => $s->id])->assertSessionHasNoErrors();
+        $this->assertSame(3, Payment::count());
+        $this->assertSame(1, Payment::whereNotNull('proof_public_id')->count());
+    }
+
+    public function test_a_company_payment_follows_the_daily_sheet_require_proof_tick(): void
+    {
+        $company = Company::create(['name' => 'Proof Co ' . uniqid(), 'invoice_type' => 'individual', 'collate_day' => 5, 'is_active' => true]);
+        $s = $this->stay($this->room(), ['arrival_date' => '2026-12-12', 'company_id' => $company->id]);
+        $data = $this->pay(50, ['apply' => [$s->id => 50]]);
+        unset($data['proof']);
+
+        $must = $this->admin('staff', ['sheet_companies.view', 'sheet_companies.payments', 'sheet.payment_proof_required']);
+        $this->act($must)->post(route('admin.sheet.companies.payments.store', $company), $data)->assertSessionHasErrors('proof', null, 'payment');
+        $this->assertSame(0, Payment::count());
+        $this->act($this->admin('staff', ['sheet_companies.view', 'sheet_companies.payments']))->post(route('admin.sheet.companies.payments.store', $company), $data)->assertSessionHasNoErrors();
         $this->assertSame(1, Payment::count());
     }
 

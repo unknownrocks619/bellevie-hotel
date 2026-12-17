@@ -32,7 +32,7 @@ class BookingPaymentController extends Controller
         if ($why = $booking->exemptionProblem()) {
             throw ValidationException::withMessages(['amount' => $why])->errorBag('payment');
         }
-        [$attrs, $stored] = $this->paymentInput($request, $booking->balance());
+        [$attrs, $stored] = $this->paymentInput($request, $booking->balance(), 'bookings');
         $amount = $attrs['amount'];
 
         try {

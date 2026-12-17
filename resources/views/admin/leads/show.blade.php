@@ -116,7 +116,7 @@ document.querySelectorAll('[data-won]').forEach(function (btn) {
 @include('admin.leads.show._modal-invoice')
 
 @if($canRecordPay)
-    @include('admin.bookings._payment-modal', ['balance' => $payBalance, 'payAction' => route('admin.leads.payments.store', $lead), 'payRef' => $lead->reference, 'payWhat' => $leadInvoice ? 'the invoice' : 'the proforma'])
+    @include('admin.bookings._payment-modal', ['proofModule' => 'leads', 'balance' => $payBalance, 'payAction' => route('admin.leads.payments.store', $lead), 'payRef' => $lead->reference, 'payWhat' => $leadInvoice ? 'the invoice' : 'the proforma'])
 @endif
 @if($canNrmSend || $canNrmRecord || $canNrmAmend)
     @include('admin.bookings._normalisee-modal', ['normaliseeUrl' => $normaliseeUrl, 'nrmKind' => 'lead', 'nrmSubject' => 'lead', 'nrmAction' => route('admin.invoices.lead-normalisee', $lead), 'nrmConsent' => $lead->needsExemptionConsent(), 'nrmTotal' => $latestProforma ? number_format((float) $latestProforma->total, 2, '.', '') : '0.00'])

@@ -435,7 +435,7 @@ class CompanyStatementController extends Controller
         // Against an invoice the limit is what that invoice still asks (it may include TVA the sheet does not know about).
         $against = $request->filled('invoice_id') ? Invoice::whereIn('type', ['collated', 'stay'])->where('company_id', $company->id)->find((int) $request->input('invoice_id')) : null;
         $room = $against ? round($against->stayRemaining()->sum(), 2) : round($owing->sum(), 2);
-        [$attrs, $stored] = $this->paymentInput($request, $room); // errors go to the "payment" bag and reopen the dialog
+        [$attrs, $stored] = $this->paymentInput($request, $room, 'sheet'); // errors go to the "payment" bag and reopen the dialog
 
         try {
             $request->validateWithBag('payment', ['apply' => ['required', 'array'], 'apply.*' => ['nullable', 'numeric', 'min:0'], 'invoice_id' => ['nullable', 'integer']]);

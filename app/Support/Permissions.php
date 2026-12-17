@@ -38,6 +38,7 @@ class Permissions
             'invoice_delete' => ['label' => 'Delete invoices',       'hint' => 'Delete an issued invoice, which unlocks the booking for changes.'],
             'payment_record' => ['label' => 'Record payments',       'hint' => 'Add a payment (amount, method, its details and the proof) to a booking, also after it is invoiced.'],
             'payment_proof'  => ['label' => 'Open payment proofs',   'hint' => 'Open the receipt, cheque or transfer slip attached to a payment.'],
+            'payment_proof_required' => ['label' => 'Require proof of payment', 'hint' => 'Ticked: this person must attach the proof (receipt, cheque or transfer slip) to every payment they record on a booking, whatever the method. Not ticked: the proof is optional for them. A super admin is never forced.'],
             'payment_delete' => ['label' => 'Delete payments',       'hint' => 'Remove a payment recorded by mistake (on an invoiced booking: super admin only).'],
             'payment_refund' => ['label' => 'Mark refunded',         'hint' => 'Mark a booking\'s payment as refunded, or clear it.'],
         ],
@@ -46,6 +47,7 @@ class Permissions
             'charges'        => ['label' => 'Add and remove charges',    'hint' => 'Add or remove restaurant, laundry and other charges on a guest.'],
             'factures'       => ['label' => 'Add and remove factures',   'hint' => 'Add or remove the official receipt (facture) numbers against a guest.'],
             'payments'       => ['label' => 'Record payments',           'hint' => 'Record money received against a guest (with its proof), and open the proofs.'],
+            'payment_proof_required' => ['label' => 'Require proof of payment', 'hint' => 'Ticked: this person must attach the proof (receipt, cheque or transfer slip) to every payment they record on the Daily Sheet (a guest, Quick Pay or a company payment), whatever the method. Not ticked: the proof is optional for them. A super admin is never forced.'],
             'payment_delete' => ['label' => 'Delete payments',           'hint' => 'Remove a guest payment that was recorded by mistake.'],
             'move'           => ['label' => 'Move a guest to another room', 'hint' => 'Move a guest who is staying to another room, in any building or floor. The stay continues; the old room becomes free and the reason is kept.'],
             'move_keep'      => ['label' => 'Choose which record to keep when moving onto an occupied room', 'hint' => 'In the Move form, a room held by a DIFFERENT guest can be picked: tick Force and choose whose record is kept. The other guest\'s record is DELETED (its charges, payments, factures and notes are carried over to the record kept) and this cannot be undone. Without it, staff can only move onto a free room or merge a guest who is already there (same name, company and arrival date). Needs "Move a guest to another room" as well. The Duplicate guests list stays super admin only.'],
@@ -112,6 +114,7 @@ class Permissions
             'invoice_delete'  => ['label' => 'Delete invoices', 'hint' => 'Delete a lead invoice so a new one can be issued. The number is not reused.'],
             'payment_record'  => ['label' => 'Record payments', 'hint' => 'Record a payment (amount, method, its details and the proof) against a lead\'s proforma or invoice, also after it is invoiced.'],
             'payment_proof'   => ['label' => 'Open payment proofs', 'hint' => 'Open the receipt, cheque or transfer slip attached to a lead\'s payment.'],
+            'payment_proof_required' => ['label' => 'Require proof of payment', 'hint' => 'Ticked: this person must attach the proof (receipt, cheque or transfer slip) to every payment they record on a lead, whatever the method. Not ticked: the proof is optional for them. A super admin is never forced.'],
             'payment_delete'  => ['label' => 'Delete payments', 'hint' => 'Remove a payment recorded on a lead by mistake (on an invoiced lead: super admin only).'],
         ],
         'inventory_stock' => [

@@ -21,19 +21,20 @@ class BookingPayment extends Model
     public array $historyHidden = ['proof_public_id', 'proof_resource_type', 'proof_format', 'proof_bytes'];
 
     /**
-     * method => label, icon, proof (required|optional), fields (name => label, type text|date|bank|last4|textarea,
-     * required, column = which column also gets the value).
+     * method => label, icon, fields (name => label, type text|date|bank|last4|textarea, required, column = which column also gets
+     * the value). Whether the proof must be attached is not a property of the method: it is the person's permission
+     * (User::mustAttachProof(), the "Require proof of payment" extra of the module).
      */
     public const METHODS = [
         'cash' => [
-            'label' => 'Cash', 'icon' => 'bi-cash-stack', 'proof' => 'required',
+            'label' => 'Cash', 'icon' => 'bi-cash-stack',
             'hint' => 'The voucher or receipt given to the guest. A voucher number can be used only once.',
             'fields' => [
                 'voucher_number' => ['label' => 'Voucher / receipt number', 'type' => 'text', 'required' => true, 'column' => 'reference', 'unique' => true],
             ],
         ],
         'cheque' => [
-            'label' => 'Cheque', 'icon' => 'bi-journal-check', 'proof' => 'required',
+            'label' => 'Cheque', 'icon' => 'bi-journal-check',
             'hint' => 'Copy these from the cheque and attach a photo or scan of it.',
             'fields' => [
                 'cheque_number' => ['label' => 'Cheque number', 'type' => 'text', 'required' => true, 'column' => 'reference'],
@@ -43,7 +44,7 @@ class BookingPayment extends Model
             ],
         ],
         'card' => [
-            'label' => 'Card', 'icon' => 'bi-credit-card', 'proof' => 'optional',
+            'label' => 'Card', 'icon' => 'bi-credit-card',
             'hint' => 'From the card terminal slip.',
             'fields' => [
                 'bank'      => ['label' => 'Bank', 'type' => 'bank', 'required' => true, 'column' => 'bank_name'],
@@ -52,7 +53,7 @@ class BookingPayment extends Model
             ],
         ],
         'virtual_card' => [
-            'label' => 'Virtual card', 'icon' => 'bi-phone', 'proof' => 'optional',
+            'label' => 'Virtual card', 'icon' => 'bi-phone',
             'hint' => 'From the payment confirmation.',
             'fields' => [
                 'transaction_id'   => ['label' => 'Transaction ID', 'type' => 'text', 'required' => true, 'column' => 'reference'],
@@ -61,7 +62,7 @@ class BookingPayment extends Model
             ],
         ],
         'bank_transfer' => [
-            'label' => 'Bank transfer', 'icon' => 'bi-bank', 'proof' => 'required',
+            'label' => 'Bank transfer', 'icon' => 'bi-bank',
             'hint' => 'From the bank statement or the transfer slip the guest sent.',
             'fields' => [
                 'received_into'      => ['label' => 'Received into (our account)', 'type' => 'bank', 'required' => true, 'column' => 'bank_name'],
@@ -72,7 +73,7 @@ class BookingPayment extends Model
             ],
         ],
         'other' => [
-            'label' => 'Other', 'icon' => 'bi-three-dots', 'proof' => 'required',
+            'label' => 'Other', 'icon' => 'bi-three-dots',
             'hint' => 'Anything else, e.g. a gift voucher or a mobile money payment. Attach the document that shows it.',
             'fields' => [
                 'reference' => ['label' => 'Reference', 'type' => 'text', 'required' => true, 'column' => 'reference'],
@@ -160,8 +161,8 @@ class BookingPayment extends Model
         return trim($bank['name'] . (!empty($bank['account_number']) ? ' · ' . $bank['account_number'] : ''));
     }
 
-    /** Validation rules of one method (details.* fields, the proof and the common fields). */
-    public static function rules(string $method): array
+    /** Validation rules of one method (details.* fields, the proof and the common fields). `$proofRequired`: the person must attach the proof. */
+    public static function rules(string $method, bool $proofRequired): array
     {
         $def = self::METHODS[$method] ?? null;
         if (!$def) {
@@ -183,7 +184,7 @@ class BookingPayment extends Model
             }
             $rules["details.$key"] = $r;
         }
-        $rules['proof'] = [$def['proof'] === 'required' ? 'required' : 'nullable', 'file', 'mimes:' . self::PROOF_MIMES, 'max:' . self::PROOF_MAX_KB];
+        $rules['proof'] = [$proofRequired ? 'required' : 'nullable', 'file', 'mimes:' . self::PROOF_MIMES, 'max:' . self::PROOF_MAX_KB];
 
         return $rules;
     }

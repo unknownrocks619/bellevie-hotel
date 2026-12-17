@@ -28,7 +28,7 @@ class LeadPaymentController extends Controller
         if ($why = $lead->paymentBlocker()) {
             throw ValidationException::withMessages(['amount' => $why])->errorBag('payment');
         }
-        [$attrs, $stored] = $this->paymentInput($request, $lead->balance());
+        [$attrs, $stored] = $this->paymentInput($request, $lead->balance(), 'leads');
 
         try {
             $payment = DB::transaction(function () use ($lead, $attrs) {

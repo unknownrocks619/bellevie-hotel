@@ -9,6 +9,7 @@
 @endphp
 @canroute('admin.sheet.payments.store')
 @include('admin.bookings._payment-modal', [
+    'proofModule' => 'sheet',
     'payAction' => $reStay ? route('admin.sheet.payments.store', $reStay) : '#',
     'payRef'    => $reStay ? $reStay->guest_name . ' · room ' . $reStay->room->number : '',
     'payWhat'   => 'what is due',

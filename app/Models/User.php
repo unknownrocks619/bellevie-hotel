@@ -97,6 +97,16 @@ class User extends Authenticatable
         return in_array($key, $this->permissions ?? [], true);
     }
 
+    /**
+     * Must this person attach the proof of payment (receipt, cheque or transfer slip) to every payment they record in the module
+     * ('bookings', 'leads' or 'sheet')? Only when the "Require proof of payment" extra is ticked for them, for any method; without it
+     * the proof is optional. A super admin is never forced, so this does not follow the rule that a super admin has every permission.
+     */
+    public function mustAttachProof(string $module): bool
+    {
+        return !$this->isSuperAdmin() && in_array("$module.payment_proof_required", $this->permissions ?? [], true);
+    }
+
     /** Has at least one permission on the module (used to show/hide menus). */
     public function canAccessModule(string $module): bool
     {

@@ -608,15 +608,15 @@ Setting::set('key', 'value');
 ## Payments, Normalisée, Invoices menu and companies (added 2026-12-08)
 
 - **Spec:** `docs/superpowers/specs/2026-12-08-payments-invoices-companies-design.md`. Migration `2026_12_08_000009_add_payments_invoices_companies.php`. Routes in `routes/invoices.php` (required inside the admin group). Shared styles: `admin/invoices/_ui.blade.php` (scoped `.fx-*`).
-- **Payments** (`booking_payments`, `BookingPayment`, `BookingPaymentController`): a booking can have several payments. Each one has an amount, a date and a method from `BookingPayment::METHODS`. Each method defines its fields (stored in `details` JSON; reference / bank / holder are also copied to columns) and whether a proof is required:
-  - cash: voucher number (unique among payments that aren't deleted, `BookingPayment::uniqueReference()`) and proof
-  - cheque: number, bank, owner, date and proof
+- **Payments** (`booking_payments`, `BookingPayment`, `BookingPaymentController`): a booking can have several payments. Each one has an amount, a date and a method from `BookingPayment::METHODS`. Each method defines its fields (stored in `details` JSON; reference / bank / holder are also copied to columns). Whether the proof must be attached is NOT a property of the method any more: it is the person's permission, see **Require proof of payment** below:
+  - cash: voucher number (unique among payments that aren't deleted, `BookingPayment::uniqueReference()`)
+  - cheque: number, bank, owner, date
   - card: bank from Settings, auth code, optional last 4 digits
   - virtual card: transaction ID, date, holder
-  - bank transfer: received into, sender, sender bank, reference, date and proof
-  - other: reference, description and proof
+  - bank transfer: received into, sender, sender bank, reference, date
+  - other: reference, description
   Each method has a `hint`, shown under its section header (`.pm-head`) in the modal.
-  Rules come from `BookingPayment::rules($method)`; errors go into the `payment` error bag, which reopens `_payment-modal`. A payment above the balance is refused.
+  Rules come from `BookingPayment::rules($method, $proofRequired)`; errors go into the `payment` error bag, which reopens `_payment-modal`. A payment above the balance is refused.
   - **Proofs** are private Cloudinary files (`App\Services\PaymentProofs`, folder `{upload_folder}/payment-proofs/{year}`, opened through a 5-minute signed link).
   - **Banks** are configured in Settings → Payments (`payment_banks` JSON: name, account name / number, swift; `BookingPayment::banks()`), together with `normalisee_url`.
   - **Payment status is derived** by `Booking::refreshPaymentStatus()`: no payments = pending, then partial or paid against `amountDue()` (the invoiced amount once invoiced, else `total_amount`). Refunded is a manual toggle (`bookings.payment`). Bookings that never had a payment record keep their old status. The booking create form no longer sets a payment status.
@@ -1224,3 +1224,12 @@ A won (or open) lead **without a booking** now follows the same path as a bookin
 - **Now:** `SheetController::index()` lists EVERY room: "All buildings" shows every room of every building, and choosing one building shows all its floors, on one page. `SheetController::PER_PAGE`, the pager, `?page=`, `pageOf` and the floor map's `data-room-page` are gone (an old `?page=2` link is simply ignored). `paginate()` became `ledger()`, which only sorts (still per floor, or one flat table with "Merge floors when sorting") and adds the per-floor totals row; each floor ends with its totals row. A small line under the table says "N rooms listed, every floor shown" (the `.sx-pager` hook is kept so the in-place refresh keeps patching it).
 - **Unchanged, on purpose:** "Show empty rooms" (How the sheet looks) still decides whether vacant rooms are listed; with it off an empty room is not in the list, as before. Clicking a floor map cell now only scrolls to the row (the room is always on the page unless a filter hides it, then the guest panel opens).
 - Tests: `ClientSheetTest::test_the_ledger_lists_every_room_on_one_page_with_floor_totals_at_the_bottom_of_each_floor` (31 rooms in one building, none cut, 2 floor totals rows, no pager, `?page=2` ignored) and `test_all_buildings_lists_every_room_of_every_building_and_one_building_lists_all_its_floors` (30 rooms of one building, 60 of "All").
+
+## Payments: "Require proof of payment" is a permission (2026-12-17)
+
+- **The rule:** the proof (photo or PDF of the receipt, cheque or transfer slip) is required for a person only when the extra `payment_proof_required` ("Require proof of payment") is ticked for them in the module the payment is recorded under; otherwise it is optional, for every method. Before, cash, cheque, bank transfer and other always needed one and card / virtual card did not (`METHODS[..]['proof']`, removed).
+- **Where it is ticked:** one extra per module: `bookings.payment_proof_required` (booking payments), `leads.payment_proof_required` (lead payments) and `sheet.payment_proof_required` (Daily Sheet guest payments, Quick Pay **and** company payments from the Company Statements page, which are recorded under the `sheet` tick too). Declared in `Permissions::EXTRAS`; not tied to a route.
+- **Opt-in, and the one inverted permission:** nobody has it until ticked and existing staff start unticked, so for them the proof is now optional (a migration did not tick it for anybody). Ticking it is a restriction, not a grant. **A super admin is never forced** (decided by the user): `User::mustAttachProof($module)` is `!isSuperAdmin() && in_array("$module.payment_proof_required", permissions)`, deliberately not `hasPermission()` (which is true for a super admin).
+- **Where it is enforced:** one place on the server, `Admin\Concerns\RecordsPayments::paymentInput($request, $balance, $module)` (called with `'bookings'`, `'leads'` and `'sheet'` by `BookingPaymentController`, `LeadPaymentController`, `Sheet\LedgerController` and `Sheet\CompanyStatementController`) passes `$proofRequired` to `BookingPayment::rules($method, $proofRequired)`; the message is "... It is required for you." in the `payment` error bag. A proof that is attached is always checked (type, 10 MB) and stored.
+- **In the dialog:** `admin/bookings/_payment-modal` takes `$proofModule` (default `bookings`; `leads` on the lead page, `sheet` in `_stay-pay` and the company statement) and sets `const proofRequired` from `mustAttachProof`; the Required / Optional tag and the file input's `required` follow it for every method.
+- Tests: `PaymentsInvoicesTest` (required only with the tick, whatever the method; optional without it and for a super admin; the dialog flag; the user helper), `LeadPaymentsTest`, `ClientSheetTest` (guest payment, dialog flag and the company payment following the `sheet` tick).

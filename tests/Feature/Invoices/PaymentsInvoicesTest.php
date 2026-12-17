@@ -93,12 +93,71 @@ class PaymentsInvoicesTest extends TestCase
 
     // ── Payments ────────────────────────────────────────────────────────────
 
-    public function test_cash_needs_voucher_and_proof(): void
+    public function test_cash_needs_a_voucher_number(): void
     {
         $b = $this->booking();
         $this->pay($this->admin(), $b, ['method' => 'cash', 'amount' => 50])
-            ->assertSessionHasErrorsIn('payment', ['details.voucher_number', 'proof']);
+            ->assertSessionHasErrorsIn('payment', ['details.voucher_number'])
+            ->assertSessionDoesntHaveErrors(['proof'], null, 'payment');   // the proof is the person's permission, not the method's
         $this->assertSame(0, $b->payments()->count());
+    }
+
+    // ── "Require proof of payment" (bookings.payment_proof_required) ──────────
+
+    public function test_the_proof_is_required_only_for_staff_with_the_tick_whatever_the_method(): void
+    {
+        $must = $this->user('staff', ['bookings.view', 'bookings.payment_record', 'bookings.payment_proof_required']);
+        $b = $this->booking();
+        $cash = ['method' => 'cash', 'amount' => 20, 'details' => ['voucher_number' => 'MP-1']];
+        $other = ['method' => 'other', 'amount' => 20, 'details' => ['reference' => 'MM-1', 'note' => 'Mobile money']];
+        $card = ['method' => 'card', 'amount' => 20, 'details' => ['bank' => 'Rawbank · 0012', 'auth_code' => 'AUTH-1']];   // a method that never needed one
+
+        foreach ([$cash, $other, $card] as $data) {
+            $this->pay($must, $b, $data)->assertSessionHasErrorsIn('payment', ['proof']);
+        }
+        $this->assertSame(0, $b->payments()->count());
+        $this->assertStringContainsString('required for you', session('errors')->getBag('payment')->first('proof'));
+
+        $this->pay($must, $b, $card + ['proof' => UploadedFile::fake()->image('slip.jpg')])->assertSessionHas('success');
+        $this->assertTrue($b->payments()->first()->proof_public_id !== null);
+    }
+
+    public function test_the_proof_is_optional_without_the_tick_and_for_a_super_admin(): void
+    {
+        $staff = $this->user('staff', ['bookings.view', 'bookings.payment_record']);   // existing staff start unticked
+        $b = $this->booking();
+        // cash, cheque, transfer and other used to need a proof: now optional unless it is ticked
+        $this->pay($staff, $b, ['method' => 'cash', 'amount' => 20, 'details' => ['voucher_number' => 'MP-2']])->assertSessionHas('success');
+        $this->pay($this->admin(), $b, ['method' => 'other', 'amount' => 20, 'details' => ['reference' => 'MM-2', 'note' => 'Mobile money']])->assertSessionHas('success');
+        $this->assertSame(2, $b->payments()->count());
+        $this->assertSame(0, $b->payments()->whereNotNull('proof_public_id')->count());
+
+        // a proof that is attached is still checked and stored
+        $this->pay($staff, $b, ['method' => 'cash', 'amount' => 10, 'details' => ['voucher_number' => 'MP-3'], 'proof' => UploadedFile::fake()->create('v.exe', 5)])
+            ->assertSessionHasErrorsIn('payment', ['proof']);
+    }
+
+    public function test_the_payment_dialog_shows_required_or_optional_from_the_permission(): void
+    {
+        $b = $this->booking();
+        $url = route('admin.bookings.show', $b);
+        $show = fn (User $u) => $this->actingAs($u)->get($url);
+        $base = ['bookings.view', 'bookings.payment_record'];
+
+        $show($this->user('staff', [...$base, 'bookings.payment_proof_required']))->assertOk()->assertSee('const proofRequired = true;', false);
+        $show($this->user('staff', $base))->assertOk()->assertSee('const proofRequired = false;', false);
+        $show($this->admin())->assertOk()->assertSee('const proofRequired = false;', false);
+    }
+
+    public function test_the_extra_is_opt_in_and_the_user_helper_never_forces_a_super_admin(): void
+    {
+        foreach (['bookings', 'leads', 'sheet'] as $module) {
+            $this->assertArrayHasKey('payment_proof_required', \App\Support\Permissions::EXTRAS[$module]);
+            $this->assertTrue($this->user('staff', ["$module.payment_proof_required"])->mustAttachProof($module));
+            $this->assertFalse($this->user('staff', ["$module.payment_record"])->mustAttachProof($module));
+            $this->assertFalse($this->admin()->mustAttachProof($module), 'a super admin is never forced');
+        }
+        $this->assertFalse($this->user('staff', ['bookings.payment_proof_required'])->mustAttachProof('leads'), 'the tick is per module');
     }
 
     public function test_cheque_needs_its_fields(): void
@@ -108,11 +167,11 @@ class PaymentsInvoicesTest extends TestCase
             ->assertSessionHasErrorsIn('payment', ['details.bank_name', 'details.account_owner', 'details.cheque_date']);
     }
 
-    public function test_other_needs_proof(): void
+    public function test_other_needs_its_reference_and_note(): void
     {
         $b = $this->booking();
-        $this->pay($this->admin(), $b, ['method' => 'other', 'amount' => 50, 'details' => ['reference' => 'MM-1', 'note' => 'Mobile money']])
-            ->assertSessionHasErrorsIn('payment', ['proof']);
+        $this->pay($this->admin(), $b, ['method' => 'other', 'amount' => 50])
+            ->assertSessionHasErrorsIn('payment', ['details.reference', 'details.note']);
     }
 
     public function test_voucher_number_is_unique(): void

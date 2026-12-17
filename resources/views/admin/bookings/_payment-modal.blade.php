@@ -2,7 +2,8 @@
     "Record payment" on the booking page: pick a method (cards), fill only that method's fields (BookingPayment::METHODS),
     attach the proof. Posts to admin.bookings.payments.store; errors come back in the "payment" bag and reopen the modal.
     Vars: $booking, $balance, $currency. On a lead page (no booking): $payAction (store route url), $payRef (its reference) and $payWhat
-    ("the proforma" / "the invoice") are given instead of $booking.
+    ("the proforma" / "the invoice") are given instead of $booking. $proofModule ('bookings' default, 'leads' or 'sheet') says whose
+    "Require proof of payment" tick makes the proof required here.
     Client Sheet: the same dialog is configured from the page (form event "pm:configure": action, ref, balance, what, cap) and may carry
     an extra block after the date row ($payExtra = view name, e.g. admin.sheet._pay-spread).
     $payTop (view name, optional): a block above everything else in the dialog (Daily Sheet → Quick Pay room picker).
@@ -13,6 +14,8 @@
     $banks = BookingPayment::banks();
     $method = old('method', array_key_first(BookingPayment::METHODS));
     $canSettings = auth()->user()->canRoute('admin.settings.index');
+    // The proof is required only for a person who has "Require proof of payment" ticked in this dialog's module (any method); otherwise optional.
+    $proofRequired = auth()->user()->mustAttachProof($proofModule ?? 'bookings');
 @endphp
 <div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -139,7 +142,7 @@
 document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('payForm');
     if (!form) return;
-    const proofRequired = @json(collect(BookingPayment::METHODS)->map(fn ($m) => $m['proof'] === 'required'));
+    const proofRequired = @json($proofRequired);   // the person's "Require proof of payment" tick, the same for every method
     const proof = document.getElementById('pmProof');
     const drop = proof.closest('.pm-drop');
     const nameEl = document.getElementById('pmProofName');
@@ -152,7 +155,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function sync() {
         const m = (form.querySelector('input[name=method]:checked') || {}).value;
         form.querySelectorAll('.pm-section').forEach(fs => { const on = fs.dataset.method === m; fs.hidden = !on; fs.disabled = !on; });
-        const req = !!proofRequired[m];
+        const req = !!proofRequired;
         proof.required = req;
         document.getElementById('pmProofStar').hidden = !req;
         document.getElementById('pmProofOpt').hidden = req;

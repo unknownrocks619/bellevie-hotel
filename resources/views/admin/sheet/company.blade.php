@@ -229,7 +229,7 @@
 @include('admin.invoices._nrm-modal')
 @endif
 @if($canPay && $isToday && $owed > 0.004)
-@include('admin.bookings._payment-modal', ['payAction' => route('admin.sheet.companies.payments.store', $company), 'payRef' => $company->name, 'payWhat' => 'everything due', 'balance' => $owed, 'currency' => $currency, 'payExtra' => 'admin.sheet._pay-spread', 'rows' => $owing, 'openInvoices' => $openInvoices, 'stayInvoice' => $stayInvoice])
+@include('admin.bookings._payment-modal', ['proofModule' => 'sheet', 'payAction' => route('admin.sheet.companies.payments.store', $company), 'payRef' => $company->name, 'payWhat' => 'everything due', 'balance' => $owed, 'currency' => $currency, 'payExtra' => 'admin.sheet._pay-spread', 'rows' => $owing, 'openInvoices' => $openInvoices, 'stayInvoice' => $stayInvoice])
 @endif
 <script>
 document.addEventListener('DOMContentLoaded', function () {

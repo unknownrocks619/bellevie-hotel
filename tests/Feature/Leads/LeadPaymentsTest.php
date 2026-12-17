@@ -99,12 +99,31 @@ class LeadPaymentsTest extends TestCase
     {
         $admin = $this->user('super_admin');
         $lead = $this->lead();
-        // Cash needs the voucher number and a proof.
+        // Cash needs the voucher number (the proof is the person's permission, see the test below).
         $this->actingAs($admin)->post(route('admin.leads.payments.store', $lead), ['method' => 'cash', 'amount' => 50, 'paid_at' => today()->toDateString()])
-            ->assertSessionHasErrorsIn('payment', ['details.voucher_number', 'proof']);
+            ->assertSessionHasErrorsIn('payment', ['details.voucher_number'])
+            ->assertSessionDoesntHaveErrors(['proof'], null, 'payment');
         $this->cash($admin, $lead, 50, 'V-9')->assertSessionHas('success');
         $other = $this->lead();
         $this->cash($admin, $other, 50, ' v-9 ')->assertSessionHasErrorsIn('payment', ['details.voucher_number']);
+    }
+
+    public function test_the_proof_follows_the_require_proof_tick_on_leads(): void
+    {
+        $lead = $this->lead();
+        $base = ['leads.view', 'leads.payment_record'];
+        $noProof = fn (User $u, string $voucher) => $this->actingAs($u)->post(route('admin.leads.payments.store', $lead), [
+            'method' => 'cash', 'amount' => 20, 'paid_at' => today()->toDateString(), 'details' => ['voucher_number' => $voucher],
+        ]);
+
+        $noProof($this->user('staff', [...$base, 'leads.payment_proof_required']), 'L-1')->assertSessionHasErrorsIn('payment', ['proof']);
+        $this->assertSame(0, $lead->payments()->count());
+        $noProof($this->user('staff', ['bookings.payment_proof_required', ...$base]), 'L-2')->assertSessionHas('success');   // another module's tick does not count
+        $noProof($this->user('staff', $base), 'L-3')->assertSessionHas('success');
+        $noProof($this->user('super_admin'), 'L-4')->assertSessionHas('success');   // never forced
+        $this->assertSame(3, $lead->payments()->count());
+
+        $this->actingAs($this->user('staff', [...$base, 'leads.payment_proof_required']))->get(route('admin.leads.show', $lead))->assertOk()->assertSee('const proofRequired = true;', false);
     }
 
     public function test_needs_a_proforma_and_not_lost_and_not_booked(): void

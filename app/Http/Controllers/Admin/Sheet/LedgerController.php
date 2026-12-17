@@ -72,7 +72,7 @@ class LedgerController extends Controller
             }
         }
         try {
-            [$attrs, $stored] = $this->paymentInput($request, $against['remaining'] ?? 99999999);
+            [$attrs, $stored] = $this->paymentInput($request, $against['remaining'] ?? 99999999, 'sheet');
         } catch (ValidationException $e) {
             return $this->backToSheet($request, $stay, 'payment')->withErrors($e->errors(), 'payment')->withInput();
         }
