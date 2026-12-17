@@ -338,6 +338,8 @@ class Permissions
         'admin.sheet.door-cards.stay-cards'     => 'door_cards',          // the card chips on the Daily Sheet
         'admin.sheet.door-cards.status'         => 'door_cards',          // the Live / Offline pill on the Daily Sheet (what it shows is gated again by connectionFor)
         'admin.sheet.door-cards.download'       => 'door_cards_settings', // the reader program (zip)
+        'admin.sheet.door-cards.grid'           => 'door_cards',          // its Live cards room grid (the default view), fetched a slice at a time
+        'admin.sheet.door-cards.room'           => 'door_cards',          // one room's drawer in that grid
         'admin.sheet.stays.key-cards'           => 'door_cards',          // "Card issued" in a guest's panel
         'admin.sheet.door-cards.master'         => 'door_cards_master',   // the Master cards tab's rows, fetched a page at a time
         'admin.sheet.door-cards.card-types'     => 'door_cards_settings', // how each card type is treated: automatic, master card or room card

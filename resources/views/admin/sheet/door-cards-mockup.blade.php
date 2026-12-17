@@ -47,31 +47,6 @@
     .mk-chip { border:1px solid var(--line2); background:#fff; border-radius:999px; height:30px; padding:0 13px; font-size:.78rem; font-weight:500; color:var(--ink2); cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
     .mk-chip:hover { border-color:#cfd4da; } .mk-chip.on { background:var(--navy); border-color:var(--navy); color:#fff; }
     .mk-search { position:relative; width:320px; max-width:100%; margin-left:auto; } .mk-search i { position:absolute; left:11px; top:9px; color:var(--ink3); } .mk-search input { padding-left:32px; height:34px; }
-    .mk-seg { display:inline-flex; border:1px solid var(--line2); border-radius:8px; overflow:hidden; } .mk-seg button { border:0; background:#fff; height:32px; padding:0 12px; font-size:.78rem; font-weight:600; color:var(--ink2); cursor:pointer; display:inline-flex; gap:6px; align-items:center; } .mk-seg button.on { background:var(--navy); color:#fff; }
-    .mk-info { font-size:.8rem; color:var(--ink2); display:flex; gap:10px; align-items:center; flex-wrap:wrap; min-height:24px; }
-    .mk-legend { display:flex; gap:14px; flex-wrap:wrap; font-size:.74rem; color:var(--ink2); margin:2px 0 14px; align-items:center; }
-    .mk-legend .sw { width:14px; height:14px; border-radius:4px; display:inline-block; vertical-align:-2px; margin-right:5px; border:1px solid transparent; }
-    .mk-bsec { margin-bottom:20px; } .mk-bhead { display:flex; align-items:baseline; gap:10px; margin:0 0 8px; font-weight:700; font-size:.92rem; } .mk-bhead span { font-weight:500; font-size:.76rem; color:var(--ink3); }
-    .mk-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(98px, 1fr)); gap:8px; }
-    .mk-tile { position:relative; text-align:left; border:1px solid var(--line2); background:#F6F7F9; border-radius:10px; padding:8px 9px 7px; min-height:62px; cursor:pointer; display:flex; flex-direction:column; gap:2px; font:inherit; color:var(--ink); transition:transform .08s, box-shadow .12s; overflow:hidden; }
-    .mk-tile:hover { transform:translateY(-1px); box-shadow:0 3px 10px rgba(13,27,42,.10); }
-    .mk-tile .no { font-weight:700; font-size:1rem; line-height:1.1; font-variant-numeric:tabular-nums; }
-    .mk-tile .who { font-size:.7rem; color:var(--ink2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .mk-tile .ft { display:flex; gap:6px; align-items:center; font-size:.68rem; color:var(--ink2); margin-top:auto; min-height:14px; }
-    .mk-tile.v-ok { background:#ECFDF3; border-color:#86D6A4; }
-    .mk-tile.v-check { background:#FFF3D6; border-color:#F2B544; box-shadow:inset 3px 0 0 #D97706; }
-    .mk-tile.v-ready, .mk-tile.v-waiting { background:#EAF3FF; border-color:#9CC4F7; }
-    .mk-tile.v-no_door { background:#fff; border:1px dashed #BFC6CE; }
-    .mk-tile.v-idle, .mk-tile.v-pending, .mk-tile.v-blocked { background:#F3F4F6; }
-    .mk-tile.v-pending .who, .mk-tile.v-idle .who { color:var(--ink2); }
-    .mk-tile .badge-q, .mk-tile .badge-t { position:absolute; top:5px; right:5px; width:18px; height:18px; border-radius:50%; font-size:.68rem; display:inline-flex; align-items:center; justify-content:center; }
-    .mk-tile .badge-q { background:#7C3AED; color:#fff; font-weight:700; } .mk-tile .badge-t { background:#D97706; color:#fff; }
-    .mk-tile .badge-q + .badge-t { right:27px; }
-    .mk-tile.sel { outline:2px solid var(--navy); outline-offset:1px; }
-    .mk-tile.hit { outline:3px solid var(--gold); outline-offset:1px; box-shadow:0 0 0 6px rgba(201,162,39,.22); }
-    .mk-tile.cur { outline-color:#B45309; }
-    body.mk-searching .mk-tile:not(.hit) { opacity:.28; }
-    .mk-hide { display:none !important; }
     .mk-table { width:100%; border-collapse:collapse; }
     .mk-table th { font-size:.7rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--ink3); text-align:left; padding:9px 14px; border-bottom:1px solid var(--line); white-space:nowrap; background:#FAFAFB; }
     .mk-table td { padding:11px 14px; border-bottom:1px solid var(--line); vertical-align:top; }
@@ -79,34 +54,11 @@
     .mk-table tr.mk-b td { background:#F5F6F8; font-weight:700; font-size:.78rem; color:var(--ink2); padding:8px 14px; }
     .mk-room { font-size:1.05rem; font-weight:700; font-variant-numeric:tabular-nums; }
     .mk-card { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:5px 0; font-variant-numeric:tabular-nums; } .mk-card + .mk-card { border-top:1px dashed var(--line); } .mk-card .no { font-weight:600; }
-    .mk-why { font-size:.8rem; color:var(--ink2); line-height:1.4; margin-top:6px; }
-    .mk-pill-grey { background:#F3F4F6; color:var(--ink2); }
     .mk-wrap { overflow-x:auto; }
-    /* the drawer */
-    .mk-veil { position:fixed; inset:0; background:rgba(13,27,42,.35); z-index:1040; opacity:0; pointer-events:none; transition:opacity .15s; }
-    .mk-drawer { position:fixed; top:0; right:0; bottom:0; width:470px; max-width:100%; background:#fff; z-index:1041; box-shadow:-8px 0 30px rgba(13,27,42,.18); transform:translateX(105%); transition:transform .18s ease; overflow-y:auto; padding:0 0 30px; }
-    body.mk-open .mk-veil { opacity:1; pointer-events:auto; } body.mk-open .mk-drawer { transform:none; }
-    .mk-d-head { position:sticky; top:0; background:#fff; z-index:2; display:flex; align-items:center; gap:12px; padding:16px 20px; border-bottom:1px solid var(--line); }
-    .mk-d-room { font-family:'Inter', sans-serif; font-size:1.35rem; font-weight:700; line-height:1.15; } .mk-d-head > div:first-child { flex:1 1 auto; }
-    .mk-d-x { border:0; background:#F3F4F6; width:32px; height:32px; border-radius:8px; cursor:pointer; }
-    .mk-d-nav { display:flex; gap:4px; } .mk-d-nav button { border:1px solid var(--line2); background:#fff; width:32px; height:32px; border-radius:8px; cursor:pointer; }
-    .mk-d-x-abs { position:absolute; top:14px; right:16px; }
-    .mk-d-load { padding:90px 24px 24px; text-align:center; color:var(--ink2); }
-    .mk-spin { width:26px; height:26px; border-radius:50%; border:3px solid #E3E6EA; border-top-color:var(--gold); margin:0 auto 12px; animation:mkspin .8s linear infinite; }
-    @keyframes mkspin { to { transform:rotate(360deg); } }
-    .mk-more { padding:2px 0 12px; }
-    .mk-d-sec { padding:16px 20px 4px; }
-    .mk-d-sec h4 { font-family:'Inter', sans-serif; font-size:.84rem; font-weight:700; margin:0 0 9px; display:flex; align-items:center; gap:7px; padding-left:9px; border-left:3px solid var(--gold); color:var(--navy); }
-    .mk-d-door { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px dashed var(--line); flex-wrap:wrap; }
-    .mk-d-card { border:1px solid #D5DBE2; border-radius:12px; padding:11px 13px; margin-bottom:9px; }
-    .mk-d-no { font-weight:700; font-size:1.02rem; font-variant-numeric:tabular-nums; }
-    .mk-d-row { display:flex; justify-content:space-between; gap:12px; font-size:.8rem; padding:3px 0; } .mk-d-row span { color:var(--ink3); } .mk-d-row b { font-weight:600; text-align:right; }
-    .mk-tl { display:flex; gap:11px; padding:9px 0; border-bottom:1px dashed var(--line); } .mk-tl:last-child { border-bottom:0; }
-    .mk-tl .dot { width:28px; height:28px; border-radius:50%; background:#F3F4F6; color:var(--ink2); display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; font-size:.85rem; }
-    .mk-tl.green .dot { background:#ECFDF3; color:#15803D; } .mk-tl.blue .dot { background:#EFF6FF; color:#1D4ED8; } .mk-tl.amber .dot { background:#FEF5E7; color:#B45309; } .mk-tl.red .dot { background:#FEF2F2; color:#B91C1C; }
     @media (max-width:1199px) { .mk-stats { grid-template-columns:repeat(3, minmax(0,1fr)); } }
-    @media (max-width:575px) { .mk-stats { grid-template-columns:repeat(2, minmax(0,1fr)); } .mk-drawer { width:100%; } }
+    @media (max-width:575px) { .mk-stats { grid-template-columns:repeat(2, minmax(0,1fr)); } }
 </style>
+@include('admin.sheet._door-grid-css')
 <div class="cs mk">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
         <div>
@@ -144,13 +96,7 @@
         @endforeach
     </div>
 
-    @if($m['unmatched']->isNotEmpty())
-        <div class="cs-card"><div class="cs-h"><h2><i class="bi bi-door-closed"></i>Doors with live cards that belong to no room</h2>@if($canSettings)<a href="{{ route('admin.sheet.door-cards.index', ['tab' => 'setup']) }}#doors" class="cs-btn sm"><i class="bi bi-link-45deg"></i>Match them</a>@endif</div>
-            <div class="cs-b d-flex gap-2 flex-wrap">
-                @foreach($m['unmatched'] as $u)<span class="cs-chip"><i class="bi bi-door-closed"></i><strong>{{ $u['door']->label() }}</strong> {{ $u['cards']->count() }} live card{{ $u['cards']->count() === 1 ? '' : 's' }}</span>@endforeach
-            </div>
-        </div>
-    @endif
+    @include('admin.sheet._door-grid-unmatched', ['unmatched' => $m['unmatched'], 'canSettings' => $canSettings])
 
     <div class="cs-card">
         <div class="cs-b">
@@ -163,11 +109,7 @@
                 <div class="mk-search"><i class="bi bi-search"></i><input type="search" id="mkQ" class="form-control" placeholder="Find a room, guest or card number" autocomplete="off"></div>
             </div>
             <div class="mk-info" id="mkInfo"><span id="mkInfoText">Showing all {{ $c['rooms'] }} rooms.</span><button type="button" class="cs-btn sm" id="mkClear" hidden><i class="bi bi-x-lg"></i>Show all</button></div>
-            <div class="mk-legend">
-                @foreach([['#ECFDF3', '#86D6A4', 'Matches'], ['#FFF3D6', '#F2B544', 'Check'], ['#EAF3FF', '#9CC4F7', 'Card made ahead / no card yet'], ['#F3F4F6', '#E3E6EA', 'Empty / not started'], ['#fff', '#BFC6CE', 'No door matched']] as [$bg, $bd, $t])<span><i class="sw" style="background:{{ $bg }};border-color:{{ $bd }}"></i>{{ $t }}</span>@endforeach
-                <span><i class="bi bi-hourglass-split" style="color:#D97706"></i> a card ends within {{ DoorCardCheck::SOON_HOURS }} h</span>
-                <span><i class="bi bi-question-circle-fill" style="color:#7C3AED"></i> door match not confirmed</span>
-            </div>
+            @include('admin.sheet._door-grid-legend')
         </div>
 
         <div id="mkGrid" class="cs-b pt-0">
@@ -178,20 +120,7 @@
                     <div class="mk-bhead">{{ $b->name }} <span>{{ $list->count() }} rooms · {{ $list->where('state', 'in_house')->count() }} in house</span></div>
                     <div class="mk-grid">
                         @foreach($list as $r)
-                            @php
-                                $stay = $r['stay'];
-                                $who = match ($r['state']) { 'in_house' => $stay?->displayName(), 'arriving' => $stay ? '→ ' . $stay->displayName() : null, 'left' => $stay ? 'left: ' . $stay->displayName() : null, default => 'Empty' };
-                                $q = mb_strtolower($r['label'] . ' ' . $r['room']->number . ' ' . $r['inmates']->map(fn ($s) => $s->displayName())->implode(' ') . ' ' . ($stay?->displayName() ?? '') . ' ' . $r['cards']->pluck('card_no')->implode(' ') . ' ' . $r['doors']->map(fn ($d) => $d->label())->implode(' '));
-                            @endphp
-                            <button type="button" class="mk-tile v-{{ $r['verdict'] }}" data-room="{{ $r['room']->id }}" data-url="{{ route('admin.sheet.door-cards.mockup.room', $r['room']) }}" data-b="{{ $r['room']->building_id }}" data-q="{{ $q }}"
-                                data-house="{{ $r['state'] === 'in_house' ? 1 : 0 }}" data-withcard="{{ $r['state'] === 'in_house' && $r['cards']->isNotEmpty() ? 1 : 0 }}" data-soon="{{ $r['expiring'] ? 1 : 0 }}" data-check="{{ $r['verdict'] === 'check' ? 1 : 0 }}" data-nodoor="{{ $r['doors']->isEmpty() ? 1 : 0 }}" data-sugg="{{ $r['suggested'] ? 1 : 0 }}"
-                                title="Room {{ $r['room']->number }}: {{ $verdicts[$r['verdict']]['label'] }}">
-                                <span class="no">{{ $r['room']->number }}</span>
-                                <span class="who">{{ $who }}</span>
-                                <span class="ft">@if($r['cards']->isNotEmpty())<span><i class="bi bi-credit-card-2-front"></i> {{ $r['cards']->count() }}</span>@endif @if($r['verdict'] === 'check')<span style="color:#B45309"><i class="bi bi-exclamation-triangle-fill"></i></span>@endif</span>
-                                @if($r['suggested'])<span class="badge-q" title="Door match not confirmed">?</span>@endif
-                                @if($r['expiring'])<span class="badge-t" title="A card ends within {{ DoorCardCheck::SOON_HOURS }} h"><i class="bi bi-hourglass-split"></i></span>@endif
-                            </button>
+                            @include('admin.sheet._door-grid-tile', ['r' => $r, 'roomRoute' => 'admin.sheet.door-cards.mockup.room'])
                         @endforeach
                     </div>
                 </div>

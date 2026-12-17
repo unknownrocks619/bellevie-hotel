@@ -89,6 +89,8 @@ Route::get('/sheet/door-cards', [DoorCardController::class, 'index'])->name('she
 Route::get('/sheet/door-cards/mockup', [DoorCardController::class, 'mockup'])->name('sheet.door-cards.mockup'); // super admin only
 Route::get('/sheet/door-cards/mockup/search', [DoorCardController::class, 'mockupSearch'])->name('sheet.door-cards.mockup.search'); // super admin only (prefix)
 Route::get('/sheet/door-cards/mockup/rooms/{room}', [DoorCardController::class, 'mockupRoom'])->whereNumber('room')->name('sheet.door-cards.mockup.room'); // super admin only (prefix)
+Route::get('/sheet/door-cards/grid', [DoorCardController::class, 'grid'])->name('sheet.door-cards.grid'); // the Live cards tab as a room grid (default view), a slice of rooms at a time
+Route::get('/sheet/door-cards/rooms/{room}', [DoorCardController::class, 'room'])->whereNumber('room')->name('sheet.door-cards.room'); // one room's detail drawer for that grid
 Route::get('/sheet/door-cards/cards', [DoorCardController::class, 'cards'])->name('sheet.door-cards.cards');           // the Live cards tab, a page at a time
 Route::get('/sheet/door-cards/stay-cards', [DoorCardController::class, 'stayCards'])->name('sheet.door-cards.stay-cards'); // the card chips of the Daily Sheet, one call
 Route::get('/sheet/stays/{stay}/key-cards', [DoorCardController::class, 'keyCards'])->whereNumber('stay')->name('sheet.stays.key-cards'); // "Card issued" in a guest's panel

@@ -17,5 +17,5 @@
     </div>
 @endforeach
 @if($left > 0)
-    <div class="mk-more"><button type="button" class="cs-btn sm" data-mk-more="{{ route('admin.sheet.door-cards.mockup.room', ['room' => $r['room']->id, 'part' => 'history', 'offset' => $offset + $limit]) }}"><i class="bi bi-chevron-down"></i>Show {{ min($left, $limit) }} more ({{ $left }} older)</button></div>
+    <div class="mk-more"><button type="button" class="cs-btn sm" data-mk-more="{{ route($roomRoute ?? 'admin.sheet.door-cards.mockup.room', ['room' => $r['room']->id, 'part' => 'history', 'offset' => $offset + $limit]) }}"><i class="bi bi-chevron-down"></i>Show {{ min($left, $limit) }} more ({{ $left }} older)</button></div>
 @endif

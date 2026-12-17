@@ -1677,6 +1677,187 @@ class DoorCardsTest extends TestCase
         $this->assertSame(0, $this->act($look)->getJson(route('admin.sheet.door-cards.cards'))->assertOk()->json('total'));
     }
 
+    // ---------------------------------------------------------------- the Live cards tab: room grid by default, the table one press away
+
+    public function test_the_live_cards_tab_opens_on_the_room_grid_and_the_table_is_one_press_away(): void
+    {
+        $room = $this->room('4002');
+        $this->door($room);
+        $this->stay($room, ['guest_name' => 'Zed Traveller']);
+        $this->card(850732408, '004002', '2026-12-26 12:30:00');
+        $look = $this->user(['sheet.view', 'sheet.door_cards']);
+        $gridUrl = route('admin.sheet.door-cards.grid');
+
+        // no ?view: the grid, and the browser's remembered choice may still change it (the script reads localStorage)
+        $html = $this->act($look)->get(route('admin.sheet.door-cards.index', ['tab' => 'cards']))->assertOk()
+            ->assertSee('Live cards (1)', false)->assertSee('Room, guest or card number')
+            ->assertSee('Card made ahead / no card yet')->assertSee('door match not confirmed')->assertSee('a card ends within 24 h')
+            ->getContent();
+        $this->assertStringContainsString('id="dcLive" data-view="grid" data-explicit="0" data-grid-url="' . $gridUrl . '"', $html);
+        $this->assertStringContainsString('data-v="grid" class="on"', $html);
+        $this->assertStringContainsString('id="dcTableView" class="mk-hide"', $html, 'the table is there but hidden, and fetches nothing until it is shown');
+        $this->assertStringContainsString('id="dcCardsBody" data-url="' . route('admin.sheet.door-cards.cards') . '"', $html);
+        $this->assertStringContainsString("bellevie.doorcards.view", $html, 'the choice is kept in this browser');
+        // nothing about a room or a card is in the page: both views are fetched
+        foreach (['Zed Traveller', '850732408', 'class="mk-tile', '<tr data-card='] as $leak) {
+            $this->assertStringNotContainsString($leak, $html);
+        }
+
+        // ?view=table opens the table; anything else is the grid
+        $table = $this->act($look)->get(route('admin.sheet.door-cards.index', ['tab' => 'cards', 'view' => 'table']))->assertOk()->getContent();
+        $this->assertStringContainsString('data-view="table" data-explicit="1"', $table);
+        $this->assertStringContainsString('id="dcGridView" class="mk-hide"', $table);
+        $this->assertStringContainsString('data-v="table" class="on"', $table);
+        $this->assertStringContainsString('data-view="grid" data-explicit="1"', $this->act($look)->get(route('admin.sheet.door-cards.index', ['tab' => 'cards', 'view' => 'grid']))->getContent());
+        $this->assertStringContainsString('data-view="grid" data-explicit="0"', $this->act($look)->get(route('admin.sheet.door-cards.index', ['tab' => 'cards', 'view' => 'nonsense']))->getContent());
+
+        // the other tabs do not carry the grid at all
+        $this->act($look)->get(route('admin.sheet.door-cards.index'))->assertOk()->assertDontSee('id="dcLive"', false)->assertDontSee('dcGridView', false);
+
+        // before Go live there is no Live cards tab content, only the "not live yet" card
+        DoorCards::setLive(false, null);
+        $this->act($look)->get(route('admin.sheet.door-cards.index', ['tab' => 'cards']))->assertOk()->assertDontSee('id="dcLive"', false);
+    }
+
+    public function test_the_room_grid_comes_a_slice_of_rooms_at_a_time_grouped_by_building_with_the_mockups_tiles(): void
+    {
+        $per = \App\Http\Controllers\Admin\Sheet\DoorCardController::GRID_PAGE;
+        $a = Building::create(['name' => 'Building A', 'code' => 'BA']);
+        $b = Building::create(['name' => 'Building B', 'code' => 'BB']);
+
+        $ok = $this->room('101', $a);       // in house, card to the departure day, issued by MIT
+        $this->door($ok, 'd101', '101');
+        $this->stay($ok, ['guest_name' => 'Okafor Guest', 'planned_departure' => '2026-12-18']);
+        $this->card(424242, 'd101', '2026-12-18 12:30:00', ['issuer_id' => 'MIT']);
+        $soon = $this->room('102', $a);     // card ends in a few hours: the hourglass
+        $this->door($soon, 'd102', '102');
+        $this->stay($soon, ['guest_name' => 'Soon Guest', 'planned_departure' => '2026-12-17']);
+        $this->card(12, 'd102', '2026-12-17 12:30:00');
+        $short = $this->room('103', $a);    // card stops two days before the guest leaves: check
+        $this->door($short, 'd103', '103');
+        $this->stay($short, ['guest_name' => 'Short Guest', 'planned_departure' => '2026-12-20']);
+        $this->card(13, 'd103', '2026-12-18 12:30:00');
+        $gone = $this->room('104', $a);     // the guest has left
+        $this->door($gone, 'd104', '104');
+        $this->stay($gone, ['guest_name' => 'Gone Guest', 'status' => 'checked_out', 'checked_out_on' => '2026-12-16', 'checked_out_at' => '2026-12-16 09:00:00']);
+        $sug = $this->room('105', $a);      // door matched by name only
+        Door::create(['door_id' => 'd105', 'door_name' => '105', 'room_id' => $sug->id, 'mapped_by' => 'auto']);
+        $this->room('106', $a);             // no door
+        Door::create(['door_id' => 'dgym', 'door_name' => 'Gym', 'room_id' => null, 'mapped_by' => 'auto']);
+        $this->card(15, 'dgym', '2026-12-30 12:00:00');
+        for ($i = 1; $i <= $per; $i++) {    // building B fills the rest of the first slice and spills over into the second
+            $this->room('B' . $i, $b);
+        }
+        $look = $this->user(['sheet.view', 'sheet.door_cards']);
+
+        $one = $this->act($look)->getJson(route('admin.sheet.door-cards.grid'))->assertOk()->json();
+        $this->assertSame($per + 6, $one['total']);
+        $this->assertSame($per, $one['shown']);
+        $this->assertSame(6, $one['left']);
+        $this->assertSame(['Building A', 'Building B'], array_column($one['sections'], 'name'), 'by building, in the Mockup order');
+        [$secA, $secB] = $one['sections'];
+        $this->assertSame([6, 3], [$secA['rooms'], $secA['in_house']], 'the heading counts the whole building, not the slice');
+        $this->assertSame([$per, 0], [$secB['rooms'], $secB['in_house']]);
+        $this->assertSame(6, substr_count($secA['html'], '<button type="button" class="mk-tile'));
+        $this->assertSame($per - 6, substr_count($secB['html'], '<button type="button" class="mk-tile'));
+        $this->assertStringContainsString('Gym', $one['unmatched']);
+
+        // the Mockup's tiles: colour = verdict, the card count, the warning, the hourglass, the purple question mark, "left: name", "Empty"
+        $html = $secA['html'];
+        $this->assertStringContainsString('class="mk-tile v-ok" data-room="' . $ok->id . '" data-url="' . route('admin.sheet.door-cards.room', $ok) . '"', $html);
+        $this->assertStringContainsString('class="mk-tile v-check" data-room="' . $short->id . '"', $html);
+        $this->assertSame(1, substr_count($html, 'class="badge-t"'), 'only the card that ends within 24 hours');
+        $this->assertSame(1, substr_count($html, 'class="badge-q"'), 'only the door nobody confirmed');
+        $this->assertStringContainsString('bi-exclamation-triangle-fill', $html);
+        $this->assertStringContainsString('left: Gone Guest', $html);
+        $this->assertStringContainsString('v-no_door', $html);
+        $this->assertStringContainsString('>Empty<', $html);
+        // what the table's search covers is in each tile's search text: room, guest, door, card number, the BTLock login that made it
+        $this->assertSame(1, preg_match('/data-room="' . $ok->id . '"[^>]*data-q="([^"]*)"/s', $html, $q));
+        foreach (['ba · 101', 'okafor guest', '424242', 'mit'] as $needle) {
+            $this->assertStringContainsString($needle, $q[1]);
+        }
+        // and a room's cards, history and result are not in the grid
+        foreach (['Issued by', 'Card history', 'mk-d-card'] as $leak) {
+            $this->assertStringNotContainsString($leak, $html);
+        }
+
+        $two = $this->act($look)->getJson(route('admin.sheet.door-cards.grid', ['offset' => $per]))->assertOk()->json();
+        $this->assertSame($per + 6, $two['shown']);
+        $this->assertSame(0, $two['left']);
+        $this->assertSame(['Building B'], array_column($two['sections'], 'name'));
+        $this->assertSame($per, $two['sections'][0]['rooms'], 'still the whole building');
+        $this->assertSame(6, substr_count($two['sections'][0]['html'], '<button type="button" class="mk-tile'));
+        $this->assertSame('', $two['unmatched'], 'the doors without a room come with the first slice only');
+
+        // for the Door cards permission only, and nothing before it is live
+        $this->act($this->user(['sheet.view']))->getJson(route('admin.sheet.door-cards.grid'))->assertForbidden();
+        DoorCards::setLive(false, null);
+        $this->assertSame(0, $this->act($look)->getJson(route('admin.sheet.door-cards.grid'))->assertOk()->json('total'));
+    }
+
+    public function test_the_room_grid_makes_the_same_number_of_queries_however_many_rooms_and_cards_there_are(): void
+    {
+        $look = $this->user(['sheet.view', 'sheet.door_cards']);
+        $b = Building::create(['name' => 'Building One', 'code' => 'B1']);
+        $count = function () use ($look) {
+            \Illuminate\Support\Facades\DB::flushQueryLog();
+            \Illuminate\Support\Facades\DB::enableQueryLog();
+            $this->act($look)->getJson(route('admin.sheet.door-cards.grid'))->assertOk();
+            $n = count(\Illuminate\Support\Facades\DB::getQueryLog());
+            \Illuminate\Support\Facades\DB::disableQueryLog();
+
+            return $n;
+        };
+        $make = function (int $from, int $to) use ($b) {
+            for ($i = $from; $i <= $to; $i++) {
+                $room = $this->room((string) (100 + $i), $b);
+                $this->door($room, 'd' . $i, (string) (100 + $i));
+                $this->stay($room, ['guest_name' => 'Guest ' . $i]);
+                $this->card(5000 + $i, 'd' . $i, '2026-12-20 12:30:00');
+            }
+        };
+        $make(1, 3);
+        $count();           // the first call of a process reads its settings; only the warm call is compared
+        $few = $count();
+        $make(4, 30);
+        $many = $count();
+        $this->assertSame($few, $many, 'rooms, doors, cards and guests are read in bulk, not one query each');
+    }
+
+    public function test_a_room_in_the_grid_opens_the_mockups_drawer_for_anyone_who_may_see_door_cards(): void
+    {
+        Setting::set('doorcards_shared_issuers', 'rec', 'sheet');
+        $room = $this->room('4002');
+        $this->door($room);
+        $this->stay($room, ['guest_name' => 'Okafor Guest']);
+        $perPage = \App\Http\Controllers\Admin\Sheet\DoorCardController::ROOM_CARDS_PAGE;
+        for ($i = 1; $i <= $perPage + 2; $i++) {
+            $this->card(3000 + $i, '004002', \Illuminate\Support\Carbon::parse('2026-12-20 12:30:00')->addDays($i)->format('Y-m-d H:i:s'));
+        }
+        $look = $this->user(['sheet.view', 'sheet.door_cards']);
+        $url = route('admin.sheet.door-cards.room', $room);
+
+        $html = $this->act($look)->get($url)->assertOk()
+            ->assertSee('Room 4002')->assertSee('Okafor Guest')->assertSee('door 4002')->assertSee('Cards (' . ($perPage + 2) . ' live)', false)
+            ->assertSee('Issued by')->assertSee('Valid')->assertSee('Shared login')->assertSee('Result')->assertSee('Card history')->getContent();
+        $this->assertSame($perPage, substr_count($html, 'class="mk-d-no"'));
+        // "Show more" in this drawer asks this route again, not the super admin's Mockup route
+        $html = str_replace('&amp;', '&', $html);
+        $this->assertStringContainsString('data-mk-more="' . route('admin.sheet.door-cards.room', ['room' => $room->id, 'part' => 'cards', 'offset' => $perPage]) . '"', $html);
+        $this->assertStringNotContainsString('mockup', $html);
+        $next = $this->act($look)->get(route('admin.sheet.door-cards.room', ['room' => $room->id, 'part' => 'cards', 'offset' => $perPage]))->assertOk();
+        $this->assertSame(2, substr_count($next->getContent(), 'class="mk-d-no"'));
+        $next->assertDontSee('Room 4002')->assertDontSee('data-mk-more', false);
+
+        // it looks only: no Mockup for this person, nothing without the permission, nothing before it is live, no such room
+        $this->act($look)->get(route('admin.sheet.door-cards.mockup.room', $room))->assertForbidden();
+        $this->act($this->user(['sheet.view']))->get($url)->assertForbidden();
+        $this->act($look)->get(route('admin.sheet.door-cards.room', 999999999))->assertNotFound();
+        DoorCards::setLive(false, null);
+        $this->act($look)->get($url)->assertNotFound();
+    }
+
     public function test_the_set_up_doors_table_does_not_repeat_the_room_list_in_every_row(): void
     {
         $rooms = [];

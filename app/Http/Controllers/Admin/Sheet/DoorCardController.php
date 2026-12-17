@@ -39,6 +39,12 @@ class DoorCardController extends Controller
     public const ROOM_CARDS_PAGE = 5;
     public const ROOM_HISTORY_PAGE = 10;
 
+    /** The Live cards room grid: how many rooms one AJAX call carries (the page asks again until every room is in). */
+    public const GRID_PAGE = 100;
+
+    /** The two ways to look at the Live cards tab. The room grid is the default; ?view=table (or the switch) shows the table of cards. */
+    public const VIEWS = ['grid', 'table'];
+
     public function index(Request $request, DoorCardCheck $check)
     {
         $user = $request->user();
@@ -57,8 +63,12 @@ class DoorCardController extends Controller
             unset($tabs['master']);
         }
 
+        // ?view=grid|table is only what the URL asks for; with none, the page uses the browser's remembered choice and then the grid.
+        $view = in_array($request->query('view'), self::VIEWS, true) ? $request->query('view') : null;
+
         $data = [
             'check'       => $check->run(),
+            'view'        => $view,
             'live'        => DoorCards::isLive(),
             'liveSince'   => DoorCards::liveSince(),
             'stage'       => DoorCards::stage(),
@@ -115,11 +125,28 @@ class DoorCardController extends Controller
      */
     public function mockupRoom(Request $request, Room $room, DoorCardCheck $check)
     {
+        return $this->roomDetail($request, $room, $check, 'admin.sheet.door-cards.mockup.room');
+    }
+
+    /**
+     * The same drawer for the Live cards grid, for everyone who may see Door cards (the Mockup's own is super admin only). Only once Door cards is
+     * live: before that staff see nothing from BTLock.
+     */
+    public function room(Request $request, Room $room, DoorCardCheck $check)
+    {
+        abort_unless(DoorCards::isLive(), 404);
+
+        return $this->roomDetail($request, $room, $check, 'admin.sheet.door-cards.room');
+    }
+
+    /** One room's drawer (or its next few cards / history lines). $routeName is the route the "Show more" buttons of the drawer call again. */
+    private function roomDetail(Request $request, Room $room, DoorCardCheck $check, string $routeName)
+    {
         $d = $check->mockupRoom($room);
         abort_unless($d['row'], 404);
         $part = (string) $request->query('part', 'all');
         $offset = max(0, (int) $request->query('offset', 0));
-        $args = ['r' => $d['row'], 'now' => $d['now'], 'started' => $d['started'], 'canSettings' => $request->user()->hasPermission('sheet', 'door_cards_settings')];
+        $args = ['r' => $d['row'], 'now' => $d['now'], 'started' => $d['started'], 'roomRoute' => $routeName, 'canSettings' => $request->user()->hasPermission('sheet', 'door_cards_settings')];
 
         return match ($part) {
             'cards'   => view('admin.sheet._door-room-cards', $args + ['offset' => $offset, 'limit' => self::ROOM_CARDS_PAGE]),
@@ -149,7 +176,44 @@ class DoorCardController extends Controller
         return response()->json(['rooms' => $rooms->filter()->unique()->values()->take(200)]);
     }
 
-    /** The Live cards tab, a page of rows at a time (40) and optionally filtered, so the tab opens at once however many cards are live. */
+    /**
+     * The Live cards tab as a room grid (the default view): the Mockup's tiles, grouped by building, for the same live data the table shows. Like the
+     * table it is not in the page: the page asks for it, GRID_PAGE rooms a call (?offset=), and keeps asking until every room is in. The answer is
+     * JSON: `sections` (one per building in this slice: id, name, the building's room and in-house totals, and `html` = its tiles in this slice,
+     * to be appended to the building's grid), `unmatched` (the doors with live cards and no room, first call only), and `shown`/`total`/`left`.
+     */
+    public function grid(Request $request, DoorCardCheck $check): JsonResponse
+    {
+        $empty = ['sections' => [], 'unmatched' => '', 'shown' => 0, 'total' => 0, 'left' => 0];
+        if (!DoorCards::isLive()) {
+            return response()->json($empty);
+        }
+        $offset = max(0, (int) $request->query('offset', 0));
+        $m = $check->mockup();
+        $rows = $m['rows'];
+        $page = $rows->slice($offset, self::GRID_PAGE)->values();
+        $byBuilding = $rows->groupBy(fn ($r) => $r['room']->building_id);
+        $sections = $page->groupBy(fn ($r) => $r['room']->building_id)->map(function ($list, $buildingId) use ($byBuilding) {
+            $all = $byBuilding->get($buildingId, collect());
+
+            return [
+                'id'       => $buildingId,
+                'name'     => $list->first()['room']->building?->name,
+                'rooms'    => $all->count(),
+                'in_house' => $all->where('state', 'in_house')->count(),
+                'html'     => view('admin.sheet._door-grid-tiles', ['rows' => $list, 'roomRoute' => 'admin.sheet.door-cards.room'])->render(),
+            ];
+        })->values();
+
+        return response()->json([
+            'sections'  => $sections,
+            'unmatched' => $offset === 0 ? view('admin.sheet._door-grid-unmatched', ['unmatched' => $m['unmatched'], 'canSettings' => $request->user()->hasPermission('sheet', 'door_cards_settings')])->render() : '',
+            'shown'     => $offset + $page->count(),
+            'total'     => $rows->count(),
+            'left'      => max(0, $rows->count() - $offset - $page->count()),
+        ])->header('Cache-Control', 'no-store');
+    }
+    /** The Live cards tab as a table, a page of rows at a time (40) and optionally filtered, so the tab opens at once however many cards are live. */
     public function cards(Request $request, DoorCardCheck $check): JsonResponse
     {
         if (!DoorCards::isLive()) {

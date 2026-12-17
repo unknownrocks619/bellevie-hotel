@@ -72,6 +72,7 @@
     @media (max-width:991px) { .dc-grid { grid-template-columns:1fr; } .dc-stats { grid-template-columns:repeat(2, minmax(0,1fr)); } }
     @media (max-width:575px) { .dc-find { grid-template-columns:1fr; } .dc-find .rm { text-align:left; display:flex; gap:8px; align-items:baseline; } }
 </style>
+@if($tab === 'cards' && $live)@include('admin.sheet._door-grid-css')@endif
 <div class="cs">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
         <div>
@@ -81,7 +82,7 @@
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <a href="{{ route('admin.sheet.index') }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back to sheet</a>
-            <a href="{{ request()->fullUrl() }}" class="cs-btn"><i class="bi bi-arrow-clockwise"></i>Refresh</a>
+            <a href="{{ request()->fullUrl() }}" class="cs-btn" data-dc-refresh><i class="bi bi-arrow-clockwise"></i>Refresh</a>
             @if($isBoss)<a href="{{ route('admin.sheet.door-cards.mockup') }}" class="cs-btn dark" title="Room by room preview of which card belongs to which room. Super admin only, changes nothing."><i class="bi bi-grid-3x3-gap"></i>Mockup</a>@endif
         </div>
     </div>
@@ -190,27 +191,54 @@
 
     {{-- ========== Live cards ========== --}}
     @if($tab === 'cards' && $live)
-        <div class="cs-card">
+        @php $startView = $view ?? 'grid'; @endphp
+        {{-- Two views of the same live data: the room grid (default, the Mockup's tiles) and the table of cards. Neither is in the page: each is fetched
+             when it is shown (door-cards.grid a slice of rooms at a time, door-cards.cards 40 rows at a time). The choice is kept in this browser. --}}
+        <div id="dcUnmatched" class="{{ $startView === 'grid' ? '' : 'mk-hide' }}"></div>
+        <div class="cs-card" id="dcLive" data-view="{{ $startView }}" data-explicit="{{ $view ? 1 : 0 }}" data-grid-url="{{ route('admin.sheet.door-cards.grid') }}">
             <div class="cs-h"><h2><i class="bi bi-credit-card-2-front"></i>Live cards ({{ $counts['live'] }})</h2>
-                @if($check['cards']->isNotEmpty())<div class="dc-search"><i class="bi bi-search"></i><input type="search" id="dcFilter" class="form-control" placeholder="Room, guest or card number"></div>@endif
-            </div>
-            @if($check['cards']->isEmpty())
-                <div class="cs-empty"><div class="ic"><i class="bi bi-credit-card-2-front"></i></div><h3>No live cards</h3><div>BTLock has not reported any card that is still valid.</div></div>
-            @else
-                {{-- The rows are not in this page: they are fetched 40 at a time (DoorCardController@cards), and the search asks the server too. --}}
-                <div class="dc-scroll"><table class="dc-table" id="dcCards">
-                    <thead><tr><th>Room</th><th>Door</th><th>Card</th><th>Valid</th><th>Guest in the room</th><th>Issued by</th><th></th></tr></thead>
-                    <tbody id="dcCardsBody" data-url="{{ route('admin.sheet.door-cards.cards') }}"><tr><td colspan="7" class="cs-muted p-3">Loading the cards…</td></tr></tbody>
-                </table></div>
-                <div class="d-flex align-items-center gap-3 flex-wrap px-3 py-2" style="border-top:1px solid #DDE2E8">
-                    <button type="button" class="cs-btn sm" id="dcMore" hidden><i class="bi bi-chevron-down"></i>Show more</button>
-                    <span class="cs-small cs-muted" id="dcCount"></span>
-                    <span class="cs-small cs-muted ms-auto">Times are BTLock's own, on the hotel clock.</span>
+                <div class="d-flex gap-2 align-items-center flex-wrap">
+                    <div class="mk-seg" id="dcView" role="group" aria-label="How to show the live cards">
+                        <button type="button" data-v="grid" class="{{ $startView === 'grid' ? 'on' : '' }}" aria-pressed="{{ $startView === 'grid' ? 'true' : 'false' }}"><i class="bi bi-grid-3x3-gap"></i>Grid</button>
+                        <button type="button" data-v="table" class="{{ $startView === 'table' ? 'on' : '' }}" aria-pressed="{{ $startView === 'table' ? 'true' : 'false' }}"><i class="bi bi-list-ul"></i>Table</button>
+                    </div>
+                    <div class="dc-search"><i class="bi bi-search"></i><input type="search" id="dcFilter" class="form-control" placeholder="Room, guest or card number" autocomplete="off"></div>
                 </div>
-            @endif
-        </div>
-    @endif
+            </div>
 
+            <div id="dcGridView" class="{{ $startView === 'grid' ? '' : 'mk-hide' }}">
+                <div class="cs-b pb-0">
+                    <div class="mk-info"><span id="dcGridInfo">Loading the rooms…</span></div>
+                    @include('admin.sheet._door-grid-legend')
+                </div>
+                <div id="dcGrid" class="cs-b pt-0" aria-live="polite"></div>
+                <div class="cs-small cs-muted px-3 pb-3 mk-hide" id="dcGridNone">No room matches.</div>
+                <div class="px-3 pb-3 mk-hide" id="dcGridFail"><span style="color:#B91C1C">The rooms could not be loaded.</span> <button type="button" class="cs-btn sm" id="dcGridRetry"><i class="bi bi-arrow-clockwise"></i>Try again</button></div>
+                <div class="d-flex align-items-center gap-3 flex-wrap px-3 py-2" style="border-top:1px solid #DDE2E8">
+                    <span class="cs-small cs-muted">Click a room for its cards, doors and why it is marked. Times are BTLock's own, on the hotel clock.</span>
+                </div>
+            </div>
+
+            <div id="dcTableView" class="{{ $startView === 'table' ? '' : 'mk-hide' }}">
+                @if($check['cards']->isEmpty())
+                    <div class="cs-empty"><div class="ic"><i class="bi bi-credit-card-2-front"></i></div><h3>No live cards</h3><div>BTLock has not reported any card that is still valid.</div></div>
+                @else
+                    {{-- The rows are not in this page: they are fetched 40 at a time (DoorCardController@cards), and the search asks the server too. --}}
+                    <div class="dc-scroll"><table class="dc-table" id="dcCards">
+                        <thead><tr><th>Room</th><th>Door</th><th>Card</th><th>Valid</th><th>Guest in the room</th><th>Issued by</th><th></th></tr></thead>
+                        <tbody id="dcCardsBody" data-url="{{ route('admin.sheet.door-cards.cards') }}"><tr><td colspan="7" class="cs-muted p-3">Loading the cards…</td></tr></tbody>
+                    </table></div>
+                    <div class="d-flex align-items-center gap-3 flex-wrap px-3 py-2" style="border-top:1px solid #DDE2E8">
+                        <button type="button" class="cs-btn sm" id="dcMore" hidden><i class="bi bi-chevron-down"></i>Show more</button>
+                        <span class="cs-small cs-muted" id="dcCount"></span>
+                        <span class="cs-small cs-muted ms-auto">Times are BTLock's own, on the hotel clock.</span>
+                    </div>
+                @endif
+            </div>
+        </div>
+        <div class="mk-veil" id="dcVeil"></div>
+        <aside class="mk-drawer" id="dcDrawer" role="dialog" aria-label="Room details" aria-hidden="true"></aside>
+    @endif
     {{-- ========== Master cards ========== --}}
     @if($tab === 'master' && isset($tabs['master']))
         <div class="cs-card">
@@ -455,7 +483,7 @@
     var body = document.getElementById('dcCardsBody');
     if (body) {
         var more = document.getElementById('dcMore'), count = document.getElementById('dcCount'), box = document.getElementById('dcFilter');
-        var url = body.getAttribute('data-url'), term = '', seq = 0, timer = null;
+        var url = body.getAttribute('data-url'), term = '', seq = 0, timer = null, active = false, loadedTerm = null;
         function load(reset) {
             var mine = ++seq, offset = reset ? 0 : body.querySelectorAll('tr[data-card]').length;
             if (reset) { body.innerHTML = '<tr><td colspan="7" class="cs-muted p-3">Loading the cards…</td></tr>'; more.hidden = true; count.textContent = ''; }
@@ -479,8 +507,13 @@
         }
         more.addEventListener('click', function () { load(false); });
         body.addEventListener('click', function (e) { if (e.target.id === 'dcRetry') { e.preventDefault(); load(true); } });
-        if (box) box.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { term = box.value.trim(); load(true); }, 300); });
-        load(true);
+        if (box) box.addEventListener('input', function () { if (!active) return; clearTimeout(timer); timer = setTimeout(function () { term = box.value.trim(); loadedTerm = term; load(true); }, 300); });
+        // The Live cards tab has two views of these cards (the room grid is the default). Rows are fetched when the table is first shown, and again
+        // when the search box changed while the grid was on screen.
+        window.dcTable = {
+            show: function () { active = true; var t = box ? box.value.trim() : ''; if (loadedTerm !== t) { term = t; loadedTerm = t; load(true); } },
+            hide: function () { active = false; clearTimeout(timer); }
+        };
     }
 
     // Master cards: the same small calls (40 rows, a state filter and the server-side search).
@@ -521,4 +554,5 @@
     }
 })();
 </script>
+@if($tab === 'cards' && $live)@include('admin.sheet._door-live-grid-js')@endif
 @endsection
