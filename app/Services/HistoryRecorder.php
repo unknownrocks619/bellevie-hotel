@@ -91,6 +91,13 @@ class HistoryRecorder
         'admin.sheet.stays.send-to-sheet'   => 'Sent to the Google Sheet the row of',
         'admin.sheet.handover.store'        => 'Printed',   // "Printed handover “Building One, 12 rooms, 20 pax”"
         'admin.sheet.handover.reprint'      => 'Reprinted', // the saved page printed again
+        'admin.sheet.door-cards.readers.revoke' => 'Revoked',  // "Revoked door device “Front desk PC”"
+        'admin.sheet.door-cards.doors.update'   => 'Matched',  // "Matched door ... to a room"
+        'admin.sheet.door-cards.readers.start'  => 'Started the integration of',   // "Started the integration of door device “Front desk PC”"
+        'admin.sheet.door-cards.doors.confirm'  => 'Confirmed the match of',       // "Confirmed the match of door 4002"
+        'admin.sheet.door-cards.doors.confirm-all' => 'Confirmed the suggested door matches',
+        'admin.sheet.door-cards.live'           => 'Changed whether Door cards are live',
+        'admin.sheet.door-cards.settings'       => 'Saved the Door cards settings',
         'admin.disparities.resolve'         => 'Resolved the invoice difference of',
         'admin.disparities.reject'          => 'Rejected the invoice of',
         'admin.settings.mail-accounts.test' => 'Sent a test email from',

@@ -8,6 +8,11 @@
     $me = auth()->user();
     $canCreate = $me->canRoute('admin.sheet.stays.store');
     $canHandover = $me->canRoute('admin.sheet.handover.list'); // Hand over: print the guests in the house (extra sheet.handover)
+    $canDoorCards = $me->canRoute('admin.sheet.door-cards.index'); // Door cards: BTLock's live key cards against the sheet (extra sheet.door_cards)
+    $doorWarn = $canDoorCards && \App\Services\Sheet\DoorCards::hasReader() ? \App\Services\Sheet\DoorCards::warningCount() : 0;
+    $showKeys = $canDoorCards && \App\Services\Sheet\DoorCards::isLive();   // the small "card issued" chip under a room number, filled by one AJAX call
+    $doorConn = $canDoorCards ? \App\Services\Sheet\DoorCards::connectionFor($me) : null;   // Live / Offline / ... next to the Door cards button, once a reader is connected
+    $canDownloadReader = $me->canRoute('admin.sheet.door-cards.download') && \App\Services\Sheet\DoorCards::readerPackage() !== null;   // the program to install on the front-desk PC
     $canHistory = $me->canRoute('admin.sheet.rooms.history'); // Daily Sheet → History
     $kpiRooms = $me->hasPermission('sheet', 'kpi_rooms'); $kpiMoney = $me->hasPermission('sheet', 'kpi_money'); $mapMoney = $me->hasPermission('sheet', 'map_amounts'); // the strip at the top
     $canEdit   = $me->canRoute('admin.sheet.stays.update');
@@ -56,7 +61,8 @@
             <div class="cs-sub mt-1">{{ $hotel }} · {{ $day->format('l, d F Y') }}@if($syncInfo['on'] && $syncInfo['editor'] !== '' && $syncInfo['edited_at'] !== '') @php $edAt = \Illuminate\Support\Carbon::parse($syncInfo['edited_at']); @endphp · <span title="Who Google says last edited the Google Sheet. The name is the last editor at that moment, not necessarily who changed a given row."><i class="bi bi-person-check"></i> Google Sheet last edited by <b>{{ $syncInfo['editor'] }}</b>, {{ $edAt->isToday() ? $edAt->format('H:i') : $edAt->format('d/m H:i') }}</span>@endif</div>
         </div>
         <div class="d-flex gap-2 flex-wrap align-items-center">
-            <span id="sxNewStayBtn" class="d-inline-flex align-items-center gap-2">@if($canCreate && $isToday)<button type="button" class="cs-btn gold" data-new-stay-any title="Check in a guest into any free room"><i class="bi bi-person-plus"></i>New check-in</button>@elseif($canCreate)<span class="cs-small cs-muted" title="Check-ins are entered on today's sheet">Check-ins: open today</span>@endif @if($canPay && $isToday)<button type="button" class="cs-btn" data-quickpay-open title="Record a payment: pick the room that is paying"><i class="bi bi-cash-coin"></i>Quick Pay</button>@endif @if($canHandover && $isToday)<button type="button" class="cs-btn" data-handover-open title="Print the guests in the house for the next shift, with your name and a signature line"><i class="bi bi-clipboard-check"></i>Hand over</button>@endif</span>
+            <span id="sxNewStayBtn" class="d-inline-flex align-items-center gap-2">@if($canCreate && $isToday)<button type="button" class="cs-btn gold" data-new-stay-any title="Check in a guest into any free room"><i class="bi bi-person-plus"></i>New check-in</button>@elseif($canCreate)<span class="cs-small cs-muted" title="Check-ins are entered on today's sheet">Check-ins: open today</span>@endif @if($canPay && $isToday)<button type="button" class="cs-btn" data-quickpay-open title="Record a payment: pick the room that is paying"><i class="bi bi-cash-coin"></i>Quick Pay</button>@endif @if($canHandover && $isToday)<button type="button" class="cs-btn" data-handover-open title="Print the guests in the house for the next shift, with your name and a signature line"><i class="bi bi-clipboard-check"></i>Hand over</button>@endif @if($canDoorCards)<a href="{{ route('admin.sheet.door-cards.index') }}" class="cs-btn" title="The key cards BTLock says are live, compared with the guests on the sheet"><i class="bi bi-key"></i>Door cards @if($doorWarn)<span class="cs-pill amber" style="height:18px;padding:0 7px">{{ $doorWarn }}</span>@endif <span class="sx-conn {{ $doorConn['tone'] ?? '' }}" data-door-conn title="{{ $doorConn['title'] ?? '' }}" @if(!$doorConn) hidden @endif><i></i><b>{{ $doorConn['label'] ?? '' }}</b></span></a>@endif
+                    @if($canDownloadReader)<a href="{{ route('admin.sheet.door-cards.download') }}" class="cs-btn" aria-label="Download the Door cards reader" title="Download the Door cards reader: a zip to extract and install on the front-desk PC (the PC that runs BTLock)"><i class="bi bi-download"></i>@if(!$doorConn) Download reader @endif</a>@endif</span>
             <form method="GET" action="{{ route('admin.sheet.index') }}" class="d-flex gap-1 align-items-center" id="sxDateNav">
                 @foreach($viewQ + array_filter($filters) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
                 <a href="{{ $u(['date' => $prevDay]) }}" class="cs-btn icon" title="Previous day" aria-label="Previous day"><i class="bi bi-chevron-left"></i></a>
@@ -232,7 +238,8 @@
                                 $payCfg = ['action' => route('admin.sheet.payments.store', $s), 'ref' => $s->guest_name . ' · room ' . $room->number, 'balance' => round(max(0, $f['due']), 2), 'stay' => $s->id, 'invoices' => $asks->all()];
                             @endphp
                             <tr class="stay tinted {{ $i > 0 ? 'again' : '' }}" data-stay="{{ $s->id }}" @if($i === 0) id="room-{{ $room->id }}" @endif style="--co:{{ $fg }};{{ $rst->style() }}">
-                                <td class="no">@if($canHistory)<a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@else{{ $room->number }}@endif {{-- --}}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
+                                <td class="no">@if($canHistory)<a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@else{{ $room->number }}@endif {{-- --}}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif
+                                    @if($showKeys && $isToday && in_array($s->status, ['in_house', 'reserved'], true))<div data-key-stay="{{ $s->id }}"></div>@endif</td>
                                 <td><div class="fw-semibold">{{ $s->displayName() }}@if($s->pax > 1)<span class="cs-muted fw-normal"> · {{ $s->pax }} guests</span>@endif @if($s->moves->isNotEmpty())@php $mv = $s->moves->last(); @endphp<i class="bi bi-arrow-left-right ms-1 cs-muted" title="Moved from {{ $mv->from_label }} on {{ $mv->moved_on->format('d/m') }}: {{ $mv->reason }}"></i>@endif @if($s->notes)<i class="bi bi-chat-left-text ms-1 cs-muted" title="{{ $s->notes }}"></i>@endif</div>
                                     @if($s->people->isNotEmpty())<div class="sx-with">with {{ $s->people->map->displayName()->implode(', ') }}{{ $s->unnamed() ? ' · +' . $s->unnamed() . ' not named' : '' }}</div>@endif
                                     @if($s->factures->isNotEmpty())<div class="cs-small cs-muted">Facture {{ $s->factures->pluck('number')->implode(' · ') }}</div>@endif</td>
@@ -428,6 +435,11 @@
     .sx-sync.spin i { animation:sxspin .8s linear infinite; } @keyframes sxspin { to { transform:rotate(360deg); } }
     .cs-t td.no a.sx-hist { color:inherit; text-decoration:none; } .cs-t td.no a.sx-hist:hover { color:var(--gold7); text-decoration:underline; }
     .cs-t td.no { font-weight:700; font-size:.92rem; white-space:nowrap; }
+    .sx-conn { display:inline-flex; align-items:center; gap:5px; margin-left:6px; padding:0 8px; height:18px; border-radius:999px; background:#F3F4F6; color:#6B7280; font-size:.68rem; font-weight:700; line-height:1; white-space:nowrap; }
+    .sx-conn[hidden] { display:none; } .sx-conn i { width:7px; height:7px; border-radius:50%; background:currentColor; display:inline-block; }
+    .sx-conn.green { background:#ECFDF3; color:#15803D; } .sx-conn.blue { background:#EFF6FF; color:#1D4ED8; } .sx-conn.amber { background:#FFFBEB; color:#B45309; } .sx-conn.red { background:#FEF2F2; color:#B91C1C; }
+    .sx-key { display:inline-flex; align-items:center; gap:4px; margin-top:3px; padding:1px 8px; border:0; border-radius:999px; background:#ECFDF3; color:#15803D; font-size:.68rem; font-weight:600; line-height:1.5; white-space:nowrap; cursor:pointer; font-variant-numeric:tabular-nums; }
+    .sx-key.blue { background:#EFF6FF; color:#1D4ED8; } .sx-key.red { background:#FEF2F2; color:#B91C1C; } .sx-key.grey { background:#F3F4F6; color:#6B7280; } .sx-key.none { background:#F3F4F6; color:#6B7280; font-weight:500; cursor:default; }
     .cs-t tr.stay { cursor:pointer; } .cs-t tr.stay:hover td { background:#FCFCFD; }
     .cs-t tr.stay td:first-child { box-shadow:inset 3px 0 0 var(--co, #D1D5DB); }
     .cs-t tr.hot td { background:#FEF6F6; } .cs-t tr.hot:hover td { background:#FDEEEE; } .cs-t tr.warm td { background:#FFFBF0; }
@@ -620,6 +632,46 @@ document.addEventListener('DOMContentLoaded', function () {
     var u = new URLSearchParams(location.search);
     if (u.get('open')) { openStay(u.get('open'), u.get('focus')); }
 
+    // ---- door-card chips: with Door cards live, ONE call for the guests on the page fills a small chip under each room number
+    // (when the key card was made); the sheet itself does not wait for it, and it is asked again after the sheet swaps in place.
+    var keysUrl = @json($showKeys ? route('admin.sheet.door-cards.stay-cards') : '');
+    function fillKeys() {
+        if (!keysUrl) return;
+        var ids = Array.from($$('[data-key-stay]:not([data-key-done])')).map(function (el) { return el.dataset.keyStay; });
+        for (var i = 0; i < ids.length; i += 100) {
+            (function (chunk) {
+                fetch(keysUrl + '?stays=' + chunk.join(','), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+                    .then(function (d) {
+                        chunk.forEach(function (id) {
+                            var el = $('[data-key-stay="' + id + '"]'); if (!el) return;
+                            el.dataset.keyDone = '1'; var k = d[id]; if (!k) return;
+                            el.innerHTML = k.n === 0
+                                ? '<span class="sx-key none" title="' + esc(k.title) + '"><i class="bi bi-key"></i>no card</span>'
+                                : '<button type="button" class="sx-key ' + esc(k.tone) + '" data-open-stay="' + id + '" title="' + esc(k.title) + '"><i class="bi bi-key"></i>' + esc(k.short || 'card') + (k.n > 1 ? ' +' + (k.n - 1) : '') + '</button>';
+                        });
+                    })
+                    .catch(function () { /* the chips are a convenience: the sheet works without them */ });
+            })(ids.slice(i, i + 100));
+        }
+    }
+
+    // ---- the connection pill next to Door cards (Live / Offline ...): the sheet may stay open all day, so it asks again every minute while the page is in view
+    var connUrl = @json($canDoorCards ? route('admin.sheet.door-cards.status') : '');
+    function pollConn() {
+        var el = $('[data-door-conn]');
+        if (!connUrl || !el || document.visibilityState !== 'visible') return;
+        fetch(connUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(function (d) {
+                var c = d.connection, now = $('[data-door-conn]'); if (!now) return;
+                now.hidden = !c; if (!c) return;
+                now.className = 'sx-conn ' + c.tone; now.title = c.title; $('b', now).textContent = c.label;
+            })
+            .catch(function () { /* the pill is a convenience: keep what is shown */ });
+    }
+    if (connUrl) { setInterval(pollConn, 60000); document.addEventListener('visibilitychange', pollConn); }
+
     // ---- loading without leaving the page: filters, views, chips, dates and pages swap the sheet in place, with a loader
     var main = $('#sxMain'), loader = $('#sxLoader'), pageEl = $('#sxPage'), inflight = null, shown = null;
     function busy(on) {
@@ -652,6 +704,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var nsv = doc.querySelector('#sxSaveView .modal-dialog'), osv = $('#sxSaveView .modal-dialog'); if (nsv && osv) osv.innerHTML = nsv.innerHTML;
             document.title = doc.title || document.title;
             closeMenu();
+            fillKeys();
             if (window.sxApplyFloors) window.sxApplyFloors();
             if (!opt.noPush && res.url !== location.href) history.pushState({ sx: 1 }, '', res.url);
             $$('input[name=_back]').forEach(function (i) { if (!main.contains(i)) i.value = location.pathname + location.search; });
@@ -681,6 +734,7 @@ document.addEventListener('DOMContentLoaded', function () {
         load(f.action + (q.toString() ? '?' + q.toString() : ''));
     });
     var csrf = $('meta[name=csrf-token]').content, statusUrl = @json(route('admin.sheet.stays.status', 0));
+    fillKeys();
 
     // ---- status menu: the same card as the booking and lead status menus, opened from a status pill
     var menuEl = null, menuBtn = null;

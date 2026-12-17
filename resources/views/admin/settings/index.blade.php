@@ -29,9 +29,9 @@
     .st-ph{margin-bottom:16px}
     .st-ph h2{font-size:1.2rem;font-weight:700;margin:0}
     .st-ph p{margin:3px 0 0;color:var(--ink2)}
-    .st-card{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:16px}
-    .st-ch{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-    .st-ch h3{font-family:'Inter',sans-serif;font-size:.74rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--gold7);margin:0}
+    .st-card{background:#fff;border:1px solid #CBD2DA;border-radius:12px;margin-bottom:16px;box-shadow:0 1px 2px rgba(13,27,42,.06)}
+    .st-ch{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid #DDE2E8;flex-wrap:wrap}
+    .st-ch h3{font-family:'Inter',sans-serif;font-size:.95rem;font-weight:700;letter-spacing:0;text-transform:none;line-height:1.25;font-variant-numeric:lining-nums tabular-nums;color:#0D1B2A;margin:0;padding-left:10px;border-left:3px solid var(--gold)}
     .st-ch .sub{color:var(--ink3);font-size:.78rem}
     .st-cb{padding:18px}
     .st-cb.p0{padding:0}

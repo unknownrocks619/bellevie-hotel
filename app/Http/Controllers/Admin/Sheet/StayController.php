@@ -48,6 +48,9 @@ class StayController extends Controller
             // The History block (what people did in the app and what the Google Sheet changed) needs Daily Sheet → History.
             'canHistory'  => $canHistory = request()->user()->canRoute('admin.sheet.rooms.history'),
             'history'     => $canHistory ? app(\App\Services\Sheet\StayHistory::class)->for($stay) : collect(),
+            // "Card issued" (when the guest's room key was made, and by whom): only the button is here, once Door cards is live and for people who may see
+            // Door cards. The details are fetched when it is pressed (sheet.stays.key-cards), so opening a panel costs nothing extra.
+            'canKeyCards' => \App\Services\Sheet\DoorCards::isLive() && $request->user()->canRoute('admin.sheet.door-cards.index'),
             'methods'   => Payment::methods(),
             'billing'   => $this->billing($request, $stay),
             'currency'  => Setting::get('currency_symbol', '$'),

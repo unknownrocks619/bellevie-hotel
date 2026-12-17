@@ -9,6 +9,7 @@
 
 use App\Http\Controllers\Admin\Sheet\BuildingController;
 use App\Http\Controllers\Admin\Sheet\DayCloseController;
+use App\Http\Controllers\Admin\Sheet\DoorCardController;
 use App\Http\Controllers\Admin\Sheet\DuplicateController;
 use App\Http\Controllers\Admin\Sheet\FloorController;
 use App\Http\Controllers\Admin\Sheet\HandoverController;
@@ -82,6 +83,27 @@ Route::get('/sheet/hand-over/history', [HandoverController::class, 'history'])->
 Route::post('/sheet/hand-over', [HandoverController::class, 'store'])->name('sheet.handover.store');
 Route::post('/sheet/hand-over/{handover}/reprint', [HandoverController::class, 'reprint'])->whereNumber('handover')->name('sheet.handover.reprint');
 Route::get('/sheet/hand-over/{handover}', [HandoverController::class, 'show'])->whereNumber('handover')->name('sheet.handover.show');
+// Door cards: the key cards BTLock says are live, compared with the guests on the sheet (read only; permissions sheet.door_cards and
+// sheet.door_cards_settings). The reader program's own calls are in routes/api.php.
+Route::get('/sheet/door-cards', [DoorCardController::class, 'index'])->name('sheet.door-cards.index');
+Route::get('/sheet/door-cards/mockup', [DoorCardController::class, 'mockup'])->name('sheet.door-cards.mockup'); // super admin only
+Route::get('/sheet/door-cards/mockup/search', [DoorCardController::class, 'mockupSearch'])->name('sheet.door-cards.mockup.search'); // super admin only (prefix)
+Route::get('/sheet/door-cards/mockup/rooms/{room}', [DoorCardController::class, 'mockupRoom'])->whereNumber('room')->name('sheet.door-cards.mockup.room'); // super admin only (prefix)
+Route::get('/sheet/door-cards/cards', [DoorCardController::class, 'cards'])->name('sheet.door-cards.cards');           // the Live cards tab, a page at a time
+Route::get('/sheet/door-cards/stay-cards', [DoorCardController::class, 'stayCards'])->name('sheet.door-cards.stay-cards'); // the card chips of the Daily Sheet, one call
+Route::get('/sheet/stays/{stay}/key-cards', [DoorCardController::class, 'keyCards'])->whereNumber('stay')->name('sheet.stays.key-cards'); // "Card issued" in a guest's panel
+Route::get('/sheet/door-cards/status', [DoorCardController::class, 'status'])->name('sheet.door-cards.status');           // the Live / Offline pill of the Daily Sheet
+Route::get('/sheet/door-cards/download', [DoorCardController::class, 'download'])->name('sheet.door-cards.download');   // the reader program (zip), for whoever sets Door cards up
+Route::get('/sheet/door-cards/master', [DoorCardController::class, 'master'])->name('sheet.door-cards.master');           // the Master cards tab's rows, a page at a time
+Route::post('/sheet/door-cards/card-types', [DoorCardController::class, 'cardTypes'])->name('sheet.door-cards.card-types');
+Route::post('/sheet/door-cards/settings', [DoorCardController::class, 'settings'])->name('sheet.door-cards.settings');
+Route::post('/sheet/door-cards/readers', [DoorCardController::class, 'readerStore'])->name('sheet.door-cards.readers.store');
+Route::post('/sheet/door-cards/readers/{device}/revoke', [DoorCardController::class, 'readerRevoke'])->whereNumber('device')->name('sheet.door-cards.readers.revoke');
+Route::post('/sheet/door-cards/readers/{device}/start', [DoorCardController::class, 'readerStart'])->whereNumber('device')->name('sheet.door-cards.readers.start');
+Route::post('/sheet/door-cards/doors/confirm-all', [DoorCardController::class, 'doorsConfirmAll'])->name('sheet.door-cards.doors.confirm-all');
+Route::post('/sheet/door-cards/doors/{door}/confirm', [DoorCardController::class, 'doorConfirm'])->whereNumber('door')->name('sheet.door-cards.doors.confirm');
+Route::post('/sheet/door-cards/live', [DoorCardController::class, 'live'])->name('sheet.door-cards.live');
+Route::put('/sheet/door-cards/doors/{door}', [DoorCardController::class, 'doorUpdate'])->whereNumber('door')->name('sheet.door-cards.doors.update');
 Route::get('/sheet/rooms/{room}/history', [RoomHistoryController::class, 'show'])->name('sheet.rooms.history');
 Route::get('/sheet/rooms/{room}/history.csv', [RoomHistoryController::class, 'csv'])->name('sheet.rooms.history.csv');
 Route::get('/sheet/stays/{stay}', [StayController::class, 'show'])->name('sheet.stays.show');

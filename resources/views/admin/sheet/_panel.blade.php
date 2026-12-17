@@ -74,6 +74,16 @@
     </div>
     @endif
 
+    {{-- "Card issued": nothing is looked up with the panel; the button fetches it (DoorCardController@keyCards) the first time it is pressed. --}}
+    @if(!empty($canKeyCards))
+    <div class="cp-actions" style="align-items:center;">
+        <button type="button" class="cs-btn" aria-expanded="false" aria-controls="cpKeyCard" data-key-cards="{{ route('admin.sheet.stays.key-cards', $stay) }}" onclick="var b=this,box=document.getElementById('cpKeyCard');box.hidden=!box.hidden;b.setAttribute('aria-expanded', String(!box.hidden));b.classList.toggle('dark', !box.hidden);if(!box.hidden&&!box.dataset.done){box.innerHTML='<div class=&quot;cs-small cs-muted&quot;>Loading…</div>';fetch(b.dataset.keyCards,{headers:{'X-Requested-With':'XMLHttpRequest'},credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(h){box.innerHTML=h;box.dataset.done='1';}).catch(function(){box.innerHTML='<div class=&quot;cs-small&quot; style=&quot;color:#B91C1C&quot;>The card details could not be loaded. Close and open again.</div>';});}"><i class="bi bi-key"></i>Card issued</button>
+        <span class="cs-small cs-muted">When this room's key card was made, and by whom.</span>
+    </div>
+    <div id="cpKeyCard" class="cp-keycard" hidden></div>
+    <style>.cp-keycard { margin:0 0 12px; display:grid; gap:8px; } .cp-kc { border:1px solid #CBD2DA; border-radius:10px; padding:9px 12px; background:#FCFCFD; display:grid; gap:2px; } .cp-keycard[hidden] { display:none; }</style>
+    @endif
+
     @include('admin.sheet._panel-people')
 
     {{-- Charges --}}

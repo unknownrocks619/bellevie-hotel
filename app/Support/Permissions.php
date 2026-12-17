@@ -60,6 +60,9 @@ class Permissions
             'edit_checkout'  => ['label' => 'Edit checked-out guest details', 'hint' => 'On a room\'s History page, correct a guest who has already left: check-in date, check-out date, number of days and total. Days follow the dates; a new total changes the daily rate, so dates, days, rate and total always agree. Not possible once the stay is on an invoice.'],
             'send_row'       => ['label' => 'Send a guest to the Google Sheet', 'hint' => 'The Send button on a guest\'s row: writes that guest\'s whole row to the Google Sheet right now and REPLACES what the sheet shows for that room (the sheet\'s own formulas and blocked rooms are never touched). Only shown while sending is Preview or On. Without this the button is not shown.'],
             'handover'       => ['label' => 'Print the hand-over list',  'hint' => 'The Hand over button on today\'s Daily Sheet: lists the guests in the house (and those arriving today) with their pax per building, lets staff untick rooms and prints the list with the staff member\'s name and a signature line. Every print is kept in History and in the list of past hand-overs. Without it the button is not shown.'],
+            'door_cards'     => ['label' => 'See Door cards',            'hint' => 'The Door cards page and its button on today\'s Daily Sheet: the key cards BTLock (the door-lock program) says are live, compared with the guests on the sheet. It warns when a card works longer than the guest stays, a room has a card but no guest, or a guest has no card. It only looks; nothing here can open, close or change a card. Without it the button and page are not shown.'],
+            'door_cards_settings' => ['label' => 'Set up Door cards',    'hint' => 'On the Door cards page: make or revoke the reader\'s sign-in token, press Start integration, check and confirm the matching of BTLock\'s doors to rooms, press Go live, and set the grace minutes, the silent-reader time and the shared BTLock logins. Needs "See Door cards" as well.'],
+            'door_cards_master' => ['label' => 'See master cards',       'hint' => 'The Master cards tab of the Door cards page: the cards that are not tied to one room (a master, staff, floor or emergency card): their number, type, the doors they open, when and by which BTLock login they were made or switched off, and a short list of recent changes. It only looks. Not given to anyone until ticked (the super admin always sees it). Needs "See Door cards" as well.'],
             'sync_warnings'  => ['label' => 'See removed-row warnings',  'hint' => 'The amber warning on the sheet (and the Dashboard attention list) about guests whose row was removed from the Google Sheet without check-out information. Without this it is not shown. Its Moved button needs "Move a guest to another room" and Dealt with needs "Change room status".'],
         ],
         'sheet_companies' => [
@@ -227,7 +230,7 @@ class Permissions
     ];
 
     /** Routes only a super admin may use. */
-    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.documents.requests.code', 'admin.documents.signing-record', 'admin.documents.restore', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse', 'admin.leads.spam', 'admin.device-approvals.', 'admin.invoices.number', 'admin.sheet.duplicates.'];
+    public const SUPER_ADMIN_ONLY = ['admin.staff.', 'admin.documents.requests.code', 'admin.documents.signing-record', 'admin.documents.restore', 'admin.amount-alerts.', 'admin.disparities.', 'admin.inventory.entries.reverse', 'admin.leads.spam', 'admin.device-approvals.', 'admin.invoices.number', 'admin.sheet.duplicates.', 'admin.sheet.door-cards.mockup', 'admin.sheet.door-cards.mockup.'];
 
     /** Exact route-name → action overrides (where the last segment is misleading). */
     private const ACTION_OVERRIDES = [
@@ -330,6 +333,22 @@ class Permissions
         'admin.sheet.handover.store'        => 'handover',
         'admin.sheet.handover.show'         => 'handover',
         'admin.sheet.handover.history'      => 'handover',
+        'admin.sheet.door-cards.index'          => 'door_cards',          // the Door cards page
+        'admin.sheet.door-cards.cards'          => 'door_cards',          // its Live cards rows, fetched a page at a time
+        'admin.sheet.door-cards.stay-cards'     => 'door_cards',          // the card chips on the Daily Sheet
+        'admin.sheet.door-cards.status'         => 'door_cards',          // the Live / Offline pill on the Daily Sheet (what it shows is gated again by connectionFor)
+        'admin.sheet.door-cards.download'       => 'door_cards_settings', // the reader program (zip)
+        'admin.sheet.stays.key-cards'           => 'door_cards',          // "Card issued" in a guest's panel
+        'admin.sheet.door-cards.master'         => 'door_cards_master',   // the Master cards tab's rows, fetched a page at a time
+        'admin.sheet.door-cards.card-types'     => 'door_cards_settings', // how each card type is treated: automatic, master card or room card
+        'admin.sheet.door-cards.settings'       => 'door_cards_settings', // grace, silent time, shared logins
+        'admin.sheet.door-cards.readers.store'  => 'door_cards_settings', // make the reader's token
+        'admin.sheet.door-cards.readers.revoke' => 'door_cards_settings',
+        'admin.sheet.door-cards.doors.update'   => 'door_cards_settings', // match a BTLock door to a room
+        'admin.sheet.door-cards.readers.start'  => 'door_cards_settings', // Start integration: the server takes what the reader sends
+        'admin.sheet.door-cards.doors.confirm'  => 'door_cards_settings', // check a suggested door match
+        'admin.sheet.door-cards.doors.confirm-all' => 'door_cards_settings',
+        'admin.sheet.door-cards.live'           => 'door_cards_settings', // Go live / take offline
         'admin.sheet-audit.insights'             => 'insights',
         'admin.sheet-audit.review'               => 'review',
         'admin.sheet-audit.schedule'             => 'schedule',

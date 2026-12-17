@@ -1,0 +1,132 @@
+{
+  "agent_version": "1.0.0",
+  "computer": "FRONTDESK",
+  "sent_at_utc": "2026-12-17T19:07:51Z",
+  "state": "ok",
+  "heartbeat": false,
+  "error": null,
+  "engine": "access",
+  "window_days": 60,
+  "doors": [
+    {
+      "door_id": "004002",
+      "door_name": "4002"
+    },
+    {
+      "door_id": "004003",
+      "door_name": "4003"
+    },
+    {
+      "door_id": "004004",
+      "door_name": "4004"
+    },
+    {
+      "door_id": "004005",
+      "door_name": "4005"
+    },
+    {
+      "door_id": "004006",
+      "door_name": "4006"
+    },
+    {
+      "door_id": "005001",
+      "door_name": "Caf\u00e9 bar"
+    },
+    {
+      "door_id": "005002",
+      "door_name": null
+    }
+  ],
+  "cards": [
+    {
+      "card_no": 850700002,
+      "card_type": "G",
+      "door_id": "004003",
+      "begin_time": "2026-09-08T12:00:00",
+      "end_time": "2026-09-18T12:00:00",
+      "card_status": 3,
+      "issuer_id": "rec",
+      "issued_time": "2026-09-08T11:00:00",
+      "disabler_id": "MIT",
+      "disabled_time": "2026-12-12T10:00:00",
+      "computer_name": "FRONTDESK",
+      "inner_doors": null,
+      "common_doors": null
+    },
+    {
+      "card_no": 850732408,
+      "card_type": "G",
+      "door_id": "004002",
+      "begin_time": "2026-12-16T10:03:00",
+      "end_time": "2026-12-26T12:30:00",
+      "card_status": 0,
+      "issuer_id": "rec",
+      "issued_time": "2026-12-16T10:33:32",
+      "disabler_id": null,
+      "disabled_time": null,
+      "computer_name": "FRONTDESK",
+      "inner_doors": null,
+      "common_doors": null
+    },
+    {
+      "card_no": 850732409,
+      "card_type": "G",
+      "door_id": "004003",
+      "begin_time": "2026-12-17T11:00:00",
+      "end_time": "2026-12-20T12:00:00",
+      "card_status": 0,
+      "issuer_id": "MIT",
+      "issued_time": "2026-12-17T11:05:10",
+      "disabler_id": null,
+      "disabled_time": null,
+      "computer_name": "FRONTDESK",
+      "inner_doors": null,
+      "common_doors": null
+    },
+    {
+      "card_no": 850732410,
+      "card_type": "G",
+      "door_id": "004004",
+      "begin_time": "2026-12-15T09:00:00",
+      "end_time": "2026-12-22T12:00:00",
+      "card_status": 3,
+      "issuer_id": "rec",
+      "issued_time": "2026-12-15T09:10:00",
+      "disabler_id": "rec",
+      "disabled_time": "2026-12-17T08:15:00",
+      "computer_name": "FRONTDESK",
+      "inner_doors": null,
+      "common_doors": null
+    },
+    {
+      "card_no": 850732412,
+      "card_type": "G",
+      "door_id": "004002",
+      "begin_time": null,
+      "end_time": null,
+      "card_status": 0,
+      "issuer_id": "rec",
+      "issued_time": "2026-12-16T15:00:00",
+      "disabler_id": null,
+      "disabled_time": null,
+      "computer_name": "FRONTDESK",
+      "inner_doors": null,
+      "common_doors": null
+    },
+    {
+      "card_no": 850732413,
+      "card_type": "S",
+      "door_id": null,
+      "begin_time": "2026-11-17T00:00:00",
+      "end_time": "2027-10-13T23:59:00",
+      "card_status": 0,
+      "issuer_id": "MIT",
+      "issued_time": "2026-11-17T08:00:00",
+      "disabler_id": null,
+      "disabled_time": null,
+      "computer_name": "FRONTDESK",
+      "inner_doors": "004002,004003,004004",
+      "common_doors": "005001"
+    }
+  ]
+}

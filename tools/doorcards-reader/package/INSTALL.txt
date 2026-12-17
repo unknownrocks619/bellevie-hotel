@@ -1,0 +1,39 @@
+DOOR CARDS READER - install on the front-desk PC
+=================================================
+
+This small program runs on the PC where BTLock (the door-card program) is installed.
+It only READS BTLock's data file and sends the list of issued cards to the hotel system.
+It never changes BTLock and never reads guest names.
+
+Before you start you need
+  - the address of the hotel system (it starts with https://)
+  - a device token: on the hotel system open Daily Sheet > Door cards > Set up,
+    type a name such as "Front desk PC" and press "Make reader and token".
+    The token is shown ONCE, so copy it. (This needs the staff permission "Set up Door cards".)
+  - this PC must be able to reach the hotel system over the internet.
+
+Install (about 10 minutes)
+  1. Extract this zip. Create the folder C:\DoorCardsReader and copy DoorCardsReader.exe into it.
+     Do not run it from Downloads or the Desktop: the service keeps using the file where it is.
+  2. Double-click C:\DoorCardsReader\DoorCardsReader.exe and answer "Yes" when Windows asks for permission.
+     (If Windows says the publisher is unknown, choose "More info" and "Run anyway": the program is not code-signed.)
+  3. In the setup screen type the Server address and paste the Device token, then click "Test server".
+     You should see "OK: connected to ...".
+  4. Click "Browse..." and choose BTLock's data file (it ends with .mdb and is in BTLock's own folder).
+     If the file has a password type it too. Click "Test database".
+     You should see "OK: N doors, M cards on file".
+  5. Click "Save and install service". The Save buttons stay grey until both tests have passed.
+  6. On the hotel system press "Start integration" for this reader (Door cards > Set up).
+     Until you do, the hotel system refuses everything the reader sends, and nothing is shown to staff.
+     The Daily Sheet then shows the connection next to the Door cards button: Live, or Offline when the PC is off.
+
+Check that it runs
+  - Windows key + R, type services.msc, find "Door Cards Reader": Status Running, Startup type Automatic.
+  - The log is C:\ProgramData\DoorCardsReader\logs\reader.log (open it with Notepad).
+
+Uninstall
+  Open a command prompt AS ADMINISTRATOR in C:\DoorCardsReader and type:  DoorCardsReader.exe --uninstall
+  Then delete C:\DoorCardsReader and C:\ProgramData\DoorCardsReader, and revoke the reader on the hotel system.
+
+If something does not work, send support the last 100 lines of reader.log and a screenshot of the setup screen
+after the two Test buttons. Never send the token or the database password.

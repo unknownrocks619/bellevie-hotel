@@ -30,8 +30,8 @@ class RememberListPreferences
     /** Extra query keys not remembered on one page (e.g. the month being looked at). */
     private const IGNORED_ON = ['admin.bookings.calendar' => ['m'], 'admin.documents.index' => ['deleted'], 'admin.sheet.index' => ['date', 'open', 'focus', 'view', 'sync', 'checkin']];
 
-    /** List pages that should not remember (their filters are links to one record). */
-    private const EXCLUDED_ROUTES = ['admin.history.index'];
+    /** List pages that should not remember (their filters are links to one record; Door cards always opens on what needs attention). */
+    private const EXCLUDED_ROUTES = ['admin.history.index', 'admin.sheet.door-cards.index'];
 
     public function handle(Request $request, Closure $next): Response
     {

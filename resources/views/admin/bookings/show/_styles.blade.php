@@ -1,9 +1,9 @@
 <style>
     .bk, .modal { --line:#ECEEF1; --line2:#E3E6EA; --ink2:#4B5563; --ink3:#9CA3AF; --gold:#C9A227; --gold7:#8A6D12; }  /* modals sit outside .bk */
     .bk { font-size:.86rem; }
-    .bk-card { background:#fff; border:1px solid var(--line); border-radius:12px; margin-bottom:20px; }
-    .bk-h { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:16px 22px; border-bottom:1px solid var(--line); }
-    .bk-h h2 { font-family:'Inter',sans-serif; font-size:.74rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--gold7); margin:0; display:flex; align-items:center; gap:8px; }
+    .bk-card { background:#fff; border:1px solid #CBD2DA; border-radius:12px; margin-bottom:20px; box-shadow:0 1px 2px rgba(13,27,42,.06); }
+    .bk-h { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:16px 22px; border-bottom:1px solid #DDE2E8; }
+    .bk-h h2 { font-family:'Inter',sans-serif; font-size:.95rem; font-weight:700; letter-spacing:0; text-transform:none; line-height:1.25; font-variant-numeric:lining-nums tabular-nums; color:#0D1B2A; margin:0; padding-left:10px; border-left:3px solid var(--gold); display:flex; align-items:center; gap:8px; }
     .bk-b { padding:20px 22px; }
     .bk-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:34px; padding:0 13px; border-radius:8px; border:1px solid var(--line2); background:#fff; color:#111827; font-weight:500; font-size:.84rem; text-decoration:none; white-space:nowrap; }
     .bk-btn:hover { border-color:#cfd4da; color:#111827; background:#FCFCFD; }
