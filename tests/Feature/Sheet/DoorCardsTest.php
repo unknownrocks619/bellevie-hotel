@@ -639,20 +639,47 @@ class DoorCardsTest extends TestCase
         $this->assertSame([], $this->codes());
     }
 
-    public function test_the_token_is_shown_once_and_works_then_a_revoked_reader_stops(): void
+    public function test_the_token_stays_for_whoever_made_it_until_they_have_copied_it_and_works_until_revoked(): void
     {
         $boss = $this->user([], 'super_admin');
         $res = $this->act($boss)->post(route('admin.sheet.door-cards.readers.store'), ['name' => 'Back office PC']);
         $res->assertRedirect(route('admin.sheet.door-cards.index', ['tab' => 'setup']));
         $token = session('door_token')['token'];
         $this->assertStringStartsWith('dc_', $token);
+        $index = route('admin.sheet.door-cards.index');
 
-        $this->act($boss)->get(route('admin.sheet.door-cards.index'))->assertSee($token);
-        $this->act($boss)->get(route('admin.sheet.door-cards.index'))->assertDontSee($token);
+        // A reload, or any other request in between (one page flash would be lost by it), does not lose the token: it stays on the page, with a Copy button
+        $this->act($boss)->get($index)->assertSee($token)->assertSee('Copy token')->assertSee('I have copied it');
+        $this->act($boss)->get($index, ['X-Requested-With' => 'XMLHttpRequest']);
+        $this->act($boss)->get(route('admin.sheet.door-cards.index', ['tab' => 'setup']))->assertSee($token);
+        $this->act($boss)->get($index)->assertSee($token);
+
+        // ... only for the one who made it, and only for those who may set Door cards up
+        $other = $this->user(['sheet.view', 'sheet.door_cards', 'sheet.door_cards_settings']);
+        $this->act($other)->get($index)->assertDontSee($token);
+        $look = $this->user(['sheet.view', 'sheet.door_cards']);
+        $this->act($look)->post(route('admin.sheet.door-cards.readers.token-done'))->assertForbidden();
+
+        // the database keeps only the fingerprint
+        $made = DoorDevice::where('name', 'Back office PC')->firstOrFail();
+        $this->assertSame(DoorDevice::hash($token), $made->token_hash);
+        $this->assertSame(substr($token, -4), $made->token_hint);
+        $this->assertStringNotContainsString($token, json_encode(\Illuminate\Support\Facades\DB::table('cs_door_devices')->get()));
+
+        // "I have copied it" ends it, and so does time (30 minutes)
+        $this->act($boss)->post(route('admin.sheet.door-cards.readers.token-done'))->assertRedirect(route('admin.sheet.door-cards.index', ['tab' => 'setup']));
+        $this->act($boss)->get($index)->assertDontSee($token)->assertDontSee('I have copied it');
+        $this->assertNull(DoorCards::heldToken($boss->id));
+        DoorCards::holdToken($boss->id, 'Back office PC', $token);
+        $this->assertSame($token, DoorCards::heldToken($boss->id)['token']);
+        Carbon::setTestNow(now()->addMinutes(DoorCards::TOKEN_HOLD_MINUTES + 1));
+        $this->assertNull(DoorCards::heldToken($boss->id));
+        $this->act($boss)->get($index)->assertDontSee($token);
+        Carbon::setTestNow('2026-12-17 10:00:00');
 
         $this->getJson('/api/door-cards/ping', ['Authorization' => 'Bearer ' . $token])->assertOk()->assertJson(['name' => 'Back office PC']);
 
-        $made = DoorDevice::where('name', 'Back office PC')->firstOrFail();
+
         $this->act($boss)->post(route('admin.sheet.door-cards.readers.revoke', $made))->assertRedirect();
         $this->getJson('/api/door-cards/ping', ['Authorization' => 'Bearer ' . $token])->assertStatus(401);
 

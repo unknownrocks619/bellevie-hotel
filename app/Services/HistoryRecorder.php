@@ -110,7 +110,7 @@ class HistoryRecorder
     ];
 
     /** Write routes that change nothing (previews) and are never recorded. */
-    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview', 'admin.invoices.email-preview', 'admin.documents.preview', 'admin.sheet-setup.data.sync.test', 'admin.sheet.views.store', 'admin.sheet.views.destroy', 'admin.sheet.preferences.update',
+    private const NOT_RECORDED_ROUTES = ['admin.leads.emails.preview', 'admin.bookings.email-preview', 'admin.invoices.email-preview', 'admin.documents.preview', 'admin.sheet-setup.data.sync.test', 'admin.sheet.views.store', 'admin.sheet.views.destroy', 'admin.sheet.preferences.update', 'admin.sheet.door-cards.readers.token-done',
         // two-factor actions write their own entry (App\Services\TwoFactor::log)
         'admin.profile.two-factor.forget', 'admin.profile.two-factor.codes', 'admin.profile.two-factor.reset', 'admin.staff.two-factor-reset',
         // username sign-in actions write their own entry (App\Services\UsernameLogin::log)

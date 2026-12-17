@@ -98,6 +98,7 @@ Route::get('/sheet/door-cards/master', [DoorCardController::class, 'master'])->n
 Route::post('/sheet/door-cards/card-types', [DoorCardController::class, 'cardTypes'])->name('sheet.door-cards.card-types');
 Route::post('/sheet/door-cards/settings', [DoorCardController::class, 'settings'])->name('sheet.door-cards.settings');
 Route::post('/sheet/door-cards/readers', [DoorCardController::class, 'readerStore'])->name('sheet.door-cards.readers.store');
+Route::post('/sheet/door-cards/readers/token/done', [DoorCardController::class, 'readerTokenDone'])->name('sheet.door-cards.readers.token-done');   // "I have copied it"
 Route::post('/sheet/door-cards/readers/{device}/revoke', [DoorCardController::class, 'readerRevoke'])->whereNumber('device')->name('sheet.door-cards.readers.revoke');
 Route::post('/sheet/door-cards/readers/{device}/start', [DoorCardController::class, 'readerStart'])->whereNumber('device')->name('sheet.door-cards.readers.start');
 Route::post('/sheet/door-cards/doors/confirm-all', [DoorCardController::class, 'doorsConfirmAll'])->name('sheet.door-cards.doors.confirm-all');

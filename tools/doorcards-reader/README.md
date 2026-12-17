@@ -27,7 +27,7 @@ It runs quietly in the background as a Windows service called **Door Cards Reade
    (Please do not run it from the Downloads or Desktop folder: the service keeps using the file where it is.)
 2. **Get a device token.** On the hotel system open the *Daily Sheet*, press **Door cards**, scroll to *The reader on the
    front-desk PC* (the **Set up** button jumps there), type a name such as "Front desk PC" and press **Make reader and token**.
-   The token is shown only once: copy it. (This needs the staff permission "Set up Door cards".)
+   Copy it with the Copy token button: it stays at the top of the page until you press "I have copied it" (or 30 minutes pass), and after that it cannot be shown again. (This needs the staff permission "Set up Door cards".)
 3. **Open the setup screen.** Double-click `DoorCardsReader.exe` and answer "Yes" when Windows asks for permission.
    - Type the *Server address* (it starts with `https://`) and paste the *Device token*, then click **Test server**.
      You should see "OK: connected to ...".

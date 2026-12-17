@@ -266,4 +266,44 @@ class DoorCards
     {
         Cache::forget('doorcards.badge');
     }
+
+    /** How long a new reader's token stays on the Set up page, for the person who made it, if they do not press "I have copied it" first. */
+    public const TOKEN_HOLD_MINUTES = 30;
+
+    /**
+     * Keep the token of a reader that was just made, so it can be shown (and copied) for a while. The database only ever keeps a fingerprint of it
+     * (DoorDevice::hash); this copy is encrypted, belongs to the one person who made the reader, and is gone after TOKEN_HOLD_MINUTES or as soon as
+     * they press "I have copied it". It is held here and not only in the session's one-page flash, because a flash is lost by a reload, a second
+     * request in flight or a redirect, and a lost token cannot be shown again.
+     */
+    public static function holdToken(int $userId, string $name, string $token): void
+    {
+        Cache::put(self::tokenKey($userId), \Illuminate\Support\Facades\Crypt::encryptString(json_encode(['name' => $name, 'token' => $token])), now()->addMinutes(self::TOKEN_HOLD_MINUTES));
+    }
+
+    /** @return array{name: string, token: string}|null */
+    public static function heldToken(int $userId): ?array
+    {
+        $raw = Cache::get(self::tokenKey($userId));
+        if (!is_string($raw)) {
+            return null;
+        }
+        try {
+            $data = json_decode(\Illuminate\Support\Facades\Crypt::decryptString($raw), true);
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return is_array($data) && isset($data['name'], $data['token']) ? ['name' => (string) $data['name'], 'token' => (string) $data['token']] : null;
+    }
+
+    public static function dropToken(int $userId): void
+    {
+        Cache::forget(self::tokenKey($userId));
+    }
+
+    private static function tokenKey(int $userId): string
+    {
+        return 'doorcards.newtoken.' . $userId;
+    }
 }

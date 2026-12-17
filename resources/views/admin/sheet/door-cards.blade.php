@@ -93,9 +93,28 @@
     @if($newToken)
         <div class="cs-card" style="border-color:var(--gold)"><div class="cs-b">
             <div class="fw-semibold mb-2"><i class="bi bi-key-fill me-1" style="color:var(--gold)"></i>Sign-in token for “{{ $newToken['name'] }}”</div>
-            <div class="dc-token mb-2">{{ $newToken['token'] }}</div>
-            <div class="cs-small cs-muted">Type it into the reader's setup screen on the front-desk PC. <strong>It is shown only now</strong> and kept here only as a fingerprint; if it is lost, revoke the reader and make a new one.</div>
+            <div class="dc-token mb-2" id="dcTokenText">{{ $newToken['token'] }}</div>
+            <div class="d-flex gap-2 flex-wrap align-items-center mb-2">
+                <button type="button" class="cs-btn sm gold" id="dcTokenCopy"><i class="bi bi-clipboard"></i><span>Copy token</span></button>
+                <form method="POST" action="{{ route('admin.sheet.door-cards.readers.token-done') }}" class="m-0">@csrf<button class="cs-btn sm"><i class="bi bi-check2"></i>I have copied it</button></form>
+            </div>
+            <div class="cs-small cs-muted">Type it into the reader's setup screen on the front-desk PC. It stays here for you until you press <strong>I have copied it</strong> (or for {{ \App\Services\Sheet\DoorCards::TOKEN_HOLD_MINUTES }} minutes). After that the system keeps only a fingerprint of it and cannot show it again: if it is lost, revoke the reader and make a new one.</div>
         </div></div>
+        <script>
+        (function () {
+            var b = document.getElementById('dcTokenCopy'), t = document.getElementById('dcTokenText');
+            if (!b || !t) return;
+            var done = function (ok) { var s = b.querySelector('span'); s.textContent = ok ? 'Copied' : 'Press Ctrl+C to copy'; setTimeout(function () { s.textContent = 'Copy token'; }, 2500); };
+            var select = function () { var r = document.createRange(); r.selectNodeContents(t); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
+            b.addEventListener('click', function () {
+                var text = t.textContent.trim();
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(text).then(function () { done(true); }, function () { select(); done(false); });
+                } else { select(); try { done(document.execCommand('copy')); } catch (e) { done(false); } }
+            });
+            t.addEventListener('click', select);
+        })();
+        </script>
     @endif
 
     <div class="dc-hero {{ $tone }}">

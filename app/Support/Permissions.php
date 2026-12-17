@@ -346,6 +346,7 @@ class Permissions
         'admin.sheet.door-cards.readers.revoke' => 'door_cards_settings',
         'admin.sheet.door-cards.doors.update'   => 'door_cards_settings', // match a BTLock door to a room
         'admin.sheet.door-cards.readers.start'  => 'door_cards_settings', // Start integration: the server takes what the reader sends
+        'admin.sheet.door-cards.readers.token-done' => 'door_cards_settings', // "I have copied it": stop keeping the new token
         'admin.sheet.door-cards.doors.confirm'  => 'door_cards_settings', // check a suggested door match
         'admin.sheet.door-cards.doors.confirm-all' => 'door_cards_settings',
         'admin.sheet.door-cards.live'           => 'door_cards_settings', // Go live / take offline

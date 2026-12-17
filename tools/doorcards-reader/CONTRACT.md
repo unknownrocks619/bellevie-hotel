@@ -11,7 +11,7 @@ Base URL: the server address typed in the setup screen, e.g. `https://example.co
     Accept: application/json
     Content-Type: application/json   (POST)
 
-The token is created on the server (Daily Sheet > Door cards > Set up > Make reader and token), shown once, stored hashed there. On the PC it is kept
+The token is created on the server (Daily Sheet > Door cards > Set up > Make reader and token), shown to whoever made it until they have copied it (then never again), stored hashed there. On the PC it is kept
 only in the DPAPI-encrypted config file.
 
 ## GET /api/door-cards/ping

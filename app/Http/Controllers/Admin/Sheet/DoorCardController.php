@@ -73,7 +73,8 @@ class DoorCardController extends Controller
             'silent'      => DoorCards::silentMinutes(),
             'shared'      => implode(', ', DoorCards::sharedIssuers()),
             'checkOut'    => DoorCards::checkOutTime(),
-            'newToken'    => session('door_token'),
+            // A reader's token that was just made: kept for a while for the one who made it (DoorCards::holdToken), not only for one page load.
+            'newToken'    => $canSettings ? (DoorCards::heldToken($user->id) ?? session('door_token')) : null,
         ];
         if ($tab === 'master') {
             $data['masterCounts'] = $this->masterCounts();
@@ -303,14 +304,26 @@ class DoorCardController extends Controller
         return $this->back()->with('success', 'Door cards settings saved.');
     }
 
-    /** Make the reader's sign-in. The token is shown once, here, and is kept only as a hash. */
+    /**
+     * Make the reader's sign-in. The database keeps only a fingerprint of the token. The token itself stays on this page, for the person who made
+     * it, until they press "I have copied it" or 30 minutes pass (DoorCards::holdToken); after that it cannot be shown again.
+     */
     public function readerStore(Request $request): RedirectResponse
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
         [$device, $token] = DoorDevice::issue(trim($data['name']), $request->user()->id);
+        DoorCards::holdToken($request->user()->id, $device->name, $token);
 
         return $this->back()->with('door_token', ['name' => $device->name, 'token' => $token])
-            ->with('success', 'The reader “' . $device->name . '” was made. Copy its token now: it is not shown again.');
+            ->with('success', 'The reader “' . $device->name . '” was made. Its token is at the top of this page: copy it now.');
+    }
+
+    /** "I have copied it": the token is no longer kept anywhere. */
+    public function readerTokenDone(Request $request): RedirectResponse
+    {
+        DoorCards::dropToken($request->user()->id);
+
+        return $this->back();
     }
 
     /** Stop a reader signing in (a lost PC, a new token). The cards it already sent stay. */
