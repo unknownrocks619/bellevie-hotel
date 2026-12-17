@@ -11,7 +11,7 @@
     $stateLabel = ['ok' => 'Reader is reporting', 'waiting' => 'Waiting for the reader', 'none' => 'No reader yet', 'error' => 'Reader cannot read BTLock', 'silent' => 'Reader is silent'][$reader['state']] ?? '';
     $stale = in_array($reader['state'], ['error', 'silent'], true);
     $flagLabels = \App\Http\Controllers\Admin\Sheet\DoorCardController::FLAG_LABELS;
-    $codeIcon = ['past_departure' => 'bi-hourglass-bottom', 'ends_early' => 'bi-hourglass-top', 'after_checkout' => 'bi-box-arrow-right', 'no_guest' => 'bi-person-slash', 'guest_no_card' => 'bi-credit-card-2-front', 'shared_issuer' => 'bi-people', 'unmapped_door' => 'bi-door-closed'];
+    $codeIcon = ['past_departure' => 'bi-hourglass-bottom', 'ends_early' => 'bi-hourglass-top', 'after_checkout' => 'bi-box-arrow-right', 'no_guest' => 'bi-person-slash', 'guest_no_card' => 'bi-credit-card-2-front', 'extra_cards' => 'bi-files','shared_issuer' => 'bi-people', 'unmapped_door' => 'bi-door-closed'];
     $warn = $check['findings']->where('level', 'warn')->values();
     $notes = $check['findings']->where('level', 'note')->values();
     $codesInUse = $check['findings']->pluck('code')->unique()->values();
@@ -50,6 +50,10 @@
     .dc-find .ti { font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     .dc-find .de { color:var(--ink2); margin-top:3px; line-height:1.45; }
     .dc-find .gu { font-size:.78rem; color:var(--ink3); margin-top:5px; }
+    .dc-find .gu .when { color:var(--ink2); }
+    .dc-find a.go { color:inherit; text-decoration:none; border-bottom:1px dashed #94A3B8; }
+    .dc-find a.go:hover, .dc-find a.go:focus-visible { color:var(--gold7); border-bottom-color:var(--gold7); }
+    .dc-find .rm a.go { display:inline-block; }
     .dc-search { position:relative; max-width:300px; width:100%; } .dc-search i { position:absolute; left:11px; top:9px; color:var(--ink3); }
     .dc-search input { padding-left:32px; height:34px; }
     .dc-table { width:100%; border-collapse:collapse; }
@@ -175,12 +179,20 @@
                 @if($gList->isNotEmpty())
                     <div class="dc-group" data-group><i class="bi {{ $gIcon }}"></i>{{ $gTitle }} <span class="cs-pill {{ $gLevel === 'warn' ? 'amber' : 'blue' }}">{{ $gList->count() }}</span></div>
                     @foreach($gList as $f)
+                        @php
+                            // The room and the guest open the Daily Sheet (in a new tab, so this list stays put): the guest's own panel with check-in, planned
+                            // departure and the rest, or the room's row when no guest is involved. Only for someone who may see the sheet.
+                            $st = $f['stay'];
+                            $go = !$canSheet ? null : ($st ? route('admin.sheet.index', ['open' => $st->id]) : ($f['room'] ? route('admin.sheet.index') . '#room-' . $f['room']->id : null));
+                            $goTip = $st ? 'Open ' . $f['guest'] . ' on the Daily Sheet: check-in, check-out and the stay\'s details' : 'Open this room on the Daily Sheet';
+                            $when = $st ? trim(($st->arrival_date ? 'Checked in ' . $st->arrival_date->format('D d/m') : '') . ' · ' . ($st->checked_out_on ? 'checked out ' . $st->checked_out_on->format('D d/m') : ($st->planned_departure ? 'due out ' . $st->planned_departure->format('D d/m') : 'no departure date on the sheet')), ' ·') : null;
+                        @endphp
                         <div class="dc-find {{ $gLevel }}" data-code="{{ $f['code'] }}">
-                            <div class="rm">@if($f['room_label'])<div class="no">{{ $f['room_label'] }}</div>@else<div class="dash"><i class="bi {{ $codeIcon[$f['code']] ?? 'bi-dot' }}"></i></div>@endif</div>
+                            <div class="rm">@if($f['room_label'])<div class="no">@if($go)<a class="go" href="{{ $go }}" target="_blank" rel="noopener" title="{{ $goTip }}">{{ $f['room_label'] }}</a>@else{{ $f['room_label'] }}@endif</div>@else<div class="dash"><i class="bi {{ $codeIcon[$f['code']] ?? 'bi-dot' }}"></i></div>@endif</div>
                             <div>
                                 <div class="ti">{{ $f['title'] }}<span class="cs-pill {{ $gLevel === 'warn' ? 'amber' : 'blue' }}">{{ $f['label'] }}</span></div>
                                 <div class="de">{{ $f['detail'] }}</div>
-                                @if($f['guest'])<div class="gu"><i class="bi bi-person"></i> {{ $f['guest'] }}</div>@endif
+                                @if($f['guest'])<div class="gu"><i class="bi bi-person"></i> @if($go)<a class="go" href="{{ $go }}" target="_blank" rel="noopener" title="{{ $goTip }}">{{ $f['guest'] }}</a>@else{{ $f['guest'] }}@endif @if($when)<span class="when">· {{ $when }}</span>@endif</div>@endif
                             </div>
                         </div>
                     @endforeach

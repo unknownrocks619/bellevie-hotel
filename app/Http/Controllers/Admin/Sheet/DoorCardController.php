@@ -32,7 +32,7 @@ class DoorCardController extends Controller
     public const MASTER_STATES = ['live' => 'Live', 'ended' => 'Ended', 'disabled' => 'Disabled', 'all' => 'All'];
     public const MASTER_PAGE = 40;
 
-    public const FLAG_LABELS = ['past_departure' => 'Past departure', 'ends_early' => 'Ends early', 'after_checkout' => 'After check-out', 'no_guest' => 'No guest', 'shared_issuer' => 'Shared login'];
+    public const FLAG_LABELS = ['past_departure' => 'Past departure', 'ends_early' => 'Ends early', 'after_checkout' => 'After check-out', 'no_guest' => 'No guest', 'extra_cards' => 'Several cards', 'shared_issuer' => 'Shared login'];
 
     /** How much each AJAX call carries: rows of the Live cards tab, and cards / history lines of one room in the Mockup drawer. */
     public const CARDS_PAGE = 40;
@@ -75,6 +75,7 @@ class DoorCardController extends Controller
             'ready'       => DoorCards::readiness(),
             'enabled'     => DoorCards::enabled(),
             'canSettings' => $canSettings,
+            'canSheet'    => $user->hasPermission('sheet', 'view'),   // the room and guest on Needs attention link to the Daily Sheet only for someone who may open it
             'isBoss'      => $user->isSuperAdmin(),
             'tab'         => $tab,
             'tabs'        => $tabs,

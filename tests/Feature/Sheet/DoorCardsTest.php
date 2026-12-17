@@ -1858,6 +1858,142 @@ class DoorCardsTest extends TestCase
         $this->act($look)->get($url)->assertNotFound();
     }
 
+    // ---------------------------------------------------------------- one finding per reason, and several cards for one stay
+
+    public function test_cards_that_break_the_same_rule_for_the_same_person_are_one_finding(): void
+    {
+        $room = $this->room('4002');
+        $this->door($room);
+        $stay = $this->stay($room);   // leaves 20/12, so no card may work after 12:30 that day
+
+        $this->card(1, '004002', '2026-12-26 12:30:00');
+        $this->card(2, '004002', '2026-12-27 12:30:00');
+        $this->card(3, '004002', '2026-12-28 12:30:00');
+
+        $res = app(DoorCardCheck::class)->run();
+        $this->assertSame(['past_departure'], $res['findings']->pluck('code')->all(), 'three cards, one reason, one guest: one flag');
+        $this->assertSame(1, $res['counts']['warn']);
+        $f = $res['findings']->first();
+        $this->assertSame($stay->id, $f['stay']->id);
+        $this->assertSame('3 cards end after the guest leaves', $f['title']);
+        $this->assertCount(3, $f['cards']);
+        foreach ([1, 2, 3] as $no) {
+            $this->assertStringContainsStringIgnoringCase("card {$no} ", $f['detail'], 'every card is named');
+        }
+        $this->assertStringContainsString('Ada Guest is due to leave Sun 20/12', $f['detail']);
+        $this->assertStringContainsString('made Wed 16/12', $f['detail'], 'when each card was made, to tell a guest\'s own card from a leftover');
+        foreach ($res['cards'] as $row) {
+            $this->assertSame(['past_departure'], $row['flags'], 'the cards table still marks each card');
+        }
+
+        // a second room is its own finding; a single card keeps its short wording
+        $other = $this->room('4003');
+        $this->door($other, '004003', '4003');
+        $this->stay($other, ['guest_name' => 'Bea Guest']);
+        $this->card(4, '004003', '2026-12-26 12:30:00');
+        $res = app(DoorCardCheck::class)->run();
+        $this->assertSame(2, $res['counts']['warn']);
+        $this->assertStringContainsString('Card 4 ends', $res['findings']->firstWhere('guest', 'Bea Guest')['detail']);
+    }
+
+    public function test_cards_still_open_after_check_out_or_in_an_empty_room_are_one_finding_each(): void
+    {
+        $gone = $this->room('4002');
+        $this->door($gone);
+        $this->stay($gone, ['status' => 'checked_out', 'checked_out_on' => '2026-12-15', 'planned_departure' => '2026-12-15']);
+        $this->card(1, '004002', '2026-12-19 12:30:00', ['issued_at' => '2026-12-12 09:00:00']);
+        $this->card(2, '004002', '2026-12-20 12:30:00', ['issued_at' => '2026-12-12 09:00:00']);
+
+        $empty = $this->room('4003');
+        $this->door($empty, '004003', '4003');
+        $this->card(3, '004003', '2026-12-20 12:30:00');
+        $this->card(4, '004003', '2026-12-21 12:30:00');
+
+        $res = app(DoorCardCheck::class)->run();
+        $this->assertEqualsCanonicalizing(['after_checkout', 'no_guest'], $res['findings']->pluck('code')->all());
+        $this->assertSame(2, $res['counts']['warn']);
+        $this->assertSame('2 cards still open the room after check-out', $res['findings']->firstWhere('code', 'after_checkout')['title']);
+        $this->assertSame('2 live cards, nobody in the room', $res['findings']->firstWhere('code', 'no_guest')['title']);
+        $this->assertCount(2, $res['findings']->firstWhere('code', 'no_guest')['cards']);
+    }
+
+    public function test_a_second_card_made_on_another_day_while_the_first_still_runs_is_a_note_not_a_warning(): void
+    {
+        $room = $this->room('4002');
+        $this->door($room);
+        $stay = $this->stay($room);   // arrived 10/12, leaves 20/12
+
+        // two keys made together (a couple) are one occasion
+        $this->card(1, '004002', '2026-12-20 12:30:00', ['issued_at' => '2026-12-16 10:33:32']);
+        $this->card(2, '004002', '2026-12-20 12:30:00', ['issued_at' => '2026-12-16 15:00:00']);
+        // made for the next guest, not working yet: not this guest's
+        $this->card(5, '004002', '2026-12-20 12:30:00', ['issued_at' => '2026-12-17 08:00:00', 'begin_at' => '2026-12-18 14:00:00']);
+        $this->assertNotContains('extra_cards', $this->codes());
+
+        // a new card on another day, the old one left running
+        $this->card(3, '004002', '2026-12-20 12:30:00', ['issued_at' => '2026-12-17 08:00:00']);
+        // and one that was made long before this guest came
+        $this->card(4, '004002', '2026-12-20 12:30:00', ['issued_at' => '2026-12-01 09:00:00']);
+
+        $res = app(DoorCardCheck::class)->run();
+        $f = $res['findings']->firstWhere('code', 'extra_cards');
+        $this->assertNotNull($f);
+        $this->assertSame('note', $f['level']);
+        $this->assertSame(0, $res['counts']['warn'], 'only a note: a lost key is a good reason for a new card');
+        $this->assertSame('3 cards made on 2 different days', $f['title']);
+        $this->assertSame($stay->id, $f['stay']->id);
+        $this->assertEqualsCanonicalizing([1, 2, 3], $f['cards']->pluck('card_no')->all());
+        $this->assertStringContainsString('extend a card', $f['detail']);
+        foreach ($res['cards'] as $row) {
+            $this->assertSame(in_array($row['card']->card_no, [1, 2, 3], true), in_array('extra_cards', $row['flags'], true), 'card ' . $row['card']->card_no);
+        }
+        $this->assertSame(['Several cards'], [\App\Http\Controllers\Admin\Sheet\DoorCardController::FLAG_LABELS['extra_cards']]);
+    }
+
+    public function test_cards_made_for_a_guest_before_a_room_move_count_as_the_same_guests_cards(): void
+    {
+        $old = $this->room('4002');
+        $this->door($old);
+        $new = $this->room('4003');
+        $this->door($new, '004003', '4003');
+        $stay = $this->stay($new);   // now in 4003, was in 4002 before
+        \App\Models\Sheet\StayMove::create(['stay_id' => $stay->id, 'from_room_id' => $old->id, 'to_room_id' => $new->id, 'from_label' => 'Room 4002', 'to_label' => 'Room 4003', 'moved_on' => '2026-12-17', 'reason' => 'Aircon', 'user_id' => null]);
+
+        $this->card(1, '004002', '2026-12-20 12:30:00', ['issued_at' => '2026-12-14 10:00:00']);   // the first room's card, still live
+        $this->card(2, '004003', '2026-12-20 12:30:00', ['issued_at' => '2026-12-17 09:00:00']);   // a new card for the new room
+
+        $f = app(DoorCardCheck::class)->run()['findings']->firstWhere('code', 'extra_cards');
+        $this->assertNotNull($f, 'BTLock can give a card to another room, so a second card for the move was not needed');
+        $this->assertSame('4003', $f['room']->number);
+        $this->assertEqualsCanonicalizing([1, 2], $f['cards']->pluck('card_no')->all());
+    }
+
+    public function test_the_room_and_the_guest_on_needs_attention_open_the_daily_sheet_for_whoever_may_see_it(): void
+    {
+        $room = $this->room('4002');
+        $this->door($room);
+        $stay = $this->stay($room);
+        $this->card(1, '004002', '2026-12-26 12:30:00');
+        $empty = $this->room('4003');
+        $this->door($empty, '004003', '4003');
+        $this->card(2, '004003', '2026-12-20 12:30:00');
+
+        $sheet = $this->user(['sheet.view', 'sheet.door_cards']);
+        $page = $this->act($sheet)->get(route('admin.sheet.door-cards.index'))->assertOk();
+        $page->assertSee('href="' . route('admin.sheet.index', ['open' => $stay->id]) . '"', false);
+        $page->assertSee('href="' . route('admin.sheet.index') . '#room-' . $empty->id . '"', false);   // no guest: the room's row
+        $page->assertSee('Checked in Thu 10/12', false);
+        $page->assertSee('due out Sun 20/12', false);
+
+        // Door cards without the Daily Sheet: the same words, no links to a page they cannot open
+        $only = $this->user(['sheet.door_cards']);
+        $page = $this->act($only)->get(route('admin.sheet.door-cards.index'))->assertOk();
+        $page->assertSee('Ada Guest');
+        $page->assertSee('due out Sun 20/12', false);
+        $page->assertDontSee('?open=' . $stay->id, false);
+        $page->assertDontSee('#room-' . $empty->id, false);
+    }
+
     public function test_the_set_up_doors_table_does_not_repeat_the_room_list_in_every_row(): void
     {
         $rooms = [];

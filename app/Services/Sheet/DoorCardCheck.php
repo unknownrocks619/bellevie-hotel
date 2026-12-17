@@ -19,6 +19,7 @@ use Illuminate\Support\Collection;
  *   after_checkout  a card still opens a room whose guest checked out
  *   no_guest        a live card for a room with no guest, no one arriving and no one who recently left
  *   guest_no_card   a guest in the house whose room has no live card
+ *   extra_cards     a guest in the house has live cards made on different days: a new card was made instead of extending the old one
  *   shared_issuer   cards issued under a login that several people share
  *   unmapped_door   a door with live cards that is not matched to a room yet
  */
@@ -31,12 +32,16 @@ class DoorCardCheck
         'after_checkout' => ['level' => 'warn', 'label' => 'Card still valid after check-out'],
         'no_guest'       => ['level' => 'warn', 'label' => 'Live card, no guest in the room'],
         'guest_no_card'  => ['level' => 'warn', 'label' => 'Guest in the house, no live card'],
+        'extra_cards'    => ['level' => 'note', 'label' => 'Several cards for one stay'],
         'shared_issuer'  => ['level' => 'note', 'label' => 'Issued under a shared login'],
         'unmapped_door'  => ['level' => 'note', 'label' => 'Door not matched to a room'],
     ];
 
     /** Days after check-out in which a card that still works is reported as "after check-out" rather than "no guest". */
     private const RECENT_DAYS = 7;
+
+    /** A card made up to this many days before the guest arrives still counts as theirs (the same "made ahead" window as the card history). */
+    private const AHEAD_DAYS = 3;
 
     /**
      * @param  bool  $preview  the super admin's Mockup: treat every door matched by name as if it were confirmed, to show what Door cards
@@ -63,7 +68,7 @@ class DoorCardCheck
         $live = DoorCard::notMaster()->whereNull('disabled_at')->whereNotNull('end_at')->where('end_at', '>', $nowSql)->orderBy('end_at')->get();
         $liveByRoom = $live->groupBy(fn (DoorCard $c) => ($d = $doorsById->get($c->door_id)) && $bound($d) ? $d->room_id : 0);
 
-        $stays = $doorsByRoom->isEmpty() ? collect() : Stay::with('room.building')
+        $stays = $doorsByRoom->isEmpty() ? collect() : Stay::with('room.building', 'moves')
             ->whereIn('room_id', $doorsByRoom->keys())
             ->where(function ($q) use ($today) {
                 $q->where('status', 'in_house')
@@ -73,14 +78,16 @@ class DoorCardCheck
 
         $findings = collect();
         $flags = []; // card id => codes, for the cards table
-        $add = function (string $code, ?Room $room, string $title, string $detail, ?Stay $stay = null, ?DoorCard $card = null, ?string $level = null) use (&$findings, &$flags) {
+        // One finding per reason, however many cards it covers: `card` is the first of them, `cards` all of them (each one is flagged in the cards table).
+        $add = function (string $code, ?Room $room, string $title, string $detail, ?Stay $stay = null, ?DoorCard $card = null, ?string $level = null, ?Collection $cards = null) use (&$findings, &$flags) {
+            $cards ??= $card ? collect([$card]) : collect();
             $findings->push([
                 'code' => $code, 'level' => $level ?? self::CODES[$code]['level'], 'label' => self::CODES[$code]['label'],
                 'room' => $room, 'room_label' => $room ? self::roomLabel($room) : null,
-                'stay' => $stay, 'guest' => $stay?->displayName(), 'card' => $card, 'title' => $title, 'detail' => $detail,
+                'stay' => $stay, 'guest' => $stay?->displayName(), 'card' => $card ?? $cards->first(), 'cards' => $cards, 'title' => $title, 'detail' => $detail,
             ]);
-            if ($card) {
-                $flags[$card->id][] = $code;
+            foreach ($cards as $c) {
+                $flags[$c->id][] = $code;
             }
         };
 
@@ -95,6 +102,10 @@ class DoorCardCheck
             $left = $roomStays->where('status', 'checked_out')->sortByDesc('checked_out_on')->first();
             $cards = $liveByRoom->get($roomId, collect());
             $usable = $cards->filter(fn (DoorCard $c) => $c->begin_at === null || $c->begin_at <= $nowSql);
+            $noGuest = fn (DoorCard $c, string $madeAt) => ['code' => 'no_guest', 'stay' => null, 'card' => $c, 'title' => 'Live card, nobody in the room', 'detail' => sprintf(
+                'Card %s (issued %s by %s) ends %s, but the room has no guest.', $c->card_no, $madeAt, $c->issuer_id ?: 'unknown', self::fmt($c->endsAt())
+            ), 'many_title' => '%d live cards, nobody in the room', 'many_head' => 'The room has no guest.',
+                'part' => sprintf('card %s (issued %s by %s, ends %s)', $c->card_no, $madeAt, $c->issuer_id ?: 'unknown', self::fmt($c->endsAt()))];
 
             // guest in the house, nothing opens the door
             foreach ($inHouse as $stay) {
@@ -123,6 +134,9 @@ class DoorCardCheck
                 }
             }
 
+            // Cards that break the same rule for the same person are ONE finding ("3 cards end after the guest leaves"), not one row each.
+            $hits = [];
+            $made = fn (DoorCard $c) => $c->issuedAt() ? 'made ' . $c->issuedAt()->format('D d/m') . ', ' : '';
             foreach ($cards as $card) {
                 $ends = $card->endsAt();
                 if ($inHouse->isNotEmpty()) {
@@ -133,10 +147,13 @@ class DoorCardCheck
                     $stay = $inHouse->sortByDesc('planned_departure')->first();
                     $limit = Carbon::parse($stay->planned_departure->format('Y-m-d') . ' ' . $coTime, $zone)->addMinutes($grace);
                     if ($ends->gt($limit)) {
-                        $add('past_departure', $room, 'Card ends after the guest leaves', sprintf(
+                        $hits[] = ['code' => 'past_departure', 'stay' => $stay, 'card' => $card, 'title' => 'Card ends after the guest leaves', 'detail' => sprintf(
                             'Card %s ends %s. %s is due to leave %s (check-out %s, %d min allowed), so it works %s longer than the stay.',
                             $card->card_no, self::fmt($ends), $stay->displayName(), $stay->planned_departure->format('D d/m'), $coTime, $grace, self::span($ends, $limit)
-                        ), $stay, $card);
+                        ), 'many_title' => '%d cards end after the guest leaves', 'many_head' => sprintf(
+                            '%s is due to leave %s (check-out %s, %d min allowed), so no card should work after %s.',
+                            $stay->displayName(), $stay->planned_departure->format('D d/m'), $coTime, $grace, self::fmt($limit)
+                        ), 'part' => sprintf('card %s (%sends %s, %s too long)', $card->card_no, $made($card), self::fmt($ends), self::span($ends, $limit))];
                     }
                 } elseif ($coming->isNotEmpty()) {
                     continue; // made ahead for someone arriving
@@ -148,15 +165,44 @@ class DoorCardCheck
                     }
                     $madeAfter = $card->issuedAt() && $card->issuedAt()->gt($out);
                     if ($madeAfter) {
-                        $add('no_guest', $room, 'Live card, nobody in the room', sprintf('Card %s (issued %s by %s) ends %s, but the room has no guest.', $card->card_no, self::fmt($card->issuedAt()), $card->issuer_id ?: 'unknown', self::fmt($ends)), null, $card);
+                        $hits[] = $noGuest($card, self::fmt($card->issuedAt()));
                     } elseif ($ends->gt($out)) {
-                        $add('after_checkout', $room, 'Card still opens the room after check-out', sprintf(
+                        $hits[] = ['code' => 'after_checkout', 'stay' => $left, 'card' => $card, 'title' => 'Card still opens the room after check-out', 'detail' => sprintf(
                             'Card %s ends %s. %s checked out on %s, so it works %s after they left.',
                             $card->card_no, self::fmt($ends), $left->displayName(), $left->checked_out_on->format('D d/m'), self::span($ends, $out)
-                        ), $left, $card);
+                        ), 'many_title' => '%d cards still open the room after check-out', 'many_head' => sprintf(
+                            '%s checked out on %s, so no card should work after %s.', $left->displayName(), $left->checked_out_on->format('D d/m'), self::fmt($out)
+                        ), 'part' => sprintf('card %s (%sends %s, %s after they left)', $card->card_no, $made($card), self::fmt($ends), self::span($ends, $out))];
                     }
                 } else {
-                    $add('no_guest', $room, 'Live card, nobody in the room', sprintf('Card %s (issued %s by %s) ends %s, but the room has no guest.', $card->card_no, $card->issuedAt() ? self::fmt($card->issuedAt()) : 'at an unknown time', $card->issuer_id ?: 'unknown', self::fmt($ends)), null, $card);
+                    $hits[] = $noGuest($card, $card->issuedAt() ? self::fmt($card->issuedAt()) : 'at an unknown time');
+                }
+            }
+            foreach (collect($hits)->groupBy(fn ($h) => $h['code'] . '|' . ($h['stay']?->id ?? 0)) as $group) {
+                $first = $group->first();
+                if ($group->count() === 1) {
+                    $add($first['code'], $room, $first['title'], $first['detail'], $first['stay'], $first['card']);
+                } else {
+                    $add($first['code'], $room, sprintf($first['many_title'], $group->count()), trim($first['many_head'] . ' ' . ucfirst($group->pluck('part')->implode('; ')) . '.'), $first['stay'], null, null, $group->pluck('card'));
+                }
+            }
+
+            // A guest has live cards made on DIFFERENT days (cards made together, such as two keys for a couple, count as one occasion): BTLock can extend a card
+            // or give it to another room, so a new card instead of that leaves the older one running. A note, not a warning: a lost key is a good reason.
+            if ($inHouse->isNotEmpty()) {
+                $since = $inHouse->map(fn (Stay $s) => Carbon::parse($s->arrival_date->format('Y-m-d'), $zone))->min()->subDays(self::AHEAD_DAYS);
+                $roomIds = $inHouse->flatMap(fn (Stay $s) => $s->moves->pluck('from_room_id'))->push($roomId)->unique();
+                $mine = $roomIds->flatMap(fn ($rid) => $liveByRoom->get($rid, collect()))->unique('id')
+                    ->filter(fn (DoorCard $c) => ($c->begin_at === null || $c->begin_at <= $nowSql) && $c->issuedAt() && $c->issuedAt()->gte($since))
+                    ->sortBy('issued_at')->values();
+                $days = $mine->groupBy(fn (DoorCard $c) => $c->issuedAt()->toDateString());
+                if ($days->count() > 1) {
+                    $stay = $inHouse->sortByDesc('planned_departure')->first();
+                    $add('extra_cards', $room, sprintf('%d cards made on %d different days', $mine->count(), $days->count()), sprintf(
+                        '%s: %s. BTLock can extend a card or give it to another room, so a new card is only needed for a lost one. Make sure the older cards are not still in someone\'s hands.',
+                        $stay->displayName(),
+                        $mine->map(fn (DoorCard $c) => sprintf('card %s made %s by %s, ends %s', $c->card_no, self::fmt($c->issuedAt()), $c->issuer_id ?: 'unknown', self::fmt($c->endsAt())))->implode('; ')
+                    ), $stay, null, null, $mine);
                 }
             }
         }
