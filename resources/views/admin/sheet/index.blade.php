@@ -527,41 +527,73 @@ document.addEventListener('DOMContentLoaded', function () {
             fill(r, [], 'Choose room…');
         } else {
             var flo = bld && bld.floors.filter(function (x) { return String(x.id) === fl.value; })[0];
-            // a room that is taken by somebody else, or blocked, cannot be picked; the same guest's room (a merge) can, and a super admin may force
+            // a room that is taken by somebody else, or blocked, cannot be picked; the same guest's room (a merge) can, and somebody with sheet.move_keep may force
             fill(r, flo ? flo.rooms.map(function (x) { return '<option value="' + x.id + '"' + (x.state === 'taken' || x.state === 'blocked' ? ' disabled' : '') + '>' + esc(x.number) + (x.note ? ' · ' + esc(x.note) : '') + '</option>'; }) : [], 'Choose room…');
         }
         window.cpMoveHint(f);
     };
-    // What choosing that room means: free = a plain move, the same guest = the two records are merged, somebody else = a super admin can force.
+    // What choosing that room means: free = a plain move, the same guest = the two records are merged, somebody else = whoever has sheet.move_keep can force.
     window.cpMoveHint = function (f) {
         var merge = JSON.parse(f.dataset.moveMerge || '{}'), info = merge[f.elements.to_room_id.value];
         var box = f.querySelector('[data-move-merge]'), btn = f.querySelector('[data-move-btn]');
         var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
         var cur = f.dataset.currency || '$', guest = f.dataset.moveGuest, was = f.dataset.moveRoom;
+        var money = function (v) { return cur + Number(v).toFixed(2); };
         btn.disabled = false; btn.dataset.confirm = btn.dataset.plain;
         if (!info) { box.hidden = true; box.innerHTML = ''; return; }
         var html;
         if (info.kind === 'same') {
             html = '<b>' + esc(info.name) + ' is already in room ' + esc(info.room) + '</b> (same name, company and arrival date). The two records become one: the record in room ' + esc(info.room) + ' stays as the guest\'s record and this one (room ' + esc(was) + ') ends, so room ' + esc(was) + ' is empty. Its charges, payments, factures, notes and people are carried over and nothing is counted twice. Nothing is written to the Google Sheet.';
             btn.dataset.confirm = 'Merge ' + guest + ' into the record in room ' + info.room + '? Room ' + was + ' becomes empty.';
+            if (info.invoiced) {
+                html += '<div style="color:#B91C1C;margin-top:8px;"><b>This record is on an invoice.</b> Delete that invoice first, then merge.</div>';
+                btn.disabled = true;
+            }
         } else {
-            html = '<b>Room ' + esc(info.room) + ' is held by ' + esc(info.name) + ', who is not the same guest.</b> Force keeps that record and deletes this one (' + esc(guest) + ', room ' + esc(was) + '). Its charges, payments, factures, notes and people are added to the record in room ' + esc(info.room) + '; its room days are not (that record keeps its own dates, rate and company). It cannot be undone. Nothing is written to the Google Sheet.' +
-                '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer;"><input type="checkbox" name="force" value="1" required style="margin-top:3px;"> <span><b>Force:</b> delete the record of ' + esc(guest) + ' and keep the one of ' + esc(info.name) + '</span></label>';
-            btn.dataset.confirm = 'FORCE: delete the record of ' + guest + ' (room ' + was + ') and keep the record of ' + info.name + ' in room ' + info.room + '? This cannot be undone.';
-        }
-        if (info.invoiced) {
-            html += '<div style="color:#B91C1C;margin-top:8px;"><b>This record is on an invoice.</b> Delete that invoice first, then merge.</div>';
-            btn.disabled = true;
+            // Force (sheet.move_keep, a super admin always): the two records become one, and the person says which record's details (name, arrival, rate, company) survive.
+            var rec = function (r) { return 'arrived ' + esc(r.arrival) + ', ' + money(r.rate) + '/night, company ' + esc(r.company) + ' · paid ' + money(r.paid) + ', due ' + money(r.due); };
+            var opt = function (value, checked, off, body) {
+                return '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px;' + (off ? 'opacity:.55;' : 'cursor:pointer;') + '"><input type="radio" name="keep" value="' + value + '" ' + (checked ? 'checked ' : '') + (off ? 'data-off="1" ' : '') + 'disabled required style="margin-top:3px;"> <span>' + body + '</span></label>';
+            };
+            html = '<b>Room ' + esc(info.room) + ' is held by ' + esc(info.name) + ', who is not treated as the same guest as ' + esc(guest) + '</b>: ' + esc(info.why) + '. A merge needs the name, company and arrival date to match.' +
+                '<div style="margin-top:6px;">Force merges the two records into <b>one</b>: the one you keep gives the name, arrival date, rate and company; the other is deleted. Charges, payments, factures, notes and people of the deleted one are added to the one you keep. It cannot be undone. Nothing is written to the Google Sheet.</div>' +
+                '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer;"><input type="checkbox" name="force" value="1" required style="margin-top:3px;"> <span><b>Force:</b> merge the two records and delete one of them</span></label>' +
+                '<div data-force-keep hidden style="margin-top:8px;padding-top:8px;border-top:1px dashed #FCA5A5;"><b>Which record\'s details do you want to keep?</b>' +
+                opt('target', true, info.invoiced, '<b>Keep room ' + esc(info.room) + '\'s record</b> (' + esc(info.name) + '; ' + rec(info.target) + '). The record of ' + esc(guest) + ' in room ' + esc(was) + ' is deleted' + (info.invoiced ? ' <b style="color:#B91C1C;">(it is on an invoice)</b>' : '') + '.') +
+                opt('mover', false, info.targetInvoiced, '<b>Keep room ' + esc(was) + '\'s record</b> (' + esc(guest) + '; ' + rec(info.mover) + ') and put it in room ' + esc(info.room) + '. The record in room ' + esc(info.room) + ' (' + esc(info.name) + ') is deleted' + (info.targetInvoiced ? ' <b style="color:#B91C1C;">(it is on an invoice)</b>' : '') + '; room ' + esc(was) + ' becomes empty.') +
+                '</div>';
         }
         if (info.choose) {
-            var line = function (label, v) { return '<tr><td>' + label + '</td>' + ['resto', 'laundry', 'other', 'paid'].map(function (k) { return '<td style="text-align:right;">' + (v[k] ? cur + Number(v[k]).toFixed(2) : '–') + '</td>'; }).join('') + '</tr>'; };
+            var line = function (label, v) { return '<tr><td>' + label + '</td>' + ['resto', 'laundry', 'other', 'paid'].map(function (k) { return '<td style="text-align:right;">' + (v[k] ? money(v[k]) : '–') + '</td>'; }).join('') + '</tr>'; };
             html += '<div style="margin-top:10px;"><b>The two records show different amounts</b>' +
                 '<table style="width:100%;margin:6px 0;font-size:12.5px;"><thead><tr><th></th><th style="text-align:right;">Resto</th><th style="text-align:right;">Laundry</th><th style="text-align:right;">Other</th><th style="text-align:right;">Paid</th></tr></thead><tbody>' + line('This record (room ' + esc(was) + ')', info.old) + line('Room ' + esc(info.room), info.new) + '</tbody></table>' +
-                '<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;"><input type="radio" name="amounts" value="carried" required style="margin-top:3px;"> <span><b>Same money, carried over.</b> Use the amounts of room ' + esc(info.room) + '; anything it leaves empty is kept.</span></label>' +
+                '<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;"><input type="radio" name="amounts" value="carried" required style="margin-top:3px;"> <span><b>Same money, carried over.</b> Use the amounts of room ' + esc(info.room) + ' (its sheet row goes on); anything it leaves empty is kept.</span></label>' +
                 '<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;"><input type="radio" name="amounts" value="added" required style="margin-top:3px;"> <span><b>Extra.</b> Add them to the amounts of room ' + esc(info.room) + '.</span></label></div>';
         }
         box.innerHTML = '<div class="cs-small" style="background:' + (info.kind === 'same' ? '#ECFDF5;border:1px solid #A7F3D0;color:#065F46' : '#FEF2F2;border:1px solid #FCA5A5;color:#7F1D1D') + ';border-radius:9px;padding:10px 12px;">' + html + '</div>';
         box.hidden = false;
+        if (info.kind !== 'same') {
+            // The choice shows once Force is ticked (until then nothing is posted for it); the confirm text says exactly what will be deleted.
+            var force = box.querySelector('input[name=force]'), keep = box.querySelector('[data-force-keep]'), radios = box.querySelectorAll('input[name=keep]');
+            var update = function () {
+                var on = force.checked, chosen = null;
+                keep.hidden = !on;
+                radios.forEach(function (r) { r.disabled = !on || !!r.dataset.off; });
+                if (on) {
+                    radios.forEach(function (r) { r.checked && r.disabled && (r.checked = false); });   // the default can be the one on an invoice
+                    chosen = box.querySelector('input[name=keep]:checked');
+                    if (!chosen) { var free = [].filter.call(radios, function (r) { return !r.disabled; })[0]; free && (free.checked = true, chosen = free); }
+                }
+                var mover = chosen && chosen.value === 'mover';
+                btn.disabled = on && !chosen;
+                btn.dataset.confirm = !on || !chosen ? btn.dataset.plain
+                    : mover ? 'FORCE: keep the record of ' + guest + ' (put it in room ' + info.room + ') and DELETE the record of ' + info.name + ' that is in room ' + info.room + '? Room ' + was + ' becomes empty. This cannot be undone.'
+                            : 'FORCE: DELETE the record of ' + guest + ' (room ' + was + ') and keep the record of ' + info.name + ' in room ' + info.room + '? This cannot be undone.';
+            };
+            force.addEventListener('change', update);
+            radios.forEach(function (r) { r.addEventListener('change', update); });
+            update();
+        }
     };
     var panelEl = $('#csPanel'), body = $('#csPanelBody'), panel = new bootstrap.Offcanvas(panelEl);
     function openStay(id, focus) {

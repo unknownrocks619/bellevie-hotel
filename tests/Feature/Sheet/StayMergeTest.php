@@ -17,7 +17,9 @@ use App\Models\Sheet\StayMove;
 use App\Models\Sheet\SyncLink;
 use App\Models\Sheet\SyncWarning;
 use App\Models\User;
+use App\Support\Permissions;
 use App\Services\Sheet\PushQueue;
+use App\Services\Sheet\StayMerge;
 use App\Services\Sheet\StayService;
 use App\Services\TwoFactor;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -27,8 +29,8 @@ use Tests\TestCase;
 
 /**
  * Moving a guest onto a room that already holds the SAME guest (the sheet typed them into the new room while the old record stayed) is a
- * merge; somebody else's room is refused unless a super admin ticks Force; and the super admin's "Duplicate guests" list merges by
- * clicking the final room. See App\Services\Sheet\StayMerge.
+ * merge; somebody else's room is refused unless the person has permission sheet.move_keep (a super admin always) and ticks Force, and then
+ * chooses which record survives; and the super admin's "Duplicate guests" list merges by clicking the final room. See App\Services\Sheet\StayMerge.
  */
 class StayMergeTest extends TestCase
 {
@@ -66,6 +68,12 @@ class StayMergeTest extends TestCase
     private function staff(): User
     {
         return $this->admin('staff', ['sheet.view', 'sheet.move']);
+    }
+
+    /** Staff who may move AND have the opt-in extra that allows Force and the choice of record. */
+    private function keeper(): User
+    {
+        return $this->admin('staff', ['sheet.view', 'sheet.move', 'sheet.move_keep']);
     }
 
     private function act(User $u)
@@ -480,5 +488,338 @@ class StayMergeTest extends TestCase
         $this->act($this->admin())->post(route('admin.sheet.duplicates.merge'), ['keep' => $a->id, 'amounts' => 'carried'])->assertSessionHas('success');
         $this->assertNull(Stay::find($b->id));
         $this->assertSame(40.0, $this->sum($a, 'resto'));
+    }
+
+    // ---- a super admin's Force: which record's details survive
+
+    /** The reported case: the same name and company in two rooms, but the arrival dates differ, so it is not "the same guest". */
+    private function twoDates(): array
+    {
+        $mover = $this->armand($this->r222, ['arrival_date' => '2026-12-13', 'rate' => 120]);
+        $target = $this->armand($this->r216, ['arrival_date' => '2026-12-14', 'rate' => 82]);
+
+        return [$mover, $target];
+    }
+
+    public function test_the_refusal_says_what_was_compared_and_what_differed(): void
+    {
+        [$mover, $target] = $this->twoDates();
+
+        $this->move($mover, $this->r216, [], $this->staff());
+        $msg = session('error');
+        $this->assertStringContainsString('same name and company, but the arrival dates differ (13/12 vs 14/12)', $msg);
+        $this->assertStringContainsString('A merge needs the name, company and arrival date to match', $msg);
+        $this->assertStringNotContainsString('Force', $msg, 'staff are not told about a super admin\'s option');
+
+        $this->move($mover, $this->r216);
+        $this->assertStringContainsString('Tick Force and choose which of the two records to keep', session('error'));
+
+        $target->update(['arrival_date' => '2026-12-13', 'company_id' => Company::create(['name' => 'OTHER CO', 'invoice_type' => 'individual', 'is_active' => true])->id]);
+        $this->move($mover, $this->r216, [], $this->staff());
+        $this->assertStringContainsString('same name and arrival date, but the companies differ (UNFPA vs OTHER CO)', session('error'));
+    }
+
+    public function test_force_can_keep_the_moving_record_which_takes_the_room_while_the_one_there_ends(): void
+    {
+        [$mover, $target] = $this->twoDates();
+
+        $this->move($mover, $this->r216, ['force' => '1', 'keep' => 'mover'])->assertRedirect(route('admin.sheet.index', ['open' => $mover->id]))->assertSessionHas('success')->assertSessionMissing('error');
+
+        $this->assertNull(Stay::find($target->id), 'the record that was in 216 is the one that ends');
+        $kept = $mover->fresh();
+        $this->assertSame($this->r216->id, $kept->room_id, 'the kept record is now in 216');
+        $this->assertEquals('2026-12-13', $kept->arrival_date->toDateString(), 'with its own arrival date');
+        $this->assertSame(120.0, (float) $kept->rate, 'and its own rate');
+        $this->assertSame(0, $this->open($this->r222), '222 is free');
+        $this->assertSame(1, $this->open($this->r216));
+        $m = StayMove::where('stay_id', $kept->id)->firstOrFail();
+        $this->assertStringContainsString('Room 222', $m->from_label);
+        $this->assertStringContainsString('Room 216', $m->to_label);
+
+        $log = ActivityLog::where('route', 'admin.sheet.stays.move')->latest('id')->firstOrFail();
+        $this->assertStringContainsString('Forced a move: kept the record of Armand Adon (arrived 13/12, 120.00 a night) and put it in room 216', $log->description);
+        $this->assertStringContainsString('deleting the one there (arrived 14/12, 82.00 a night). Room 222 is free.', $log->description);
+        $this->assertStringContainsString('Not the same guest: the arrival dates differ.', $log->description);
+        $this->assertLessThanOrEqual(250, mb_strlen($log->description), 'History keeps 250 characters');
+    }
+
+    public function test_force_keeping_the_rooms_record_is_unchanged_and_is_the_default(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        $this->move($mover, $this->r216, ['force' => '1'])->assertSessionHas('success');
+        $this->assertNull(Stay::find($mover->id));
+        $this->assertSame([$target->id], Stay::where('company_id', $this->unfpa->id)->pluck('id')->all());
+        $this->assertEquals('2026-12-14', $target->fresh()->arrival_date->toDateString());
+        $this->assertSame(82.0, (float) $target->fresh()->rate);
+        $this->assertSame(0, $this->open($this->r222));
+    }
+
+    public function test_force_keeping_the_rooms_record_said_out_loud_is_the_same(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        $this->move($mover, $this->r216, ['force' => '1', 'keep' => 'target'])->assertSessionHas('success');
+        $this->assertNull(Stay::find($mover->id));
+        $this->assertNotNull(Stay::find($target->id));
+        $this->assertSame($this->r216->id, $target->fresh()->room_id);
+    }
+
+    public function test_the_choice_belongs_to_a_super_admin_staff_cannot_force_or_pick_and_a_same_guest_merge_ignores_it(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        $this->move($mover, $this->r216, ['force' => '1', 'keep' => 'mover'], $this->staff())->assertSessionHas('error');
+        $this->assertNotNull(Stay::find($mover->id));
+        $this->assertNotNull(Stay::find($target->id));
+        $this->assertSame($this->r222->id, $mover->fresh()->room_id);
+
+        $this->move($mover, $this->r216, ['keep' => 'sideways'])->assertSessionHasErrors('keep');
+
+        // the same guest (name, company and arrival date): the record in the room stays, whoever asks and whatever they post
+        $target->update(['arrival_date' => '2026-12-13']);
+        $this->move($mover, $this->r216, ['keep' => 'mover'], $this->staff())->assertSessionHas('success');
+        $this->assertNull(Stay::find($mover->id), 'staff: the room\'s record survives');
+        $this->assertNotNull(Stay::find($target->id));
+
+        $mover2 = $this->armand($this->r222);
+        $this->move($mover2, $this->r216, ['force' => '1', 'keep' => 'mover'])->assertSessionHas('success');
+        $this->assertNull(Stay::find($mover2->id), 'even a super admin: a same-guest merge has no choice');
+        $this->assertSame($this->r216->id, Stay::find($target->id)->room_id);
+    }
+
+    public function test_money_is_carried_both_ways_and_the_target_rooms_sheet_row_is_the_sheets_money(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        Charge::create(['stay_id' => $mover->id, 'kind' => 'laundry', 'amount' => 20, 'charged_on' => '2026-12-13']);
+        Charge::create(['stay_id' => $target->id, 'kind' => 'other', 'amount' => 6, 'charged_on' => '2026-12-14']);
+        $p = Payment::create(['amount' => 100, 'paid_on' => '2026-12-13', 'method' => 'cash']);
+        $p->allocations()->create(['stay_id' => $mover->id, 'amount' => 100]);
+        $target->factures()->create(['number' => '66', 'from_sheet' => true]);
+        $mover->factures()->create(['number' => '55', 'from_sheet' => true]);
+        $mover->factures()->create(['number' => '66', 'from_sheet' => true]);
+        $mover->update(['notes' => 'Mover note', 'pax' => 2]);
+        $target->update(['notes' => 'Room note']);
+        $target->people()->create(['name' => 'Beta Person']);
+        $mLine = $this->sheetCharge($mover, 'resto', 40);
+        $tLine = $this->sheetCharge($target, 'resto', 40);
+        $mPay = $this->sheetPaid($mover, 50);
+        $tPay = $this->sheetPaid($target, 50);
+
+        $this->move($mover, $this->r216, ['force' => '1', 'keep' => 'mover'])->assertSessionHas('success');
+        $s = $mover->fresh();
+
+        $this->assertSame(20.0, $this->sum($s, 'laundry'));
+        $this->assertSame(6.0, $this->sum($s, 'other'));
+        $this->assertSame(40.0, $this->sum($s, 'resto'), 'the same sheet money counted once');
+        $this->assertNull(Charge::find($mLine->id), 'the leaving row\'s copy is dropped');
+        $this->assertSame($s->id, Charge::find($tLine->id)->stay_id, 'the target row\'s line (the row that goes on) is the one kept');
+        $this->assertTrue((bool) Charge::find($tLine->id)->from_sheet);
+        $this->assertSame(150.0, $this->paid($s), '100 + 50 once');
+        $this->assertSame(1, Payment::where('from_sheet', true)->count());
+        $this->assertNull(PaymentAllocation::find($mPay->allocations()->first()?->id), 'the leaving row\'s payment copy is gone');
+        $this->assertSame(['55', '66'], $s->factures()->pluck('number')->sort()->values()->all(), '66 was on both: one');
+        $this->assertTrue((bool) $s->factures()->where('number', '66')->first()->from_sheet, 'the continuing row\'s facture stays the sheet\'s');
+        $this->assertFalse((bool) $s->factures()->where('number', '55')->first()->from_sheet, 'the leaving row\'s other facture is kept, no longer the sheet\'s');
+        $this->assertSame(['Beta Person'], $s->people()->pluck('name')->all());
+        $this->assertStringContainsString('Mover note', $s->notes);
+        $this->assertStringContainsString('From room 216: Room note', $s->notes);
+        $this->assertSame(2, $s->pax, 'one guest and one other person');
+    }
+
+    public function test_the_other_way_round_the_dropped_rows_facture_is_disowned_too(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        $target->factures()->create(['number' => '66', 'from_sheet' => true]);
+        $mover->factures()->create(['number' => '55', 'from_sheet' => true]);
+
+        $this->move($mover, $this->r216, ['force' => '1'])->assertSessionHas('success');
+
+        $this->assertTrue((bool) $target->factures()->where('number', '66')->first()->from_sheet);
+        $this->assertFalse((bool) $target->factures()->where('number', '55')->first()->from_sheet, 'carried over, but the next sheet change must not remove it');
+    }
+
+    public function test_sheet_money_of_the_leaving_row_is_kept_when_the_target_row_shows_none_and_different_amounts_need_the_choice(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        $line = $this->sheetCharge($mover, 'resto', 30);
+        $this->move($mover, $this->r216, ['force' => '1', 'keep' => 'mover'])->assertSessionHas('success');
+        $this->assertSame(30.0, $this->sum($mover, 'resto'));
+        $this->assertFalse((bool) $line->fresh()->from_sheet, 'the row that goes on shows no resto: this one is no longer the sheet\'s');
+
+        // different amounts on both rows: the same choice as for a same-guest merge, and it is the target room's amount that is the money
+        $mover2 = $this->armand($this->r222, ['arrival_date' => '2026-12-13']);
+        $target2 = $this->armand($this->r216->building->floors()->first()->rooms()->create(['building_id' => $this->r216->building_id, 'number' => '240']), ['arrival_date' => '2026-12-14']);
+        $this->sheetCharge($mover2, 'resto', 30);
+        $this->sheetCharge($target2, 'resto', 40);
+        $room240 = $target2->room;
+        $this->move($mover2, $room240, ['force' => '1', 'keep' => 'mover'])->assertSessionHas('error');
+        $this->assertNotNull(Stay::find($target2->id), 'nothing happened');
+        $this->move($mover2, $room240, ['force' => '1', 'keep' => 'mover', 'amounts' => 'carried'])->assertSessionHas('success');
+        $this->assertSame(40.0, $this->sum($mover2, 'resto'));
+    }
+
+    public function test_keeping_the_moving_record_takes_over_the_target_rooms_sheet_link_warning_and_leaves_nothing_queued(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        Setting::set('sheet_push_mode', 'on', 'sheet');
+        $baseline = ['guest' => 'Armand Adon', 'company' => 'UNFPA', 'pax' => 1, 'rate' => 82.0, 'status' => 'in_house', 'resto' => 0.0, 'laundry' => 0.0, 'other' => 0.0, 'paid' => 0.0, 'factures' => [], 'word' => 'CONTINUE'];
+        SyncLink::create(['kind' => 'stay', 'key' => 's|bv|222|2026-12-13', 'stay_id' => $mover->id, 'room_id' => $this->r222->id, 'last_seen_at' => now(), 'gone_at' => now(), 'row_hash' => 'h222', 'last_state' => ['rate' => 120.0]]);
+        SyncLink::create(['kind' => 'stay', 'key' => 's|bv|216|2026-12-14', 'stay_id' => $target->id, 'room_id' => $this->r216->id, 'last_seen_at' => now(), 'row_hash' => 'h216', 'last_state' => $baseline]);
+        SyncWarning::create(['stay_id' => $mover->id, 'kind' => 'removed_without_checkout', 'message' => 'Row of 222 removed', 'raised_at' => now()]);
+        SyncWarning::create(['stay_id' => $target->id, 'kind' => 'removed_without_checkout', 'message' => 'Row of 216 removed', 'raised_at' => now()]);
+        PushItem::create(['stay_id' => $mover->id, 'field' => 'rate', 'new_value' => '120', 'queued_at' => now()]);
+        PushItem::create(['stay_id' => $target->id, 'field' => 'rate', 'new_value' => '90', 'queued_at' => now()]);
+
+        $this->move($mover, $this->r216, ['force' => '1', 'keep' => 'mover'])->assertSessionHas('success');
+
+        $links = SyncLink::where('kind', 'stay')->get();
+        $this->assertCount(1, $links, 'the row of the room it left is no longer anybody\'s');
+        $link = $links->first();
+        $this->assertSame($mover->id, $link->stay_id, 'the survivor feeds from the target room\'s row now');
+        $this->assertSame('s|bv|216|2026-12-14', $link->key, 'same key...');
+        $this->assertSame('h216', $link->row_hash, '...same hash, so the next pull skips an unchanged row...');
+        $this->assertEquals($baseline, $link->last_state, '...and the baseline is what that row showed: the survivor\'s own dates and rate are not "changes"');
+        $this->assertSame($this->r216->id, $link->room_id);
+        $this->assertSame([$mover->id], SyncWarning::pluck('stay_id')->all(), 'one warning: the target row\'s, now on the survivor');
+        $this->assertSame('Row of 216 removed', SyncWarning::first()->message);
+        $this->assertSame(0, PushItem::count(), 'neither record\'s waiting edits are sent to the other room\'s row');
+        $this->assertFalse(PushQueue::$paused);
+    }
+
+    public function test_a_record_on_an_invoice_cannot_be_the_one_that_ends_whichever_is_chosen(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        $i = Invoice::create(['type' => 'stay', 'issue_date' => '2026-12-12', 'items' => [], 'subtotal' => 320, 'total' => 320, 'discount' => 0, 'service_charge' => 0, 'service_charge_rate' => 0, 'tax' => 0, 'tax_rate' => 0]);
+        $i->stays()->attach($mover->id, ['amount' => 320, 'days' => 3, 'room_amount' => 300, 'charges' => json_encode(['resto' => 20])]);
+
+        $this->move($mover, $this->r216, ['force' => '1', 'keep' => 'target'])->assertSessionHas('error');
+        $this->assertNotNull(Stay::find($mover->id));
+        $this->move($mover, $this->r216, ['force' => '1', 'keep' => 'mover'])->assertSessionHas('success');
+        $this->assertNull(Stay::find($target->id));
+        $this->assertSame($this->r216->id, $mover->fresh()->room_id, 'the invoiced record may be the one that stays');
+
+        [$mover2, $target2] = [$this->armand($this->r222, ['arrival_date' => '2026-12-13']), $this->armand($this->r216->building->floors()->first()->rooms()->create(['building_id' => $this->r216->building_id, 'number' => '250']), ['arrival_date' => '2026-12-14'])];
+        $j = Invoice::create(['type' => 'stay', 'issue_date' => '2026-12-12', 'items' => [], 'subtotal' => 100, 'total' => 100, 'discount' => 0, 'service_charge' => 0, 'service_charge_rate' => 0, 'tax' => 0, 'tax_rate' => 0]);
+        $j->stays()->attach($target2->id, ['amount' => 100, 'days' => 1, 'room_amount' => 100, 'charges' => json_encode([])]);
+        $this->move($mover2, $target2->room, ['force' => '1', 'keep' => 'mover'])->assertSessionHas('error');
+        $this->assertNotNull(Stay::find($target2->id));
+        $this->move($mover2, $target2->room, ['force' => '1', 'keep' => 'target'])->assertSessionHas('success');
+        $this->assertNull(Stay::find($mover2->id));
+    }
+
+    public function test_the_panel_hands_a_super_admin_what_is_needed_to_choose_and_the_page_has_the_choice(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        $this->sheetPaid($target, 50);
+        $show = fn (User $u) => $this->act($u)->get(route('admin.sheet.stays.show', $mover))->assertOk();
+
+        $admin = $show($this->admin());
+        $admin->assertSee('&quot;why&quot;:&quot;same name and company, but the arrival dates differ (13\\/12 vs 14\\/12)&quot;', false)
+            ->assertSee('&quot;mover&quot;:{&quot;name&quot;:&quot;Armand Adon&quot;,&quot;room&quot;:&quot;222&quot;,&quot;arrival&quot;:&quot;13\\/12\\/2026&quot;,&quot;rate&quot;:120', false)
+            ->assertSee('&quot;target&quot;:{&quot;name&quot;:&quot;Armand Adon&quot;,&quot;room&quot;:&quot;216&quot;,&quot;arrival&quot;:&quot;14\\/12\\/2026&quot;,&quot;rate&quot;:82', false)
+            ->assertSee('&quot;paid&quot;:50', false);
+        $show($this->staff())->assertDontSee('&quot;why&quot;', false)->assertDontSee('&quot;target&quot;:{', false);
+
+        $this->act($this->admin())->get(route('admin.sheet.index', ['building' => 'all']))->assertOk()->assertSee('data-force-keep', false)->assertSee('Which record\\\'s details do you want to keep?', false);
+    }
+
+    // ---- the permission: sheet.move_keep (opt-in; a super admin always has it)
+
+    public function test_the_permission_is_an_opt_in_extra_nobody_has_unless_ticked_and_the_staff_form_saves_it(): void
+    {
+        $this->assertArrayHasKey('move_keep', Permissions::EXTRAS['sheet']);
+        $this->assertContains('sheet.move_keep', Permissions::all());
+        $this->assertStringContainsString('cannot be undone', Permissions::EXTRAS['sheet']['move_keep']['hint']);
+        $this->assertStringContainsString('DELETED', Permissions::EXTRAS['sheet']['move_keep']['hint']);
+
+        $everythingElse = array_values(array_diff(array_filter(Permissions::all(), fn ($p) => str_starts_with($p, 'sheet.')), ['sheet.move_keep']));
+        $existing = $this->admin('staff', $everythingElse);
+        $this->assertTrue($existing->hasPermission('sheet', 'move'));
+        $this->assertFalse($existing->hasPermission('sheet', 'move_keep'), 'staff who can move and have every other sheet permission do not get it');
+        $this->assertFalse($this->staff()->hasPermission('sheet', 'move_keep'));
+        $this->assertTrue($this->keeper()->hasPermission('sheet', 'move_keep'));
+        $this->assertTrue($this->admin()->hasPermission('sheet', 'move_keep'), 'a super admin always has it');
+
+        $boss = $this->admin();
+        $this->act($boss)->get(route('admin.staff.create'))->assertOk()->assertSee('Choose which record to keep when moving onto an occupied room');
+        $this->act($boss)->post(route('admin.staff.store'), ['name' => 'Rita K', 'login_type' => 'email', 'email' => uniqid('rk') . '@example.test', 'role' => 'staff', 'password' => 'Secret123x', 'password_confirmation' => 'Secret123x', 'is_active' => '1', 'permissions' => ['sheet.move', 'sheet.move_keep']])->assertSessionHasNoErrors();
+        $saved = User::where('name', 'Rita K')->latest('id')->firstOrFail();
+        $this->assertTrue($saved->hasPermission('sheet', 'move_keep'));
+        $this->act($boss)->post(route('admin.staff.store'), ['name' => 'Rita L', 'login_type' => 'email', 'email' => uniqid('rl') . '@example.test', 'role' => 'staff', 'password' => 'Secret123x', 'password_confirmation' => 'Secret123x', 'is_active' => '1', 'permissions' => ['sheet.move']])->assertSessionHasNoErrors();
+        $this->assertFalse(User::where('name', 'Rita L')->latest('id')->firstOrFail()->hasPermission('sheet', 'move_keep'));
+    }
+
+    public function test_staff_with_the_extra_can_force_and_choose_either_record(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        $this->move($mover, $this->r216, ['force' => '1', 'keep' => 'mover'], $this->keeper())->assertSessionHas('success')->assertSessionMissing('error');
+        $this->assertNull(Stay::find($target->id));
+        $this->assertSame($this->r216->id, $mover->fresh()->room_id);
+        $this->assertEquals('2026-12-13', $mover->fresh()->arrival_date->toDateString());
+        $this->assertSame(0, $this->open($this->r222));
+        $log = ActivityLog::where('route', 'admin.sheet.stays.move')->latest('id')->firstOrFail();
+        $this->assertStringContainsString('Forced a move: kept the record of Armand Adon', $log->description);
+
+        [$mover2, $target2] = $this->twoDates();
+        $this->move($mover2, $this->r216, ['force' => '1'], $this->keeper())->assertSessionHas('success');   // no choice posted: the room's record, as for a super admin
+        $this->assertNull(Stay::find($mover2->id));
+        $this->assertNotNull(Stay::find($target2->id));
+    }
+
+    public function test_staff_without_the_extra_cannot_force_or_choose_even_with_a_tampered_post(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        foreach ([['force' => '1'], ['force' => '1', 'keep' => 'mover'], ['force' => '1', 'keep' => 'target'], ['keep' => 'mover'], ['force' => 1, 'keep' => 'mover']] as $post) {
+            $this->move($mover, $this->r216, $post, $this->staff())->assertSessionHas('error');
+            $this->assertNotNull(Stay::find($mover->id), json_encode($post));
+            $this->assertNotNull(Stay::find($target->id), json_encode($post));
+            $this->assertSame($this->r222->id, $mover->fresh()->room_id);
+            $this->assertSame($this->r216->id, $target->fresh()->room_id);
+        }
+        $this->assertSame(0, StayMove::count());
+
+        // a person who may only choose (no sheet.move) is stopped at the door
+        $onlyKeep = $this->admin('staff', ['sheet.view', 'sheet.move_keep']);
+        $this->move($mover, $this->r216, ['force' => '1', 'keep' => 'mover'], $onlyKeep)->assertForbidden();
+        $this->assertNotNull(Stay::find($target->id));
+    }
+
+    public function test_the_refusal_only_offers_force_to_somebody_who_may_use_it(): void
+    {
+        [$mover] = $this->twoDates();
+
+        $this->move($mover, $this->r216, [], $this->staff());
+        $plain = session('error');
+        $this->assertStringContainsString('A merge needs the name, company and arrival date to match.', $plain);
+        $this->assertStringContainsString('Ask a super admin, or a colleague who may choose which record to keep', $plain);
+        $this->assertStringNotContainsString('Force', $plain);
+        $this->assertStringNotContainsString('Tick', $plain);
+
+        foreach ([$this->keeper(), $this->admin()] as $who) {
+            $this->move($mover, $this->r216, [], $who);
+            $this->assertStringContainsString('Tick Force and choose which of the two records to keep', session('error'));
+            $this->assertStringNotContainsString('Ask a super admin', session('error'));
+        }
+    }
+
+    public function test_the_move_panel_offers_force_and_the_facts_to_a_holder_and_not_to_anyone_else(): void
+    {
+        [$mover, $target] = $this->twoDates();
+        $tree = fn (User $u) => collect(app(StayMerge::class)->tree($mover, $u->hasPermission('sheet', 'move_keep'))['tree'])->flatMap(fn ($b) => $b['floors'])->flatMap(fn ($f) => $f['rooms'])->firstWhere('number', '216');
+        $this->assertSame('force', $tree($this->keeper())['state']);
+        $this->assertSame('force', $tree($this->admin())['state']);
+        $this->assertSame('taken', $tree($this->staff())['state']);
+
+        $show = fn (User $u) => $this->act($u)->get(route('admin.sheet.stays.show', $mover))->assertOk();
+        $show($this->keeper())->assertSee('&quot;why&quot;:&quot;same name and company, but the arrival dates differ', false)->assertSee('&quot;mover&quot;:{', false)->assertSee('&quot;target&quot;:{', false);
+        $show($this->staff())->assertDontSee('&quot;why&quot;', false)->assertDontSee('&quot;mover&quot;', false)->assertDontSee('&quot;target&quot;:{', false);
+    }
+
+    public function test_the_extra_does_not_open_the_duplicate_guests_list_which_stays_super_admin_only(): void
+    {
+        $a = $this->armand($this->r216);
+        $this->armand($this->r222);
+        $this->act($this->keeper())->post(route('admin.sheet.duplicates.merge'), ['keep' => $a->id])->assertForbidden();
+        $this->assertSame(2, Stay::where('company_id', $this->unfpa->id)->count());
+        $this->act($this->keeper())->get(route('admin.sheet.index', ['building' => 'all']))->assertOk()->assertDontSee('in more than one room');
+        $this->assertTrue(Permissions::isSuperAdminOnly('admin.sheet.duplicates.merge'));
     }
 }

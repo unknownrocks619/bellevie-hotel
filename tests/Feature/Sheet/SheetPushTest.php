@@ -1416,4 +1416,31 @@ class SheetPushTest extends TestCase
         $this->push();
         $this->assertSame(['BV2!H4' => 95.0], $this->api->written(), 'only the real edit is written, to the surviving record\'s own row');
     }
+
+    public function test_force_keeping_the_moving_record_writes_nothing_and_a_later_edit_goes_to_the_target_rooms_row(): void
+    {
+        $mover = $this->guestIn('BV2', '101');   // arrived 10/12, rent 80
+        $target = $this->guestIn('BV2', '102', cells: $this->occupied('ALPHA GUEST', ['F' => $this->serial('2026-12-11'), 'H' => 60]), stay: ['arrival_date' => '2026-12-11', 'rate' => 60], state: ['rate' => 60.0]);
+        SyncLink::where('stay_id', $target->id)->update(['key' => 's|bv2|102|2026-12-11']);
+        $this->rows['BV2']['101'] = ['Q' => 'EMPTY'];   // the sheet moved the guest: 101 cleared, typed into 102 with another date and rent
+        $this->publish();
+        $before = $this->api->grids;
+
+        $this->act($this->admin())->post(route('admin.sheet.stays.move', $mover), ['to_room_id' => $target->room_id, 'moved_on' => '2026-12-14', 'reason' => 'Moved in the sheet', 'force' => '1', 'keep' => 'mover'])->assertSessionHas('success');
+
+        $this->assertNull(Stay::find($target->id));
+        $this->assertSame($target->room_id, $mover->fresh()->room_id);
+        $this->assertSame(0, PushItem::count());
+        $this->push();
+        $this->assertSame([], $this->api->batches, 'the push writes nothing: the survivor\'s rent (80) and date (10/12) are not put into the row (60, 11/12)');
+        $this->assertSame($before, $this->api->grids);
+
+        $this->actingAs($this->admin('Rita Staff'));
+        $mover->refresh()->update(['rate' => 95]);
+        $this->assertSame(1, PushItem::pending()->count());
+        $this->push();
+        $this->assertSame(['BV2!H4' => 95.0], $this->api->written(), 'a real edit goes to the row of the room the record is in now (102), not the one it left (101)');
+        $this->assertSame('ALPHA GUEST', $this->cell('BV2', '102', 'B'));
+        $this->assertSame('', (string) $this->cell('BV2', '101', 'B'));
+    }
 }

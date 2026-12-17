@@ -28,7 +28,7 @@ use Illuminate\Validation\ValidationException;
  * for the same person. Moving the first one there used to be refused ("occupied"). Now:
  *  - the occupant is the SAME guest (same name without title, same company, same arrival date): the move is a merge. The stay already in
  *    the new room stays as the guest's record (it is the one the sheet's row feeds), the record in the old room ends, the old room is free;
- *  - the occupant is somebody else: refused, except for a super admin who ticks "Force", which does the same merge and says so.
+ *  - the occupant is somebody else: refused, except for somebody with permission sheet.move_keep (a super admin always) who ticks "Force": the same merge, and it says so.
  *
  * Nothing is lost and nothing is counted twice. The surviving stay keeps its own arrival date, rate and company, so the nights are counted
  * once (room days are worked out from dates, they are not stored). Charges, payments, factures, notes, people and moves of the ending
@@ -54,8 +54,27 @@ class StayMerge
     }
 
     /**
-     * What a move into $to does: 'move' (the room is free), 'merge' (the same guest holds it) or 'force' (somebody else does and a super
-     * admin asked for it). Anything else is refused with the reason, the same words as before for a taken or blocked room.
+     * Why two records are not "the same guest", in words: what matched and what did not (name without title, company, arrival date).
+     * E.g. "same name and company, but the arrival dates differ (14/12 vs 15/12)". $short leaves out what matched and the two dates (History
+     * already says them and keeps only 250 characters): "the arrival dates differ".
+     */
+    public function whyDifferent(Stay $a, Stay $b, bool $short = false): string
+    {
+        $a->loadMissing('company');
+        $b->loadMissing('company');
+        $same = [];
+        $diff = [];
+        PersonName::slug($a->guest_name) === PersonName::slug($b->guest_name) ? $same[] = 'name' : $diff[] = 'the names differ (' . $a->displayName() . ' vs ' . $b->displayName() . ')';
+        (int) $a->company_id === (int) $b->company_id ? $same[] = 'company' : $diff[] = 'the companies differ (' . ($a->company->name ?? 'Individual') . ' vs ' . ($b->company->name ?? 'Individual') . ')';
+        $a->arrival_date->isSameDay($b->arrival_date) ? $same[] = 'arrival date' : $diff[] = 'the arrival dates differ' . ($short ? '' : ' (' . $a->arrival_date->format('d/m') . ' vs ' . $b->arrival_date->format('d/m') . ')');
+
+        return ($same && !$short ? 'same ' . implode(' and ', $same) . ', but ' : '') . implode('; ', $diff);
+    }
+
+    /**
+     * What a move into $to does: 'move' (the room is free), 'merge' (the same guest holds it) or 'force' (somebody else does and the person
+     * asked for it and has permission sheet.move_keep, which a super admin always has). Anything else is refused with the reason, the same
+     * words as before for a taken or blocked room.
      *
      * @return array{mode: string, into: ?Stay}
      */
@@ -83,12 +102,13 @@ class StayMerge
         if ($this->sameGuest($stay, $into)) {
             return ['mode' => 'merge', 'into' => $into];
         }
-        if ($force && $user?->isSuperAdmin()) {
+        $mayForce = (bool) $user?->hasPermission('sheet', 'move_keep');
+        if ($force && $mayForce) {
             return ['mode' => 'force', 'into' => $into];
         }
 
-        throw ValidationException::withMessages(['to_room_id' => "Room {$to->number} is taken by {$into->displayName()}, who is not the same guest as {$stay->displayName()} (the name, company and arrival date must all match)."
-            . ($user?->isSuperAdmin() ? ' As a super admin you can tick Force to keep that record and delete this one.' : '')]);
+        throw ValidationException::withMessages(['to_room_id' => "Room {$to->number} is taken by {$into->displayName()}, who is not treated as the same guest as {$stay->displayName()}: {$this->whyDifferent($stay, $into)}. A merge needs the name, company and arrival date to match."
+            . ($mayForce ? ' Tick Force and choose which of the two records to keep.' : ' Ask a super admin, or a colleague who may choose which record to keep, if one of them has to go.')]);
     }
 
     /** A guest of another room who looks like this one (same name, company and arrival date): the row that was typed into the new room. */
@@ -168,14 +188,24 @@ class StayMerge
 
     /**
      * Buildings, floors and rooms for the move form, with what is in each room: free, blocked, taken, 'same' (the same guest: a merge)
-     * and, for a super admin, 'force' (somebody else: a forced merge). `merge` holds, per room that would be merged, the amounts to compare.
+     * and, for somebody with sheet.move_keep (a super admin always), 'force' (somebody else: a forced merge). `merge` holds, per room that would be merged, the amounts to compare.
      *
      * @return array{tree: array, merge: array}
      */
     public function tree(Stay $stay, bool $canForce): array
     {
-        $open = Stay::whereIn('status', ['reserved', 'in_house'])->where('id', '!=', $stay->id)->get()->keyBy('room_id');
+        // loaded together: the facts of every occupied room are worked out below, which must not cost a few queries per room
+        $open = Stay::with(['company', 'charges', 'allocations.payment'])->withExists('invoices')->whereIn('status', ['reserved', 'in_house'])->where('id', '!=', $stay->id)->get()->keyBy('room_id');
+        $stay->loadMissing('company', 'charges', 'allocations.payment', 'room');
         $mine = $this->moves->figures($stay);
+        $invoiced = $stay->invoices()->exists();
+        // what a person needs to choose which record to keep: arrival, rate, company, and where the money stands today
+        $facts = function (Stay $s, string $room) {
+            $f = $s->figures(today());
+
+            return ['name' => $s->displayName(), 'room' => $room, 'arrival' => $s->arrival_date->format('d/m/Y'), 'rate' => round((float) $s->rate, 2), 'company' => $s->company->name ?? 'Individual', 'paid' => $f['paid'], 'due' => $f['due']];
+        };
+        $myFacts = $facts($stay, $stay->room->number);
         $merge = new \ArrayObject();   // an object: the nested arrow functions below copy a plain array, and the entries would be lost
 
         $buildings = Building::active()->orderBy('name')->with(['floors' => fn ($q) => $q->orderBy('number'), 'floors.rooms' => fn ($q) => $q->orderByRaw('LENGTH(number), number')])->get()
@@ -183,7 +213,7 @@ class StayMerge
                 'id' => $b->id, 'name' => $b->name,
                 'floors' => $b->floors->filter(fn ($f) => $f->rooms->isNotEmpty())->map(fn ($f) => [
                     'id' => $f->id, 'name' => $f->heading(),
-                    'rooms' => $f->rooms->reject(fn ($r) => $r->id === $stay->room_id)->map(function ($r) use ($open, $stay, $mine, $canForce, $merge) {
+                    'rooms' => $f->rooms->reject(fn ($r) => $r->id === $stay->room_id)->map(function ($r) use ($open, $stay, $mine, $canForce, $merge, $invoiced, $facts, $myFacts) {
                         $other = $open[$r->id] ?? null;
                         if ($r->isBlocked()) {
                             return ['id' => $r->id, 'number' => $r->number, 'state' => 'blocked', 'note' => 'blocked'];
@@ -195,7 +225,9 @@ class StayMerge
                         if ($same || $canForce) {
                             $theirs = $this->moves->figures($other);
                             $merge[$r->id] = ['kind' => $same ? 'same' : 'force', 'name' => $other->displayName(), 'room' => $r->number, 'new' => $theirs, 'old' => $mine,
-                                'choose' => $this->moves->needsChoice($mine, $theirs), 'invoiced' => $stay->invoices()->exists()];
+                                'choose' => $this->moves->needsChoice($mine, $theirs), 'invoiced' => $invoiced, 'targetInvoiced' => (bool) $other->invoices_exists,
+                                'why' => $same ? null : $this->whyDifferent($stay, $other),
+                                'mover' => $myFacts, 'target' => $facts($other, $r->number)];
                         }
 
                         return ['id' => $r->id, 'number' => $r->number, 'state' => $same ? 'same' : ($canForce ? 'force' : 'taken'),
@@ -208,21 +240,26 @@ class StayMerge
     }
 
     /**
-     * End $from by merging it into $into (the record that stays), as of $on. Returns the move that was recorded on $into and a sentence
-     * that says what was carried over (shown to the person and written to History).
+     * Merge $from (the record being moved) with $into (the record in the room it moves to), as of $on. Normally $into stays and $from ends.
+     * $keepMover (Force with a choice: permission sheet.move_keep) is the other way round: $from stays, takes the room and the sheet row of $into, and
+     * $into ends. Either way the room $from leaves is free. Returns the move recorded on the surviving record, that record, and a sentence
+     * that says what was done and carried over (shown to the person and written to History).
      *
-     * @return array{move: StayMove, text: string}
+     * @return array{move: StayMove, text: string, kept: Stay}
      */
-    public function merge(Stay $from, Stay $into, Carbon $on, string $reason, ?string $amounts, bool $forced, ?int $userId): array
+    public function merge(Stay $from, Stay $into, Carbon $on, string $reason, ?string $amounts, bool $forced, ?int $userId, bool $keepMover = false): array
     {
         $on = $on->copy()->startOfDay();
         $from->loadMissing('room.building', 'room.floor');
         $into->loadMissing('room.building', 'room.floor');
         $fail = fn (string $m) => throw ValidationException::withMessages(['to_room_id' => $m]);
+        $keepMover = $keepMover && $forced;   // the other record can only be chosen when forcing: the same guest's merge keeps the room's record
+        $ending = $keepMover ? $into : $from;
+        $survivor = $keepMover ? $from : $into;
 
         $this->stays->assertMovable($from, $into->room, $on, $reason);
-        if ($from->invoices()->exists()) {
-            $fail("The record in room {$from->room->number} is already on an invoice. Delete that invoice first, then move.");
+        if ($ending->invoices()->exists()) {
+            $fail("The record in room {$ending->room->number} is already on an invoice, so it cannot be the one that ends. Delete that invoice first" . ($forced ? ', or keep that record instead.' : ', then move.'));
         }
         if (!in_array($into->status, ['reserved', 'in_house'], true)) {
             $fail("The record in room {$into->room->number} is not in the house any more.");
@@ -238,34 +275,57 @@ class StayMerge
         $paused = PushQueue::$paused;
         PushQueue::$paused = true;   // the sheet is where this came from: nothing is written to it and no row of it is cleared
         try {
-            return DB::transaction(function () use ($from, $into, $on, $reason, $userId, $forced, $added) {
+            return DB::transaction(function () use ($from, $into, $on, $reason, $userId, $forced, $added, $keepMover, $ending, $survivor) {
                 $label = fn (Room $r) => $r->building->name . ' · ' . $r->floor->heading() . ' · Room ' . $r->number;
                 $fromRoom = $from->room;
+                $toRoom = $into->room;
                 $fromName = $from->displayName();
+                $intoName = $into->displayName();
+                $why = $forced ? $this->whyDifferent($from, $into, true) : '';
+                $keptFacts = $keepMover ? 'arrived ' . $from->arrival_date->format('d/m') . ', ' . number_format((float) $from->rate, 2) . ' a night' : '';
 
-                $carried = $this->absorb($into, $from, $added);
+                // the target room's sheet row is the one that goes on feeding the surviving record: its amounts are "the sheet's money"
+                $carried = $this->absorb($survivor, $ending, $added, $into);
 
-                StayMove::where('stay_id', $from->id)->update(['stay_id' => $into->id]);
+                StayMove::where('stay_id', $ending->id)->update(['stay_id' => $survivor->id]);
                 $move = StayMove::create([
-                    'stay_id' => $into->id, 'from_room_id' => $fromRoom->id, 'to_room_id' => $into->room_id,
-                    'from_label' => $label($fromRoom), 'to_label' => $label($into->room),
+                    'stay_id' => $survivor->id, 'from_room_id' => $fromRoom->id, 'to_room_id' => $toRoom->id,
+                    'from_label' => $label($fromRoom), 'to_label' => $label($toRoom),
                     'moved_on' => $on, 'reason' => mb_substr(trim($reason), 0, 255), 'user_id' => $userId,
                 ]);
 
-                // the old room's sheet row no longer belongs to a guest here; nothing in the sheet is touched
-                SyncLink::where('kind', 'stay')->where('stay_id', $from->id)->delete();
-                SyncWarning::where('stay_id', $from->id)->delete();
-                PushItem::where('stay_id', $from->id)->delete();
+                if ($keepMover) {
+                    // The moving record stays and takes over room $toRoom, so it takes over that room's sheet row too: the link (key, baseline and
+                    // all) and any removed-row warning move to it, which makes the next pull a no-op for that row (it keeps its own arrival date,
+                    // rate and company until the sheet changes them). What it had for the room it leaves is dropped: that row is no longer its.
+                    SyncLink::where('kind', 'stay')->where('stay_id', $from->id)->delete();
+                    SyncLink::where('kind', 'stay')->where('stay_id', $into->id)->update(['stay_id' => $from->id, 'room_id' => $toRoom->id]);
+                    SyncWarning::where('stay_id', $from->id)->delete();
+                    SyncWarning::where('stay_id', $into->id)->update(['stay_id' => $from->id]);
+                    PushItem::where('stay_id', $from->id)->delete();   // meant for the row it leaves: would land in the other room's row
+                    PushItem::where('stay_id', $into->id)->delete();
+                    $from->update(['room_id' => $toRoom->id]);
+                    $from->setRelation('room', $toRoom);
+                } else {
+                    // the old room's sheet row no longer belongs to a guest here; nothing in the sheet is touched
+                    SyncLink::where('kind', 'stay')->where('stay_id', $from->id)->delete();
+                    SyncWarning::where('stay_id', $from->id)->delete();
+                    PushItem::where('stay_id', $from->id)->delete();
+                }
 
+                // History keeps 250 characters: what was kept and deleted comes first, the reason it was not "the same guest" last
                 $what = $carried ? ' Carried over: ' . implode(', ', $carried) . '.' : '';
-                $text = $forced
-                    ? "Forced a move: the record of {$fromName} in room {$fromRoom->number} was deleted and the record of {$into->displayName()} in room {$into->room->number} stays (they are not the same guest)." . $what
-                    : "Merged the record of {$fromName} in room {$fromRoom->number} into the one in room {$into->room->number} (same guest, company and arrival date). Room {$fromRoom->number} is free." . $what;
+                $free = " Room {$fromRoom->number} is free.";
+                $text = match (true) {
+                    $forced && $keepMover => "Forced a move: kept the record of {$fromName} ({$keptFacts}) and put it in room {$toRoom->number}, deleting the one there (arrived {$into->arrival_date->format('d/m')}, " . number_format((float) $into->rate, 2) . " a night)." . $free . $what . " Not the same guest: {$why}.",
+                    $forced => "Forced a move: the record of {$fromName} in room {$fromRoom->number} was deleted and the record in room {$toRoom->number} stays." . $free . $what . " Not the same guest: {$why}.",
+                    default => "Merged the record of {$fromName} in room {$fromRoom->number} into the one in room {$toRoom->number} (same guest, company and arrival date)." . $free . $what,
+                };
                 app(HistoryRecorder::class)->describeAs($text);
 
-                $from->delete();
+                $ending->delete();
 
-                return ['move' => $move, 'text' => $text];
+                return ['move' => $move, 'text' => $text, 'kept' => $survivor];
             });
         } finally {
             PushQueue::$paused = $paused;
@@ -275,16 +335,21 @@ class StayMerge
     /**
      * Everything on $from goes to $into. Returns what was carried over, as short phrases.
      *
+     * $rowKeeper is the record whose sheet row goes on feeding $into (the one in the target room: $into itself, or $from when the moving
+     * record is the one that stays). Its sheet-owned money is "the sheet's money"; what the other record had from ITS sheet row is the same
+     * money (dropped) or an extra (kept, no longer owned by the sheet).
+     *
      * @return array<int, string>
      */
-    private function absorb(Stay $into, Stay $from, bool $added): array
+    private function absorb(Stay $into, Stay $from, bool $added, Stay $rowKeeper): array
     {
-        // sheet-owned amounts: when the surviving record's sheet row shows the same kind of money it is the same money, so the line of the
-        // ending record is dropped; when the surviving row shows none, the line is kept (and no longer owned by the sheet: the next sync
-        // would otherwise remove it); "added" keeps both
+        $dropped = $rowKeeper->is($into) ? $from : $into;
+        // sheet-owned amounts: when the row that goes on shows the same kind of money it is the same money, so the other record's line is
+        // dropped; when that row shows none, the line is kept (and no longer owned by the sheet: the next sync would otherwise remove it);
+        // "added" keeps both
         foreach (self::KINDS as $kind) {
-            $current = (float) Charge::where('stay_id', $into->id)->where('kind', $kind)->where('from_sheet', true)->sum('amount');
-            foreach (Charge::where('stay_id', $from->id)->where('kind', $kind)->where('from_sheet', true)->get() as $line) {
+            $current = (float) Charge::where('stay_id', $rowKeeper->id)->where('kind', $kind)->where('from_sheet', true)->sum('amount');
+            foreach (Charge::where('stay_id', $dropped->id)->where('kind', $kind)->where('from_sheet', true)->get() as $line) {
                 if ($current > 0.004 && !$added) {
                     $line->delete();
                 } else {
@@ -293,8 +358,8 @@ class StayMerge
             }
         }
         $sheetPaid = fn (Stay $s) => PaymentAllocation::where('stay_id', $s->id)->whereHas('payment', fn ($q) => $q->where('from_sheet', true))->with('payment')->first();
-        $current = $sheetPaid($into);
-        if ($theirs = $sheetPaid($from)) {
+        $current = $sheetPaid($rowKeeper);
+        if ($theirs = $sheetPaid($dropped)) {
             if ($current && (float) $current->amount > 0.004 && !$added) {
                 $payment = $theirs->payment;
                 $theirs->delete();
@@ -322,16 +387,13 @@ class StayMerge
         }
         $payments && $carried[] = $payments . ($payments === 1 ? ' payment' : ' payments');
 
-        $have = Facture::where('stay_id', $into->id)->pluck('number')->map('strval')->all();
-        $factures = 0;
-        foreach (Facture::where('stay_id', $from->id)->get() as $f) {
-            if (in_array((string) $f->number, $have, true)) {
-                $f->delete();
-            } else {
-                $f->update(['stay_id' => $into->id]);
-                $factures++;
-            }
+        // factures: a number on both is one facture; the other row's others are kept but no longer the sheet's (its next change would remove them)
+        $kept = Facture::where('stay_id', $rowKeeper->id)->pluck('number')->map('strval')->all();
+        foreach (Facture::where('stay_id', $dropped->id)->get() as $f) {
+            in_array((string) $f->number, $kept, true) ? $f->delete() : $f->update(['from_sheet' => false]);
         }
+        $factures = Facture::where('stay_id', $from->id)->count();
+        Facture::where('stay_id', $from->id)->update(['stay_id' => $into->id]);
         $factures && $carried[] = $factures . ($factures === 1 ? ' facture' : ' factures');
 
         $known = collect([$into->guest_name])->merge($into->people()->pluck('name'))->map(fn ($n) => PersonName::slug($n));

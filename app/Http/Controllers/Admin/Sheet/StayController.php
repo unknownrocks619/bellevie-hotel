@@ -32,7 +32,7 @@ class StayController extends Controller
         $day = $request->query('date') ? Carbon::parse($request->query('date'))->startOfDay() : today();
         $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'people', 'charges', 'allocations.payment', 'factures', 'invoices.company']);
         $canMove = $request->user()->canRoute('admin.sheet.stays.move') && in_array($stay->status, ['reserved', 'in_house'], true);
-        $rooms = $canMove ? $this->merges->tree($stay, $request->user()->isSuperAdmin()) : ['tree' => [], 'merge' => []];
+        $rooms = $canMove ? $this->merges->tree($stay, $request->user()->hasPermission('sheet', 'move_keep')) : ['tree' => [], 'merge' => []];
 
         return view('admin.sheet._panel', [
             'stay'      => $stay,
@@ -308,6 +308,7 @@ class StayController extends Controller
             'reason'     => ['required', 'string', 'min:3', 'max:255'],
             'amounts'    => ['nullable', 'in:carried,added'],
             'force'      => ['nullable', 'boolean'],
+            'keep'       => ['nullable', 'in:target,mover'],   // Force only: which record's details survive (target = the one in the room, today's behaviour)
         ], ['to_room_id.required' => 'Choose the room the guest is moving to.', 'reason.required' => 'Say why the guest is being moved.', 'reason.min' => 'Say why the guest is being moved.']);
         $to = Room::with('building', 'floor')->findOrFail($data['to_room_id']);
         $on = Carbon::parse($data['moved_on']);
@@ -321,16 +322,20 @@ class StayController extends Controller
 
                 return $this->backToSheet($request, $stay)->with('success', "{$stay->guest_name} moved from {$move->from_label} to {$move->to_label}.");
             }
-            $done = $this->merges->merge($stay, $plan['into'], $on, $data['reason'], $data['amounts'] ?? null, $plan['mode'] === 'force', $user->id);
+            // the choice of record is for whoever has sheet.move_keep (a super admin always), on the Force path only (decide() has already checked that); anyone else gets the room's record
+            $keepMover = $plan['mode'] === 'force' && $request->input('keep') === 'mover';
+            $done = $this->merges->merge($stay, $plan['into'], $on, $data['reason'], $data['amounts'] ?? null, $plan['mode'] === 'force', $user->id, $keepMover);
         } catch (ValidationException $e) {
             return $this->backToSheet($request, $stay)->with('error', collect($e->errors())->flatten()->first());
         }
 
         $into = $plan['into'];
 
-        return $this->backToSheet($request, $into)->with('success', $plan['mode'] === 'force'
-            ? "Room {$was} is empty. The record of {$stay->guest_name} was deleted and the record of {$into->displayName()} in room {$to->number} stays."
-            : "{$stay->guest_name} was already in room {$to->number}: the two records are now one (the one in room {$to->number}). Room {$was} is empty.");
+        return $this->backToSheet($request, $done['kept'])->with('success', match (true) {
+            $plan['mode'] === 'force' && $keepMover => "{$stay->displayName()} is now in room {$to->number}: this record was kept (arrived {$stay->arrival_date->format('d/m/Y')}) and the record of {$into->displayName()} that was in that room was deleted. Room {$was} is empty.",
+            $plan['mode'] === 'force' => "Room {$was} is empty. The record of {$stay->guest_name} was deleted and the record of {$into->displayName()} in room {$to->number} stays.",
+            default => "{$stay->guest_name} was already in room {$to->number}: the two records are now one (the one in room {$to->number}). Room {$was} is empty.",
+        });
     }
 
     public function checkIn(Request $request, Stay $stay)

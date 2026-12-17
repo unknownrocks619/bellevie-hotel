@@ -171,14 +171,19 @@ class SheetMoves
     /** The sheet-owned amounts of one record. */
     public function figures(Stay $stay): array
     {
-        $charges = Charge::where('stay_id', $stay->id)->where('from_sheet', true)->get()->groupBy('kind')->map(fn ($g) => round((float) $g->sum('amount'), 2));
+        // a stay whose charges and payments are already loaded (the move form looks at every occupied room) is not asked again
+        $lines = $stay->relationLoaded('charges') ? $stay->charges->where('from_sheet', true) : Charge::where('stay_id', $stay->id)->where('from_sheet', true)->get();
+        $charges = $lines->groupBy('kind')->map(fn ($g) => round((float) $g->sum('amount'), 2));
+        $paid = $stay->relationLoaded('allocations')
+            ? (float) $stay->allocations->filter(fn ($a) => $a->payment && $a->payment->from_sheet)->sum('amount')
+            : (float) PaymentAllocation::where('stay_id', $stay->id)->whereHas('payment', fn ($q) => $q->where('from_sheet', true))->sum('amount');
 
         return [
             'rate'    => (float) $stay->rate,
             'resto'   => $charges['resto'] ?? 0.0,
             'laundry' => $charges['laundry'] ?? 0.0,
             'other'   => $charges['other'] ?? 0.0,
-            'paid'    => round((float) PaymentAllocation::where('stay_id', $stay->id)->whereHas('payment', fn ($q) => $q->where('from_sheet', true))->sum('amount'), 2),
+            'paid'    => round($paid, 2),
         ];
     }
 

@@ -1528,4 +1528,101 @@ class SheetSyncTest extends TestCase
         $this->assertSame(1, Stay::count());
         $this->assertSame(['resto' => 70.0, 'paid' => 0.0], $this->sums($new), 'the row still says 70: nothing to apply');
     }
+
+    // ------------------------------------------------------------ a super admin's Force: keep the moving record, in the target room
+
+    private function forceMerge(Stay $mover, string $to, array $more = [])
+    {
+        return $this->act($this->admin())->from(route('admin.sheet.index'))->post(route('admin.sheet.stays.move', $mover), $more + ['to_room_id' => $this->roomNo($to)->id, 'moved_on' => '2026-12-14', 'reason' => 'Moved in the Google Sheet', 'force' => '1']);
+    }
+
+    /** A guest synced in 101 (arrived 10/12, rent 80), then the sheet empties 101 and types the same name into 102 with another arrival date and rent. */
+    private function movedWithAnotherDate(): array
+    {
+        $this->sheet([101 => $this->guest('ALPHA GUEST', '2026-12-10', ['K' => 50, 'N' => 100]), 102 => ['Q' => 'EMPTY']]);
+        $this->sync();
+        $mover = $this->stay('101');
+        $this->sheet([101 => ['Q' => 'EMPTY'], 102 => $this->guest('ALPHA GUEST', '2026-12-11', ['K' => 50, 'N' => 100, 'H' => 60])]);
+        $this->sync();
+
+        return [$mover, $this->stay('102')];
+    }
+
+    private function changesOf(?SyncRun $run): int
+    {
+        return $run ? SyncChange::where('run_id', $run->id)->count() : 0;
+    }
+
+    public function test_keeping_the_moving_record_the_next_sync_is_a_no_op_and_the_survivor_keeps_its_own_dates_and_rent(): void
+    {
+        [$mover, $target] = $this->movedWithAnotherDate();
+        $this->assertSame(2, Stay::count());
+        $this->assertSame(1, SyncWarning::count(), 'the guest\'s own row (101) is gone: the usual warning');
+        $this->assertNotSame($mover->arrival_date->toDateString(), $target->arrival_date->toDateString(), 'not "the same guest": the arrival dates differ');
+        $this->act($this->admin())->from(route('admin.sheet.index'))->post(route('admin.sheet.stays.move', $mover), ['to_room_id' => $this->roomNo('102')->id, 'moved_on' => '2026-12-14', 'reason' => 'Moved in the sheet'])->assertSessionHas('error');
+
+        $this->forceMerge($mover, '102', ['keep' => 'mover'])->assertSessionHas('success');
+
+        $kept = $mover->fresh();
+        $this->assertSame(1, Stay::count());
+        $this->assertNull(Stay::find($target->id));
+        $this->assertSame($this->roomNo('102')->id, $kept->room_id);
+        $this->assertSame('2026-12-10', $kept->arrival_date->toDateString());
+        $this->assertSame(80.0, (float) $kept->rate);
+        $this->assertSame(['resto' => 50.0, 'paid' => 100.0], $this->sums($kept), 'the sheet showed the same money on both rows: once');
+        $this->assertSame(0, SyncWarning::count());
+        $link = \App\Models\Sheet\SyncLink::where('kind', 'stay')->get();
+        $this->assertCount(1, $link);
+        $this->assertSame($kept->id, $link[0]->stay_id);
+        $this->assertSame('s|tb9|102|2026-12-11', $link[0]->key, 'the row of room 102 as the sheet has it');
+        $this->assertNull(\App\Models\Sheet\SyncLink::where('stay_id', $kept->id)->whereNotNull('gone_at')->first());
+
+        foreach ([false, true] as $force) {   // a normal pull, then a forced re-read of every row
+            $run = $this->sync($force);
+            $this->assertSame(1, Stay::count(), 'no third stay');
+            $this->assertSame(0, SyncWarning::count(), 'no removed-row warning');
+            $this->assertSame(0, $this->changesOf($run), 'nothing is reported: the sheet did not change');
+            $fresh = $kept->fresh();
+            $this->assertSame($this->roomNo('102')->id, $fresh->room_id);
+            $this->assertSame('2026-12-10', $fresh->arrival_date->toDateString(), 'the sheet row says 11/12: the survivor\'s own date is not overwritten');
+            $this->assertSame(80.0, (float) $fresh->rate, 'nor its rent (the row says 60)');
+            $this->assertSame(['resto' => 50.0, 'paid' => 100.0], $this->sums($fresh));
+            $this->assertSame(1, \App\Models\Sheet\SyncLink::where('kind', 'stay')->count());
+        }
+
+        // the row is the survivor's from now on: a change in the sheet is applied to it, and only that change
+        $this->sheet([101 => ['Q' => 'EMPTY'], 102 => $this->guest('ALPHA GUEST', '2026-12-11', ['K' => 70, 'N' => 100, 'H' => 60])]);
+        $this->sync();
+        $this->assertSame(['resto' => 70.0, 'paid' => 100.0], $this->sums($kept));
+        $this->assertSame(80.0, (float) $kept->fresh()->rate);
+        $this->assertSame('2026-12-10', $kept->fresh()->arrival_date->toDateString());
+        $this->assertSame(1, Stay::count());
+
+        $this->sheet([101 => ['Q' => 'EMPTY'], 102 => $this->guest('ALPHA GUEST', '2026-12-11', ['K' => 70, 'N' => 100, 'H' => 90])]);
+        $this->sync();
+        $this->assertSame(90.0, (float) $kept->fresh()->rate, 'a rent that changes in the sheet still wins for that field');
+        $this->assertSame(1, Stay::count());
+    }
+
+    public function test_keeping_the_rooms_record_the_next_sync_is_a_no_op_too(): void
+    {
+        [$mover, $target] = $this->movedWithAnotherDate();
+
+        $this->forceMerge($mover, '102', ['keep' => 'target'])->assertSessionHas('success');
+
+        $this->assertNull(Stay::find($mover->id));
+        $this->assertSame(1, Stay::count());
+        $kept = $target->fresh();
+        $this->assertSame('2026-12-11', $kept->arrival_date->toDateString());
+        $this->assertSame(60.0, (float) $kept->rate);
+        $this->assertSame(0, SyncWarning::count());
+        foreach ([false, true] as $force) {
+            $run = $this->sync($force);
+            $this->assertSame(1, Stay::count());
+            $this->assertSame(0, SyncWarning::count());
+            $this->assertSame(0, $this->changesOf($run));
+            $this->assertSame('2026-12-11', $kept->fresh()->arrival_date->toDateString());
+            $this->assertSame(['resto' => 50.0, 'paid' => 100.0], $this->sums($kept));
+        }
+    }
 }
