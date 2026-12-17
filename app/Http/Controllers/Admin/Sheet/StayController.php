@@ -45,9 +45,9 @@ class StayController extends Controller
             'moveMerge' => $rooms['merge'],
             'canMove'   => $canMove,
             'syncWarning' => \App\Models\Sheet\SyncWarning::open()->where('stay_id', $stay->id)->first(),
-            // The Google Sheet change log needs Daily Sheet → History.
+            // The History block (what people did in the app and what the Google Sheet changed) needs Daily Sheet → History.
             'canHistory'  => $canHistory = request()->user()->canRoute('admin.sheet.rooms.history'),
-            'syncChanges' => $canHistory ? \App\Models\Sheet\SyncChange::where('stay_id', $stay->id)->orderByDesc('id')->limit(40)->get() : collect(),
+            'history'     => $canHistory ? app(\App\Services\Sheet\StayHistory::class)->for($stay) : collect(),
             'methods'   => Payment::methods(),
             'billing'   => $this->billing($request, $stay),
             'currency'  => Setting::get('currency_symbol', '$'),

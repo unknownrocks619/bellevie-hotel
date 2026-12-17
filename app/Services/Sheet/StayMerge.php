@@ -322,6 +322,7 @@ class StayMerge
                     default => "Merged the record of {$fromName} in room {$fromRoom->number} into the one in room {$toRoom->number} (same guest, company and arrival date)." . $free . $what,
                 };
                 app(HistoryRecorder::class)->describeAs($text);
+                app(HistoryRecorder::class)->subjectAs($survivor);   // the record that remains: it shows in that guest's history (the other one is gone)
 
                 $ending->delete();
 

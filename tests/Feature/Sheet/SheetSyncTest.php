@@ -510,7 +510,7 @@ class SheetSyncTest extends TestCase
         $stay = $this->stay('101');
         $u = $this->admin();
 
-        $this->act($u)->get(route('admin.sheet.stays.show', $stay))->assertSee('Google Sheet history')->assertSee('50.00')->assertSee('70.00');
+        $this->act($u)->get(route('admin.sheet.stays.show', $stay))->assertSee('id="cpHistory"', false)->assertSee('from the Google Sheet')->assertSee('50.00')->assertSee('70.00');
         $this->act($u)->get(route('admin.sheet.rooms.history', $stay->room))->assertSee('Google Sheet changes in this room');
 
         $page = $this->act($u)->get(route('admin.sheet-setup.data.sync.index', ['kind' => 'updated']))->assertOk();

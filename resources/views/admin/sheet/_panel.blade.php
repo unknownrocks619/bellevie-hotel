@@ -222,13 +222,20 @@
     @if($syncWarning && in_array($stay->status, ['reserved', 'in_house'], true))
     <section class="cp-sec cp-plain"><div class="cs-small" style="color:#92400E;background:#FFFBF1;border:1px solid #F5D79E;border-radius:9px;padding:9px 11px;"><i class="bi bi-exclamation-triangle me-1"></i>This guest's row was removed from the Google Sheet without check-out information ({{ $syncWarning->raised_at->format('d/m/Y H:i') }})@if($syncWarning->editor_name); the sheet was last edited by {{ $syncWarning->editor_name }}@if($syncWarning->edited_at) at {{ $syncWarning->edited_at->format('H:i') }}@endif @endif. Check them out if they have left.</div></section>
     @endif
-    @if(($canHistory ?? false) && $syncChanges->isNotEmpty())
-    <section class="cp-sec">
+    @if($canHistory ?? false)
+    <section class="cp-sec" id="cpHistory">
         <details class="cp-edit">
-            <summary><i class="bi bi-google"></i>Google Sheet history<span class="cp-n">{{ $syncChanges->count() }}</span><i class="bi bi-chevron-down cp-chev"></i></summary>
-            @foreach($syncChanges as $c)
-                <div class="cp-line" style="align-items:flex-start;"><span class="cp-d" style="width:74px;">{{ $c->occurred_at->format('d/m H:i') }}</span><span class="cp-t" style="white-space:normal;"><span class="cs-pill {{ $c->tone() }}">{{ $c->label() }}</span> @if($c->field)<b>{{ $c->field }}</b>: {{ $c->old_value === null || $c->old_value === '' ? '–' : $c->old_value }} → {{ $c->new_value === null || $c->new_value === '' ? '–' : $c->new_value }}@else<span class="cs-small cs-muted">{{ $c->message }}</span>@endif @if($c->isPush())<span class="cs-small cs-muted"> · sent to the sheet{{ $c->cell ? ' (' . $c->cell . ')' : '' }}, changed by {{ $c->user_name ?: 'the system' }}</span>@elseif($c->editor_name)<span class="cs-small cs-muted"> · from the sheet, edited by {{ $c->editor_name }}</span>@endif</span></div>
-            @endforeach
+            <summary><i class="bi bi-clock-history"></i>History<span class="cp-n">{{ $history->count() }}</span><i class="bi bi-chevron-down cp-chev"></i></summary>
+            @forelse($history as $h)
+                <div class="cp-line" style="align-items:flex-start;"><span class="cp-d" style="width:74px;">{{ $h['at']?->format('d/m H:i') }}</span><span class="cp-t" style="white-space:normal;"><span class="cs-pill {{ $h['tone'] }}">{{ $h['label'] }}</span> {{ $h['text'] }}
+                    @foreach($h['details'] as $line)<div class="cs-small cs-muted">{{ $line }}</div>@endforeach
+                    <span class="cs-small cs-muted"> · {{ $h['source'] === 'app' ? 'by ' . $h['by'] : $h['by'] }}</span></span></div>
+            @empty
+                <div class="cs-small cs-muted" style="padding:10px 0;">Nothing has been recorded for this guest yet. What people do in the app, and what the Google Sheet changes, is listed here from now on.</div>
+            @endforelse
+            @canroute('admin.history.index')
+            <div class="cs-small" style="padding:8px 0 4px;"><a href="{{ route('admin.history.index', ['subject_type' => \App\Models\Sheet\Stay::class, 'subject_id' => $stay->id]) }}">Open in History</a></div>
+            @endcanroute
         </details>
     </section>
     @endif

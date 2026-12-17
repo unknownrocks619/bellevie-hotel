@@ -75,6 +75,19 @@ class HistoryRecorder
         'admin.bookings.invoice.store'      => 'Generated an invoice for',
         'admin.bookings.invoice.destroy'    => 'Deleted the invoice of',
         'admin.sheet.stays.checkout-details' => 'Corrected the dates, days and total of',
+        'admin.sheet.charges.store'         => 'Added a charge to',
+        'admin.sheet.charges.destroy'       => 'Removed a charge from',
+        'admin.sheet.payments.store'        => 'Recorded a payment on',
+        'admin.sheet.payments.destroy'      => 'Removed a payment from',
+        'admin.sheet.factures.store'        => 'Added a facture to',
+        'admin.sheet.factures.destroy'      => 'Removed a facture from',
+        'admin.sheet.stays.people.store'    => 'Added a person to',
+        'admin.sheet.stays.people.update'   => 'Updated a person on',
+        'admin.sheet.stays.people.destroy'  => 'Removed a person from',
+        'admin.sheet.stays.check-in'        => 'Checked in',
+        'admin.sheet.stays.check-out'       => 'Checked out',
+        'admin.sheet.stays.reopen'          => 'Reopened',
+        'admin.sheet.stays.move'            => 'Moved',
         'admin.sheet.stays.send-to-sheet'   => 'Sent to the Google Sheet the row of',
         'admin.sheet.handover.store'        => 'Printed',   // "Printed handover “Building One, 12 rooms, 20 pax”"
         'admin.sheet.handover.reprint'      => 'Reprinted', // the saved page printed again
@@ -107,6 +120,7 @@ class HistoryRecorder
     private array $changes = [];
     private ?Model $firstCreated = null;
     private ?string $described = null;
+    private ?Model $subjectOverride = null;
 
     public function start(): void
     {
@@ -114,6 +128,16 @@ class HistoryRecorder
         $this->changes = [];
         $this->firstCreated = null;
         $this->described = null;
+        $this->subjectOverride = null;
+    }
+
+    /**
+     * The record this request's History entry is about, when it is not the first model in the URL: removing a charge is about the
+     * guest's stay (so it shows in that stay's history), a merge is about the record that remains (the other one is gone).
+     */
+    public function subjectAs(Model $subject): void
+    {
+        $this->subjectOverride = $subject;
     }
 
     /** Words for this request's History entry when "Move stay “Name”" does not say what happened (a merge of two records). */
@@ -197,6 +221,7 @@ class HistoryRecorder
         $type  = $subject ? Str::lower(Str::headline(class_basename($subject))) : null;
         $description = $this->described ?? trim($verb . ' ' . ($what ? "{$type} “{$what}”" : Str::lower(ActivityLog::moduleLabel($module))));
         $this->described = null;
+        $this->subjectOverride = null;
 
         $this->write([
             'module'        => $module,
@@ -272,6 +297,9 @@ class HistoryRecorder
     /** The main record of the request: the first bound route model, else the first record created. */
     private function subject(Request $request): ?Model
     {
+        if ($this->subjectOverride) {
+            return $this->subjectOverride;
+        }
         foreach ((array) optional($request->route())->parameters() as $param) {
             if ($param instanceof Model) {
                 return $param;

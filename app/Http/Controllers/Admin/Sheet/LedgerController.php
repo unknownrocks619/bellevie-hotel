@@ -8,9 +8,12 @@ use App\Models\Sheet\Charge;
 use App\Models\Sheet\Facture;
 use App\Models\Sheet\Payment;
 use App\Models\Sheet\Stay;
+use App\Services\HistoryRecorder;
 use App\Services\PaymentProofs;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -21,6 +24,19 @@ class LedgerController extends Controller
 
     public function __construct(private PaymentProofs $proofs) {}
 
+    /** What went into this stay's History entry: the words, and the stay it belongs to (so it shows in that guest's history). */
+    private function note(Stay $stay, string $text): void
+    {
+        $history = app(HistoryRecorder::class);
+        $history->describeAs($text . ' (' . $stay->displayName() . ', room ' . ($stay->room->number ?? '?') . ')');
+        $history->subjectAs($stay);
+    }
+
+    private function money($amount): string
+    {
+        return number_format((float) $amount, 2);
+    }
+
     public function storeCharge(Request $request, Stay $stay)
     {
         $data = $request->validate([
@@ -30,6 +46,7 @@ class LedgerController extends Controller
             'description' => ['nullable', 'string', 'max:200'],
         ]);
         $stay->charges()->create($data + ['created_by' => $request->user()->id]);
+        $this->note($stay, 'Added a ' . Str::lower(Stay::KINDS[$data['kind']]['label']) . ' charge of ' . $this->money($data['amount']) . ' dated ' . Carbon::parse($data['charged_on'])->format('d/m') . (filled($data['description'] ?? null) ? ': ' . $data['description'] : ''));
 
         return $this->backToSheet($request, $stay, 'charge')->with('success', Stay::KINDS[$data['kind']]['label'] . ' charge added.');
     }
@@ -38,6 +55,7 @@ class LedgerController extends Controller
     {
         $stay = $charge->stay;
         $charge->delete();
+        $this->note($stay, 'Removed the ' . Str::lower(Stay::KINDS[$charge->kind]['label'] ?? $charge->kind) . ' charge of ' . $this->money($charge->amount) . ' dated ' . $charge->charged_on->format('d/m'));
 
         return $this->backToSheet($request, $stay)->with('success', 'Charge removed.');
     }
@@ -73,6 +91,8 @@ class LedgerController extends Controller
             throw $e;
         }
 
+        $this->note($stay, 'Recorded a payment of ' . $this->money($attrs['amount']) . ($attrs['method'] ?? null ? ' (' . $attrs['method'] . ')' : '') . ($against ? ' against invoice ' . $against['number'] : ''));
+
         return $this->backToSheet($request, $stay, 'payment')->with('success', 'Payment recorded' . ($against ? ' against invoice ' . $against['number'] : '') . '.');
     }
 
@@ -88,6 +108,7 @@ class LedgerController extends Controller
     {
         $stay = $payment->allocations()->first()?->stay;
         $payment->delete(); // its allocations go with it
+        $stay && $this->note($stay, 'Removed a payment of ' . $this->money($payment->amount) . ($payment->method ? ' (' . $payment->method . ')' : '') . ' paid on ' . $payment->paid_on?->format('d/m'));
 
         return $this->backToSheet($request, $payment->company_id ? null : $stay)->with('success', 'Payment removed.');
     }
@@ -101,6 +122,7 @@ class LedgerController extends Controller
             'note'      => ['nullable', 'string', 'max:255'],
         ]);
         $stay->factures()->create($data + ['created_by' => $request->user()->id]);
+        $this->note($stay, "Added facture {$data['number']}");
 
         return $this->backToSheet($request, $stay, 'facture')->with('success', "Facture {$data['number']} added.");
     }
@@ -109,6 +131,7 @@ class LedgerController extends Controller
     {
         $stay = $facture->stay;
         $facture->delete();
+        $this->note($stay, "Removed facture {$facture->number}");
 
         return $this->backToSheet($request, $stay)->with('success', 'Facture removed.');
     }
