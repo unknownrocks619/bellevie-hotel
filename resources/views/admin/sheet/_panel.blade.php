@@ -70,7 +70,7 @@
     if ($showManage) { $tabs[] = ['manage', 'Manage', 'sliders', 0, '']; }
     if ($canHist) { $tabs[] = ['history', 'History', 'clock-history', $history->count(), '']; }
 @endphp
-<div class="cs cs-panel dx" data-dx data-stay="{{ $stay->id }}">
+<div class="cs cs-panel dx" data-dx data-stay="{{ $stay->id }}" data-room="{{ $stay->room_id }}">
     <header class="dx-head">
         <div class="dx-crumb"><span>{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }}@if($canHist) · <a href="{{ route('admin.sheet.rooms.history', $stay->room) }}">Room history</a>@endif</span><button type="button" class="dx-x" data-bs-dismiss="offcanvas" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
         <div class="dx-id">@if($canHist)<a href="{{ route('admin.sheet.rooms.history', $stay->room) }}" class="dx-room" title="Room history: everyone who has stayed here">{{ $stay->room->number }}</a>@else<span class="dx-room">{{ $stay->room->number }}</span>@endif<span class="dx-name">{{ $stay->displayName() }}</span></div>
@@ -162,7 +162,7 @@
                 @if($stay->charges->isNotEmpty())
                 <div class="dx-list">
                     @foreach($stay->charges->sortByDesc('charged_on') as $c)
-                    <div class="dx-row">
+                    <div class="dx-row" data-key="charge-{{ $c->id }}">
                         <span class="dx-kind">{{ Stay::KINDS[$c->kind]['short'] }}</span>
                         <span class="d">{{ $c->charged_on->format('d/m') }}</span>
                         <span class="t">{{ $c->description }}<small class="dx-by">{{ $byLine($c, 'Added') }}</small></span>
@@ -187,7 +187,7 @@
                 <div class="dx-list">
                     @foreach($payRows as $a)
                     @php $p = $a->payment; $with = !$p->isRefund() && !$p->company_id ? $p->allocations->where('stay_id', '!=', $stay->id)->sortBy('id') : collect(); @endphp   {{-- the other rooms that hold a share of this same payment --}}
-                    <div class="dx-row">
+                    <div class="dx-row" data-key="pay-{{ $a->id }}">
                         @if($p->isRefund())<span class="dx-kind purple"><i class="bi bi-arrow-return-left"></i>Refund</span>@else<span class="dx-kind green">{{ $p->methodLabel() }}</span>@endif
                         <span class="d">{{ $p->paid_on->format('d/m') }}</span>
                         <span class="t">{{ $p->isRefund() ? collect([$p->methodLabel(), $p->reference !== 'Refund' ? $p->reference : null, $p->account_holder ? 'to ' . $p->account_holder : null, $p->notes])->filter()->implode(' · ') : collect([$p->reference, $p->bank_name])->filter()->unique()->implode(' · ') }}<small class="dx-by">{{ $byLine($p, $p->isRefund() ? 'Refund recorded' : 'Recorded') }}</small>@if($p->isRefund() && $p->refund?->received_by)<small>Received by {{ $p->refund->received_by }}@if($p->refund->signature) · signed @endif</small>@if($p->refund->signature)<img class="cp-sig" src="{{ $p->refund->signature }}" alt="Signature of {{ $p->refund->received_by }}">@endif @endif @if($p->hasProof()) <a href="{{ route('admin.sheet.payments.proof', $p) }}" target="_blank" rel="noopener" title="Open the proof of payment"><i class="bi bi-paperclip"></i></a>@endif @if($p->company_id) <small>company payment {{ $currency }}{{ $m($p->amount) }}</small>@endif @if($with->isNotEmpty()) <small title="One payment, one voucher: this room holds {{ $cur($a->amount) }} of it"><i class="bi bi-diagram-2"></i> share of {{ $currency }}{{ $m($p->amount) }}, with {{ $with->map(fn ($x) => 'room ' . ($x->stay->room->number ?? '?') . ' ' . $cur($x->amount))->implode(', ') }}</small>@endif</span>
@@ -221,7 +221,7 @@
                 @if($stay->factures->isNotEmpty())
                 <div class="dx-list">
                     @foreach($stay->factures as $fa)
-                    <div class="dx-row">
+                    <div class="dx-row" data-key="facture-{{ $fa->id }}">
                         <span class="dx-kind navy">#{{ $fa->number }}</span>
                         <span class="d">{{ $fa->issued_on?->format('d/m') }}</span>
                         <span class="t">{{ $fa->note }}</span>
@@ -285,7 +285,7 @@
             <details class="dx-act" id="cpMove">
                 <summary class="hd"><span class="ico"><i class="bi bi-arrow-left-right"></i></span><span class="tt"><b>Move to another room</b><span>The stay continues: days, charges and payments stay as they are; the old room is free from the move date.</span></span><i class="bi bi-chevron-down ch"></i></summary>
                 <div class="bd">
-                <form method="POST" action="{{ route('admin.sheet.stays.move', $stay) }}" class="cp-form cp-edit-form" data-move-tree="{{ json_encode($moveTree) }}" data-move-merge="{{ json_encode($moveMerge ?? [], JSON_FORCE_OBJECT) }}" data-move-guest="{{ $stay->displayName() }}" data-move-room="{{ $stay->room->number }}" data-currency="{{ $currency }}">
+                <form method="POST" action="{{ route('admin.sheet.stays.move', $stay) }}" class="cp-form cp-edit-form" data-live-skip data-move-tree="{{ json_encode($moveTree) }}" data-move-merge="{{ json_encode($moveMerge ?? [], JSON_FORCE_OBJECT) }}" data-move-guest="{{ $stay->displayName() }}" data-move-room="{{ $stay->room->number }}" data-currency="{{ $currency }}">
                     @csrf<input type="hidden" name="_back" value="{{ $back }}">
                     <div class="cp-f c12 cs-small cs-muted"><i class="bi bi-info-circle me-1"></i>Currently in <b>{{ $stay->room->building->name }} · {{ $stay->room->floor->heading() }} · Room {{ $stay->room->number }}</b>. The stay continues (days, charges and payments stay as they are); the old room is free from the move date.</div>
                     <div class="cp-f c4"><label class="cs-l">Building</label><select name="mv_b" class="form-select" onchange="cpMoveFill(this.form,'b')"><option value="">Choose building…</option>@foreach($moveTree as $mb)<option value="{{ $mb['id'] }}">{{ $mb['name'] }}</option>@endforeach</select></div>
@@ -305,7 +305,7 @@
             <div class="dx-act">
                 <div class="hd static"><span class="ico"><i class="bi bi-key"></i></span><span class="tt"><b>Door key card</b><span>When this room's key card was made, and by whom.</span></span>
                     <button type="button" class="cs-btn" aria-expanded="false" aria-controls="cpKeyCard" data-key-cards="{{ route('admin.sheet.stays.key-cards', $stay) }}" onclick="var b=this,box=document.getElementById('cpKeyCard');box.hidden=!box.hidden;b.setAttribute('aria-expanded', String(!box.hidden));b.classList.toggle('dark', !box.hidden);if(!box.hidden&&!box.dataset.done){box.innerHTML='<div class=&quot;cs-small cs-muted&quot;>Loading…</div>';fetch(b.dataset.keyCards,{headers:{'X-Requested-With':'XMLHttpRequest'},credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(h){box.innerHTML=h;box.dataset.done='1';}).catch(function(){box.innerHTML='<div class=&quot;cs-small&quot; style=&quot;color:#B91C1C&quot;>The card details could not be loaded. Close and open again.</div>';});}"><i class="bi bi-key"></i>Card issued</button></div>
-                <div id="cpKeyCard" class="cp-keycard bd" hidden></div>
+                <div id="cpKeyCard" class="cp-keycard bd" data-live-skip hidden></div>
             </div>
             @endif
 
@@ -326,7 +326,7 @@
                 <div class="dx-h"><div class="t"><i class="bi bi-arrow-left-right"></i>Room moves <span class="c">{{ $stay->moves->count() }}</span></div></div>
                 <div class="dx-list">
                     @foreach($stay->moves->sortByDesc('id') as $mv)
-                    <div class="dx-row" style="align-items:flex-start;"><span class="d">{{ $mv->moved_on->format('d/m') }}</span><span class="t"><b>{{ $mv->from_label }}</b> <i class="bi bi-arrow-right mx-1"></i> <b>{{ $mv->to_label }}</b><small>{{ $mv->reason }} · {{ $mv->user->name ?? 'staff' }}</small></span></div>
+                    <div class="dx-row" data-key="move-{{ $mv->id }}" style="align-items:flex-start;"><span class="d">{{ $mv->moved_on->format('d/m') }}</span><span class="t"><b>{{ $mv->from_label }}</b> <i class="bi bi-arrow-right mx-1"></i> <b>{{ $mv->to_label }}</b><small>{{ $mv->reason }} · {{ $mv->user->name ?? 'staff' }}</small></span></div>
                     @endforeach
                 </div>
             </div>
@@ -347,7 +347,7 @@
             <div class="dx-h"><div class="t"><i class="bi bi-clock-history"></i>What happened on this stay <span class="c" data-history-count>{{ $history->count() }}</span></div></div>
             @forelse($history as $h)
                 @if($loop->first)<div class="dx-tl">@endif
-                <div class="dx-ev {{ $h['tone'] }}"><div class="w">{{ $h['at']?->format('d/m H:i') }} · {{ $h['source'] === 'app' ? 'by ' . $h['by'] : $h['by'] }}</div>
+                <div class="dx-ev {{ $h['tone'] }}" data-key="ev-{{ $h['key'] }}"><div class="w">{{ $h['at']?->format('d/m H:i') }} · {{ $h['source'] === 'app' ? 'by ' . $h['by'] : $h['by'] }}</div>
                     <div class="x"><span class="dx-kind {{ in_array($h['tone'], ['green', 'red', 'amber', 'purple', 'navy'], true) ? $h['tone'] : '' }}">{{ $h['label'] }}</span> {{ $h['text'] }}
                     @foreach($h['details'] as $line)<div class="sm muted">{{ $line }}</div>@endforeach</div></div>
                 @if($loop->last)</div>@endif
@@ -394,7 +394,7 @@
                 <div class="ph"><b>Check out {{ $stay->displayName() }}</b><button type="button" class="dx-x" data-dx-close aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
                 <div class="dx-datebar"><label class="dx-lab" for="dxOutDate">Check-out date</label><input id="dxOutDate" type="date" name="date" value="{{ today()->toDateString() }}" min="{{ $stay->arrival_date->toDateString() }}" max="{{ today()->toDateString() }}" class="form-control" aria-label="Check-out date"><span class="rs" data-late-now style="{{ $lateSt->style() }}{{ $lateToday ? '' : 'display:none;' }}" title="It is past the {{ $limit }} check-out time, so this is recorded as a late check-out. The room is freed all the same.">{{ $lateSt->name }}</span><span class="sm muted">Change it only to back-date.</span></div>
                 <div class="dx-lab dx-cap2">What happens when you confirm</div>
-                <ul class="dx-will" data-dx-will>
+                <ul class="dx-will" data-dx-will data-live-skip>
                     @php $nt = $leaveFig['days']; @endphp
                     <li><i class="bi bi-moon-stars"></i><div>Charged as <b>{{ $plural($nt, 'night') }}</b> ({{ $stay->arrival_date->format('d/m') }} → {{ today()->format('d/m') }}). The check-out day is not charged{{ $now0['days'] !== $nt ? ', so the room line moves from ' . $plural($now0['days'], 'day') . ' to ' . $plural($nt, 'night') : '' }}.</div><span class="fig">{{ $now0['room'] != $leaveFig['room'] ? $cur($now0['room']) . ' → ' : '' }}{{ $cur($leaveFig['room']) }}</span></li>
                     @if($lateToday)<li class="warn"><i class="bi bi-alarm-fill"></i><div>Recorded as a <b>late check-out</b>: it is {{ $hotelNow }}, after the {{ $limit }} check-out time. Nothing extra is charged.</div></li>@endif

@@ -1144,6 +1144,7 @@ class DoorCardsTest extends TestCase
                 $this->stay($room, ['guest_name' => 'Guest ' . $i]);
                 $this->card(5000 + $i, 'd' . $i, '2026-12-20 12:30:00');
             }
+            \App\Services\Sheet\ChangeFeed::flush();   // the live-updates log of these set-up writes is written now, not inside the page being counted
         };
         $make(1, 3);
         $count();           // the first page of a process reads its settings; only the warm page is compared
@@ -1816,6 +1817,7 @@ class DoorCardsTest extends TestCase
                 $this->stay($room, ['guest_name' => 'Guest ' . $i]);
                 $this->card(5000 + $i, 'd' . $i, '2026-12-20 12:30:00');
             }
+            \App\Services\Sheet\ChangeFeed::flush();   // the live-updates log of these set-up writes is written now, not inside the page being counted
         };
         $make(1, 3);
         $count();           // the first call of a process reads its settings; only the warm call is compared

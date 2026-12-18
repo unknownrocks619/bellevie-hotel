@@ -29,6 +29,7 @@ class HistoryRecorder
         \App\Models\InvMovement::class, // the stock entry is recorded instead
         \App\Models\Sheet\DayCloseLine::class,     // the close is recorded instead
         \App\Models\Sheet\DayCloseRevision::class,  // the close page keeps its own revision list
+        \App\Models\Sheet\Change::class,           // the live-updates change log is plumbing, not history
         \App\Models\InvBalance::class,
         \App\Models\UserDevice::class, // device requests / decisions are logged explicitly (UsernameLogin::log)
     ];

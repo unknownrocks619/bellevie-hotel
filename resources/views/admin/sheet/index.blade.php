@@ -53,12 +53,14 @@
     $tone = ['overdue' => 'bad', 'noshow' => 'bad', 'departing' => 'warn', 'checkin' => 'soon', 'expected' => 'soon'];
 @endphp
 
-<div class="cs sx {{ $ui['density'] === 'compact' ? 'sx-compact' : '' }} " id="sxPage" data-date="{{ $day->toDateString() }}" data-sync-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken() }}" data-clock-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::clockToken() }}">
+@fragment('sx')
+<div class="cs sx {{ $ui['density'] === 'compact' ? 'sx-compact' : '' }} " id="sxPage" data-live-me="{{ (int) auth()->id() }}" data-live-version="{{ $liveVersion }}" data-live-poll="{{ config('sheet.live.poll_seconds') }}" data-live-jitter="{{ config('sheet.live.jitter_ms') }}" data-live-on="{{ \App\Services\Sheet\ChangeFeed::enabled() ? 1 : 0 }}" data-date="{{ $day->toDateString() }}" data-sync-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken() }}" data-clock-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::clockToken() }}">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
         <div id="sxTitle">
             <h1 class="cs-title"><i class="bi bi-grid-3x3-gap" style="color:var(--gold)"></i>Daily Sheet
                 @if($isToday)<span class="cs-pill green">Today</span>@else<span class="cs-pill amber"><i class="bi bi-clock-history"></i>Looking back</span>@endif
                 @include('admin.sheet._sync-icon')
+                @if(\App\Services\Sheet\ChangeFeed::enabled())<span id="sxLive" class="lv-pill live" role="status" tabindex="0" aria-live="polite"><i class="lv-dot"></i><span>Live</span></span>@endif
             </h1>
             <div class="cs-sub mt-1">{{ $hotel }} · {{ $day->format('l, d F Y') }}@if($syncInfo['on'] && $syncInfo['editor'] !== '' && $syncInfo['edited_at'] !== '') @php $edAt = \Illuminate\Support\Carbon::parse($syncInfo['edited_at']); @endphp · <span title="Who Google says last edited the Google Sheet. The name is the last editor at that moment, not necessarily who changed a given row."><i class="bi bi-person-check"></i> Google Sheet last edited by <b>{{ $syncInfo['editor'] }}</b>, {{ $edAt->isToday() ? $edAt->format('H:i') : $edAt->format('d/m H:i') }}</span>@endif</div>
         </div>
@@ -315,6 +317,7 @@
     </div>
     @endif
 </div>
+@endfragment
 
 {{-- Side panel --}}
 <div class="offcanvas offcanvas-end cs-modal" tabindex="-1" id="csPanel" style="width:min(780px,100vw);" aria-labelledby="csPanelTitle">
@@ -327,6 +330,8 @@
 @include('admin.sheet._panel-invoices-js')
 @include('admin.sheet._panel-js')
 @include('admin.sheet._inplace-js')
+@include('admin.sheet._live-js')
+@include('admin.sheet._live-drawer-js')
 @if($canCreate)
 @if($checkinRoom && $isToday && !$checkinRoom->isBlocked())<button type="button" hidden id="sxAutoCheckin" data-new-stay data-room="{{ $checkinRoom->id }}" data-number="{{ $checkinRoom->number }}" data-rate="{{ $checkinRoom->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $checkinRoom) }}"></button>@endif
 
@@ -615,16 +620,21 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
     var panelEl = $('#csPanel'), body = $('#csPanelBody'), panel = new bootstrap.Offcanvas(panelEl), curStay = null;
+    // What the panel was last built from (the html the server sent) and how many times its content was replaced: the live merge (_live-drawer-js)
+    // compares the panel's next html with the html the panel came from, so it only touches what a colleague changed.
+    var builtFrom = null, renderSeq = 0;
+    function built(h) { builtFrom = h; renderSeq++; }
     var LOADING = '<div class="cs-empty"><div class="ic"><i class="bi bi-hourglass-split"></i></div>Loading…</div>';
     function stayUrl(id) { return urlTpl.replace(/\/0$/, '/' + id) + '?date=' + dateParam() + '&back=' + encodeURIComponent(location.pathname + location.search); }
     function stayGet(id) { return fetch(stayUrl(id), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', cache: 'no-store' }); }
     function openStay(id, focus) {
         curStay = String(id);
+        built(null);
         body.innerHTML = LOADING;
         panel.show();
         stayGet(id).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (h) {
             if (curStay !== String(id)) return;
-            body.innerHTML = h;
+            body.innerHTML = h; built(h);
             var f = focus && $('[data-focus="' + focus + '"]', body);
             if (f) { if (window.csxTab) window.csxTab(f); f.scrollIntoView({ block: 'center' }); var i = $('input:not([type=hidden]),select', f); if (i) i.focus(); }
         }).catch(function () { body.innerHTML = '<div class="cs-empty"><div class="ic"><i class="bi bi-wifi-off"></i></div><h3>Could not load this guest</h3><button class="cs-btn" onclick="location.reload()">Reload the page</button></div>'; });
@@ -640,14 +650,16 @@ document.addEventListener('DOMContentLoaded', function () {
             return r.text();
         }).then(function (h) {
             if (h == null || curStay !== id) return;
-            body.innerHTML = h;
+            body.innerHTML = h; built(h);
             $$('details', body).forEach(function (d, i) { if (keep.open[i] != null) d.open = keep.open[i]; });
             if (keep.tab && window.csxTab) window.csxTab(keep.tab);
             body.scrollTop = keep.top;
         }).catch(function () { if (window.appToast) appToast('It was saved, but the panel could not be refreshed. Close it and open it again.', 'error'); });
     }
     panelEl.addEventListener('hidden.bs.offcanvas', function () { curStay = null; });
-    window.csxPanel = { id: function () { return curStay; }, open: openStay, refresh: refreshStay, close: function () { panel.hide(); } };
+    window.csxPanel = { id: function () { return curStay; }, open: openStay, refresh: refreshStay, close: function () { panel.hide(); },
+        // for _live-drawer-js (refreshLive): the panel's pieces and what it was built from
+        live: { el: panelEl, body: body, get: stayGet, html: function () { return builtFrom; }, built: built, seq: function () { return renderSeq; } } };
     document.addEventListener('click', function (e) {
         var b = e.target.closest('[data-open-stay]'); if (b) { e.preventDefault(); openStay(b.dataset.openStay); return; }
         var cell = e.target.closest('[data-cell-room]');
@@ -731,6 +743,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             main.replaceChildren.apply(main, Array.prototype.slice.call(nm.childNodes));
             ['#sxTitle', '#sxDateNav', '#sxNewStayBtn'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o) o.innerHTML = n.innerHTML; });
+            if (window.sxLive && sxLive.on) sxLive.paint();
             var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.date = np.dataset.date; pageEl.dataset.syncToken = np.dataset.syncToken || ''; pageEl.dataset.clockToken = np.dataset.clockToken || ''; }
             var nsv = doc.querySelector('#sxSaveView .modal-dialog'), osv = $('#sxSaveView .modal-dialog'); if (nsv && osv) osv.innerHTML = nsv.innerHTML;
             document.title = doc.title || document.title;
@@ -871,16 +884,22 @@ document.addEventListener('DOMContentLoaded', function () {
     // ---- quiet refresh: when the Google Sheet sync changed something, fetch the sheet in the background and patch only what differs
     // (rows, floor totals, KPI figures, map cells). No loader, no reload; the open guest panel, dialogs, menus and typing are never disturbed.
     (function () {
-        var pulseUrl = @json(route('admin.sheet.pulse')), working = false, timer = null;
-        var AJAX = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' };
-        function norm(h) { return h.replace(/ flash(?=[" ])/g, '').replace(/ aria-expanded="(true|false)"/g, ''); }
+        var pulseUrl = @json(route('admin.sheet.pulse')), working = false, timer = null, dead = false;
+        // live updates between staff (_live-js.blade.php): null when switched off, then the page behaves as it did before
+        var LV = window.sxLive && window.sxLive.on ? window.sxLive : null, liveDirty = false, liveChanges = [], liveTimer = null, liveBusy = false;
+        var AJAX = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html', 'X-Live-Refresh': '1' };   // the last one: only the sheet itself, not the dialogs around it
+        // the Door cards chip (filled by fillKeys, never by the server) is not a difference between two renders of a row
+        function norm(h) { return h.replace(/ flash(?=[" ])/g, '').replace(/ aria-expanded="(true|false)"/g, '').replace(/(<div data-key-stay=)("\d+")(?: data-key-done="1")?>[\s\S]*?<\/div>/g, '$1$2></div>'); }   // (written so the page does not contain the chip's own opening tag when Door cards are off)
         function same(a, b) { return norm(a.outerHTML) === norm(b.outerHTML); }
         function imp(n) { return document.importNode(n, true); }
         function arr(l) { return Array.prototype.slice.call(l); }
         function sig(e) { return e.tagName + '#' + e.id + (e.id ? '' : '.' + e.className); }
+        // not now: a status menu is open, or the sheet itself is loading. With live updates an open guest panel or dialog no longer holds the rows back
+        // (they are outside the table, and updating the sheet behind them is the point); without them the page waits as before.
         function userBusy() {
-            return document.body.classList.contains('modal-open') || $('.offcanvas.show') || menuEl || inflight || $('.sx-sync.spin') || $('.sx-busy');
+            return (!LV && (document.body.classList.contains('modal-open') || $('.offcanvas.show'))) || menuEl || inflight || $('.sx-sync.spin') || $('.sx-busy');
         }
+        function titleSig(el) { var c = el.cloneNode(true), p = c.querySelector('#sxLive'); if (p) p.remove(); return c.innerHTML; }
         function glow(el) {
             el.classList.add('flash');
             setTimeout(function () { el.classList.remove('flash'); }, 1800);
@@ -946,9 +965,11 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }
         // force: our own save from the guest panel; the rows behind it are brought up to date now, with the panel still open and no toast
-        function refresh(force, byClock) {
+        function refresh(force, byClock, changes) {
+            if (force !== true && userBusy()) return Promise.resolve(false);   // not now (a status menu is open): do not download the whole sheet only to throw it away
             return fetch(location.href, { headers: AJAX, credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
-                if (!r.ok || (r.redirected && !/\/admin\/sheet/.test(r.url))) throw 0;
+                if (r.status === 401 || r.status === 403 || r.status === 419 || (r.redirected && !/\/admin\/sheet/.test(r.url))) throw 'auth';
+                if (!r.ok) throw 0;
                 return r.text();
             }).then(function (h) {
                 var doc = new DOMParser().parseFromString(h, 'text/html'), nm = doc.querySelector('#sxMain');
@@ -956,33 +977,67 @@ document.addEventListener('DOMContentLoaded', function () {
                 var stats = { rows: 0, full: false };
                 patchMain(nm, stats);
                 var nt = doc.querySelector('#sxTitle'), ot = $('#sxTitle');
-                if (nt && ot && ot.innerHTML !== nt.innerHTML) ot.innerHTML = nt.innerHTML;
+                if (nt && ot && titleSig(ot) !== titleSig(nt)) { ot.innerHTML = nt.innerHTML; if (LV) LV.paint(); }
                 var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.syncToken = np.dataset.syncToken || ''; pageEl.dataset.clockToken = np.dataset.clockToken || ''; }
                 if (window.sxApplyFloors) window.sxApplyFloors();
-                if (force !== true && (stats.rows || stats.full) && window.appToast) {
+                fillKeys();   // rows that were replaced have an empty Door cards chip again
+                if (force !== true && byClock === 'live') { if (LV) LV.announce(changes); }   // "Room 216 updated by Rita"
+                else if (force !== true && (stats.rows || stats.full) && window.appToast) {
                     var what = byClock ? 'Past check-out time: ' : 'Updated from the Google Sheet: ';   // the clock moved the rows (guests due out today now show CONTINUE), not a sync
                     appToast(stats.rows ? what + stats.rows + (stats.rows === 1 ? ' room' : ' rooms') : (byClock ? 'Updated' : 'Updated from the Google Sheet'), 'success');
                 }
                 return true;
             });
         }
+        // what the poll said changed: refetch the sheet after a short random wait (so 30 open sheets do not all ask in the same instant) and patch it;
+        // if the sheet is busy right now (a status menu is open) the next poll tries again
+        function liveRefresh(changes) {
+            liveDirty = true; liveChanges = liveChanges.concat(changes || []);
+            if (liveTimer || liveBusy) return;
+            liveTimer = setTimeout(liveRun, Math.random() * (LV.jitter || 0));
+        }
+        function liveRun() {
+            liveTimer = null;
+            if (liveBusy || !liveDirty) return;
+            liveBusy = true;
+            var batch = liveChanges; liveChanges = []; liveDirty = false;
+            var again = function () { liveDirty = true; liveChanges = batch.concat(liveChanges); };
+            refresh(false, 'live', batch).then(function (ok) { if (!ok) again(); }, function (e) { again(); LV.onError(e === 'auth' ? 'auth' : 'network'); }).then(function () { liveBusy = false; });
+        }
+        function schedule() { if (dead) return; clearTimeout(timer); timer = setTimeout(tick, LV ? LV.nextDelay() : 5000); }
         function tick() {
-            if (document.hidden || working || userBusy()) return;
+            if (working) return;
+            if (document.hidden || (!LV && userBusy())) { schedule(); return; }
+            if (LV && liveDirty && !liveTimer && !liveBusy) liveRefresh([]);   // an earlier refresh had to wait
             working = true;
-            fetch(pulseUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
-                if (!r.ok || r.redirected) throw 0;
+            fetch(pulseUrl + (LV ? LV.query() : ''), { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+                if (r.status === 401 || r.status === 403 || r.status === 419 || r.redirected) throw 'auth';   // signed out (the login page answered instead)
+                if (!r.ok) throw 0;
                 return r.json();
             }).then(function (j) {
                 var ic = $('.sx-sync');
                 if (ic && j.tip) { ic.title = j.tip; if (ic.tagName === 'SPAN') ic.setAttribute('aria-label', j.tip); ic.classList.toggle('bad', !!j.bad); }
+                // signed in again (the page was left open): the new form token for every save, or a reload if it is somebody else now
+                if (j.csrf && j.csrf !== $('meta[name=csrf-token]').content) { csrf = j.csrf; $('meta[name=csrf-token]').content = j.csrf; $$('input[name=_token]').forEach(function (i) { i.value = j.csrf; }); }
+                if (j.me && pageEl.dataset.liveMe && String(j.me) !== pageEl.dataset.liveMe) { location.reload(); return; }
+                var liveWill = false;   // a live refresh is on its way: it fetches the same page and reads the sync and clock tokens from it, so they need no fetch of their own
+                if (LV) {
+                    var live = LV.onPulse(j);
+                    liveWill = live.refresh;
+                    if (live.refresh && window.csxPanel && csxPanel.refreshLive) csxPanel.refreshLive(live.changes);   // the open guest panel, if it is one of these rooms (every room after a reset)
+                    if (live.refresh) liveRefresh(live.changes);
+                }
                 // the hotel clock passed the check-out time + grace: guests due out today who are still here now show CONTINUE (works with no Google Sheet connected)
-                if (j.clock && pageEl.dataset.clockToken && j.clock !== pageEl.dataset.clockToken) return refresh(false, true);
+                if (j.clock && pageEl.dataset.clockToken && j.clock !== pageEl.dataset.clockToken && !liveWill) return refresh(false, true);
                 if (!j.on) return;
                 if (!pageEl.dataset.syncToken) { pageEl.dataset.syncToken = j.token; return; }
-                if (j.token !== pageEl.dataset.syncToken) return refresh();
-            }).catch(function () { clearInterval(timer); }).then(function () { working = false; });   // signed out or offline: stop asking
+                if (j.token !== pageEl.dataset.syncToken && !liveWill) return refresh();
+            }).catch(function (e) {
+                if (LV) LV.onError(e === 'auth' ? 'auth' : 'network');   // back off, say Reconnecting / Signed out, keep trying
+                else dead = true;                                       // as before live updates: stop asking
+            }).then(function () { working = false; schedule(); });
         }
-        timer = setInterval(tick, 5000);
+        schedule();
         document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
         window.sxQuietRefresh = refresh;   // for tests
     })();

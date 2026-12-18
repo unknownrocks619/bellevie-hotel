@@ -28,12 +28,13 @@ class StayHistory
     ];
 
     /**
-     * @return Collection<int, array{at: \Illuminate\Support\Carbon, source: string, label: string, tone: string, text: string, details: array<int, string>, by: string}>
+     * @return Collection<int, array{key: string, at: \Illuminate\Support\Carbon, source: string, label: string, tone: string, text: string, details: array<int, string>, by: string}>
      */
     public function for(Stay $stay, int $limit = 60): Collection
     {
         $app = ActivityLog::where('subject_type', Stay::class)->where('subject_id', $stay->id)->orderByDesc('id')->limit($limit)->get()
             ->map(fn (ActivityLog $l) => [
+                'key'     => 'app-' . $l->id,   // never changes, however many newer events arrive: the open drawer matches its rows by it (see _live-drawer-js)
                 'at'      => $l->created_at,
                 'source'  => 'app',
                 'label'   => self::EVENTS[$l->event][0] ?? ActivityLog::ACTIONS[$l->action]['label'] ?? Str::headline((string) $l->action),
@@ -45,6 +46,7 @@ class StayHistory
 
         $sheet = SyncChange::where('stay_id', $stay->id)->orderByDesc('id')->limit($limit)->get()
             ->map(fn (SyncChange $c) => [
+                'key'     => 'sheet-' . $c->id,
                 'at'      => $c->occurred_at,
                 'source'  => 'sheet',
                 'label'   => $c->label(),

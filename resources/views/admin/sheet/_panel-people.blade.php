@@ -11,11 +11,11 @@
     <div class="dx-h"><div class="t"><i class="bi bi-people"></i>Guests in this room <span class="c">{{ $stay->pax }}</span></div></div>
 
     <div class="dx-list">
-        <div class="dx-person"><span class="dx-av">{{ $initial($stay->displayName()) }}</span><div class="who"><b>{{ $stay->displayName() }}</b> <span class="dx-kind navy" style="margin-left:6px;">Main guest</span>
+        <div class="dx-person" data-key="person-lead"><span class="dx-av">{{ $initial($stay->displayName()) }}</span><div class="who"><b>{{ $stay->displayName() }}</b> <span class="dx-kind navy" style="margin-left:6px;">Main guest</span>
             @if($c = $contacts($stay->guest_email, $stay->guest_phone))<div class="cs-small cs-muted">{{ $c }}</div>@endif</div></div>
 
         @foreach($stay->people as $p)
-            <div class="dx-person">
+            <div class="dx-person" data-key="person-{{ $p->id }}">
                 <span class="dx-av">{{ $initial($p->displayName()) }}</span>
                 <div class="who"><b>{{ $p->displayName() }}</b>@if($c = $contacts($p->email, $p->phone))<div class="cs-small cs-muted">{{ $c }}</div>@endif</div>
                 @if($canEdit)

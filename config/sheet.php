@@ -12,4 +12,14 @@ return [
      * copy of the database never reads from or writes to the client's real sheet. SHEET_SYNC_ENABLED=true turns it on locally.
      */
     'enabled' => filter_var(env('SHEET_SYNC_ENABLED', env('APP_ENV', 'production') !== 'local'), FILTER_VALIDATE_BOOLEAN),
+
+    /*
+     * Live updates between staff: every open Daily Sheet asks the server every few seconds whether anything changed (plain HTTP, no
+     * websockets, no queue worker) and refreshes itself, and the open guest panel, when it did. SHEET_LIVE_ENABLED=false turns it all off.
+     */
+    'live' => [
+        'enabled'      => filter_var(env('SHEET_LIVE_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'poll_seconds' => max(1, (int) env('SHEET_LIVE_POLL_SECONDS', 3)),
+        'jitter_ms'    => 1500,   // each tab waits a random 0..this before refetching, so 30 open sheets do not all ask at the same instant
+    ],
 ];

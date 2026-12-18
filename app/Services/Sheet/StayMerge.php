@@ -324,6 +324,7 @@ class StayMerge
                 app(HistoryRecorder::class)->describeAs($text);
                 app(HistoryRecorder::class)->subjectAs($survivor);   // the record that remains: it shows in that guest's history (the other one is gone)
 
+                ChangeFeed::merged($ending, $survivor);   // other people's open panels on the ending record are told where the guest went
                 $ending->delete();
 
                 return ['move' => $move, 'text' => $text, 'kept' => $survivor];

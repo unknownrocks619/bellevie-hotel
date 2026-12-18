@@ -10,6 +10,7 @@ use App\Models\Sheet\Payment;
 use App\Models\Sheet\Stay;
 use App\Models\Sheet\Tag;
 use App\Models\UserPreference;
+use App\Services\Sheet\ChangeFeed;
 use App\Services\Sheet\SheetService;
 use App\Services\Sheet\StayMerge;
 use App\Services\Sheet\StayService;
@@ -35,6 +36,8 @@ class SheetController extends Controller
 
     public function index(Request $request, SheetService $sheet)
     {
+        $liveVersion = ChangeFeed::version();   // read before anything is drawn: a change that lands while this page is built is then reported by the next poll
+        $light = $request->hasHeader('X-Live-Refresh');   // an open sheet refreshing itself: it only needs the page, not the dialogs and their data
         $user = $request->user();
 
         // A saved view keeps its own filters and sorting; "Everything" (no view) keeps its own, remembered by the middleware.
@@ -90,7 +93,8 @@ class SheetController extends Controller
         }
         $this->rememberLast($user, $viewId);
 
-        return view('admin.sheet.index', [
+        $view = view('admin.sheet.index', [
+            'liveVersion' => $liveVersion,
             'day'         => $day,
             'isToday'     => $isToday,
             'checkinRoom' => $request->query('checkin') ? \App\Models\Sheet\Room::find((int) $request->query('checkin')) : null,   // opened from a room's history page
@@ -123,11 +127,13 @@ class SheetController extends Controller
             'companies'   => Company::active()->orderBy('name')->get(['id', 'name']),
             'tags'        => Tag::orderBy('name')->get(['id', 'name']),
             'floorsList'  => $selected->flatMap(fn ($b) => $b->floors->map(fn ($f) => ['id' => $f->id, 'label' => ($selected->count() > 1 ? $b->tabLabel() . ' · ' : '') . $f->heading()]))->values(),
-            'lastRates'   => Stay::whereNotNull('company_id')->orderByDesc('id')->get(['company_id', 'rate'])->unique('company_id')->pluck('rate', 'company_id'),
+            'lastRates'   => $light ? collect() : Stay::whereNotNull('company_id')->orderByDesc('id')->get(['company_id', 'rate'])->unique('company_id')->pluck('rate', 'company_id'),   // only the New check-in dialog uses it
             'methods'     => Payment::methods(),
             'currency'    => Setting::get('currency_symbol', '$'),
             'perBuilding' => $buildings->mapWithKeys(fn ($b) => [$b->id => $stays->filter(fn (Stay $s) => $b->floors->flatMap->rooms->pluck('id')->contains($s->room_id) && $s->status === 'in_house')->count()]),
         ]);
+
+        return $light ? response($view->fragment('sx'))->header('Cache-Control', 'no-store') : $view;   // the light render: just the part the open sheet patches
     }
 
     /**
@@ -333,7 +339,16 @@ class SheetController extends Controller
         $info = self::syncInfo();
         [$tip, $bad] = self::syncTip($info, $request->user()->canRoute('admin.sheet.sync'));
 
-        return response()->json(['token' => self::pulseToken(), 'clock' => self::clockToken(), 'tip' => $tip, 'bad' => $bad, 'on' => $info['on']])->header('Cache-Control', 'no-store');
+        // Live updates between staff: what other people changed since the version this page holds (see ChangeFeed). No version = ask for a reset.
+        $since = $request->query('since');
+        $client = (string) $request->query('client', '');
+        $live = ChangeFeed::enabled()
+            ? ChangeFeed::since(is_string($since) && ctype_digit($since) ? (int) $since : -1, preg_match('/^[A-Za-z0-9_-]{6,40}$/', $client) ? $client : null)
+            : null;
+
+        // `csrf` and `me`: a sheet left open across a sign-out / sign-in must not go on with the old form token (every save would fail), nor with
+        // the previous person's buttons: the page takes the new token, and reloads itself if somebody else signed in.
+        return response()->json(['token' => self::pulseToken(), 'clock' => self::clockToken(), 'tip' => $tip, 'bad' => $bad, 'on' => $info['on'], 'live' => $live, 'csrf' => csrf_token(), 'me' => (int) $request->user()->id])->header('Cache-Control', 'no-store');
     }
 
     /**

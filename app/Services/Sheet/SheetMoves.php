@@ -242,6 +242,7 @@ class SheetMoves
         StayMove::where('stay_id', $from->id)->update(['stay_id' => $into->id]);
         SyncWarning::where('stay_id', $from->id)->delete();
         PushItem::where('stay_id', $from->id)->delete();
+        ChangeFeed::merged($from, $into, $from->room_id);   // the guest is about to be moved into the room of the record that ends
         $from->delete();
     }
 

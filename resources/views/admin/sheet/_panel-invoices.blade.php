@@ -27,7 +27,7 @@
             $got = $billing['paid'][$inv->id] ?? 0.0;
             [$tone, $label] = $got >= $amount - 0.004 ? ['green', 'Paid'] : ($got > 0.004 ? ['amber', 'Part paid'] : ['red', 'Unpaid']);
         @endphp
-        <div class="dx-row">
+        <div class="dx-row" data-key="invoice-{{ $inv->id }}">
             <span class="dx-kind navy">{{ $inv->number }}</span>
             <span class="d">{{ $inv->issue_date->format('d/m') }}</span>
             <span class="t"><span class="dx-kind {{ $tone }}">{{ $label }}</span>@if($got > 0.004 && $got < $amount - 0.004) <span class="cs-small cs-muted">{{ $cur($got) }} paid</span>@endif @if($inv->type === 'collated') <span class="cs-small cs-muted">on {{ $inv->company->name ?? 'the company' }}'s invoice</span>@endif</span>
@@ -88,7 +88,7 @@
                 @if($hasCharges)
                 <div class="cp-f c12 cp-item">
                     @foreach($u['charges'] as $c)
-                        <label class="cp-tick"><input type="checkbox" class="form-check-input" name="charge_ids[]" value="{{ $c['id'] }}" checked data-amount="{{ $c['amount'] }}">
+                        <label class="cp-tick" data-key="inv-charge-{{ $c['id'] }}"><input type="checkbox" class="form-check-input" name="charge_ids[]" value="{{ $c['id'] }}" checked data-amount="{{ $c['amount'] }}">
                             <span>{{ \App\Models\Sheet\Stay::KINDS[$c['kind']]['label'] }} <span class="cs-muted">{{ $c['date']->format('d/m') }}{{ $c['description'] ? ' · ' . $c['description'] : '' }}{{ $c['partial'] ? ' · added since the last invoice' : '' }}</span></span>
                             <b>{{ $cur($c['amount']) }}</b></label>
                     @endforeach

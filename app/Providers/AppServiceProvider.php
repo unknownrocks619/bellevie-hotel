@@ -41,6 +41,10 @@ class AppServiceProvider extends ServiceProvider
             });
         }
 
+        // Daily Sheet → every change leaves one line in the change log the open sheets poll (live updates between staff, no websockets).
+        // Registered BEFORE PushQueue on purpose: a listener that returns false stops the ones after it (PushQueue's charge listeners do), and this one must always run.
+        \App\Services\Sheet\ChangeFeed::register();
+
         // Client Sheet → changes to a guest go to the outbox for the Google Sheet push (a single cheap insert; the push itself runs in the scheduler).
         \App\Services\Sheet\PushQueue::register();
 
