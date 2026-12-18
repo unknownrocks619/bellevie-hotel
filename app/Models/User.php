@@ -2,6 +2,7 @@
 namespace App\Models;
 
 use App\Support\Permissions;
+use App\Support\SettingsSections;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -87,14 +88,31 @@ class User extends Authenticatable
         return $this->role === 'super_admin';
     }
 
-    /** e.g. hasPermission('rooms', 'edit') or hasPermission('rooms.edit') */
+    /**
+     * e.g. hasPermission('rooms', 'edit') or hasPermission('rooms.edit').
+     * For the rows of the Settings tree it also needs the rows above (see Permissions::requirements): Lead status → Edit counts only
+     * with Statuses → Edit, its own View and Settings → View.
+     */
     public function hasPermission(string $module, ?string $action = null): bool
     {
         if ($this->isSuperAdmin()) {
             return true;
         }
-        $key = $action ? "$module.$action" : $module;
-        return in_array($key, $this->permissions ?? [], true);
+        if ($action === null && str_contains($module, '.')) {
+            [$module, $action] = explode('.', $module, 2);
+        }
+        $perms = $this->permissions ?? [];
+        if (!in_array($action ? "$module.$action" : $module, $perms, true)) {
+            return false;
+        }
+        if ($action) {
+            foreach (Permissions::requirements($module, $action) as [$m, $a]) {
+                if (!in_array("$m.$a", $perms, true)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**
@@ -171,7 +189,13 @@ class User extends Authenticatable
             return false;
         }
         $resolved = Permissions::forRoute($routeName);
-        return $resolved ? $this->hasPermission(...$resolved) : false;
+        if (!$resolved || !$this->hasPermission(...$resolved)) {
+            return false;
+        }
+        // Saving Settings, mail accounts and rate types also need the section they belong to (a View tick of Settings sections).
+        $section = Permissions::settingsSectionFor($routeName);
+
+        return $section === null || ($section === '*' ? SettingsSections::forms($this) !== [] : SettingsSections::can($this, $section));
     }
 
     public function getRoleLabelAttribute(): string

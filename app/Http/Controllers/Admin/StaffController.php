@@ -245,6 +245,13 @@ class StaffController extends Controller
                 $perms->push("$module.view");
             }
         }
+        // The Settings tree: a row needs the rows above it (Lead status → Edit needs Statuses → Edit and Settings → View), so add them.
+        foreach ($perms->all() as $p) {
+            [$module, $action] = explode('.', $p);
+            foreach (Permissions::requirements($module, $action) as [$m, $a]) {
+                $perms->push("$m.$a");
+            }
+        }
         $data['permissions'] = $data['role'] === 'super_admin' ? null : $perms->unique()->values()->all();
 
         unset($data['password']);

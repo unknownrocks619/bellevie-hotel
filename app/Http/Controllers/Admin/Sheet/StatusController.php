@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Sheet;
 use App\Http\Controllers\Controller;
 use App\Models\Sheet\Stay;
 use App\Models\Sheet\Status;
+use App\Support\SettingsSections;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -14,8 +15,9 @@ use Illuminate\Validation\ValidationException;
  * which room status a running stay shows by default, and custom room statuses staff can put on a stay. Rows are tinted by their colour.
  *
  * The screen moved from Client Sheet → Statuses to Settings → Statuses (the "Daily Sheet" cards, next to Lead status); it is the same
- * forms posting to the same routes, still under the Sheet Statuses permission. The old address redirects there. Errors go to the
- * "sheetStatuses" bag so the settings page can show them in its Statuses tab.
+ * forms posting to the same routes. The routes need Settings → Statuses (View to open, Edit to change); each card inside has its own
+ * permission row (Daily Sheet · Rooms status, Daily Sheet · Payment status: View / Create / Edit / Delete), checked here for the kind of
+ * status being touched. The old address redirects. Errors go to the "sheetStatuses" bag so the settings page can show them in its Statuses tab.
  */
 class StatusController extends Controller
 {
@@ -42,8 +44,15 @@ class StatusController extends Controller
         ];
     }
 
+    /** 403 unless this person has $action on the Rooms / Payment card of $kind. */
+    private function authorizeKind(string $kind, string $action): void
+    {
+        abort_unless(SettingsSections::card(auth()->user(), $kind, $action), 403, 'You do not have permission to ' . $action . ' ' . $kind . ' statuses.');
+    }
+
     public function store(Request $request)
     {
+        $this->authorizeKind($request->input('kind') === 'payment' ? 'payment' : 'room', 'create');   // "Add a room status" / "Add a payment status"
         $data = $request->validateWithBag('sheetStatuses', [
             'kind'    => ['nullable', Rule::in(['room', 'payment'])],
             'name'    => ['required', 'string', 'max:30'],
@@ -64,23 +73,31 @@ class StatusController extends Controller
 
     public function update(Request $request)
     {
+        // One form carries both cards; a kind this person cannot edit is left as it is, whatever is posted.
+        $kinds = array_values(array_filter(['room', 'payment'], fn (string $k) => SettingsSections::card($request->user(), $k, 'edit')));
+        abort_unless($kinds, 403, 'You do not have permission to edit the Daily Sheet statuses.');
+        $roomsToo = in_array('room', $kinds, true);
+
         $data = $request->validateWithBag('sheetStatuses', [
             'statuses'             => ['required', 'array'],
             'statuses.*.name'      => ['required', 'string', 'max:30'],
             'statuses.*.color'     => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'statuses.*.is_active' => ['nullable', 'boolean'],
             'statuses.*.trigger'   => ['nullable', Rule::in(array_keys(Status::TRIGGERS))],   // payment statuses only
-            'default'              => ['required', 'integer'],
+            'default'              => [$roomsToo ? 'required' : 'nullable', 'integer'],   // the room card's radio; not posted without it
         ]);
         $all = Status::cached()->keyBy('id');
-        $default = $all->get((int) $data['default']);
-        if (!$default || $default->kind !== 'room' || in_array($default->key, ['empty', 'block', 'latecheckout'], true)) {
-            throw ValidationException::withMessages(['default' => 'Choose which room status is the default.'])->errorBag('sheetStatuses');
+        $default = null;
+        if ($roomsToo) {
+            $default = $all->get((int) $data['default']);
+            if (!$default || $default->kind !== 'room' || in_array($default->key, ['empty', 'block', 'latecheckout'], true)) {
+                throw ValidationException::withMessages(['default' => 'Choose which room status is the default.'])->errorBag('sheetStatuses');
+            }
         }
 
         foreach ($data['statuses'] as $id => $d) {
             $st = $all->get((int) $id);
-            if (!$st) {
+            if (!$st || !in_array($st->kind, $kinds, true)) {
                 continue;
             }
             $this->assertUnique($st->kind, $d['name'], $st->id, $data['statuses']);
@@ -93,7 +110,7 @@ class StatusController extends Controller
             if ($st->kind === 'payment' && $st->key !== 'due' && array_key_exists('trigger', $d)) {
                 $st->trigger_key = $d['trigger'] ?: null;
             }
-            $st->is_default = $st->kind === 'room' && $st->id === $default->id && $st->is_active;
+            $st->is_default = $st->kind === 'room' && $st->id === $default->id && $st->is_active;   // only reached for a kind they may edit; room rows need $default
             $st->save();
         }
         Status::flush();
@@ -103,6 +120,7 @@ class StatusController extends Controller
 
     public function destroy(Status $status)
     {
+        $this->authorizeKind($status->kind, 'delete');
         if ($status->isSystem()) {
             return redirect()->to($this->home())->with('error', "“{$status->name}” is part of how the sheet works and can't be deleted. You can rename and recolour it.");
         }

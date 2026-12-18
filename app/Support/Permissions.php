@@ -128,8 +128,21 @@ class Permissions
             'financial_status' => ['label' => 'Set client financial status', 'hint' => 'On a company\'s account page: mark the client Up to date, Minor delay or Dispute / credit hold. Everyone who can open the page sees the status. Not given to anyone until ticked (the super admin always can).'],
         ],
         'settings' => [
-            'lead_statuses' => ['label' => 'Manage lead statuses', 'hint' => 'Settings → Statuses → Lead status: add, rename, recolour, reorder and delete the stages of a lead, and choose which step of its life moves a lead into a status by itself. Not given to anyone until ticked (the super admin always can). Needs "View" on Settings as well.'],
-            'rate_types' => ['label' => 'Manage rate types', 'hint' => 'Settings → Leads → Rate types: add, rename and delete the discounts a proposal is offered at (Public rate, Corporate rate −15%…) and say which organization types each one is suggested for. Not given to anyone until ticked (the super admin always can). Needs "View" on Settings as well.'],
+            'rate_types' => ['label' => 'Manage rate types', 'hint' => 'Settings → Leads & Analytics → Rate types: add, rename and delete the discounts a proposal is offered at (Public rate, Corporate rate −15%…) and say which organization types each one is suggested for. Not given to anyone until ticked (the super admin always can). Needs "View" on Settings and the Leads & Analytics section below as well.'],
+        ],
+        // One View tick per section of Settings (Statuses has its own rows below). Not given to anyone until ticked.
+        'settings_sections' => [
+            'general'    => ['label' => 'General',          'hint' => 'Hotel name, tagline, address, phone, email and map.'],
+            'appearance' => ['label' => 'Appearance',       'hint' => 'Logo, brand colour and the featured room price.'],
+            'social'     => ['label' => 'Social Media',     'hint' => 'Facebook, Instagram and X links.'],
+            'pricing'    => ['label' => 'Pricing',          'hint' => 'Currency, tax and VAT label, check-in and check-out times.'],
+            'payments'   => ['label' => 'Payments',         'hint' => 'The hotel\'s bank accounts and the Normalisée site.'],
+            'invoices'   => ['label' => 'Invoices',         'hint' => 'How invoice numbers are written and counted.'],
+            'bookings'   => ['label' => 'Bookings',         'hint' => 'The reasons offered when a booking is marked no-show.'],
+            'documents'  => ['label' => 'Documents',        'hint' => 'How long signing links last and the document categories.'],
+            'leads'      => ['label' => 'Leads & Analytics', 'hint' => 'Lead alert email, PAN, service charge, proforma bank details and terms, visitor analytics and the rate types card.'],
+            'email'      => ['label' => 'Email / SMTP',     'hint' => 'Mail accounts, the enquiry address and the copy sent to everyone.'],
+            'security'   => ['label' => 'Security',         'hint' => 'reCAPTCHA, two-factor sign-in and copy / screenshot protection.'],
         ],
         'inventory_stock' => [
             'see_costs' => ['label' => 'See costs', 'hint' => 'Average cost, stock value and cost % everywhere in Inventory, including exports.'],
@@ -187,7 +200,7 @@ class Permissions
             'sheet_companies' => ['label' => 'Company Statements',   'hint' => 'What each company owes, its statement, and settling it', 'actions' => ['view'], 'routes' => ['admin.sheet.companies.']],
             'sheet_setup'     => ['label' => 'Buildings & Rooms',    'hint' => 'Buildings, floors, rooms and room tags used by the Daily Sheet', 'actions' => self::CRUD, 'routes' => ['admin.sheet-setup.buildings.index', 'admin.sheet-setup.']],
             'sheet_audit'     => ['label' => 'Day Close',            'hint' => 'The night audit: each day is frozen and compared with the day before. Create = close a day by hand; Edit = note, re-take or reopen a day; Delete = delete a close', 'actions' => self::CRUD, 'routes' => ['admin.sheet-audit.']],
-            'sheet_statuses'  => ['label' => 'Sheet Statuses',       'hint' => 'Names and colours of the room and payment statuses (rows are tinted by them)', 'actions' => self::CRUD, 'routes' => ['admin.sheet-setup.statuses.']],
+            'sheet_statuses'  => ['label' => 'Sheet Statuses',       'hint' => 'The Daily Sheet\'s room and payment statuses are now managed under Settings → Statuses (see the rows under Settings). This row only decides who can read the History of changes made to them', 'actions' => [], 'routes' => []],
             'sheet_data'      => ['label' => 'Excel Data',           'hint' => 'Load the client\'s Excel workbook and follow their Google Sheet', 'history_hint' => 'also opens the Google Sheet history: what every sync changed or sent, and who changed it', 'actions' => ['view'], 'routes' => ['admin.sheet-setup.data.']],
         ],
         'Analytics' => [
@@ -226,7 +239,14 @@ class Permissions
             'page_builder'    => ['label' => 'Page Builder (Home & Contact)', 'actions' => ['view', 'edit'], 'routes' => ['admin.builder.editHome', 'admin.builder.saveHome', 'admin.builder.editContact', 'admin.builder.saveContact']],
             'email_templates' => ['label' => 'Email Templates', 'actions' => ['view', 'edit'], 'routes' => ['admin.email-templates.']],
             'email_design'    => ['label' => 'Email Design',    'hint' => 'Logo and footer of every email, with a preview of each email', 'actions' => ['view', 'edit'], 'routes' => ['admin.email-design.']],
-            'settings'        => ['label' => 'Settings',        'actions' => ['view', 'edit'], 'routes' => ['admin.settings.']],
+            'settings'        => ['label' => 'Settings',        'hint' => 'Opens the Settings page. What is on it comes from the rows below: one View tick per section, then Statuses with its cards. Edit saves the sections they can open', 'actions' => ['view', 'edit'], 'routes' => ['admin.settings.']],
+            // Settings tree. 'parent' = the row above it: a person needs that row's View (and, for a 'ceiling' child, its Edit to change anything);
+            // 'history_as' = the module its changes are filed under in History, so that stays where it was.
+            'settings_sections' => ['label' => 'Settings sections', 'hint' => 'Tick the sections of Settings this person can open (General, Appearance … Security). With none ticked, Settings opens on a page that says nothing is switched on for them. Statuses is the row below', 'actions' => [], 'routes' => [], 'no_history' => true, 'parent' => 'settings', 'level' => 1],
+            'settings_statuses' => ['label' => 'Statuses', 'hint' => 'The Statuses section of Settings. View opens it; Edit is needed for any change in the cards below (each card also needs its own tick). A card is only shown to someone who has its View', 'actions' => ['view', 'edit'], 'routes' => ['admin.sheet-setup.statuses.'], 'no_history' => true, 'parent' => 'settings', 'level' => 1, 'history_as' => 'sheet_statuses'],
+            'settings_lead_statuses' => ['label' => 'Lead status', 'hint' => 'The Lead status card: View shows it; Create adds a status; Edit renames, recolours and reorders, and sets which step of a lead\'s life moves it into a status; Delete removes a status and moves its leads', 'actions' => self::CRUD, 'routes' => ['admin.settings.lead-statuses.'], 'no_history' => true, 'parent' => 'settings_statuses', 'ceiling' => true, 'level' => 2, 'history_as' => 'settings'],
+            'settings_room_statuses' => ['label' => 'Daily Sheet · Rooms status', 'hint' => 'The Rooms status card: View shows it; Create is the "Add a room status" card; Edit renames, recolours and sets the default; Delete removes a custom room status', 'actions' => self::CRUD, 'routes' => [], 'no_history' => true, 'parent' => 'settings_statuses', 'ceiling' => true, 'level' => 2],
+            'settings_payment_statuses' => ['label' => 'Daily Sheet · Payment status', 'hint' => 'The Payment status card: View shows it; Create is the "Add a payment status" card; Edit renames, recolours and sets what each status does; Delete removes a custom payment status', 'actions' => self::CRUD, 'routes' => [], 'no_history' => true, 'parent' => 'settings_statuses', 'ceiling' => true, 'level' => 2],
             'companies'       => ['label' => 'Companies',       'hint' => 'Client companies bookings are billed to, and how they are invoiced', 'actions' => self::CRUD, 'routes' => ['admin.companies.']],
         ],
     ];
@@ -392,13 +412,10 @@ class Permissions
         'admin.invoices.booking-normalisee'=> 'normalisee',
         'admin.invoices.lead-normalisee'   => 'normalisee', // also needs leads.invoice_create (checked in the controller)
         'admin.companies.financial-status' => 'financial_status', // needs "Set client financial status"
-        // Settings → Statuses → Lead status: every action needs the "Manage lead statuses" extra of the Settings module
-        'admin.settings.lead-statuses.store'    => 'lead_statuses',
-        'admin.settings.lead-statuses.update'   => 'lead_statuses',
-        'admin.settings.lead-statuses.reorder'  => 'lead_statuses',
-        'admin.settings.lead-statuses.triggers' => 'lead_statuses',
-        'admin.settings.lead-statuses.destroy'  => 'lead_statuses',
-        // Settings → Leads → Rate types (the discounts a proposal is offered at): needs the "Manage rate types" extra of the Settings module
+        // (Settings → Statuses → Lead status needs no overrides: its routes belong to the settings_lead_statuses module, where store = Create,
+        //  update / reorder / triggers = Edit and destroy = Delete. The Daily Sheet status routes belong to settings_statuses; StatusController
+        //  then checks the Rooms / Payment card of the status it is asked to touch.)
+        // Settings → Leads & Analytics → Rate types (the discounts a proposal is offered at): needs the "Manage rate types" extra of the Settings module
         'admin.settings.rate-types.store'       => 'rate_types',
         'admin.settings.rate-types.update'      => 'rate_types',
         'admin.settings.rate-types.destroy'     => 'rate_types',
@@ -468,9 +485,72 @@ class Permissions
         'delete' => ['destroy', 'bulkDestroy'],
     ];
 
+    /**
+     * Settings routes that also need a section of Settings: route name or prefix => section key ('*' = any section that has a form).
+     * canRoute() checks it after the module permission, so menus, buttons and the route gate agree.
+     */
+    public const SETTINGS_ROUTE_SECTIONS = [
+        'admin.settings.update'         => '*',
+        'admin.settings.mail-accounts.' => 'email',
+        'admin.settings.rate-types.'    => 'leads',
+    ];
+
+    /** The section of Settings a route needs on top of its module permission, or null. */
+    public static function settingsSectionFor(string $route): ?string
+    {
+        foreach (self::SETTINGS_ROUTE_SECTIONS as $p => $section) {
+            if ($route === $p || (str_ends_with($p, '.') && str_starts_with($route, $p))) {
+                return $section;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * What a person must ALSO hold for "module.action" to count, as [module, action] pairs. Only modules with a 'parent' (the Settings
+     * tree) have any: the parent's View, or for a 'ceiling' child changing something (Create / Edit / Delete) the parent's Edit; and the
+     * row's own View for anything but View. Followed up the tree, so Lead status → Edit needs Statuses → Edit, Lead status → View and
+     * Settings → View.
+     *
+     * @return array<int, array{0: string, 1: string}>
+     */
+    public static function requirements(string $module, string $action): array
+    {
+        $def = self::modules()[$module] ?? null;
+        $parent = $def['parent'] ?? null;
+        if (!$parent) {
+            return [];
+        }
+        $direct = [];
+        if ($action !== 'view' && in_array('view', $def['actions'], true)) {
+            $direct[] = [$module, 'view'];
+        }
+        $direct[] = [$parent, ($def['ceiling'] ?? false) && $action !== 'view' ? 'edit' : 'view'];
+
+        $out = [];
+        foreach ($direct as [$m, $a]) {
+            $out["$m.$a"] = [$m, $a];
+            foreach (self::requirements($m, $a) as [$rm, $ra]) {
+                $out["$rm.$ra"] = [$rm, $ra];
+            }
+        }
+        return array_values($out);
+    }
+
+    /** The module a change is filed under in History (a few rows of the Settings tree keep the module they had before). */
+    public static function historyModule(string $module): string
+    {
+        return self::modules()[$module]['history_as'] ?? $module;
+    }
+
+    private static ?array $modulesCache = null;
+
     /** Flat list: module key => definition (+ group). */
     public static function modules(): array
     {
+        if (self::$modulesCache !== null) {
+            return self::$modulesCache;
+        }
         $out = [];
         foreach (self::MODULES as $group => $mods) {
             foreach ($mods as $key => $def) {
@@ -482,7 +562,7 @@ class Permissions
                 $out[$key] = $def + ['group' => $group];
             }
         }
-        return $out;
+        return self::$modulesCache = $out;
     }
 
     /**

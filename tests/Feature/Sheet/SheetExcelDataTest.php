@@ -347,14 +347,14 @@ class SheetExcelDataTest extends TestCase
 
     public function test_every_sheet_screen_has_view_create_edit_delete_in_the_permission_matrix(): void
     {
-        foreach (['sheet', 'sheet_setup', 'sheet_statuses'] as $module) {
+        foreach (['sheet', 'sheet_setup'] as $module) {   // (the statuses moved to Settings → Statuses: View / Edit there, then a card per kind)
             $this->assertSame(['view', 'create', 'edit', 'delete'], array_slice(Permissions::modules()[$module]['actions'], 0, 4));
         }
         $this->assertSame(['view'], array_slice(Permissions::modules()['sheet_companies']['actions'], 0, 1));
         foreach ([
             'admin.sheet-setup.buildings.store' => ['sheet_setup', 'create'], 'admin.sheet-setup.buildings.update' => ['sheet_setup', 'edit'], 'admin.sheet-setup.buildings.destroy' => ['sheet_setup', 'delete'],
             'admin.sheet-setup.floors.generate' => ['sheet_setup', 'create'], 'admin.sheet-setup.rooms.update' => ['sheet_setup', 'edit'], 'admin.sheet-setup.rooms.destroy' => ['sheet_setup', 'delete'],
-            'admin.sheet-setup.statuses.store' => ['sheet_statuses', 'create'], 'admin.sheet-setup.statuses.update' => ['sheet_statuses', 'edit'], 'admin.sheet-setup.statuses.destroy' => ['sheet_statuses', 'delete'],
+            'admin.sheet-setup.statuses.store' => ['settings_statuses', 'edit'], 'admin.sheet-setup.statuses.update' => ['settings_statuses', 'edit'], 'admin.sheet-setup.statuses.destroy' => ['settings_statuses', 'edit'],
             'admin.sheet.stays.store' => ['sheet', 'create'], 'admin.sheet.stays.update' => ['sheet', 'edit'], 'admin.sheet.stays.destroy' => ['sheet', 'delete'],
         ] as $route => $expected) {
             $this->assertSame($expected, Permissions::forRoute($route), $route);

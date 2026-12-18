@@ -281,6 +281,7 @@ class HistoryRecorder
         if ($resolved = Permissions::forRoute($route)) {
             // Extra permissions (invoice_create, proforma_delete, assign…) are filed as create / delete / edit.
             [$module, $action] = $resolved;
+            $module = Permissions::historyModule($module);   // the Lead status / Daily Sheet status rows of Settings keep their old History module
             if (!isset(ActivityLog::ACTIONS[$action])) {
                 $action = str_ends_with($action, '_create') ? 'create' : (str_ends_with($action, '_delete') ? 'delete' : 'edit');
             }

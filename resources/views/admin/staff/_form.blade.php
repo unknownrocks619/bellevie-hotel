@@ -16,6 +16,10 @@
     .pm-group-h button:hover { color:#0D1B2A; text-decoration:underline; }
     .pm-row { display:grid; grid-template-columns:minmax(180px, 1fr) auto; gap:.5rem 1rem; align-items:center; padding:.75rem 1.1rem; border-top:1px solid #f3f4f6; }
     .pm-row.off .pm-name { color:#9ca3af; }
+    /* Settings tree: a row under another needs the row above it (View, or Edit for the cards of Statuses) */
+    .pm-row.lvl-1 { padding-left:2.2rem; }
+    .pm-row.lvl-2 { padding-left:3.5rem; }
+    .pm-row.lvl-1 .pm-name::before, .pm-row.lvl-2 .pm-name::before { content:"\21B3\00a0"; color:#b8923a; font-weight:400; }
     .pm-name { font-weight:600; font-size:.9rem; color:#0D1B2A; }
     .pm-hint { font-size:.75rem; color:#6b7280; font-weight:400; }
     .pm-acts { display:flex; flex-wrap:wrap; gap:.35rem; justify-content:flex-end; align-items:center; }
@@ -160,7 +164,7 @@
                         <div class="pm-group-h"><h6>{{ $group }}</h6><button type="button" data-group-all>Select all in this group</button></div>
                         @foreach($mods as $key => $def)
                             @php $full = $__all[$key]; $std = array_values(array_intersect(array_keys(Permissions::ACTIONS), $full['actions'])); @endphp
-                            <div class="pm-row" data-module="{{ $key }}">
+                            <div class="pm-row {{ !empty($def['level']) ? 'lvl-' . $def['level'] : '' }}" data-module="{{ $key }}" @if(!empty($def['parent'])) data-parent="{{ $def['parent'] }}" @endif @if(!empty($def['ceiling'])) data-ceiling @endif>
                                 <div>
                                     <div class="pm-name">{{ $def['label'] }}</div>
                                     @if(!empty($def['hint']))<div class="pm-hint">{{ $def['hint'] }}</div>@endif
@@ -182,7 +186,7 @@
                                     <div class="pm-extras">
                                         @foreach($full['extras'] as $a => $x)
                                             <label class="pm-extra">
-                                                <input type="checkbox" class="form-check-input perm" name="permissions[]" value="{{ $key }}.{{ $a }}" data-action="{{ $a }}" data-extra @checked($granted->contains("$key.$a"))>
+                                                <input type="checkbox" class="form-check-input perm" name="permissions[]" value="{{ $key }}.{{ $a }}" data-action="{{ $a }}" data-extra @if($key === 'settings_sections') data-viewish @endif @checked($granted->contains("$key.$a"))>
                                                 <span><strong>{{ $x['label'] }}</strong><br><span class="pm-hint">{{ $x['hint'] }}</span></span>
                                             </label>
                                         @endforeach
@@ -247,6 +251,28 @@
     }
     const setRow = (r, on) => r.querySelectorAll('.perm').forEach(b => b.checked = on);
 
+    // The Settings tree (rows with data-parent): ticking something ticks what it needs above it; unticking takes away what no longer has support.
+    const rowOf = k => document.querySelector('.pm-row[data-module="' + k + '"]');
+    const own = (r, a) => r.querySelector('.perm[data-action="' + a + '"]');
+    function ensureAbove(row) {
+        const pk = row.dataset.parent; const parent = pk && rowOf(pk); if (!parent) return;
+        const ticked = [...row.querySelectorAll('.perm:checked')].filter(b => b.dataset.action !== 'history');
+        if (!ticked.length) return;
+        const changes = row.hasAttribute('data-ceiling') && ticked.some(b => b.dataset.action !== 'view');
+        const need = own(parent, changes ? 'edit' : 'view'), pview = own(parent, 'view');
+        if (need) need.checked = true;
+        if (pview) pview.checked = true;
+        ensureAbove(parent);
+    }
+    function enforce() {
+        rows.forEach(r => {
+            const p = r.dataset.parent && rowOf(r.dataset.parent); if (!p) return;
+            const pv = own(p, 'view'), pe = own(p, 'edit');
+            const noView = pv && !pv.checked, noEdit = r.hasAttribute('data-ceiling') && pe && !pe.checked;
+            r.querySelectorAll('.perm').forEach(b => { if (b.dataset.action !== 'history' && (noView || (noEdit && b.dataset.action !== 'view'))) b.checked = false; });
+        });
+    }
+
     document.addEventListener('change', e => {
         const t = e.target;
         if (t.classList.contains('perm')) {
@@ -254,20 +280,21 @@
             const view = row.querySelector('.perm[data-action=view]');
             if (t.checked && !['view', 'history'].includes(t.dataset.action) && view) view.checked = true;        // anything else includes View
             if (!t.checked && t.dataset.action === 'view') row.querySelectorAll('.perm:not([data-action=history])').forEach(b => b.checked = false); // no View = no access (History stays independent)
+            if (t.checked) ensureAbove(row); else enforce();
         }
-        if (t.classList.contains('row-toggle')) setRow(t.closest('.pm-row'), t.checked);
+        if (t.classList.contains('row-toggle')) { const r = t.closest('.pm-row'); setRow(r, t.checked); if (t.checked) ensureAbove(r); else enforce(); }
         if (t.name === 'role') roleChanged();
         sync();
     });
     document.querySelectorAll('[data-group-all]').forEach(b => b.addEventListener('click', () => {
         const rs = [...b.closest('[data-group]').querySelectorAll('.pm-row')];
         const on = !rs.every(r => [...r.querySelectorAll('.perm')].every(x => x.checked));
-        rs.forEach(r => setRow(r, on)); sync();
+        rs.forEach(r => setRow(r, on)); if (on) rs.forEach(ensureAbove); else enforce(); sync();
     }));
 
     document.querySelectorAll('[data-preset]').forEach(btn => btn.addEventListener('click', () => {
         const p = btn.dataset.preset;
-        perms().forEach(b => b.checked = p === 'all' || (p === 'view' && b.dataset.action === 'view'));
+        perms().forEach(b => b.checked = p === 'all' || (p === 'view' && (b.dataset.action === 'view' || b.hasAttribute('data-viewish'))));   // section ticks are views of Settings
         sync();
     }));
 

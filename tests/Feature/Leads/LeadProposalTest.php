@@ -534,10 +534,11 @@ class LeadProposalTest extends TestCase
     public function test_rate_types_are_managed_in_settings_by_those_with_the_extra(): void
     {
         $plain = $this->user('staff', ['settings.view', 'settings.edit']);
-        $granted = $this->user('staff', ['settings.view', 'settings.rate_types']);
+        $granted = $this->user('staff', ['settings.view', 'settings.rate_types', 'settings_sections.leads']);   // the card is in the Leads & Analytics section
 
         $this->actingAs($plain)->postJson(route('admin.settings.rate-types.store'), ['name' => 'Nope', 'discount_percent' => 5])->assertForbidden();
         $this->actingAs($plain)->get(route('admin.settings.index'))->assertOk()->assertDontSee('id="rateTypes"', false);
+        $this->actingAs($this->user('staff', ['settings.view', 'settings.rate_types']))->postJson(route('admin.settings.rate-types.store'), ['name' => 'Nope', 'discount_percent' => 5])->assertForbidden();   // without the section tick
         $this->actingAs($granted)->get(route('admin.settings.index'))->assertOk()->assertSee('id="rateTypes"', false)->assertSee('Corporate rate');
 
         $res = $this->actingAs($granted)->postJson(route('admin.settings.rate-types.store'), ['name' => 'Tour operator rate', 'discount_percent' => 12.5, 'suggested_for' => ['tour_operator', 'travel_agent']])->assertOk()->assertJsonPath('ok', true);

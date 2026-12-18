@@ -160,8 +160,11 @@
 
 @section('content')
     @php
-        // The Statuses tab: lead statuses ("Manage lead statuses") and the Daily Sheet's statuses (Sheet Statuses); shown to whoever has either.
-        $showStatuses = auth()->user()->canRoute('admin.settings.lead-statuses.update') || $sheetStatuses !== null;
+        // $sections = the sections this person may open (a View tick each; Statuses opens for whoever sees one of its cards), in menu order.
+        // The first one is open when the page loads, so someone who has only one lands straight on it.
+        $has = fn (string ...$keys) => (bool) array_intersect($keys, $sections);
+        $first = $sections[0] ?? null;
+        $formSections = array_values(array_diff($sections, ['statuses']));   // the sections saved by the Save button
     @endphp
     <div class="st">
         <div class="st-head">
@@ -169,33 +172,28 @@
             <p>Profile, pricing, payments, emails and security in one place. Every section is saved together with the Save button.</p>
         </div>
 
+        @if($sections)
         <div class="st-layout" id="stLayout">
             <nav class="st-nav" id="stNav" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
-                <div class="grp" role="presentation">Hotel</div>
-                <a href="#general" class="st-link active" id="general-tab" data-bs-toggle="pill" data-bs-target="#general" role="tab" aria-controls="general" aria-selected="true"><i class="bi bi-building"></i>General</a>
-                <a href="#appearance" class="st-link" id="appearance-tab" data-bs-toggle="pill" data-bs-target="#appearance" role="tab" aria-controls="appearance" aria-selected="false"><i class="bi bi-palette"></i>Appearance</a>
-                <a href="#social" class="st-link" id="social-tab" data-bs-toggle="pill" data-bs-target="#social" role="tab" aria-controls="social" aria-selected="false"><i class="bi bi-share"></i>Social Media</a>
-                <div class="grp" role="presentation">Money</div>
-                <a href="#pricing" class="st-link" id="pricing-tab" data-bs-toggle="pill" data-bs-target="#pricing" role="tab" aria-controls="pricing" aria-selected="false"><i class="bi bi-cash-coin"></i>Pricing</a>
-                <a href="#payments" class="st-link" id="payments-tab" data-bs-toggle="pill" data-bs-target="#payments" role="tab" aria-controls="payments" aria-selected="false"><i class="bi bi-credit-card"></i>Payments</a>
-                <a href="#invoices" class="st-link" id="invoices-tab" data-bs-toggle="pill" data-bs-target="#invoices" role="tab" aria-controls="invoices" aria-selected="false"><i class="bi bi-receipt"></i>Invoices</a>
-                <div class="grp" role="presentation">Operations</div>
-                <a href="#bookings" class="st-link" id="bookings-tab" data-bs-toggle="pill" data-bs-target="#bookings" role="tab" aria-controls="bookings" aria-selected="false"><i class="bi bi-calendar-x"></i>Bookings</a>
-                <a href="#documents" class="st-link" id="documents-tab" data-bs-toggle="pill" data-bs-target="#documents" role="tab" aria-controls="documents" aria-selected="false"><i class="bi bi-file-earmark-text"></i>Documents</a>
-                <a href="#leads" class="st-link" id="leads-tab" data-bs-toggle="pill" data-bs-target="#leads" role="tab" aria-controls="leads" aria-selected="false"><i class="bi bi-bar-chart-line"></i>Leads &amp; Analytics</a>
-                @if($showStatuses)<a href="#statuses" class="st-link" id="statuses-tab" data-bs-toggle="pill" data-bs-target="#statuses" role="tab" aria-controls="statuses" aria-selected="false"><i class="bi bi-palette"></i>Statuses</a>@endif
-                <div class="grp" role="presentation">System</div>
-                <a href="#email" class="st-link" id="email-tab" data-bs-toggle="pill" data-bs-target="#email" role="tab" aria-controls="email" aria-selected="false"><i class="bi bi-envelope"></i>Email / SMTP</a>
-                <a href="#security" class="st-link" id="security-tab" data-bs-toggle="pill" data-bs-target="#security" role="tab" aria-controls="security" aria-selected="false"><i class="bi bi-shield-lock"></i>Security</a>
+                @foreach(collect(\App\Support\SettingsSections::SECTIONS)->groupBy(fn ($d) => $d[1], true) as $group => $items)
+                    @if($has(...$items->keys()->all()))
+                        <div class="grp" role="presentation">{{ $group }}</div>
+                        @foreach($items as $key => $d)
+                            @if($has($key))<a href="#{{ $key }}" class="st-link{{ $first === $key ? ' active' : '' }}" id="{{ $key }}-tab" data-bs-toggle="pill" data-bs-target="#{{ $key }}" role="tab" aria-controls="{{ $key }}" aria-selected="{{ $first === $key ? 'true' : 'false' }}"><i class="bi {{ $d[2] }}"></i>{{ $d[0] }}</a>@endif
+                        @endforeach
+                    @endif
+                @endforeach
             </nav>
 
             <div>
+                @if($formSections)
                 <form action="{{ route('admin.settings.update') }}" method="POST" id="settingsForm">
                     @csrf
                     <div class="tab-content">
 
+                        @if($has('general'))
                         {{-- ───────── General ───────── --}}
-                        <section class="tab-pane st-pane active" id="general" role="tabpanel" aria-labelledby="general-tab">
+                        <section class="tab-pane st-pane{{ $first === 'general' ? ' active' : '' }}" id="general" role="tabpanel" aria-labelledby="general-tab">
                             <div class="st-ph"><h2>General</h2><p>How the hotel appears on the website, in emails and on invoices.</p></div>
 
                             <div class="st-card">
@@ -268,9 +266,11 @@
                                 </div>
                             </div>
                         </section>
+                        @endif
 
+                        @if($has('appearance'))
                         {{-- ───────── Appearance ───────── --}}
-                        <section class="tab-pane st-pane" id="appearance" role="tabpanel" aria-labelledby="appearance-tab">
+                        <section class="tab-pane st-pane{{ $first === 'appearance' ? ' active' : '' }}" id="appearance" role="tabpanel" aria-labelledby="appearance-tab">
                             <div class="st-ph"><h2>Appearance</h2><p>Logo, brand colour and what the home page shows.</p></div>
 
                             <div class="st-card">
@@ -326,9 +326,11 @@
                                 </div>
                             </div>
                         </section>
+                        @endif
 
+                        @if($has('social'))
                         {{-- ───────── Social Media ───────── --}}
-                        <section class="tab-pane st-pane" id="social" role="tabpanel" aria-labelledby="social-tab">
+                        <section class="tab-pane st-pane{{ $first === 'social' ? ' active' : '' }}" id="social" role="tabpanel" aria-labelledby="social-tab">
                             <div class="st-ph"><h2>Social Media</h2><p>Links shown on the website. Leave a link empty to hide it.</p></div>
                             <div class="st-card">
                                 <div class="st-ch"><h3>Profiles</h3></div>
@@ -363,9 +365,11 @@
                                 </div></div>
                             </div>
                         </section>
+                        @endif
 
+                        @if($has('pricing'))
                         {{-- ───────── Pricing ───────── --}}
-                        <section class="tab-pane st-pane" id="pricing" role="tabpanel" aria-labelledby="pricing-tab">
+                        <section class="tab-pane st-pane{{ $first === 'pricing' ? ' active' : '' }}" id="pricing" role="tabpanel" aria-labelledby="pricing-tab">
                             <div class="st-ph"><h2>Pricing</h2><p>Currency, tax and the standard check-in and check-out times.</p></div>
 
                             <div class="st-card">
@@ -419,9 +423,11 @@
                                 </div></div>
                             </div>
                         </section>
+                        @endif
 
+                        @if($has('payments'))
                         {{-- ───────── Payments ───────── --}}
-                        <section class="tab-pane st-pane" id="payments" role="tabpanel" aria-labelledby="payments-tab">
+                        <section class="tab-pane st-pane{{ $first === 'payments' ? ' active' : '' }}" id="payments" role="tabpanel" aria-labelledby="payments-tab">
                             @php $__banks = old('payment_banks', \App\Models\BookingPayment::banks()); @endphp
                             <input type="hidden" name="payment_settings_present" value="1">
                             <div class="st-ph"><h2>Payments</h2><p>The hotel's bank accounts and the official invoice site.</p></div>
@@ -466,14 +472,18 @@
                                 </div>
                             </div>
                         </section>
+                        @endif
 
+                        @if($has('invoices'))
                         {{-- ───────── Invoices ───────── --}}
-                        <section class="tab-pane st-pane" id="invoices" role="tabpanel" aria-labelledby="invoices-tab">
+                        <section class="tab-pane st-pane{{ $first === 'invoices' ? ' active' : '' }}" id="invoices" role="tabpanel" aria-labelledby="invoices-tab">
                             @include('admin.settings._invoices')
                         </section>
+                        @endif
 
+                        @if($has('bookings'))
                         {{-- ───────── Bookings ───────── --}}
-                        <section class="tab-pane st-pane" id="bookings" role="tabpanel" aria-labelledby="bookings-tab">
+                        <section class="tab-pane st-pane{{ $first === 'bookings' ? ' active' : '' }}" id="bookings" role="tabpanel" aria-labelledby="bookings-tab">
                             @php $__reasons = old('no_show_reasons', \App\Models\Booking::noShowReasons()); @endphp
                             <input type="hidden" name="no_show_reasons_present" value="1">
                             <div class="st-ph"><h2>Bookings</h2><p>Choices staff pick from while handling bookings.</p></div>
@@ -501,9 +511,11 @@
                                 </div>
                             </div>
                         </section>
+                        @endif
 
+                        @if($has('documents'))
                         {{-- ───────── Documents ───────── --}}
-                        <section class="tab-pane st-pane" id="documents" role="tabpanel" aria-labelledby="documents-tab">
+                        <section class="tab-pane st-pane{{ $first === 'documents' ? ' active' : '' }}" id="documents" role="tabpanel" aria-labelledby="documents-tab">
                             @php $__dcats = old('document_categories', \App\Models\Document::categories()); @endphp
                             <input type="hidden" name="document_settings_present" value="1">
                             <div class="st-ph"><h2>Documents</h2><p>Contracts and agreements sent for signature.</p></div>
@@ -546,9 +558,11 @@
                                 </div>
                             </div>
                         </section>
+                        @endif
 
+                        @if($has('leads'))
                         {{-- ───────── Leads & Analytics ───────── --}}
-                        <section class="tab-pane st-pane" id="leads" role="tabpanel" aria-labelledby="leads-tab">
+                        <section class="tab-pane st-pane{{ $first === 'leads' ? ' active' : '' }}" id="leads" role="tabpanel" aria-labelledby="leads-tab">
                             <div class="st-ph"><h2>Leads &amp; Analytics</h2><p>Enquiry alerts, proforma invoice defaults and website tracking.</p></div>
 
                             <div class="st-card">
@@ -618,9 +632,11 @@
                                 </div>
                             </div>
                         </section>
+                        @endif
 
+                        @if($has('email'))
                         {{-- ───────── Email / SMTP ───────── --}}
-                        <section class="tab-pane st-pane" id="email" role="tabpanel" aria-labelledby="email-tab">
+                        <section class="tab-pane st-pane{{ $first === 'email' ? ' active' : '' }}" id="email" role="tabpanel" aria-labelledby="email-tab">
                             <div class="st-ph"><h2>Email / SMTP</h2><p>Where enquiries go and which mailboxes send the system's emails (booking confirmations and so on).</p></div>
 
                             <div class="st-card">
@@ -707,9 +723,11 @@
                                 </div>
                             </div>
                         </section>
+                        @endif
 
+                        @if($has('security'))
                         {{-- ───────── Security ───────── --}}
-                        <section class="tab-pane st-pane" id="security" role="tabpanel" aria-labelledby="security-tab">
+                        <section class="tab-pane st-pane{{ $first === 'security' ? ' active' : '' }}" id="security" role="tabpanel" aria-labelledby="security-tab">
                             @php
                                 $__tf = app(\App\Services\TwoFactor::class);
                                 $__tfAdmins = \App\Models\User::query()->where('is_active', true)->whereIn('role', ['super_admin', 'manager', 'staff']);
@@ -818,6 +836,7 @@
                                 </div>
                             </div>
                         </section>
+                        @endif
                     </div>
 
                     @canroute('admin.settings.update')
@@ -830,13 +849,20 @@
                     </div>
                     @endcanroute
                 </form>
+                @endif
 
                 {{-- Statuses: its own forms and AJAX, so it sits outside the settings form (forms can't be nested) and saves by itself. --}}
-                @if($showStatuses)
+                @if($has('statuses'))
                     <div class="tab-content">@include('admin.settings._statuses')</div>
                 @endif
             </div>
         </div>
+        @else
+        <div class="st-card"><div class="st-cb">
+            <h2 class="h5 mb-2">Nothing to show yet</h2>
+            <p class="mb-0">None of the Settings sections is switched on for you yet. Ask an administrator to tick the sections you need under your permissions.</p>
+        </div></div>
+        @endif
     </div>
 
     {{-- Mail account forms live outside the settings form (forms can't be nested). --}}

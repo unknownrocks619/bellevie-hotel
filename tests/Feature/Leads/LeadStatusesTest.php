@@ -99,15 +99,16 @@ class LeadStatusesTest extends TestCase
 
     // ── Who may change them ─────────────────────────────────────
 
-    public function test_changing_lead_statuses_is_an_opt_in_extra_of_the_settings_module(): void
+    public function test_changing_lead_statuses_is_an_opt_in_row_under_settings_statuses(): void
     {
-        $this->assertArrayHasKey('lead_statuses', Permissions::EXTRAS['settings']);
-        foreach (['store', 'update', 'reorder', 'triggers', 'destroy'] as $action) {
-            $this->assertSame(['settings', 'lead_statuses'], Permissions::forRoute("admin.settings.lead-statuses.{$action}"), $action);
+        // The "Lead status" row under Settings → Statuses (see SettingsSectionPermissionsTest for the whole tree): Create adds, Edit changes, Delete removes.
+        $this->assertEqualsCanonicalizing(['view', 'create', 'edit', 'delete'], Permissions::modules()['settings_lead_statuses']['actions']);
+        foreach (['store' => 'create', 'update' => 'edit', 'reorder' => 'edit', 'triggers' => 'edit', 'destroy' => 'delete'] as $route => $action) {
+            $this->assertSame(['settings_lead_statuses', $action], Permissions::forRoute("admin.settings.lead-statuses.{$route}"), $route);
         }
 
-        $plain = $this->user('staff', ['settings.view', 'settings.edit']);   // existing staff: Settings, but not the extra
-        $granted = $this->user('staff', ['settings.view', 'settings.lead_statuses']);
+        $plain = $this->user('staff', ['settings.view', 'settings.edit']);   // existing staff: Settings, but not the row
+        $granted = $this->user('staff', ['settings.view', 'settings_statuses.view', 'settings_statuses.edit', 'settings_lead_statuses.view', 'settings_lead_statuses.edit']);
         $status = $this->leadStatus('contacted');
 
         $this->actingAs($plain)->postJson(route('admin.settings.lead-statuses.store'), ['name' => 'Nope', 'color' => '#112233'])->assertForbidden();
@@ -127,11 +128,11 @@ class LeadStatusesTest extends TestCase
         $this->actingAs($this->user('staff', ['settings.view']))->get(route('admin.settings.index'))->assertOk()
             ->assertDontSee('id="statuses-tab"', false)->assertDontSee('id="leadStatuses"', false);
 
-        $this->actingAs($this->user('staff', ['settings.view', 'settings.lead_statuses']))->get(route('admin.settings.index'))->assertOk()
+        $this->actingAs($this->user('staff', ['settings.view', 'settings_statuses.view', 'settings_lead_statuses.view']))->get(route('admin.settings.index'))->assertOk()
             ->assertSee('id="statuses-tab"', false)->assertSee('id="leadStatuses"', false)->assertDontSee('Daily Sheet · Rooms status');
 
-        // Daily Sheet statuses moved here too, under their own permission
-        $this->actingAs($this->user('staff', ['settings.view', 'sheet_statuses.view']))->get(route('admin.settings.index'))->assertOk()
+        // Daily Sheet statuses moved here too, each card under its own permission
+        $this->actingAs($this->user('staff', ['settings.view', 'settings_statuses.view', 'settings_room_statuses.view']))->get(route('admin.settings.index'))->assertOk()
             ->assertSee('id="statuses-tab"', false)->assertSee('Daily Sheet · Rooms status')->assertDontSee('id="leadStatuses"', false);
 
         $r = $this->actingAs($this->user())->get(route('admin.settings.index'))->assertOk()

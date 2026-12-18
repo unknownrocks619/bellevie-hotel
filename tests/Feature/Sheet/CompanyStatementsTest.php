@@ -123,7 +123,7 @@ class CompanyStatementsTest extends TestCase
         $this->assertSame(['sheet', 'charges'], Permissions::forRoute('admin.sheet.charges.store'));
         $this->assertSame(['sheet', 'factures'], Permissions::forRoute('admin.sheet.factures.destroy'));
         $this->assertSame(['sheet', 'payment_delete'], Permissions::forRoute('admin.sheet.payments.destroy'));
-        $this->assertSame(['sheet_statuses', 'edit'], Permissions::forRoute('admin.sheet-setup.statuses.update'));
+        $this->assertSame(['settings_statuses', 'edit'], Permissions::forRoute('admin.sheet-setup.statuses.update'));   // the statuses moved to Settings → Statuses
     }
 
     public function test_changing_a_room_status_charges_and_factures_each_need_their_own_permission(): void

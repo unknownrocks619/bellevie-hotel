@@ -1,17 +1,29 @@
-{{-- Settings → Statuses: the lead pipeline stages (AJAX, own permission) and the Daily Sheet's room / payment statuses (their own forms).
+{{-- Settings → Statuses: the lead pipeline stages (AJAX) and the Daily Sheet's room / payment statuses (their own forms).
      Rendered OUTSIDE the settings <form> (forms can't be nested), as the #statuses pane of the same tab list.
-     Needs: $leadStatusCounts (status key => leads) and $sheetStatuses (null, or room / payment / inUse). --}}
+     Each card shows to whoever has its View and its controls to whoever has Create / Edit / Delete on it (rows "Lead status",
+     "Daily Sheet · Rooms status", "Daily Sheet · Payment status" under Statuses in the staff permissions; App\Support\SettingsSections).
+     Needs: $statusCards (the cards this person sees: lead / room / payment), $sections, $leadStatusCounts (status key => leads) and
+     $sheetStatuses (null, or room / payment / inUse). --}}
 @php
     use App\Models\LeadStatus;
     use App\Models\LeadStatusTrigger;
     $me = auth()->user();
     $book = LeadStatus::book();
-    $canLead = $me->canRoute('admin.settings.lead-statuses.update');
-    $canAddLead = $me->canRoute('admin.settings.lead-statuses.store');
-    $canSheet = $sheetStatuses !== null;
-    $canSheetEdit = $canSheet && $me->canRoute('admin.sheet-setup.statuses.update');
-    $canSheetAdd = $canSheet && $me->canRoute('admin.sheet-setup.statuses.store');
-    $canSheetDelete = $canSheet && $me->canRoute('admin.sheet-setup.statuses.destroy');
+    $card = fn (string $c, string $a) => \App\Support\SettingsSections::card($me, $c, $a);
+    $showLead = in_array('lead', $statusCards, true);
+    $canLead = $showLead && $card('lead', 'edit');          // rename, recolour, reorder, trigger
+    $canAddLead = $showLead && $card('lead', 'create');
+    $canDelLead = $showLead && $card('lead', 'delete');
+    $showRoom = $sheetStatuses !== null && in_array('room', $statusCards, true);
+    $showPay = $sheetStatuses !== null && in_array('payment', $statusCards, true);
+    $canRoomEdit = $showRoom && $card('room', 'edit');
+    $canPayEdit = $showPay && $card('payment', 'edit');
+    $canRoomAdd = $showRoom && $card('room', 'create');
+    $canPayAdd = $showPay && $card('payment', 'create');
+    $canRoomDel = $showRoom && $card('room', 'delete');
+    $canPayDel = $showPay && $card('payment', 'delete');
+    $canSheetSave = $canRoomEdit || $canPayEdit;
+    $isFirst = ($sections[0] ?? null) === 'statuses';   // the page opens on it when it is the first (or only) section they can open
     $sheetWords = [
         'checkin' => ['The guest arrives today', 'bi-box-arrow-in-right'], 'continue' => ['Staying on (the default)', 'bi-arrow-repeat'], 'checkout' => ['Leaves or left today', 'bi-box-arrow-right'], 'latecheckout' => ['Left after the check-out time (still a check-out)', 'bi-alarm'],
         'overdue' => ['Should have left already', 'bi-exclamation-triangle'], 'notarrived' => ['Booked, but has not arrived', 'bi-person-x'],
@@ -23,10 +35,10 @@
     $steps = LeadStatusTrigger::TYPES['progress']['events'];
 @endphp
 
-<section class="tab-pane st-pane" id="statuses" role="tabpanel" aria-labelledby="statuses-tab">
+<section class="tab-pane st-pane{{ $isFirst ? ' active' : '' }}" id="statuses" role="tabpanel" aria-labelledby="statuses-tab">
     <div class="st-ph"><h2>Statuses</h2><p>The names and colours of the stages used on the hotel's screens, all in one place.</p></div>
 
-    @if($canLead)
+    @if($showLead)
     {{-- ───────── Lead status ───────── --}}
     <div class="st-card" id="leadStatuses" data-base="{{ url('admin/settings/lead-statuses') }}" data-order-url="{{ route('admin.settings.lead-statuses.reorder') }}" data-store-url="{{ route('admin.settings.lead-statuses.store') }}">
         <div class="st-ch"><h3>Lead status</h3><span class="sub">Saved as soon as you change it</span></div>
@@ -35,10 +47,10 @@
 
             <div class="ls-head"><span></span><span>Colour</span><span>Name</span><span>Looks like</span><span>Chance</span><span>Trigger</span><span>Leads</span><span></span></div>
             <div id="lsOpen" class="ls-list">
-                @foreach($book->open() as $s)@include('admin.settings._lead-status-row', ['s' => $s, 'count' => $leadStatusCounts[$s->key] ?? 0, 'summary' => \App\Http\Controllers\Admin\LeadStatusController::triggerSummary($s), 'canEdit' => $canLead])@endforeach
+                @foreach($book->open() as $s)@include('admin.settings._lead-status-row', ['s' => $s, 'count' => $leadStatusCounts[$s->key] ?? 0, 'summary' => \App\Http\Controllers\Admin\LeadStatusController::triggerSummary($s), 'canEdit' => $canLead, 'canDelete' => $canDelLead])@endforeach
             </div>
             <div id="lsOutcomes" class="ls-list ls-fixed">
-                @foreach($book->all()->filter->isOutcome() as $s)@include('admin.settings._lead-status-row', ['s' => $s, 'count' => $leadStatusCounts[$s->key] ?? 0, 'summary' => \App\Http\Controllers\Admin\LeadStatusController::triggerSummary($s), 'canEdit' => $canLead])@endforeach
+                @foreach($book->all()->filter->isOutcome() as $s)@include('admin.settings._lead-status-row', ['s' => $s, 'count' => $leadStatusCounts[$s->key] ?? 0, 'summary' => \App\Http\Controllers\Admin\LeadStatusController::triggerSummary($s), 'canEdit' => $canLead, 'canDelete' => $canDelLead])@endforeach
             </div>
 
             @if($canAddLead)
@@ -104,60 +116,64 @@
     </div>
     @endif
 
-    @if($canSheet)
+    @if($showRoom || $showPay)
     {{-- ───────── Daily Sheet statuses (moved here from Client Sheet → Statuses) ───────── --}}
     @if($errors->sheetStatuses->any())<div class="st-note warn mb-3"><i class="bi bi-exclamation-triangle"></i><span>@foreach($errors->sheetStatuses->all() as $e)<span class="d-block">{{ $e }}</span>@endforeach</span></div>@endif
     <form method="POST" action="{{ route('admin.sheet-setup.statuses.update') }}" id="sheetStForm">
         @csrf @method('PUT')
+        @if($showRoom)
         <div class="st-card">
-            <div class="st-ch"><h3>Daily Sheet · Rooms status</h3><div class="d-flex align-items-center gap-2"><span class="sub">The “Rooms status” column. Staff pick one from the menu on the row.</span>@if($canSheetEdit)<button type="submit" class="st-btn gold sm"><i class="bi bi-check2"></i> Save sheet statuses</button>@endif</div></div>
+            <div class="st-ch"><h3>Daily Sheet · Rooms status</h3><div class="d-flex align-items-center gap-2"><span class="sub">The “Rooms status” column. Staff pick one from the menu on the row.</span>@if($canSheetSave)<button type="submit" class="st-btn gold sm"><i class="bi bi-check2"></i> Save sheet statuses</button>@endif</div></div>
             <div class="st-cb p0">
                 <div class="ss-head"><span>Colour</span><span>Name</span><span>What it means</span><span class="c">Default</span><span class="c">On</span><span>Preview</span><span></span></div>
                 @foreach($sheetStatuses['room'] as $s)
                     @php $isDefaultable = !in_array($s->key, ['empty', 'block', 'latecheckout'], true); @endphp
                     <div class="ss-row">
-                        <label class="ls-col"><input type="color" name="statuses[{{ $s->id }}][color]" value="{{ $s->color }}" data-ss-color @disabled(!$canSheetEdit) aria-label="Colour of {{ $s->name }}"></label>
-                        <input class="form-control" name="statuses[{{ $s->id }}][name]" value="{{ old("statuses.{$s->id}.name", $s->name) }}" maxlength="30" required data-ss-name @disabled(!$canSheetEdit) aria-label="Name">
+                        <label class="ls-col"><input type="color" name="statuses[{{ $s->id }}][color]" value="{{ $s->color }}" data-ss-color @disabled(!$canRoomEdit) aria-label="Colour of {{ $s->name }}"></label>
+                        <input class="form-control" name="statuses[{{ $s->id }}][name]" value="{{ old("statuses.{$s->id}.name", $s->name) }}" maxlength="30" required data-ss-name @disabled(!$canRoomEdit) aria-label="Name">
                         <span class="ss-mean">@if($s->isSystem())<i class="bi {{ $sheetWords[$s->key][1] ?? 'bi-dot' }} me-1"></i>{{ $sheetWords[$s->key][0] ?? '' }}@else<i class="bi bi-tag me-1"></i>Custom: a label staff put on a stay @if(($sheetStatuses['inUse'][$s->id] ?? 0) > 0)· {{ $sheetStatuses['inUse'][$s->id] }} {{ \Illuminate\Support\Str::plural('stay', $sheetStatuses['inUse'][$s->id]) }}@endif @endif</span>
-                        <span class="c">@if($isDefaultable)<input type="radio" name="default" value="{{ $s->id }}" @checked($s->is_default) @disabled(!$canSheetEdit) aria-label="Make {{ $s->name }} the default">@endif</span>
-                        <span class="c">@if($s->isSystem())<i class="bi bi-lock" style="color:var(--ink3)" title="Always on"></i>@else<input class="form-check-input" type="checkbox" name="statuses[{{ $s->id }}][is_active]" value="1" @checked($s->is_active) @disabled(!$canSheetEdit) aria-label="Use {{ $s->name }}">@endif</span>
+                        <span class="c">@if($isDefaultable)<input type="radio" name="default" value="{{ $s->id }}" @checked($s->is_default) @disabled(!$canRoomEdit) aria-label="Make {{ $s->name }} the default">@endif</span>
+                        <span class="c">@if($s->isSystem())<i class="bi bi-lock" style="color:var(--ink3)" title="Always on"></i>@else<input class="form-check-input" type="checkbox" name="statuses[{{ $s->id }}][is_active]" value="1" @checked($s->is_active) @disabled(!$canRoomEdit) aria-label="Use {{ $s->name }}">@endif</span>
                         <span><span class="ss-rs" style="--rs:{{ $s->color }};" data-ss-preview>{{ $s->name }}</span></span>
-                        <span class="r">@if(!$s->isSystem() && $canSheetDelete)<button type="submit" form="ssDel{{ $s->id }}" class="st-btn sm icon danger" title="Delete" aria-label="Delete {{ $s->name }}"><i class="bi bi-trash"></i></button>@endif</span>
+                        <span class="r">@if(!$s->isSystem() && $canRoomDel)<button type="submit" form="ssDel{{ $s->id }}" class="st-btn sm icon danger" title="Delete" aria-label="Delete {{ $s->name }}"><i class="bi bi-trash"></i></button>@endif</span>
                     </div>
                 @endforeach
                 <div class="ss-foot"><i class="bi bi-info-circle me-1"></i><b>Default</b> is what a guest who is staying on shows when nothing else applies. Checking in, undoing a check-out and checking out are done by <b>CHECKIN</b>, <b>CONTINUE</b> and <b>CHECKOUT</b>; custom statuses only label the stay. A row on the Daily Sheet is tinted with the colour of its room status.</div>
             </div>
         </div>
+        @endif
 
+        @if($showPay)
         <div class="st-card">
-            <div class="st-ch"><h3>Daily Sheet · Payment status</h3><span class="sub">The “Status” column: worked out from what is owed, or put on a guest by hand.</span></div>
+            <div class="st-ch"><h3>Daily Sheet · Payment status</h3><div class="d-flex align-items-center gap-2"><span class="sub">The “Status” column: worked out from what is owed, or put on a guest by hand.</span>@if(!$showRoom && $canSheetSave)<button type="submit" class="st-btn gold sm"><i class="bi bi-check2"></i> Save sheet statuses</button>@endif</div></div>
             <div class="st-cb p0">
                 <div class="ss-head ss-pay"><span>Colour</span><span>Name</span><span>What it means</span><span>Trigger</span><span class="c">On</span><span>Preview</span><span></span></div>
                 @foreach($sheetStatuses['payment'] as $s)
                     <div class="ss-row ss-pay">
-                        <label class="ls-col"><input type="color" name="statuses[{{ $s->id }}][color]" value="{{ $s->color }}" data-ss-color @disabled(!$canSheetEdit) aria-label="Colour of {{ $s->name }}"></label>
-                        <input class="form-control" name="statuses[{{ $s->id }}][name]" value="{{ old("statuses.{$s->id}.name", $s->name) }}" maxlength="30" required data-ss-name @disabled(!$canSheetEdit) aria-label="Name">
+                        <label class="ls-col"><input type="color" name="statuses[{{ $s->id }}][color]" value="{{ $s->color }}" data-ss-color @disabled(!$canPayEdit) aria-label="Colour of {{ $s->name }}"></label>
+                        <input class="form-control" name="statuses[{{ $s->id }}][name]" value="{{ old("statuses.{$s->id}.name", $s->name) }}" maxlength="30" required data-ss-name @disabled(!$canPayEdit) aria-label="Name">
                         <span class="ss-mean">@if($s->isSystem())<i class="bi {{ $sheetWords[$s->key][1] ?? 'bi-dot' }} me-1"></i>{{ $sheetWords[$s->key][0] ?? '' }}@else<i class="bi bi-tag me-1"></i>Custom: a label staff put on a guest @if(($sheetStatuses['inUse'][$s->id] ?? 0) > 0)· {{ $sheetStatuses['inUse'][$s->id] }} {{ \Illuminate\Support\Str::plural('guest', $sheetStatuses['inUse'][$s->id]) }}@endif @endif</span>
                         <span>@if($s->key === 'due')<span class="ss-mean" title="DUE is worked out from what is owed">Automatic</span>@else
-                            <select class="form-select form-select-sm" name="statuses[{{ $s->id }}][trigger]" @disabled(!$canSheetEdit) aria-label="Trigger of {{ $s->name }}" title="What picking this status on a guest's row does">
+                            <select class="form-select form-select-sm" name="statuses[{{ $s->id }}][trigger]" @disabled(!$canPayEdit) aria-label="Trigger of {{ $s->name }}" title="What picking this status on a guest's row does">
                                 <option value="">None: a label</option>
                                 @foreach($payTriggers as $tk => $td)<option value="{{ $tk }}" @selected(old("statuses.{$s->id}.trigger", $s->trigger_key) === $tk)>{{ $td['label'] }}</option>@endforeach
                             </select>@endif</span>
-                        <span class="c">@if($s->isSystem())<i class="bi bi-lock" style="color:var(--ink3)" title="Always on"></i>@else<input class="form-check-input" type="checkbox" name="statuses[{{ $s->id }}][is_active]" value="1" @checked($s->is_active) @disabled(!$canSheetEdit) aria-label="Use {{ $s->name }}">@endif</span>
+                        <span class="c">@if($s->isSystem())<i class="bi bi-lock" style="color:var(--ink3)" title="Always on"></i>@else<input class="form-check-input" type="checkbox" name="statuses[{{ $s->id }}][is_active]" value="1" @checked($s->is_active) @disabled(!$canPayEdit) aria-label="Use {{ $s->name }}">@endif</span>
                         <span><span class="ss-rs" style="--rs:{{ $s->color }};" data-ss-preview>{{ $s->name }}</span></span>
-                        <span class="r">@if(!$s->isSystem() && $canSheetDelete)<button type="submit" form="ssDel{{ $s->id }}" class="st-btn sm icon danger" title="Delete" aria-label="Delete {{ $s->name }}"><i class="bi bi-trash"></i></button>@endif</span>
+                        <span class="r">@if(!$s->isSystem() && $canPayDel)<button type="submit" form="ssDel{{ $s->id }}" class="st-btn sm icon danger" title="Delete" aria-label="Delete {{ $s->name }}"><i class="bi bi-trash"></i></button>@endif</span>
                     </div>
                 @endforeach
                 <div class="ss-foot"><i class="bi bi-info-circle me-1"></i><b>Trigger</b> decides what picking the status on a guest's row does. <b>Record payment</b> opens the Record payment dialogue (PAID has it). <b>Refund</b> opens the Refund dialogue: staff choose the payments, the amount and the reason. It is greyed out for anyone without “Refund payments” in their permissions. With <b>None</b> the status is only a label on the guest, shown instead of DUE / PAID until the next payment.</div>
             </div>
         </div>
+        @endif
     </form>
 
-    @foreach($sheetStatuses['room']->concat($sheetStatuses['payment']) as $s)@if(!$s->isSystem() && $canSheetDelete)
+    @foreach($sheetStatuses['room']->concat($sheetStatuses['payment']) as $s)@if(!$s->isSystem() && ($s->kind === 'payment' ? $canPayDel : $canRoomDel))
         <form id="ssDel{{ $s->id }}" method="POST" action="{{ route('admin.sheet-setup.statuses.destroy', $s) }}" data-confirm="Delete the status “{{ $s->name }}”? {{ $s->kind === 'payment' ? 'Guests' : 'Stays' }} that carry it go back to their normal status.">@csrf @method('DELETE')</form>
     @endif @endforeach
 
-    @if($canSheetAdd)
+    @if($canPayAdd)
     <div class="st-card">
         <div class="st-ch"><h3>Add a payment status</h3><span class="sub">For anything you want to see in the Status column, e.g. DEPOSIT PAID or CHEQUE PENDING.</span></div>
         <div class="st-cb">
@@ -177,7 +193,7 @@
     </div>
     @endif
 
-    @if($canSheetAdd)
+    @if($canRoomAdd)
     <div class="st-card">
         <div class="st-ch"><h3>Add a room status</h3><span class="sub">For anything you track by hand, e.g. LATE CHECKOUT or DEPOSIT PENDING.</span></div>
         <div class="st-cb">
@@ -270,7 +286,7 @@ document.addEventListener('input', function (e) {
     pv.style.setProperty('--rs', c.value); pv.textContent = n.value || 'Preview';
 });
 </script>
-@if($canLead)
+@if($showLead)
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script>
 // Lead status: everything saves by AJAX as soon as it changes.
@@ -279,7 +295,7 @@ document.addEventListener('input', function (e) {
     var csrf = document.querySelector('meta[name="csrf-token"]').content;
     var base = box.dataset.base, steps = @json(array_map(fn ($d) => $d['label'], $steps)), entryEvent = @json(\App\Models\LeadStatusTrigger::ENTRY_EVENT);
     var open = document.getElementById('lsOpen'), outcomes = document.getElementById('lsOutcomes');
-    var canMove = @json($canLead);
+    var canMove = @json($canLead), canEdit = canMove;   // Edit: rename, recolour, reorder and the trigger; without it the details open read-only
 
     function rows() { return Array.prototype.slice.call(box.querySelectorAll('.ls-row')); }
     function rowOf(key) { return box.querySelector('.ls-row[data-key="' + key + '"]'); }
@@ -436,6 +452,8 @@ document.addEventListener('input', function (e) {
                 from.hidden = !on;
             }
         });
+        modalEl.querySelectorAll('input').forEach(function (i) { if (!canEdit) i.disabled = true; });   // View only: look, don't change
+        document.getElementById('lsModalSave').hidden = !canEdit;
         modal.show();
     });
     evBox.addEventListener('change', function (e) {

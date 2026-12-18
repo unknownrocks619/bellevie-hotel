@@ -5,6 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Lead;
 use App\Models\LeadStatus;
 use App\Models\LeadStatusTrigger;
+use App\Support\SettingsSections;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Settings → Statuses → Lead status: the stages of a lead. Everything here is AJAX (the screen lives inside the settings page, whose own
- * Save button does not cover it) and needs the "Manage lead statuses" extra of the Settings module.
+ * Save button does not cover it). Permissions are the "Lead status" row under Settings → Statuses (App\Support\Permissions): adding needs
+ * Create, rename / recolour / reorder / triggers need Edit, deleting needs Delete, and all of it needs Statuses → Edit as well.
  *
  * Confirmed and Lost are the two outcomes (App\Models\LeadStatus::OUTCOMES): renamed and recoloured, never deleted or moved, and they
  * stay last. Every other status is an open stage that can be added, reordered and deleted; deleting one that leads still use moves
@@ -219,7 +221,10 @@ class LeadStatusController extends Controller
 
     private function row(LeadStatus $s): string
     {
-        return view('admin.settings._lead-status-row', ['s' => $s, 'count' => 0, 'summary' => self::triggerSummary($s), 'canEdit' => true])->render();
+        $user = auth()->user();   // the person who just added it may be able to Create but not Edit or Delete
+
+        return view('admin.settings._lead-status-row', ['s' => $s, 'count' => 0, 'summary' => self::triggerSummary($s),
+            'canEdit' => SettingsSections::card($user, 'lead', 'edit'), 'canDelete' => SettingsSections::card($user, 'lead', 'delete')])->render();
     }
 
     /** "New leads start here" / "Moves here when a proforma is issued" / "" (no trigger). */

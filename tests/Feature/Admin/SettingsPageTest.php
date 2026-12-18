@@ -75,10 +75,10 @@ class SettingsPageTest extends TestCase
 
     public function test_the_save_bar_is_only_for_people_who_can_edit_settings(): void
     {
-        $this->as('staff', ['settings.view'])->get(route('admin.settings.index'))->assertOk()
+        $this->as('staff', ['settings.view', 'settings_sections.general'])->get(route('admin.settings.index'))->assertOk()
             ->assertSee('Hotel settings')->assertDontSee('id="stSave"', false);
 
-        $this->as('staff', ['settings.view', 'settings.edit'])->get(route('admin.settings.index'))->assertOk()
+        $this->as('staff', ['settings.view', 'settings.edit', 'settings_sections.general'])->get(route('admin.settings.index'))->assertOk()
             ->assertSee('id="stSave"', false);
     }
 }
