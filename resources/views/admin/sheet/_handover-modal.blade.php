@@ -1,5 +1,6 @@
 {{-- Daily Sheet → Hand over (permission sheet.handover). The dialog, its styles and its script; the button sits next to New check-in in index.blade.php.
-     The list comes from HandoverController::list, Print records the print (store) and then opens the recorded list on the print page (show) in a hidden frame. --}}
+     Two lists, chosen at the top (Restaurant = the guests, the default; Housekeeping = a status for every room). The list comes from HandoverController::list,
+     Print records the print (store) and then opens the recorded list on the print page (show) in a hidden frame. --}}
 <style>
     #csHandover .ho-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     #csHandover .ho-chip { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 13px; border-radius:999px; border:1px solid var(--line2); background:#fff; color:var(--ink); font-size:.82rem; font-weight:500; cursor:pointer; }
@@ -26,6 +27,20 @@
     #csHandover .ho-past td { padding:7px 8px; border-bottom:1px solid var(--line); } #csHandover .ho-past .r { text-align:right; }
     #csHandover .ho-note { font-size:.78rem; color:var(--ink2); }
     #csHandover input[type=checkbox] { cursor:pointer; }
+    #csHandover .ho-seg { display:inline-flex; padding:3px; gap:3px; border-radius:11px; background:#F3F4F6; border:1px solid var(--line2); margin-bottom:12px; }
+    #csHandover .ho-seg button { display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 18px; border:0; border-radius:8px; background:transparent; color:var(--ink2); font-size:.86rem; font-weight:600; cursor:pointer; }
+    #csHandover .ho-seg button:hover { color:var(--ink); }
+    #csHandover .ho-seg button.on { background:#fff; color:var(--navy); box-shadow:0 1px 3px rgba(15,23,42,.18); }
+    #csHandover .ho-occ { float:right; color:var(--ink); letter-spacing:.02em; }
+    #csHandover .ho-cnt { font-size:.76rem; color:var(--ink2); margin:-2px 0 7px; }
+    #csHandover table.ho-g { table-layout:auto; margin-bottom:10px; font-size:.8rem; }
+    #csHandover table.ho-g th, #csHandover table.ho-g td { padding:3px 7px; }
+    #csHandover table.ho-g th { font-size:.7rem; }
+    #csHandover table.ho-g td { white-space:nowrap; }
+    #csHandover table.ho-g td { font-weight:700; font-style:italic; }
+    #csHandover table.ho-g td.none { border:0; }
+    #csHandover table.ho-g td.co { background:#BDD7EE; }
+    #csHandover table.ho-g .gs { border-left:2px solid #1f2937; }
 </style>
 
 <div class="modal fade cs-modal" id="csHandover" tabindex="-1" aria-labelledby="csHandoverTitle" aria-hidden="true"
@@ -35,13 +50,17 @@
             <div class="modal-header">
                 <div>
                     <h5 class="modal-title" id="csHandoverTitle" style="font-size:1rem;">Hand over</h5>
-                    <div class="cs-small cs-muted">Guests in the house on <b id="hoDate">{{ today()->format('d/m/Y') }}</b>, to print for the next shift</div>
+                    <div class="cs-small cs-muted" id="hoSub">Guests in the house on <b id="hoDate">{{ today()->format('d/m/Y') }}</b>, to print for the next shift</div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
+                <div class="ho-seg" id="hoKinds" role="group" aria-label="Which list to print">
+                    <button type="button" class="on" data-ho-kind="restaurant" aria-pressed="true"><i class="bi bi-cup-hot"></i>Restaurant</button>
+                    <button type="button" data-ho-kind="housekeeping" aria-pressed="false"><i class="bi bi-house-door"></i>Housekeeping</button>
+                </div>
                 <div class="ho-bar" id="hoChips" role="group" aria-label="Building"></div>
-                <div class="ho-tools">
+                <div class="ho-tools" id="hoTools">
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <button type="button" class="cs-btn sm" id="hoAll"><i class="bi bi-check2-square"></i>Select all</button>
                         <button type="button" class="cs-btn sm" id="hoNone"><i class="bi bi-square"></i>Deselect all</button>
@@ -77,7 +96,7 @@
     var M = document.getElementById('csHandover'); if (!M) return;
     var $ = function (id) { return document.getElementById(id); };
     var csrf = (document.querySelector('meta[name=csrf-token]') || {}).content || '';
-    var S = { rows: [], buildings: [], states: {}, building: 'all', everything: false, off: {}, ready: false, saving: false };
+    var S = { kind: 'restaurant', rows: [], blocks: [], statuses: {}, weekday: '', date: '', buildings: [], states: {}, building: 'all', everything: false, off: {}, ready: false, saving: false, seq: 0 };
     var COLS = '<colgroup><col style="width:36px"><col style="width:76px"><col><col style="width:62px"><col style="width:108px"><col style="width:112px"></colgroup>';   // the same columns in every table, so the totals line up
     var TAG = { in_house: null, arriving: null, not_arrived: null, left: ['Checked out', 'grey'] };   // arriving / not arrived carry no label: OCC 0 and the "not in the house" total say it
 
@@ -117,7 +136,66 @@
         return h + totalRows(sel, 'TOTAL OCCUPIED ROOMS') + '</tbody></table></div>';
     }
 
+    // ---- Housekeeping: every room, floors side by side (three to a row, like the Excel sheet), CHECK OUT shaded
+    function hkShown() { return S.building === 'all' ? S.blocks : S.blocks.filter(function (b) { return b.id === S.building; }); }
+    function hkGrid(floors) {
+        var n = floors.length, deepest = Math.max.apply(null, floors.map(function (f) { return f.rooms.length; }));
+        var h = '<table class="ho-t ho-g" style="width:' + (100 * n / 3).toFixed(2) + '%"><colgroup>';
+        floors.forEach(function () { h += '<col style="width:' + (40 / n).toFixed(3) + '%"><col style="width:' + (60 / n).toFixed(3) + '%">'; });
+        h += '</colgroup><thead><tr>';
+        floors.forEach(function (f, i) { h += '<th' + (i ? ' class="gs"' : '') + '>ROOM NO.</th><th>STATUS</th>'; });
+        h += '</tr></thead><tbody>';
+        for (var k = 0; k < deepest; k++) {
+            h += '<tr>';
+            floors.forEach(function (f, i) {
+                var r = f.rooms[k];
+                if (!r) { h += '<td class="none"></td><td class="none"></td>'; return; }
+                h += '<td' + (i ? ' class="gs"' : '') + '>' + esc(r.room) + '</td><td' + (r.status === 'checkout' ? ' class="co"' : '') + '>' + esc(S.statuses[r.status] || r.status) + '</td>';
+            });
+            h += '</tr>';
+        }
+        return h + '</tbody></table>';
+    }
+    function hkRender() {
+        var all = S.blocks.reduce(function (n, b) { return n + b.occupancy; }, 0);
+        var chips = '<button type="button" class="ho-chip' + (S.building === 'all' ? ' on' : '') + '" data-b="all" title="Rooms with a client">All buildings <span class="n">' + all + '</span></button>';
+        S.buildings.forEach(function (b) {
+            var blk = S.blocks.filter(function (x) { return x.id === b.id; })[0];
+            chips += '<button type="button" class="ho-chip' + (S.building === b.id ? ' on' : '') + '" data-b="' + b.id + '" title="Rooms with a client">' + esc(b.name) + ' <span class="n">' + (blk ? blk.occupancy : 0) + '</span></button>';
+        });
+        $('hoChips').innerHTML = chips;
+
+        var blocks = hkShown(), h = '';
+        if (!blocks.length) {
+            h = '<div class="cs-empty"><div class="ic"><i class="bi bi-door-closed"></i></div><h3>No rooms to list</h3><div>Add the rooms of the building in Buildings &amp; rooms first.</div></div>';
+        } else {
+            h = '<div class="cs-small mb-2">Room status for <b>' + esc(S.weekday) + ' ' + esc(S.date) + '</b>: CLIENT is a guest staying on, CHECK OUT a room being left today, EMPTY nobody in it.</div>';
+            blocks.forEach(function (b) {
+                h += '<div class="ho-sec"><div class="ho-bname">' + esc(b.name) + '<span class="ho-occ">OCCUPANCY: ' + b.occupancy + '</span></div>'
+                    + '<div class="ho-cnt">Being checked out: ' + b.checkout + ' · Empty: ' + b.empty + '</div>';
+                for (var i = 0; i < b.floors.length; i += 3) h += hkGrid(b.floors.slice(i, i + 3));
+                h += '</div>';
+            });
+        }
+        $('hoList').innerHTML = h;
+        var btn = $('hoPrint'); btn.disabled = !blocks.length || S.saving;
+        btn.querySelector('span').textContent = 'Print room status';
+    }
+
+    // what depends on the list chosen at the top: the switch itself, the tools row (select / deselect, everything: Restaurant only) and the sub title
+    function chrome() {
+        $('hoKinds').querySelectorAll('[data-ho-kind]').forEach(function (b) { var on = b.dataset.hoKind === S.kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+        $('hoTools').hidden = S.kind !== 'restaurant';
+        var d = esc(S.date || '{{ today()->format('d/m/Y') }}');
+        $('hoSub').innerHTML = S.kind === 'housekeeping'
+            ? 'Every room on <b>' + d + '</b>: CLIENT, EMPTY or CHECK OUT, to print for housekeeping'
+            : 'Guests in the house on <b>' + d + '</b>, to print for the next shift';
+    }
+
     function render() {
+        chrome();
+        if (S.kind === 'housekeeping') { hkRender(); return; }
+
         // chips: All buildings + one per active building, with how many guests each has
         var chips = '<button type="button" class="ho-chip' + (S.building === 'all' ? ' on' : '') + '" data-b="all">All buildings <span class="n">' + S.rows.length + '</span></button>';
         S.buildings.forEach(function (b) {
@@ -149,21 +227,25 @@
 
     function load() {
         fail(''); S.ready = false;
-        return fetch(M.dataset.list + (S.everything ? '?everything=1' : ''), { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+        var seq = ++S.seq, kind = S.kind;   // a late answer for the list that was left must not draw over the one on screen
+        return fetch(M.dataset.list + '?kind=' + kind + (kind === 'restaurant' && S.everything ? '&everything=1' : ''), { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
             .then(function (d) {
-                S.rows = d.rows; S.buildings = d.buildings; S.states = d.states; $('hoDate').textContent = d.date;
+                if (seq !== S.seq) return;
+                S.buildings = d.buildings; S.date = d.date;
+                if (kind === 'housekeeping') { S.blocks = d.blocks; S.statuses = d.statuses; S.weekday = d.weekday; } else { S.rows = d.rows; S.states = d.states; }
                 if (S.building !== 'all' && !S.buildings.some(function (b) { return b.id === S.building; })) S.building = 'all';
                 S.ready = true; render();
             })
-            .catch(function () { $('hoList').innerHTML = '<div class="cs-empty"><div class="ic"><i class="bi bi-exclamation-triangle"></i></div>The list could not be loaded. Close this window and try again.</div>'; });
+            .catch(function () { if (seq !== S.seq) return; $('hoList').innerHTML = '<div class="cs-empty"><div class="ic"><i class="bi bi-exclamation-triangle"></i></div>The list could not be loaded. Close this window and try again.</div>'; });
     }
 
     // ---- open
     document.addEventListener('click', function (e) {
         if (!e.target.closest('[data-handover-open]')) return;
         e.preventDefault();
-        S.building = 'all'; S.everything = false; S.off = {}; S.saving = false;
+        S.kind = 'restaurant'; S.building = 'all'; S.everything = false; S.off = {}; S.saving = false;
+        chrome();
         $('hoPast').hidden = true; $('hoDone').hidden = true; fail('');
         $('hoList').innerHTML = '<div class="cs-empty"><div class="ic"><i class="bi bi-hourglass-split"></i></div>Loading…</div>';
         $('hoPrint').disabled = true; $('hoCount').textContent = '';
@@ -173,6 +255,15 @@
 
     // ---- filter, tick, untick
     M.addEventListener('click', function (e) {
+        var kind = e.target.closest('[data-ho-kind]');
+        if (kind) {
+            if (kind.dataset.hoKind === S.kind) return;
+            S.kind = kind.dataset.hoKind; S.saving = false; $('hoDone').hidden = true; fail('');
+            chrome(); $('hoChips').innerHTML = ''; $('hoCount').textContent = '';
+            $('hoList').innerHTML = '<div class="cs-empty"><div class="ic"><i class="bi bi-hourglass-split"></i></div>Loading…</div>';
+            $('hoPrint').disabled = true; load();
+            return;
+        }
         var chip = e.target.closest('[data-b]');
         if (chip) { S.building = chip.dataset.b === 'all' ? 'all' : parseInt(chip.dataset.b, 10); render(); return; }
         if (e.target.closest('#hoAll') || e.target.closest('#hoNone')) {
@@ -193,13 +284,13 @@
 
     // ---- print: record it first (History + the Past hand-overs list), then open the recorded list in a hidden frame, which opens the print dialog
     $('hoPrint').addEventListener('click', function () {
-        var ids = picked(shown()).map(function (r) { return r.id; });
-        if (!ids.length || S.saving) return;
+        var hk = S.kind === 'housekeeping', ids = hk ? [] : picked(shown()).map(function (r) { return r.id; });
+        if ((hk ? !hkShown().length : !ids.length) || S.saving) return;
         S.saving = true; fail(''); $('hoDone').hidden = true; render();
         fetch(M.dataset.store, {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
-            body: JSON.stringify({ building: S.building, everything: S.everything ? 1 : 0, stays: ids })
+            body: JSON.stringify(hk ? { kind: 'housekeeping', building: S.building } : { kind: 'restaurant', building: S.building, everything: S.everything ? 1 : 0, stays: ids })
         }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); }).then(function (res) {
             if (!res.ok) { fail((res.d && (res.d.message || (res.d.errors && Object.values(res.d.errors)[0][0]))) || 'The hand-over could not be recorded, so it was not printed.'); return; }
             var f = $('hoFrame');
@@ -219,9 +310,9 @@
             .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
             .then(function (d) {
                 if (!d.handovers.length) { body.innerHTML = '<div class="cs-small cs-muted py-2">Nothing has been printed yet.</div>'; return; }
-                var h = '<table><thead><tr><th>When</th><th>Printed by</th><th>Building</th><th class="r">Rooms</th><th class="r">Pax</th><th></th></tr></thead><tbody>';
+                var h = '<table><thead><tr><th>When</th><th>Printed by</th><th>List</th><th>Building</th><th>Totals</th><th></th></tr></thead><tbody>';
                 d.handovers.forEach(function (x) {
-                    h += '<tr><td>' + esc(x.when) + '</td><td>' + esc(x.by) + '</td><td>' + esc(x.filter) + '</td><td class="r">' + x.rooms + '</td><td class="r">' + x.pax + '</td>'
+                    h += '<tr><td>' + esc(x.when) + '</td><td>' + esc(x.by) + '</td><td>' + esc(x.kind_label) + '</td><td>' + esc(x.filter) + '</td><td>' + esc(x.summary) + '</td>'
                         + '<td class="r"><a href="' + esc(x.url) + '" target="_blank" rel="noopener">View</a></td></tr>';
                 });
                 body.innerHTML = h + '</tbody></table><div class="cs-hint">The last ' + d.handovers.length + ' prints, newest first. Each is also in History.</div>';
