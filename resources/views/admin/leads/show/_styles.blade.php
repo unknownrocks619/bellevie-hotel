@@ -5,11 +5,15 @@
     /* Top line and hero */
     .ld-top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; font-size:.78rem; color:var(--lx-ink3); margin-bottom:10px; }
     .ld-top a { color:var(--lx-ink2); text-decoration:none; } .ld-top a:hover { color:var(--lx-ink); }
-    .ld-hero { display:flex; justify-content:space-between; align-items:flex-start; gap:16px 20px; flex-wrap:wrap; }
-    .ld-who { display:flex; gap:12px; align-items:center; min-width:0; flex:1 1 360px; }
-    .ld-title { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-    .ld-name { font-family:'Inter',sans-serif; font-size:1.4rem; font-weight:600; margin:0; letter-spacing:-.015em; line-height:1.25; overflow-wrap:anywhere; }
-    .ld-subline { color:var(--lx-ink2); margin-top:2px; font-size:.84rem; }
+    /* The header is one card with the facts and the progress strip (same look as the company account header): who and the actions on top */
+    .ld-hero { display:flex; justify-content:space-between; align-items:center; gap:14px 20px; flex-wrap:wrap; padding:18px; }
+    .ld-who { display:flex; gap:16px; align-items:center; min-width:0; flex:1 1 420px; }
+    .ld-logo { width:52px; height:52px; border-radius:12px; background:var(--lx-gold50); color:var(--lx-gold700); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.05rem; flex:none; }
+    .ld-name { font-family:'Playfair Display',serif; font-size:1.4rem; margin:0; line-height:1.2; overflow-wrap:anywhere; }
+    .ld-subline { color:var(--lx-ink3); margin-top:2px; font-size:.8rem; }
+    .ld-badges { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
+    .ld-tag { display:inline-flex; align-items:center; gap:4px; font-size:.72rem; color:var(--lx-ink2); background:#F3F4F6; border-radius:6px; padding:1px 7px; white-space:nowrap; text-decoration:none; }
+    a.ld-tag:hover { background:#E9EBEE; color:var(--lx-ink); }
     .ld-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
     .lx .lx-btn.main { background:var(--lx-navy); border-color:var(--lx-navy); color:#fff; height:36px; padding:0 16px; font-weight:600; }
     .lx .lx-btn.main:hover { background:#17293d; color:#fff; }
@@ -37,32 +41,30 @@
     .ld-menu .dropdown-item.now { font-weight:600; background:#F3F4F6; color:#111827; }
     .ld-menu form { margin:0; }
 
-    /* Facts card: compact key facts in one row, with the display-only progress strip as its slim bottom row */
-    .ld-sum { background:#fff; border:1px solid var(--lx-line); border-radius:12px; margin:14px 0 16px; overflow:visible; box-shadow:0 1px 2px rgba(16,24,40,.04); container-type:inline-size; }
-    .ld-facts { display:grid; grid-template-columns:1.4fr 1fr 1fr 1.3fr 1.2fr; }
-    .ld-fact { padding:10px 16px; min-width:0; }
+    /* The card: hero on top, the five facts in one row (label, big value, small note), the display-only progress strip as its bottom row */
+    .ld-sum { background:#fff; border:1px solid #CBD2DA; border-radius:12px; margin:0 0 16px; overflow:visible; box-shadow:0 1px 2px rgba(13,27,42,.06); container-type:inline-size; }
+    .ld-facts { display:grid; grid-template-columns:1.4fr 1fr 1fr 1.3fr 1.2fr; border-top:1px solid var(--lx-line); }
+    .ld-fact { padding:16px 18px; min-width:0; }
     .ld-fact + .ld-fact { border-left:1px solid var(--lx-line); }
-    .ld-fact .k { display:flex; align-items:center; gap:5px; font-size:.7rem; color:var(--lx-ink3); text-transform:uppercase; letter-spacing:.05em; font-weight:600; line-height:1.2; margin-bottom:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .ld-fact .k i { color:var(--lx-gold); font-size:.78rem; }
-    .ld-fact .v { font-size:.94rem; font-weight:600; line-height:1.3; overflow-wrap:anywhere; }
-    .ld-fact .s { font-size:.75rem; line-height:1.3; color:var(--lx-ink3); margin-top:1px; overflow-wrap:anywhere; }
-    .ld-fact.stay .v { font-size:1.06rem; letter-spacing:-.01em; }
-    .ld-fact.stay .s { color:var(--lx-ink2); font-weight:500; }
-    .ld-fact.fu.over .v, .ld-fact.fu.over .s { color:#B91C1C; } .ld-fact.fu.over .s { font-weight:600; }
+    .ld-fact .k { display:flex; align-items:center; gap:6px; font-size:.76rem; color:var(--lx-ink2); line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ld-fact .v { font-size:1.15rem; font-weight:600; line-height:1.25; margin-top:6px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+    .ld-fact .s { font-size:.72rem; line-height:1.3; color:var(--lx-ink3); margin-top:4px; overflow-wrap:anywhere; }
+    .ld-fact.fu.over .k, .ld-fact.fu.over .v, .ld-fact.fu.over .s { color:#B91C1C; } .ld-fact.fu.over .s { font-weight:600; }
     .ld-fact.fu.soon .s { color:#B45309; font-weight:600; } .ld-fact.fu.none .v { color:var(--lx-ink3); font-weight:500; } .ld-fact.fu.ok .v { color:#15803D; }
-    .ld-fact .own { display:flex; align-items:center; gap:6px; min-height:24px; font-size:.94rem; }
+    .ld-fact .own { display:flex; align-items:center; gap:6px; min-height:29px; font-size:1rem; }
+    .ld-fact .own .dropdown { margin-left:-2px; min-width:0; max-width:100%; }   /* the pull-left sits on the wrapper: on the button it squeezed the name to "Ad…" */
     .ld-fact .own form { margin:0; display:flex; align-items:center; gap:6px; min-width:0; }
     .ld-fact .own .lx-btn.sm { height:26px; padding:0 10px; font-size:.75rem; }
-    .ld-own-btn { display:inline-flex; align-items:center; gap:6px; max-width:100%; height:28px; padding:0 6px 0 2px; margin-left:-2px; border:0; background:transparent; border-radius:8px; font:inherit; font-weight:600; font-size:.94rem; color:var(--lx-ink); cursor:pointer; transition:background .12s; }
+    .ld-own-btn { display:inline-flex; align-items:center; gap:6px; max-width:100%; height:28px; padding:0 6px 0 2px; border:0; background:transparent; border-radius:8px; font:inherit; font-weight:600; font-size:1rem; color:var(--lx-ink); cursor:pointer; transition:background .12s; }
     .ld-own-btn:hover, .ld-own-btn[aria-expanded="true"] { background:#F3F4F6; }
     .ld-own-btn .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ld-own-btn .caret { font-size:.65rem; color:var(--lx-ink3); }
     .ld-own-none { width:24px; height:24px; border-radius:50%; background:#F3F4F6; color:var(--lx-ink3); display:inline-flex; align-items:center; justify-content:center; font-size:.8rem; flex:none; }
     .ld-own-menu { width:280px; } .ld-own-list { max-height:300px; overflow-y:auto; }
     .ld-own-menu .ld-st-opt { padding:7px 10px; gap:10px; } .ld-own-menu .ld-st-opt .tx b { font-size:.86rem; }
-    .ld-chips { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:4px 16px; min-height:32px; border-top:1px solid var(--lx-line); font-size:.75rem; }
+    .ld-chips { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:4px 18px; min-height:32px; border-top:1px solid var(--lx-line); font-size:.75rem; }
     .ld-chips .lx-btn.sm { height:24px; padding:0 8px; font-size:.75rem; }
     .ld-chip-inv { background:var(--lx-navy); color:#fff; border-radius:999px; padding:2px 10px; font-size:.75rem; font-weight:600; display:inline-flex; align-items:center; gap:5px; line-height:1.5; }
-    .ld-prog { border-radius:0 0 11px 11px; display:flex; align-items:center; gap:0; height:44px; padding:0 16px; background:#FAFAFB; border-top:1px solid var(--lx-line); cursor:default; user-select:none; overflow:hidden; }
+    .ld-prog { border-radius:0 0 11px 11px; display:flex; align-items:center; gap:0; height:44px; padding:0 18px; background:#FAFAFB; border-top:1px solid var(--lx-line); cursor:default; user-select:none; overflow:hidden; }
     .ld-prog .ld-ps-lost { order:99; }
     .ld-ps { flex:0 0 auto; display:flex; appearance:none; background:none; border:0; padding:0; margin:0; font-family:inherit; text-align:left;  align-items:center; gap:6px; font-size:.78rem; color:var(--lx-ink3); white-space:nowrap; }
     .ld-ln { flex:1 1 14px; min-width:14px; height:2px; background:var(--lx-line2); margin:0 8px; border-radius:2px; } .ld-ln.on { background:var(--lx-gold); }
@@ -93,6 +95,7 @@
     }
     @container (max-width:480px) {
         .ld-ps-lost span { display:none; } .ld-ps-lost { margin-left:6px; padding:0 7px; }
+        .ld-hero { padding:14px; } .ld-logo { width:44px; height:44px; font-size:.95rem; }
         .ld-facts { grid-template-columns:minmax(0,1fr); } .ld-fact:nth-child(2n) { border-left:0; } .ld-fact + .ld-fact { border-top:1px solid var(--lx-line); }
         .ld-prog { padding:0 10px; } .ld-ps .l { font-size:.66rem; } .ld-ps .dot { width:14px; height:14px; } .ld-ps.cur .l { display:inline; } .ld-ps:not(.cur):not(.done) .l { display:none; }
     }

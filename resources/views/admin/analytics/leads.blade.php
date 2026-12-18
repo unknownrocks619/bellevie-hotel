@@ -70,7 +70,7 @@
                         <div style="font-size:.7rem;color:var(--faint);padding:.15rem 0 .15rem .5rem;"><i class="bi bi-arrow-down-short"></i>{{ $prev ? round($count / $prev * 100) : 0 }}% moved on</div>
                     @endif
                     <div class="d-flex justify-content-between" style="font-size:.84rem;margin-bottom:.25rem;">
-                        <span style="color:var(--ink);font-weight:500;">{{ Lead::STATUSES[$stage]['label'] }}</span>
+                        <span style="color:var(--ink);font-weight:500;">{{ \App\Models\LeadStatus::book()->get($stage)?->name ?? ucfirst($stage) }}</span>
                         <span><strong>{{ $count }}</strong> <span style="color:var(--faint);">{{ $pct }}%</span></span>
                     </div>
                     <div style="height:22px;background:#f3f4f6;border-radius:6px;overflow:hidden;">
@@ -131,7 +131,7 @@
 </div>
 
 <div class="row">
-    @foreach(['Organization type' => [$byOrgType, Lead::ORGANIZATION_TYPES], 'Enquiry type' => [$byType, Lead::ENQUIRY_TYPES]] as $title => [$rows, $labels])
+    @foreach(['Organization type' => [$byOrgType, Lead::ORGANIZATION_TYPES], 'Enquiry type' => [$byType, Lead::ENQUIRY_SERVICES + Lead::ENQUIRY_TYPES]] as $title => [$rows, $labels])
     <div class="col-xl-6">
         <div class="ax-card">
             <div class="ax-card-head"><div><div class="ax-card-title">By {{ strtolower($title) }}</div><div class="ax-card-sub">Volume and confirmation rate</div></div></div>

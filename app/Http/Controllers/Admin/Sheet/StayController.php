@@ -30,7 +30,7 @@ class StayController extends Controller
     public function show(Request $request, Stay $stay)
     {
         $day = $request->query('date') ? Carbon::parse($request->query('date'))->startOfDay() : today();
-        $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'people', 'charges', 'allocations.payment', 'factures', 'invoices.company']);
+        $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'people', 'charges', 'allocations.payment.allocations.stay.room', 'factures', 'invoices.company']);
         $canMove = $request->user()->canRoute('admin.sheet.stays.move') && in_array($stay->status, ['reserved', 'in_house'], true);
         $rooms = $canMove ? $this->merges->tree($stay, $request->user()->hasPermission('sheet', 'move_keep')) : ['tree' => [], 'merge' => []];
 
@@ -414,6 +414,29 @@ class StayController extends Controller
             default: // a custom status
                 $stay->status !== 'checked_out' || $fail('This guest has already left.');
                 $stay->update(['status_id' => $st->id]);
+        }
+
+        return response()->json(['message' => $msg]);
+    }
+
+    /**
+     * A payment status put on the guest by hand (the Payment status menu): a custom label, or "back to the automatic status" when the DUE / PAID
+     * the amounts give is picked. A status with a trigger (record payment, refund) works through its dialogue instead, never through here.
+     */
+    public function setPaymentStatus(Request $request, Stay $stay)
+    {
+        $data = $request->validate(['status_id' => ['required', 'integer']]);
+        $st = Status::byId((int) $data['status_id']);
+        if (!$st || $st->kind !== 'payment' || !$st->is_active || $st->trigger_key) {
+            throw ValidationException::withMessages(['status_id' => 'That status cannot be chosen here.']);
+        }
+
+        if (in_array($st->key, ['due', 'paid'], true)) {   // what the amounts say: just take the label off
+            $stay->update(['payment_status_id' => null]);
+            $msg = "{$stay->guest_name}: back to the automatic payment status.";
+        } else {
+            $stay->update(['payment_status_id' => $st->id]);
+            $msg = "{$stay->guest_name}: {$st->name}.";
         }
 
         return response()->json(['message' => $msg]);

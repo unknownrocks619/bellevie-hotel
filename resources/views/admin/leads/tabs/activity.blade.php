@@ -1,7 +1,7 @@
 {{-- Activity tab, fetched by admin.leads.tab-activity the first time the tab is opened: timeline only (the composer lives on the Overview tab, under the enquiry card). --}}
 @php
     use App\Models\LeadActivity;
-    $tlColors = ['proforma' => 'gold', 'payment' => 'green', 'stay' => 'green', 'review' => 'green', 'status' => 'grey', 'system' => 'grey', 'change' => 'grey'];
+    $tlColors = ['proforma' => 'gold', 'proposal' => 'gold', 'payment' => 'green', 'stay' => 'green', 'review' => 'green', 'status' => 'grey', 'system' => 'grey', 'change' => 'grey'];
     $acts = $lead->activities;
     $limit = 8;
     $me = auth()->user();

@@ -943,7 +943,9 @@ class ClientSheetTest extends TestCase
     public function test_statuses_can_be_renamed_recoloured_defaulted_added_and_deleted(): void
     {
         $u = $this->admin();
-        $this->act($u)->get(route('admin.sheet-setup.statuses.index'))->assertOk()->assertSee('CHECKIN')->assertSee('DUE')->assertSee('Add a room status');
+        // the screen moved to Settings → Statuses; the old address redirects there
+        $this->act($u)->get(route('admin.sheet-setup.statuses.index'))->assertRedirect(route('admin.settings.index') . '#statuses');
+        $this->act($u)->get(route('admin.settings.index'))->assertOk()->assertSee('CHECKIN')->assertSee('DUE')->assertSee('Add a room status');
 
         $all = \App\Models\Sheet\Status::query()->get();
         $post = [];
@@ -963,18 +965,19 @@ class ClientSheetTest extends TestCase
         $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $post, 'default' => $co->id])->assertRedirect();
         $this->assertSame([$co->id], \App\Models\Sheet\Status::where('is_default', true)->pluck('id')->all());
         // EMPTY / BLOCK can't be the default; names must be different; colours must be hex
-        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $post, 'default' => $this->sheetStatus('block')->id])->assertSessionHasErrors('default');
+        // (errors go to the "sheetStatuses" bag so the Settings → Statuses tab can show them)
+        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $post, 'default' => $this->sheetStatus('block')->id])->assertSessionHasErrors('default', null, 'sheetStatuses');
         $dup = $post; $dup[$in->id]['name'] = 'continue';
-        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $dup, 'default' => $co->id])->assertSessionHasErrors();
+        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $dup, 'default' => $co->id])->assertSessionHasErrors(["statuses.{$in->id}.name"], null, 'sheetStatuses');
         $bad = $post; $bad[$in->id]['color'] = 'red';
-        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $bad, 'default' => $co->id])->assertSessionHasErrors();
+        $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $bad, 'default' => $co->id])->assertSessionHasErrors(["statuses.{$in->id}.color"], null, 'sheetStatuses');
         $this->act($u)->put(route('admin.sheet-setup.statuses.update'), ['statuses' => $post, 'default' => $cont->id]);
 
         // custom statuses: add, switch off, delete (stays that carried it go back to normal); system ones can't be deleted
         $this->act($u)->post(route('admin.sheet-setup.statuses.store'), ['name' => 'DEPOSIT PENDING', 'color' => '#7C3AED'])->assertRedirect();
         $custom = \App\Models\Sheet\Status::where('name', 'DEPOSIT PENDING')->firstOrFail();
         $this->assertNull($custom->key);
-        $this->act($u)->post(route('admin.sheet-setup.statuses.store'), ['name' => 'deposit pending', 'color' => '#7C3AED'])->assertSessionHasErrors('name');
+        $this->act($u)->post(route('admin.sheet-setup.statuses.store'), ['name' => 'deposit pending', 'color' => '#7C3AED'])->assertSessionHasErrors('name', null, 'sheetStatuses');
         $stay = $this->stay($this->room('301'), ['guest_name' => 'LABELLED']);
         $stay->update(['status_id' => $custom->id]);
         $this->act($u)->delete(route('admin.sheet-setup.statuses.destroy', $custom))->assertRedirect();
@@ -1257,7 +1260,8 @@ class ClientSheetTest extends TestCase
         $links = \App\Support\SheetNav::linksFor($this->admin('staff', ['sheet.view', 'sheet_companies.view']));
         $this->assertSame(['admin.sheet.index', 'admin.sheet.companies.index'], array_column($links, 'route'));
         $this->assertSame(['admin.sheet.index'], array_column(\App\Support\SheetNav::linksFor($this->admin('staff', ['sheet.view'])), 'route'));
-        $this->assertSame(['admin.sheet-setup.buildings.index', 'admin.sheet-setup.data.index', 'admin.sheet-setup.statuses.index'], array_column(\App\Support\SheetNav::linksFor($this->admin('staff', ['sheet_setup.view', 'sheet_statuses.view', 'sheet_data.view'])), 'route'));
+        // the Statuses screen lives in Settings now, so it is no longer a Client Sheet link
+        $this->assertSame(['admin.sheet-setup.buildings.index', 'admin.sheet-setup.data.index'], array_column(\App\Support\SheetNav::linksFor($this->admin('staff', ['sheet_setup.view', 'sheet_statuses.view', 'sheet_data.view'])), 'route'));
     }
 
     public function test_every_sheet_route_maps_to_a_permission(): void

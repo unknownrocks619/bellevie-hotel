@@ -35,12 +35,14 @@ class LeadOrganizationPickerTest extends TestCase
 
     public function test_search_by_name_returns_names_as_values(): void
     {
-        Company::create(['name' => 'Zephyr Mining SARL', 'invoice_type' => 'individual', 'collate_day' => 5, 'is_active' => true]);
+        $zephyr = Company::create(['name' => 'Zephyr Mining SARL', 'city' => 'Kinshasa', 'contact_name' => 'Mr Tshibangu', 'invoice_type' => 'individual', 'collate_day' => 5, 'is_active' => true]);
         Company::create(['name' => 'Zephyr Dormant', 'invoice_type' => 'individual', 'collate_day' => 5, 'is_active' => false]);
         $staff = $this->user('staff', ['leads.view', 'leads.create']);
 
         $r = $this->actingAs($staff)->getJson(route('admin.companies.search', ['names' => 1, 'q' => 'zephyr']))->assertOk();
-        $this->assertSame([['id' => 'Zephyr Mining SARL', 'text' => 'Zephyr Mining SARL']], $r->json('results'));
+        // The name is the value (typed and picked names are saved alike); company_id links the lead, organization_type is copied onto
+        // it (null when the company has none), hint is the second line.
+        $this->assertSame([['id' => 'Zephyr Mining SARL', 'text' => 'Zephyr Mining SARL', 'company_id' => $zephyr->id, 'organization_type' => null, 'hint' => 'Kinshasa · Mr Tshibangu']], $r->json('results'));
     }
 
     public function test_search_needs_a_lead_or_company_permission(): void

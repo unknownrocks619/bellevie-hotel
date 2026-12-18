@@ -3,9 +3,11 @@
     use App\Models\Lead;
 @endphp
 @php
-    $stageHints = ['new' => 'Enquiry received, nobody has replied yet', 'contacted' => 'You have spoken to them', 'quoted' => 'A proforma has been sent', 'negotiation' => 'They asked for changes', 'won' => 'The deal is agreed', 'lost' => "It isn't going ahead"];
-    $stageIcons = ['new' => 'bi-inbox', 'contacted' => 'bi-telephone', 'quoted' => 'bi-receipt', 'negotiation' => 'bi-chat-left-dots', 'won' => 'bi-check2-circle', 'lost' => 'bi-x-circle'];
-    $stageIc = fn ($k) => '<span class="ic" style="background:' . Lead::STAGE_STYLES[$k]['bg'] . ';color:' . Lead::STAGE_STYLES[$k]['fg'] . ';"><i class="bi ' . $stageIcons[$k] . '"></i></span><span class="tx"><b>' . e($stageLabel($k)) . '</b><small>' . e($stageHints[$k]) . '</small></span>';
+    // Name, colour, icon and one-line hint of each status come from Settings → Statuses → Lead status.
+    $stageIc = function ($k) use ($stageLabel) {
+        $st = \App\Models\LeadStatus::book()->get($k);
+        return '<span class="ic" style="background:' . e($st?->tint ?? '#F3F4F6') . ';color:' . e($st?->fg ?? '#4B5563') . ';"><i class="bi ' . e($st?->icon ?? 'bi-circle') . '"></i></span><span class="tx"><b>' . e($stageLabel($k)) . '</b><small>' . e($st?->description ?? '') . '</small></span>';
+    };
 @endphp
 <div class="dropdown-menu ld-st-menu {{ $menuClass ?? '' }}">
     <div class="ld-st-h">Change status to</div>

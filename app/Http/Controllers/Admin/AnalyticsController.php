@@ -182,7 +182,7 @@ class AnalyticsController extends Controller
         $funnel = [];
         $total = (clone $created)->count();
         // A lead "reached" a stage if it is currently at that stage or beyond (lost leads count only for stages they passed).
-        $stageOrder = ['new', 'contacted', 'quoted', 'negotiation', 'won'];
+        $stageOrder = \App\Models\LeadStatus::book()->pipeline(); // the open statuses in Settings order, then Confirmed
         $reachedViaLog = DB::table('lead_activities')
             ->join('leads', 'leads.id', '=', 'lead_activities.lead_id')
             ->whereBetween('leads.created_at', [$from, $to])->whereNull('leads.deleted_at')
@@ -219,13 +219,25 @@ class AnalyticsController extends Controller
 
         $bySource  = $groupStats('source');
         $byOrgType = $groupStats('organization_type');
-        $byType    = $groupStats('enquiry_type');
+        // Enquiry type: a lead that asks for several things (rooms + a hall) counts under each of them.
+        $byType = collect();
+        (clone $created)->get(['id', 'enquiry_type', 'enquiry_types', 'status', 'estimated_value'])->each(function ($l) use ($byType) {
+            foreach ($l->enquiryKeys() ?: [null] as $k) {
+                $row = $byType->get($k) ?? (object) ['k' => $k, 'total' => 0, 'won' => 0, 'lost' => 0, 'won_value' => 0];
+                $row->total++;
+                $row->won += $l->status === 'won' ? 1 : 0;
+                $row->lost += $l->status === 'lost' ? 1 : 0;
+                $row->won_value += $l->status === 'won' ? (float) $l->estimated_value : 0;
+                $byType->put($k, $row);
+            }
+        });
+        $byType = $byType->sortByDesc('total')->values();
 
         $lostReasons = (clone $created)->where('status', 'lost')
             ->selectRaw('lost_reason, COUNT(*) as c')->groupBy('lost_reason')->orderByDesc('c')->pluck('c', 'lost_reason');
 
         $byStaff = (clone $created)->leftJoin('users', 'users.id', '=', 'leads.assigned_to')
-            ->selectRaw("COALESCE(users.name, 'Unassigned') as name, COUNT(*) as total, SUM(leads.status='won') as won, SUM(leads.status IN ('new','contacted','quoted','negotiation')) as open, SUM(CASE WHEN leads.status='won' THEN leads.estimated_value ELSE 0 END) as won_value")
+            ->selectRaw("COALESCE(users.name, 'Unassigned') as name, COUNT(*) as total, SUM(leads.status='won') as won, SUM(" . \App\Models\LeadStatus::book()->openSql('leads.status') . ") as open, SUM(CASE WHEN leads.status='won' THEN leads.estimated_value ELSE 0 END) as won_value")
             ->groupBy('name')->orderByDesc('total')->get();
 
         // Website leads by traffic channel
@@ -236,7 +248,7 @@ class AnalyticsController extends Controller
         // Leads received over time, split by current outcome (day buckets ≤ 45 days, else weeks)
         $byWeek = $from->diffInDays($to) > 45;
         $bucketSql = $byWeek ? "DATE_FORMAT(DATE_SUB(DATE(leads.created_at), INTERVAL WEEKDAY(leads.created_at) DAY), '%Y-%m-%d')" : 'DATE(leads.created_at)';
-        $rows = (clone $created)->selectRaw("$bucketSql as b, SUM(status='won') as won, SUM(status='lost') as lost, SUM(status IN ('new','contacted','quoted','negotiation')) as open")
+        $rows = (clone $created)->selectRaw("$bucketSql as b, SUM(status='won') as won, SUM(status='lost') as lost, SUM(" . \App\Models\LeadStatus::book()->openSql() . ") as open")
             ->groupBy('b')->get()->keyBy('b');
         $leadTrend = ['labels' => [], 'won' => [], 'lost' => [], 'open' => [], 'unit' => $byWeek ? 'week' : 'day'];
         $cursor = $byWeek ? $from->copy()->startOfWeek() : $from->copy()->startOfDay();

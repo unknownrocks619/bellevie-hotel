@@ -7,6 +7,7 @@ use App\Models\Company;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /** Money received. Spread over stays through allocations: one stay, or a company settling many at once. */
 class Payment extends Model
@@ -39,6 +40,17 @@ class Payment extends Model
     public static function methods(): array
     {
         return collect(BookingPayment::METHODS)->map(fn ($m) => $m['label'] ?? $m)->all();
+    }
+
+    /** The refund this negative payment carries (money paid back), if it is one. */
+    public function refund(): HasOne
+    {
+        return $this->hasOne(Refund::class, 'payment_id');
+    }
+
+    public function isRefund(): bool
+    {
+        return (float) $this->amount < 0;
     }
 
     public function hasProof(): bool

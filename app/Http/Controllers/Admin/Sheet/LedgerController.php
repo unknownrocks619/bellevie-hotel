@@ -72,17 +72,30 @@ class LedgerController extends Controller
             }
         }
         try {
+            $share = $this->shareInput($request, $stay, $against);   // "Share with other rooms": stay id => amount (needs the split extra)
             [$attrs, $stored] = $this->paymentInput($request, $against['remaining'] ?? 99999999, 'sheet');
         } catch (ValidationException $e) {
             return $this->backToSheet($request, $stay, 'payment')->withErrors($e->errors(), 'payment')->withInput();
         }
         $attrs['paid_on'] = $attrs['paid_at'];
         unset($attrs['paid_at']);
+        if ($share && array_sum($share) - (float) $attrs['amount'] > 0.009) {
+            $stored && $this->proofs->forget($stored);
+
+            return $this->backToSheet($request, $stay, 'payment')->withErrors(['share' => 'The shares add up to more than the payment (' . $this->money($attrs['amount']) . ').'], 'payment')->withInput();
+        }
 
         try {
-            DB::transaction(function () use ($attrs, $stay, $against) {
+            DB::transaction(function () use ($attrs, $stay, $against, $share) {
                 $payment = Payment::create($attrs + ['invoice_id' => $against['id'] ?? null]);
-                $payment->allocations()->create(['stay_id' => $stay->id, 'amount' => $attrs['amount']]);
+                // What the other rooms take comes off this room's share; this room keeps the rest (nothing is created when it keeps none).
+                $keeps = round((float) $attrs['amount'] - array_sum($share), 2);
+                if ($keeps > 0.004 || !$share) {
+                    $payment->allocations()->create(['stay_id' => $stay->id, 'amount' => $keeps]);
+                }
+                foreach ($share as $otherId => $amount) {
+                    $payment->allocations()->create(['stay_id' => $otherId, 'amount' => $amount]);
+                }
             });
         } catch (\Throwable $e) {
             if ($stored) {
@@ -91,9 +104,64 @@ class LedgerController extends Controller
             throw $e;
         }
 
-        $this->note($stay, 'Recorded a payment of ' . $this->money($attrs['amount']) . ($attrs['method'] ?? null ? ' (' . $attrs['method'] . ')' : '') . ($against ? ' against invoice ' . $against['number'] : ''));
+        // A payment takes the REFUND label (or any hand-picked one) off the row, unless it was recorded under a custom status with the "record payment" trigger.
+        $under = \App\Models\Sheet\Status::byId((int) $request->input('pay_status'));
+        $under = $under && $under->kind === 'payment' && $under->is_active && $under->trigger_key === 'record_payment' && !$under->isSystem() ? $under : null;
+        \App\Services\Sheet\Refunds::afterPayment($stay, $under);
+
+        $sharedWith = '';
+        if ($share) {
+            $others = Stay::with('room')->whereIn('id', array_keys($share))->get()->keyBy('id');
+            $sharedWith = ', shared with ' . collect($share)->map(fn ($amt, $id) => 'room ' . ($others[$id]->room->number ?? '?') . ' (' . $this->money($amt) . ')')->implode(', ');
+            foreach ($others as $other) {
+                \App\Services\Sheet\Refunds::afterPayment($other);   // money has come to that room as well
+                app(HistoryRecorder::class)->log('sheet', 'create', 'store', 'Received ' . $this->money($share[$other->id]) . ' of a ' . $this->money($attrs['amount']) . ' payment recorded on room ' . ($stay->room->number ?? '?')
+                    . ($attrs['method'] ?? null ? ' (' . $attrs['method'] . ')' : '') . ($attrs['reference'] ? ' ' . $attrs['reference'] : '') . ' (' . $other->displayName() . ', room ' . ($other->room->number ?? '?') . ')', $request, $other);
+            }
+        }
+        $this->note($stay, 'Recorded a payment of ' . $this->money($attrs['amount']) . ($attrs['method'] ?? null ? ' (' . $attrs['method'] . ')' : '') . ($against ? ' against invoice ' . $against['number'] : '') . $sharedWith);
 
         return $this->backToSheet($request, $stay, 'payment')->with('success', 'Payment recorded' . ($against ? ' against invoice ' . $against['number'] : '') . '.');
+    }
+
+    /**
+     * "Share with other rooms" of the Record payment dialogue: stay id => amount of the payment that belongs to another room. Empty when
+     * nothing is shared. Needs the opt-in "Split payments between rooms" extra; never on a payment against an invoice (it settles that invoice
+     * for this guest).
+     *
+     * @throws ValidationException (error bag "payment", key "share")
+     */
+    private function shareInput(Request $request, Stay $stay, ?array $against): array
+    {
+        $out = [];
+        foreach ((array) $request->input('share', []) as $id => $v) {
+            $v = round((float) $v, 2);
+            if ($v > 0.004) {
+                $out[(int) $id] = $v;
+            }
+        }
+        if (!$out) {
+            return [];
+        }
+        $fail = fn (string $m) => ValidationException::withMessages(['share' => $m])->errorBag('payment');
+        if (!$request->user()->canRoute('admin.sheet.payments.split')) {
+            throw $fail('You are not allowed to split a payment between rooms.');
+        }
+        if ($against) {
+            throw $fail('A payment recorded against an invoice cannot be shared with other rooms.');
+        }
+        if (isset($out[$stay->id])) {
+            throw $fail('This room is the one paying: what it keeps is what is left after the other rooms.');
+        }
+        if (Stay::whereIn('id', array_keys($out))->count() !== count($out)) {
+            throw $fail('One of those rooms is no longer on the sheet.');
+        }
+        $amount = round((float) $request->input('amount'), 2);
+        if ($amount > 0 && array_sum($out) - $amount > 0.009) {
+            throw $fail('The shares add up to more than the payment (' . $this->money($amount) . ').');
+        }
+
+        return $out;
     }
 
     /** Open a payment's proof through a short-lived signed link (never a public URL). */
@@ -106,8 +174,20 @@ class LedgerController extends Controller
 
     public function destroyPayment(Request $request, Payment $payment)
     {
-        $stay = $payment->allocations()->first()?->stay;
+        // A payment that money was paid back from keeps its refunds: remove those first, so the figures never count the same money twice.
+        if (\App\Models\Sheet\RefundSource::where('payment_id', $payment->id)->exists()) {
+            return $this->backToSheet($request, $payment->allocations()->first()?->stay)->with('error', 'Part of this payment was refunded. Remove the refund first.');
+        }
+        $stay = $payment->allocations()->orderBy('id')->first()?->stay;
+        $sharedRooms = $payment->company_id || $payment->isRefund() ? collect() : $payment->allocations()->with('stay.room')->get()->pluck('stay')->filter()->unique('id')->reject(fn ($s) => $stay && $s->id === $stay->id);
         $payment->delete(); // its allocations go with it
+        foreach ($sharedRooms as $other) {   // a payment shared between rooms goes from every room: each of them says so in its History
+            app(HistoryRecorder::class)->log('sheet', 'delete', 'destroy', 'Removed a payment of ' . $this->money($payment->amount) . ($payment->method ? ' (' . $payment->method . ')' : '') . ' that was shared with this room (' . $other->displayName() . ', room ' . ($other->room->number ?? '?') . ')', $request, $other);
+        }
+        // Removing a refund takes the REFUND label off the row again (the money is counted as paid once more).
+        if ($stay && $payment->isRefund() && $stay->payment_status_id && \App\Models\Sheet\Status::byId((int) $stay->payment_status_id)?->trigger_key === 'refund') {
+            $stay->update(['payment_status_id' => null]);
+        }
         $stay && $this->note($stay, 'Removed a payment of ' . $this->money($payment->amount) . ($payment->method ? ' (' . $payment->method . ')' : '') . ' paid on ' . $payment->paid_on?->format('d/m'));
 
         return $this->backToSheet($request, $payment->company_id ? null : $stay)->with('success', 'Payment removed.');

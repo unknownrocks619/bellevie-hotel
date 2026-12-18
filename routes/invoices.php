@@ -49,6 +49,7 @@ Route::delete('/invoices/{invoice}', [InvoiceController::class, 'destroy'])->nam
 // System → Companies
 Route::get('/companies/search', [CompanyController::class, 'search'])->name('companies.search');
 Route::post('/companies/{company}/tax-document', [CompanyController::class, 'taxDocument'])->name('companies.tax-document'); // create its exemption certificate document
+Route::patch('/companies/{company}/financial-status', [CompanyController::class, 'financialStatus'])->name('companies.financial-status'); // client financial status (extra)
 Route::resource('/companies', CompanyController::class)->except('show');
 
 // Transactions: every payment recorded anywhere, read-only (opening / deleting happens where it was recorded).

@@ -43,7 +43,7 @@ class Transactions
             ->leftJoin('leads as l', 'l.id', '=', 'bp.lead_id')
             ->whereNull('bp.deleted_at')
             ->selectRaw("CASE WHEN bp.booking_id IS NOT NULL THEN 'booking' ELSE 'lead' END AS kind, bp.id AS id, bp.paid_at AS paid_on, bp.amount AS amount, bp.method AS method,
-                bp.reference AS reference, bp.bank_name AS bank_name, bp.account_holder AS account_holder, {$proof('bp')} AS has_proof,
+                bp.reference AS reference, bp.bank_name AS bank_name, bp.account_holder AS account_holder, bp.details AS details, {$proof('bp')} AS has_proof,
                 CASE WHEN bp.booking_id IS NOT NULL THEN TRIM(CONCAT(COALESCE(b.guest_first_name, ''), ' ', COALESCE(b.guest_last_name, ''))) ELSE COALESCE(l.contact_name, '') END AS party,
                 CASE WHEN bp.booking_id IS NOT NULL THEN b.booking_reference ELSE l.reference END AS party_ref,
                 bp.booking_id AS booking_id, bp.lead_id AS lead_id, NULL AS stay_id, b.company_id AS company_id, NULL AS invoice_id, 0 AS from_sheet,
@@ -51,12 +51,15 @@ class Transactions
 
         $first = fn (string $col) => "(SELECT {$col} FROM cs_payment_allocations a JOIN cs_stays s ON s.id = a.stay_id JOIN cs_rooms r ON r.id = s.room_id WHERE a.payment_id = cp.id ORDER BY a.id LIMIT 1)";
 
+        // "Room 101", or "Rooms 101, 202" for a payment that is shared between rooms (the first room is the one that paid)
+        $rooms = "(SELECT CONCAT(IF(COUNT(*) > 1, 'Rooms ', 'Room '), COALESCE(GROUP_CONCAT(r.number ORDER BY a.id SEPARATOR ', '), '')) FROM cs_payment_allocations a JOIN cs_stays s ON s.id = a.stay_id JOIN cs_rooms r ON r.id = s.room_id WHERE a.payment_id = cp.id)";
+
         $sheet = DB::table('cs_payments as cp')
             ->leftJoin('companies as pc', 'pc.id', '=', 'cp.company_id')
             ->selectRaw("CASE WHEN cp.company_id IS NULL THEN 'sheet_guest' ELSE 'sheet_company' END AS kind, cp.id AS id, cp.paid_on AS paid_on, cp.amount AS amount, cp.method AS method,
-                cp.reference AS reference, cp.bank_name AS bank_name, cp.account_holder AS account_holder, {$proof('cp')} AS has_proof,
+                cp.reference AS reference, cp.bank_name AS bank_name, cp.account_holder AS account_holder, cp.details AS details, {$proof('cp')} AS has_proof,
                 CASE WHEN cp.company_id IS NULL THEN COALESCE({$first('s.guest_name')}, '') ELSE COALESCE(pc.name, '') END AS party,
-                CASE WHEN cp.company_id IS NULL THEN CONCAT('Room ', COALESCE({$first('r.number')}, '')) ELSE CONCAT((SELECT COUNT(*) FROM cs_payment_allocations a WHERE a.payment_id = cp.id), ' stays') END AS party_ref,
+                CASE WHEN cp.company_id IS NULL THEN {$rooms} ELSE CONCAT((SELECT COUNT(*) FROM cs_payment_allocations a WHERE a.payment_id = cp.id), ' stays') END AS party_ref,
                 NULL AS booking_id, NULL AS lead_id, {$first('s.id')} AS stay_id, COALESCE(cp.company_id, {$first('s.company_id')}) AS company_id, cp.invoice_id AS invoice_id,
                 cp.from_sheet AS from_sheet, cp.created_by AS created_by, cp.created_at AS created_at");
 
@@ -173,16 +176,23 @@ class Transactions
         ];
     }
 
-    /** "Applied to" stay names for the company payments on one page: payment id => [names…]. */
+    /**
+     * "Applied to" stay names for the company payments on one page, and for guest payments that are shared between rooms (a payment held by
+     * one room has nothing to list): payment id => [names…].
+     */
     public function appliedTo(iterable $rows): array
     {
-        $ids = collect($rows)->whereIn('kind', ['sheet_company'])->pluck('id')->all();
+        $rows = collect($rows);
+        $ids = $rows->whereIn('kind', ['sheet_company', 'sheet_guest'])->pluck('id')->all();
         if (!$ids) {
             return [];
         }
+        $guest = $rows->where('kind', 'sheet_guest')->pluck('id')->flip();
 
-        return PaymentAllocation::whereIn('payment_id', $ids)->with('stay:id,guest_name')->get()
-            ->groupBy('payment_id')->map(fn ($g) => $g->map(fn ($a) => ['name' => $a->stay?->guest_name ?? '—', 'amount' => (float) $a->amount])->values()->all())->all();
+        return PaymentAllocation::whereIn('payment_id', $ids)->orderBy('id')->with('stay:id,guest_name')->get()
+            ->groupBy('payment_id')
+            ->reject(fn ($g, $id) => $guest->has($id) && $g->count() < 2)
+            ->map(fn ($g) => $g->map(fn ($a) => ['name' => $a->stay?->guest_name ?? '—', 'amount' => (float) $a->amount])->values()->all())->all();
     }
 
     public static function sourceLabel(string $kind): string

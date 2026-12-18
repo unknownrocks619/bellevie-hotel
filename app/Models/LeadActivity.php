@@ -22,6 +22,7 @@ class LeadActivity extends Model
         'whatsapp' => ['label' => 'WhatsApp / SMS','icon' => 'bi-chat-dots'],
         'status'   => ['label' => 'Stage Change',  'icon' => 'bi-arrow-right-circle'],
         'proforma' => ['label' => 'Proforma',      'icon' => 'bi-receipt'],
+        'proposal' => ['label' => 'Proposal',      'icon' => 'bi-send-check'],
         'payment'  => ['label' => 'Payment',       'icon' => 'bi-cash-coin'],
         'change'   => ['label' => 'Updated',       'icon' => 'bi-pencil-square'],
         'stay'     => ['label' => 'Stay',          'icon' => 'bi-door-closed'],

@@ -2,12 +2,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Company;
 use App\Models\Guest;
 use App\Models\Lead;
 use App\Models\LeadActivity;
 use App\Models\LeadActivityFile;
 use App\Models\LeadItem;
+use App\Models\LeadStatus;
 use App\Models\Proforma;
+use App\Models\RateType;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\Setting;
@@ -15,6 +18,8 @@ use App\Models\User;
 use App\Services\LeadBooking;
 use App\Services\LeadFiles;
 use App\Services\LeadAlertService;
+use App\Services\LeadCompany;
+use App\Services\LeadProgress;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -28,7 +33,8 @@ class LeadController extends Controller
     public function index(Request $request)
     {
         $me = auth()->user();
-        $stages = array_values(array_intersect((array) $request->input('stage', []), array_keys(Lead::STATUSES)));
+        $statusKeys = LeadStatus::book()->keys();
+        $stages = array_values(array_intersect((array) $request->input('stage', []), $statusKeys));
 
         $spamTab = $request->status === 'spam';
         $query = Lead::visibleTo($me, $spamTab)->when($spamTab, fn ($q) => $q->spam())->with(['assignee', 'creator:id,name', 'booking:id,booking_reference', 'createdBookings:id,lead_id,booking_reference'])
@@ -36,7 +42,7 @@ class LeadController extends Controller
             ->when($request->status === 'mine', fn ($q) => $q->open()->where('assigned_to', auth()->id()))
             ->when($request->status === 'attention', fn ($q) => $q->needsAttention())
             ->when($request->status === 'conference', fn ($q) => $q->open()->where('needs_conference', true))
-            ->when($request->status && isset(Lead::STATUSES[$request->status]), fn ($q) => $q->where('status', $request->status))
+            ->when($request->status && in_array($request->status, $statusKeys, true), fn ($q) => $q->where('status', $request->status))
             ->when($stages, fn ($q) => $q->whereIn('status', $stages))
             ->when($request->from, fn ($q, $v) => $q->where(fn ($q) => $q->whereDate('check_in', '>=', $v)->orWhereDate('conference_start_date', '>=', $v)))
             ->when($request->to, fn ($q, $v) => $q->where(fn ($q) => $q->whereDate('check_in', '<=', $v)->orWhereDate('conference_start_date', '<=', $v)))
@@ -113,12 +119,49 @@ class LeadController extends Controller
         $lead = new Lead([
             'source'       => 'phone',
             'enquiry_type' => 'rooms',
+            'enquiry_types' => ['rooms'],
             'priority'     => 'warm',
-            'status'       => 'new',
+            'status'       => LeadStatus::book()->entryKey(),
             'assigned_to'  => auth()->id(),
             'next_follow_up_at' => now()->addDay()->setTime(10, 0),
+            'first_contact_at'  => now(),
         ]);
+
+        // "New lead" on a company's account page: start from that company's name and billing contact.
+        if ($request->filled('company') && ($company = Company::find($request->integer('company')))) {
+            $lead->fill([
+                'company_id' => $company->id, 'organization' => $company->name, 'organization_type' => $company->organization_type, 'contact_name' => $company->contact_name,
+                'email' => $company->email, 'phone' => $company->phone, 'address' => $company->address, 'tax_number' => $company->tax_number,
+            ]);
+        }
+
         return view('admin.leads.create', $this->formData($lead));
+    }
+
+    /** "Create company from this lead" on the lead page: a company from the organization text and contact, and the link. */
+    public function createCompany(Request $request, Lead $lead)
+    {
+        abort_unless($request->user()->canRoute('admin.companies.store'), 403, 'You cannot add companies.');
+
+        $result = app(LeadCompany::class)->createFromLead($lead, $request->user()->id);
+        if (!$result) {
+            return back()->with('error', trim((string) $lead->organization) === ''
+                ? 'Enter the organization first: the company is made from it.'
+                : 'Two companies answer to this name. Pick the right one in the Organization field.');
+        }
+        [$company, $created] = $result;
+
+        return back()->with('success', $created ? "Company {$company->name} created and linked." : "Linked to the company {$company->name}.");
+    }
+
+    /** Tick "Also add as a company" on the lead form: make and link the company once the lead is saved. */
+    private function maybeCreateCompany(Request $request, Lead $lead): void
+    {
+        if (!$request->boolean('create_company') || $lead->company_id || trim((string) $lead->organization) === ''
+            || !$request->user()->canRoute('admin.companies.store')) {
+            return;
+        }
+        app(LeadCompany::class)->createFromLead($lead, $request->user()->id);
     }
 
     public function store(Request $request)
@@ -133,6 +176,7 @@ class LeadController extends Controller
         $booked = collect();
         $lead = DB::transaction(function () use ($data, $request, &$booked) {
             $lead = Lead::create(Arr::except($data, ['items']) + ['created_by' => auth()->id()]);
+            $this->maybeCreateCompany($request, $lead);
             $this->syncItems($lead, $data['items'] ?? []);
             $rooms = $lead->items()->where('category', 'room')->get();
             $lead->log('system', 'Enquiry recorded (' . (Lead::SOURCES[$lead->source] ?? $lead->source) . ')'
@@ -279,6 +323,7 @@ class LeadController extends Controller
 
         return DB::transaction(function () use ($request, $lead, $data, $locked, $before, $oldStatus) {
             $lead->update(Arr::except($data, ['items', 'status']));
+            $this->maybeCreateCompany($request, $lead);
             if (!$locked) {
                 $this->syncItems($lead, $data['items'] ?? []);
             }
@@ -303,8 +348,10 @@ class LeadController extends Controller
         $date = fn ($d, $f = 'Y-m-d') => $d?->format($f);
         return [
             'contact_name' => $lead->contact_name, 'position' => $lead->position, 'organization' => $lead->organization,
+            'company_id' => $lead->company_id,
             'organization_type' => $lead->organization_type, 'phone' => $lead->phone, 'alt_phone' => $lead->alt_phone,
-            'email' => $lead->email, 'address' => $lead->address, 'enquiry_type' => $lead->enquiry_type, 'source' => $lead->source,
+            'email' => $lead->email, 'address' => $lead->address, 'first_contact_at' => $date($lead->first_contact_at, 'Y-m-d H:i:s'),
+            'enquiry_types' => $lead->enquiryKeys(), 'source' => $lead->source,
             'check_in' => $date($lead->check_in), 'check_out' => $date($lead->check_out),
             'adults' => $lead->adults, 'children' => $lead->children,
             'needs_conference' => $lead->needs_conference ? 1 : 0, 'conference_pax' => $lead->conference_pax,
@@ -336,7 +383,7 @@ class LeadController extends Controller
     public function updateStatus(Request $request, Lead $lead)
     {
         $data = $request->validate([
-            'status'      => ['required', Rule::in(array_keys(Lead::STATUSES))],
+            'status'      => ['required', Rule::in(LeadStatus::book()->keys())],
             'lost_reason' => ['nullable', 'required_if:status,lost', Rule::in(array_keys(Lead::LOST_REASONS))],
             'note'        => 'nullable|string|max:2000',
             'create_booking' => 'nullable|boolean',
@@ -422,9 +469,7 @@ class LeadController extends Controller
         $updates = [];
         if ($data['type'] !== 'note') {
             $updates['last_contacted_at'] = now();
-            if ($lead->status === 'new') {
-                $this->changeStatus($lead, 'contacted');
-            }
+            LeadProgress::fire($lead, 'contact_made'); // New → Contacted unless Settings → Statuses says otherwise
         }
         if (!empty($data['next_follow_up_at'])) {
             $updates['next_follow_up_at'] = $data['next_follow_up_at'];
@@ -529,9 +574,7 @@ class LeadController extends Controller
         $lead->forceFill(['requirement_version' => $from + 1])->save();
         $lead->log('proforma', "Started requirement version " . ($from + 1) . " (copied from version {$from}, quoted in {$quotedIn}) to amend the quote");
 
-        if ($lead->status === 'quoted') {
-            $this->changeStatus($lead, 'negotiation');
-        }
+        LeadProgress::fire($lead, 'quote_amended'); // Proforma Sent → Negotiation unless Settings → Statuses says otherwise
 
         return redirect()->to($back)->with('success', 'Requirement version ' . ($from + 1) . ' started from version ' . $from . '. Change it, then generate a new proforma.');
     }
@@ -566,6 +609,7 @@ class LeadController extends Controller
         $data = $request->validate([
             'issue_date'          => 'required|date',
             'valid_until'         => 'nullable|date|after_or_equal:issue_date',
+            'rate_type_id'        => 'nullable|integer|exists:rate_types,id',
             'discount'            => 'nullable|numeric|min:0',
             'service_charge_rate' => 'nullable|numeric|min:0|max:100',
             'tax_rate'            => 'nullable|numeric|min:0|max:100',
@@ -586,32 +630,26 @@ class LeadController extends Controller
             return back()->withErrors(['proforma' => 'Add at least one room / hall / food item to the lead before issuing a proforma.']);
         }
 
-        $items = $lead->items->map(fn (LeadItem $i) => [
-            'category'    => $i->category,
-            'description' => $i->description . ($i->roomType && !str_contains($i->description, $i->roomType->name) ? ' — ' . $i->roomType->name : ''),
-            'qty_label'   => $i->quantity_label,
-            'quantity'    => (float) $i->quantity,
-            'duration'    => (float) $i->duration,
-            'unit_price'  => (float) $i->unit_price,
-            'amount'      => (float) $i->amount,
-            'vat_inclusive' => (bool) $i->price_includes_vat,
-        ] + ($i->category === 'room' ? array_combine(['check_in', 'check_out'], array_map(fn ($d) => $d?->toDateString(), $i->stay($lead))) : []))->values()->all();
+        $items = $lead->proformaLines();
 
         $taxRate = $lead->tax_exempt ? 0.0 : (float) ($data['tax_rate'] ?? 0);
-        $totals = Proforma::calculate(
-            $items,
-            (float) ($data['discount'] ?? 0),
-            (float) ($data['service_charge_rate'] ?? 0),
-            $taxRate,
-            $lead->tax_exempt,
-            // Tax-exempt clients still get VAT taken out of VAT-inclusive room prices.
-            $lead->tax_exempt ? (float) Setting::get('tax_rate', 10) : $taxRate,
-        );
+        // Tax-exempt clients still get VAT taken out of VAT-inclusive room prices.
+        $inclusiveRate = $lead->tax_exempt ? (float) Setting::get('tax_rate', 10) : $taxRate;
+        $discount = (float) ($data['discount'] ?? 0);
+        // A rate type with a percentage sets the discount to that share of the lines (the typed amount is not used then).
+        $rate = !empty($data['rate_type_id']) ? RateType::find($data['rate_type_id']) : null;
+        if ($rate && (float) $rate->discount_percent > 0) {
+            $discount = round(Proforma::calculate($items, 0, 0, $taxRate, $lead->tax_exempt, $inclusiveRate)['subtotal'] * (float) $rate->discount_percent / 100, 2);
+        }
+        $totals = Proforma::calculate($items, $discount, (float) ($data['service_charge_rate'] ?? 0), $taxRate, $lead->tax_exempt, $inclusiveRate);
         $items = $totals['items'];
         unset($totals['items']);
 
         $proforma = $lead->proformas()->create(array_merge($totals, [
             'requirement_version' => $lead->requirement_version,
+            'rate_type_id'        => $rate?->id,
+            'rate_type_name'      => $rate?->name,
+            'rate_type_percent'   => $rate ? (float) $rate->discount_percent : null,
             'issue_date'          => $data['issue_date'],
             'valid_until'         => $data['valid_until'] ?? null,
             'items'               => $items,
@@ -624,11 +662,9 @@ class LeadController extends Controller
             'created_by'          => auth()->id(),
         ]));
 
-        $lead->log('proforma', "Proforma {$proforma->number} issued for " . Setting::get('currency_symbol', '$') . number_format($proforma->total, 2), ['proforma_id' => $proforma->id]);
+        $lead->log('proforma', "Proforma {$proforma->number} issued for " . Setting::get('currency_symbol', '$') . number_format($proforma->total, 2) . ($rate ? ' at ' . $rate->label() : ''), ['proforma_id' => $proforma->id]);
 
-        if (in_array($lead->status, ['new', 'contacted'], true)) {
-            $this->changeStatus($lead, 'quoted');
-        }
+        LeadProgress::fire($lead, 'proforma_issued'); // New / Contacted → Proforma Sent unless Settings → Statuses says otherwise
 
         // "Email it after generating": back to the lead page with the email window open, PDF attached.
         if ($request->boolean('email_after') && $lead->email && $request->user()->canRoute('admin.leads.emails.store')) {
@@ -676,6 +712,7 @@ class LeadController extends Controller
             throw \Illuminate\Validation\ValidationException::withMessages(['status' => $why]);
         }
         $from = $lead->status_label;
+        $fromKey = $lead->status;
         $updates = ['status' => $status];
 
         if (in_array($status, ['won', 'lost'], true)) {
@@ -709,7 +746,7 @@ class LeadController extends Controller
         if ($note) {
             $body .= "\n" . $note;
         }
-        $lead->log('status', $body, ['to' => $status]);
+        $lead->log('status', $body, ['from' => $fromKey, 'to' => $status]);
 
         if (in_array($status, ['won', 'lost'], true)) {
             $this->alerts->closed($lead->load('assignee'));
@@ -719,7 +756,7 @@ class LeadController extends Controller
     /** Fields whose changes are written to the lead timeline, with display labels. */
     private const TRACKED = [
         'contact_name' => 'Name', 'position' => 'Position', 'organization' => 'Institution', 'phone' => 'Phone',
-        'email' => 'Email', 'enquiry_type' => 'Enquiry for', 'check_in' => 'Check-in', 'check_out' => 'Check-out',
+        'email' => 'Email', 'first_contact_at' => 'First contact', 'enquiry_types' => 'Enquiry for', 'check_in' => 'Check-in', 'check_out' => 'Check-out',
         'adults' => 'Adults', 'children' => 'Children', 'needs_conference' => 'Conference needed',
         'conference_pax' => 'Conference pax', 'conference_days' => 'Conference days', 'conference_start_date' => 'Conference date',
         'conference_start_time' => 'Conference start', 'conference_end_time' => 'Conference end', 'seating_arrangement' => 'Seating',
@@ -732,7 +769,7 @@ class LeadController extends Controller
     {
         $fields = [];
         foreach (array_keys(self::TRACKED) as $f) {
-            $fields[$f] = $this->display($f, $lead->$f);
+            $fields[$f] = $this->display($f, $f === 'enquiry_types' ? $lead->enquiryKeys() : $lead->$f);
         }
         $items = [];
         foreach ($lead->items as $i) {
@@ -743,13 +780,13 @@ class LeadController extends Controller
 
     private function display(string $field, $v): string
     {
-        if ($v === null || $v === '') return '—';
+        if ($v === null || $v === '' || $v === []) return '—';
         if (is_bool($v)) return $v ? 'Yes' : 'No';
+        if ($field === 'enquiry_types') return collect($v)->map(fn ($k) => Lead::ENQUIRY_SERVICES[$k] ?? $k)->join(' + ');
         if ($v instanceof \Carbon\CarbonInterface) {
-            return $field === 'next_follow_up_at' ? $v->format('d M Y H:i') : $v->format('d M Y');
+            return in_array($field, ['next_follow_up_at', 'first_contact_at'], true) ? $v->format('d M Y H:i') : $v->format('d M Y');
         }
         return match ($field) {
-            'enquiry_type'        => Lead::ENQUIRY_TYPES[$v] ?? $v,
             'seating_arrangement' => Lead::SEATING[$v] ?? $v,
             'payment_mode'        => Lead::PAYMENT_MODES[$v] ?? $v,
             'priority'            => Lead::PRIORITIES[$v]['label'] ?? $v,
@@ -832,21 +869,31 @@ class LeadController extends Controller
         // Hidden contact details (no "See emails & phone numbers"): blank keeps the stored value.
         \App\Support\Contact::keep($request, $lead, ['email', 'phone', 'alt_phone']);
 
+        // What they ask for: the ticked list (`enquiry_types[]`). Older callers post one `enquiry_type`, which stands for its services.
+        $types = array_values(array_filter((array) $request->input('enquiry_types', []), fn ($t) => filled($t)));
+        if (!$types && $request->filled('enquiry_type')) {
+            $types = Lead::expandEnquiry((string) $request->input('enquiry_type'));
+        }
+        $request->merge(['enquiry_types' => $types]);
+
         // Room enquiries need stay dates: asked on the new / edit form and the Enquiry card, not when
         // another card is saved (older and website leads may not have them yet).
-        $dates = in_array($request->input('enquiry_type'), Lead::ROOM_ENQUIRIES, true)
+        $dates = in_array('rooms', $types, true)
             && in_array($request->attributes->get('lead_section'), [null, 'enquiry'], true) ? 'required' : 'nullable';
 
         $data = $request->validate([
             'contact_name'          => 'required|string|max:255',
             'position'              => 'nullable|string|max:255',
             'organization'          => 'nullable|string|max:255',
+            'company_id'            => 'nullable|integer',
             'organization_type'     => ['nullable', Rule::in(array_keys(Lead::ORGANIZATION_TYPES))],
             'phone'                 => 'nullable|string|max:50|required_without:email',
             'alt_phone'             => 'nullable|string|max:50',
             'email'                 => 'nullable|email|max:255|required_without:phone',
             'address'               => 'nullable|string|max:255',
-            'enquiry_type'          => ['required', Rule::in(array_keys(Lead::ENQUIRY_TYPES))],
+            'first_contact_at'      => 'nullable|date|before_or_equal:now',
+            'enquiry_types'         => ['required', 'array', 'min:1'],
+            'enquiry_types.*'       => ['string', Rule::in(array_keys(Lead::ENQUIRY_SERVICES))],
             'source'                => ['required', Rule::in(array_keys(Lead::SOURCES))],
             'check_in'              => "{$dates}|date",
             'check_out'             => "{$dates}|date|after:check_in",
@@ -866,7 +913,7 @@ class LeadController extends Controller
             'tax_exempt_document'   => 'nullable|string|max:255',
             'tax_number'            => 'nullable|string|max:60',
             'tax_document_received' => 'nullable|boolean',
-            'status'                => ['nullable', Rule::in(array_keys(Lead::STATUSES))],
+            'status'                => ['nullable', Rule::in(LeadStatus::book()->keys())],
             'lost_reason'           => ['nullable', 'required_if:status,lost', Rule::in(array_keys(Lead::LOST_REASONS))],
             'priority'              => ['required', Rule::in(array_keys(Lead::PRIORITIES))],
             'assigned_to'           => 'nullable|exists:users,id',
@@ -886,6 +933,9 @@ class LeadController extends Controller
             'items.*.check_in.required_with'  => 'Give this room both dates, or neither.',
             'items.*.check_out.required_with' => 'Give this room both dates, or neither.',
             'items.*.check_out.after'         => 'A room\'s check-out must be after its check-in.',
+            'first_contact_at.before_or_equal' => 'The first contact cannot be in the future.',
+            'enquiry_types.required' => 'Tick at least one thing the client is asking for.',
+            'enquiry_types.min'      => 'Tick at least one thing the client is asking for.',
             'phone.required_without' => 'Enter at least a phone number or an email.',
             'email.required_without' => 'Enter at least a phone number or an email.',
             'check_in.required'      => 'Enter the check-in date for a room enquiry.',
@@ -894,6 +944,22 @@ class LeadController extends Controller
 
         foreach (['needs_conference', 'tax_exempt'] as $bool) {
             $data[$bool] = $request->boolean($bool);
+        }
+        $data['enquiry_types'] = array_values(array_unique($data['enquiry_types']));
+        $data['enquiry_type'] = Lead::primaryEnquiry($data['enquiry_types']);   // the single value older screens read
+
+        // The company this organization is: the one picked (while the text still is its name), or the one company of that exact name.
+        if (array_key_exists('organization', $data)) {
+            $sameAsSaved = $lead && !empty($data['company_id']) && (int) $data['company_id'] === (int) $lead->company_id
+                && trim((string) $data['organization']) === trim((string) $lead->organization); // untouched: keeps the link even if the company was renamed
+            $company = $sameAsSaved ? null : app(LeadCompany::class)->resolve($data['organization'], $data['company_id'] ?? null);
+            $data['company_id'] = $sameAsSaved ? $lead->company_id : $company?->id;
+            // A lead that has just been linked to a company takes its organization type when it has none of its own (a copy, not a link).
+            if ($company && (int) $company->id !== (int) $lead?->company_id && blank($data['organization_type'] ?? null) && filled($company->organization_type)) {
+                $data['organization_type'] = $company->organization_type;
+            }
+        } else {
+            unset($data['company_id']);
         }
 
         // Owner: only staff with "Assign to staff" may pick anyone. Others may take an
@@ -928,6 +994,10 @@ class LeadController extends Controller
         }
         if ($lead && $lead->next_follow_up_at?->ne($data['next_follow_up_at'] ?? null)) {
             $data['reminder_sent_at'] = null;
+        }
+        // Never blanked: a new lead gets the moment it is entered (Lead::booted), an existing one keeps what it had.
+        if (blank($data['first_contact_at'] ?? null)) {
+            unset($data['first_contact_at']);
         }
         if (!$lead) {
             $data['status'] = $data['status'] ?? 'new';

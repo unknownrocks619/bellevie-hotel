@@ -15,8 +15,8 @@
     'payWhat'   => 'what is due',
     'balance'   => round($reDue, 2),
     'currency'  => \App\Models\Setting::get('currency_symbol', '$'),
-    'payHidden' => ['_stay' => '', '_back' => request()->getRequestUri()],
-    'payExtra'  => 'admin.sheet._pay-invoice',
+    'payHidden' => ['_stay' => '', '_back' => request()->getRequestUri(), 'pay_status' => ''],   // pay_status: the payment status the dialogue was opened under (the menu)
+    'payExtra'  => 'admin.sheet._pay-extra',   // Against invoice, and (opt-in) Share with other rooms
     'payTop'    => 'admin.sheet._quickpay-pick',   // Quick Pay: pick the room first (shown only when opened from the Quick Pay button)
 ])
 <script>
@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var b = e.target.closest('[data-pay]'); if (!b) return;
         e.preventDefault();
         var d = JSON.parse(b.dataset.pay); d.cap = false; d.label = 'due now'; d.what = 'what is due';
+        var ps = form.querySelector('[name=pay_status]'); if (ps) ps.value = b.dataset.payStatus || '';
         var open = function () { form.dispatchEvent(new CustomEvent('pm:configure', { detail: d })); bootstrap.Modal.getOrCreateInstance(modalEl).show(); };
         var oc = b.closest('.offcanvas');
         if (oc) { oc.addEventListener('hidden.bs.offcanvas', open, { once: true }); bootstrap.Offcanvas.getOrCreateInstance(oc).hide(); } else { open(); }

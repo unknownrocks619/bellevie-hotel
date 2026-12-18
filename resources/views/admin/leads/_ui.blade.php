@@ -2,7 +2,7 @@
 @once
 <style>
     .lx { --lx-line:#ECEEF1; --lx-line2:#E3E6EA; --lx-ink:#111827; --lx-ink2:#4B5563; --lx-ink3:#9CA3AF; --lx-gold:#C9A227; --lx-gold50:#FBF6E6; --lx-gold100:#F3E6B8; --lx-gold700:#8A6D12; --lx-navy:#0D1B2A; font-size:.86rem; color:var(--lx-ink); }
-    .lx .lx-card { background:#fff; border:1px solid var(--lx-line); border-radius:12px; }
+    .lx .lx-card { background:#fff; border:1px solid #CBD2DA; border-radius:12px; box-shadow:0 1px 2px rgba(13,27,42,.06); }
     .lx .lx-sub { color:var(--lx-ink2); }
     .lx .lx-muted { color:var(--lx-ink3); }
     .lx .lx-small { font-size:.76rem; }

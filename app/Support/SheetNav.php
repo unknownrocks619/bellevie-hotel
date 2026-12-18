@@ -17,7 +17,7 @@ class SheetNav
         ['admin.sheet-audit.index', ['admin.sheet-audit.*'], 'bi-moon-stars', 'Day Close', 'Day close', 'Night audit: freeze each day and compare it with the day before'],
         ['admin.sheet-setup.buildings.index', ['admin.sheet-setup.buildings.*', 'admin.sheet-setup.floors.*', 'admin.sheet-setup.rooms.*'], 'bi-building', 'Buildings & Rooms', 'Buildings & rooms', 'Buildings, floors, rooms and room tags'],
         ['admin.sheet-setup.data.index', ['admin.sheet-setup.data.*'], 'bi-file-earmark-spreadsheet', 'Excel Data', 'Excel data', 'Load the client\'s Excel workbook, or remove what it loaded'],
-        ['admin.sheet-setup.statuses.index', ['admin.sheet-setup.statuses.*'], 'bi-palette', 'Statuses', 'Statuses', 'Names and colours of the room and payment statuses'],
+        // "Statuses" (names and colours of the room and payment statuses) moved to Settings → Statuses.
     ];
 
     /** True on pages that belong to the Client Sheet (including its History page). */

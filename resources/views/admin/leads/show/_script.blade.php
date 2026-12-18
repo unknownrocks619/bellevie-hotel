@@ -100,7 +100,7 @@
             return;
         }
         if ((t = e.target.closest('[data-email-doc]'))) {
-            if (window.ldEmail) { e.preventDefault(); ldEmail.doc(t.dataset.emailDoc); }
+            if (window.ldEmail) { e.preventDefault(); ldEmail.doc(t.dataset.emailDoc, t.dataset.emailBack); }   // data-email-back="proposal": sending returns to the Proposal tab
             return;
         }
         if ((t = e.target.closest('[data-email-view]'))) {
@@ -174,7 +174,7 @@
         card.classList.add('editing');
         const form = card.querySelector('.ov-form');
         if (form.dataset.items !== undefined && !form.querySelector('[data-item-row]')) form.querySelector('[data-add-item]')?.click();
-        const input = (field && form.querySelector(`[name="${field}"]`)) || form.querySelector('input:not([type=hidden]):not([type=checkbox]), select, textarea');
+        const input = (field && form.querySelector(`input:not([type=hidden])[name="${field}"], select[name="${field}"], textarea[name="${field}"]`)) || form.querySelector('input:not([type=hidden]):not([type=checkbox]), select, textarea');
         const r = card.getBoundingClientRect();
         if (r.top < 70 || r.top > innerHeight - 120) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
         if (input) setTimeout(() => input.focus({ preventScroll: true }), 30);
@@ -389,8 +389,9 @@
             preview();
         };
         // Open with a proforma / invoice attached and its standard text (after generating it, or from its "Send by email" button).
-        const openForDoc = ref => {
+        const openForDoc = (ref, back) => {
             const d = docs[ref];
+            const backEl = document.getElementById('emBack'); if (backEl) backEl.value = back || '';
             if (!d) { openComposer(); return; }
             openComposer();
             subject.value = d.subject; body.value = d.body; body.dataset.dirty = '';
@@ -401,12 +402,24 @@
         window.ldEmail = { open: openComposer, doc: openForDoc };   // used by the delegated click handler (buttons also arrive with the lazy Activity tab)
         if (emEl.dataset.openDoc) openForDoc(emEl.dataset.openDoc);
         emEl.addEventListener('shown.bs.modal', () => { body.focus(); });
+        emEl.addEventListener('hidden.bs.modal', () => { const b = document.getElementById('emBack'); if (b) b.value = ''; });
         form.addEventListener('submit', () => { const s = document.getElementById('emSend'); s.disabled = true; s.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Sending…'; });
         if (emEl.dataset.reopen === '1') { body.dataset.dirty = 1; syncAttach(); openComposer({ keep: true }); }
     }
 
     // ── Sent email viewer: opened by [data-email-view] buttons (delegated above) ──
 
+
+    // ── Proforma form: a rate type with a percentage sets the discount itself (worked out from the lines when the proforma is created) ──
+    function syncRate(sel) {
+        const d = document.getElementById(sel.dataset.pfRate);
+        if (!d) return;
+        const pct = parseFloat((sel.selectedOptions[0] || {}).dataset?.pct || 0);
+        if (pct > 0) { d.value = ''; d.disabled = true; d.placeholder = (+pct.toFixed(2)) + '% of the lines'; }
+        else { d.disabled = false; d.placeholder = '0'; if (d.value === '') d.value = '0'; }
+    }
+    document.addEventListener('change', e => { const s = e.target.closest('[data-pf-rate]'); if (s) syncRate(s); });
+    document.querySelectorAll('[data-pf-rate]').forEach(syncRate);
 
     // ── Start on the right tab: the address hash, else the tab a form sent us back from, else the default ──
     let backTab = null;

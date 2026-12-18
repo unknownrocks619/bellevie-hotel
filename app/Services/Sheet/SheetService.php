@@ -232,10 +232,68 @@ class SheetService
         return $key ? Status::key('room', $key) : Status::default();
     }
 
-    /** The DUE / PAID status of a row (an advance payment counts as PAID, like the Excel formula). */
+    /**
+     * The payment status of a row: the one put on the guest by hand (REFUND after a refund, or a custom one) while it is still there,
+     * else the DUE / PAID worked out from what is owed (an advance payment counts as PAID, like the Excel formula).
+     */
     public function payStatus(array $row): Status
     {
+        $stay = $row['stay'];
+        if ($stay->payment_status_id) {
+            $label = Status::byId((int) $stay->payment_status_id);
+            if ($label && $label->is_active && $label->kind === 'payment') {
+                return $label;
+            }
+        }
+
         return Status::key('payment', $row['fig']['due'] > 0.004 ? 'due' : 'paid');
+    }
+
+    /**
+     * What the Payment status menu of a guest offers. Every active payment status is listed in its order; what picking one does follows its
+     * trigger: "record payment" opens the payment dialogue, "refund" opens the refund dialogue, none = a label put on the guest. DUE (and PAID
+     * with no trigger) are worked out from the amounts, so picking the one that is current only takes a label off.
+     *
+     * @return array<int, array{id:int,name:string,color:string,hint:string,state:string,why:string,confirm:string,act:string}>
+     */
+    public function payMenu(array $row, bool $canPay, bool $canRefund, bool $canLabel): array
+    {
+        $stay = $row['stay'];
+        $due = (float) $row['fig']['due'];
+        $worked = $this->payStatus(['stay' => new Stay(), 'fig' => $row['fig']]);   // what the amounts alone say
+        $now = $this->payStatus($row);
+        $items = [];
+        foreach (Status::cached()->filter(fn (Status $s) => $s->kind === 'payment' && $s->is_active) as $st) {
+            [$state, $why, $hint, $act] = ['ok', '', 'Label only: it does not change what is owed', 'post'];
+            $isWorked = $st->id === $worked->id;
+            if ($st->trigger_key === 'record_payment' && !($isWorked && $due <= 0.004)) {
+                $act = 'pay';
+                $hint = $due > 0.004 ? 'Record the payment that settles it' : 'Record a payment (paying ahead)';
+                if (!$canPay) { [$state, $why] = ['off', 'You cannot record payments']; }
+            } elseif ($st->trigger_key === 'refund') {
+                $act = 'refund';
+                $hint = 'Pay money back: choose the payments, the amount and the reason';
+                if (!$canRefund) { [$state, $why] = ['off', 'You cannot refund payments']; }
+            } elseif ($isWorked) {
+                // What the amounts say (DUE, or PAID with nothing owed): the sheet decides it. Picking it while a label is on the guest takes the label off.
+                if ($stay->payment_status_id) {
+                    $hint = 'Back to the automatic status';
+                    if (!$canLabel) { [$state, $why] = ['off', 'You cannot change payment statuses']; }
+                } else {
+                    [$state, $act, $hint] = ['current', 'none', $due > 0.004 ? 'Automatic: it stays due until payments cover the amount' : 'Nothing is owed'];
+                }
+            } elseif (in_array($st->key, ['due', 'paid'], true)) {
+                [$state, $why, $act] = ['off', 'Set by the amounts, not by hand', 'none'];
+            } elseif (!$canLabel) {
+                [$state, $why] = ['off', 'You cannot change payment statuses'];
+            }
+            if ($st->id === $now->id && !$isWorked && $state === 'ok') {
+                $state = 'current';   // the label the guest carries now
+            }
+            $items[] = ['id' => $st->id, 'name' => $st->name, 'color' => $st->color, 'hint' => $hint, 'state' => $state, 'why' => $why, 'confirm' => '', 'act' => $act];
+        }
+
+        return $items;
     }
 
     /**

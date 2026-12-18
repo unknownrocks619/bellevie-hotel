@@ -23,8 +23,28 @@ class Status extends Model
     /** Names and colours used when a row is missing (a fresh database, or the table not migrated yet). */
     public const FALLBACK = [
         'room'    => ['checkin' => ['CHECKIN', '#2563EB'], 'continue' => ['CONTINUE', '#64748B'], 'checkout' => ['CHECKOUT', '#D97706'], 'latecheckout' => ['LATE CHECKOUT', '#C2410C'], 'overdue' => ['OVERDUE', '#DC2626'], 'notarrived' => ['NOT ARRIVED', '#DC2626'], 'empty' => ['EMPTY', '#9CA3AF'], 'block' => ['BLOCK', '#6B7280']],
-        'payment' => ['due' => ['DUE', '#DC2626'], 'paid' => ['PAID', '#16A34A']],
+        'payment' => ['due' => ['DUE', '#DC2626'], 'paid' => ['PAID', '#16A34A'], 'refund' => ['REFUND', '#7C3AED']],
     ];
+
+    /**
+     * What picking a payment status on a guest's row can do (Settings → Statuses → Daily Sheet · Payment status → Trigger).
+     * A status with no trigger is only a label put on the guest; DUE is worked out from what is owed and has none.
+     */
+    public const TRIGGERS = [
+        'record_payment' => ['label' => 'Record payment', 'hint' => 'Opens the Record payment dialogue for the guest.'],
+        'refund'         => ['label' => 'Refund',         'hint' => 'Opens the Refund dialogue: pick the payments to pay back, the amount and the reason. Needs “Refund payments”.'],
+    ];
+
+    public function triggerLabel(): ?string
+    {
+        return self::TRIGGERS[$this->trigger_key]['label'] ?? null;
+    }
+
+    /** The payment status that carries a trigger (the first one in order), for what a recorded refund puts on the row. */
+    public static function withTrigger(string $trigger): ?self
+    {
+        return self::cached()->first(fn (self $s) => $s->kind === 'payment' && $s->is_active && $s->trigger_key === $trigger);
+    }
 
     private const CACHE = 'sheet.statuses';
 

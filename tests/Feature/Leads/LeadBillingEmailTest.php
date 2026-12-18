@@ -79,7 +79,7 @@ class LeadBillingEmailTest extends TestCase
         $company = Company::latest('id')->first();
         $this->assertSame('12500.50', (string) $company->contract_amount);
 
-        $this->actingAs($admin)->get(route('admin.companies.edit', $company))->assertOk()->assertSee('Contractual amount')->assertSee('12500.50');
+        $this->actingAs($admin)->get(route('admin.companies.edit', ['company' => $company, 'tab' => 'details']))->assertOk()->assertSee('Contractual amount')->assertSee('12500.50');
         $this->actingAs($admin)->put(route('admin.companies.update', $company), ['name' => $company->name, 'invoice_type' => 'individual', 'collate_day' => 5, 'contract_amount' => '', 'is_active' => 1])->assertRedirect();
         $this->assertNull($company->fresh()->contract_amount);
         $this->actingAs($admin)->put(route('admin.companies.update', $company), ['name' => $company->name, 'invoice_type' => 'individual', 'collate_day' => 5, 'contract_amount' => 'abc'])->assertSessionHasErrors('contract_amount');

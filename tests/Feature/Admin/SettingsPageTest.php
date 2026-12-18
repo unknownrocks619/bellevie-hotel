@@ -14,7 +14,7 @@ class SettingsPageTest extends TestCase
 {
     use DatabaseTransactions;
 
-    private const SECTIONS = ['general', 'appearance', 'social', 'pricing', 'payments', 'invoices', 'bookings', 'documents', 'leads', 'email', 'security'];
+    private const SECTIONS = ['general', 'appearance', 'social', 'pricing', 'payments', 'invoices', 'bookings', 'documents', 'leads', 'statuses', 'email', 'security'];
 
     private function as(string $role, array $permissions = []): static
     {

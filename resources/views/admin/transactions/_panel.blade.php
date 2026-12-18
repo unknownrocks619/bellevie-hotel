@@ -108,7 +108,8 @@
                     <div class="cs-small cs-muted">{{ $r->party_ref }}</div>
                     @if($names)<div class="cs-small cs-muted" title="{{ collect($names)->map(fn ($n) => $n['name'] . ' (' . number_format($n['amount'], 2) . ')')->implode(', ') }}">for {{ collect($names)->pluck('name')->take(3)->implode(', ') }}@if(count($names) > 3) +{{ count($names) - 3 }}@endif</div>@endif</td>
                 @if($companies ?? null)<td>@if($r->company_name)@if($me->canRoute('admin.sheet.companies.show'))<a href="{{ route('admin.sheet.companies.show', $r->company_id) }}" class="text-decoration-none" style="color:var(--ink2)">{{ $r->company_name }}</a>@else{{ $r->company_name }}@endif @else<span class="cs-muted">–</span>@endif</td>@endif
-                <td class="text-nowrap"><i class="bi {{ $icons[$r->method] ?? 'bi-wallet2' }} me-1 cs-muted"></i>{{ \App\Services\Transactions::methodLabel($r->method) }}</td>
+                @php $last4 = $r->method === 'card' ? (json_decode((string) ($r->details ?? ''), true)['last4'] ?? null) : null; @endphp
+                <td class="text-nowrap"><i class="bi {{ $icons[$r->method] ?? 'bi-wallet2' }} me-1 cs-muted"></i>{{ \App\Services\Transactions::methodLabel($r->method) }}@if(is_string($last4) && preg_match('/^\d{4}$/', $last4)) <span class="cs-muted" title="Last 4 digits of the card">•••• {{ $last4 }}</span>@endif</td>
                 <td>{{ $r->reference ?: '–' }}@if($r->bank_name || $r->account_holder)<div class="cs-small cs-muted">{{ collect([$r->bank_name, $r->account_holder])->filter()->implode(' · ') }}</div>@endif</td>
                 <td>@if($r->invoice_number)<span class="cs-pill navy"><i class="bi bi-receipt"></i>{{ $r->invoice_number }}</span>@else<span class="cs-muted">–</span>@endif</td>
                 <td class="r fw-bold" style="color:#15803D">{{ $currency }}{{ $m($r->amount) }}</td>

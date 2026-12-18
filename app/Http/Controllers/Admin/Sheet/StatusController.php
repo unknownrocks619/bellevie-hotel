@@ -6,49 +6,76 @@ use App\Http\Controllers\Controller;
 use App\Models\Sheet\Stay;
 use App\Models\Sheet\Status;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Client Sheet → Statuses: names and colours of the Rooms status (CHECKIN, CONTINUE, CHECKOUT …) and the payment Status (DUE / PAID),
+ * Daily Sheet statuses: names and colours of the Rooms status (CHECKIN, CONTINUE, CHECKOUT …) and the payment Status (DUE / PAID),
  * which room status a running stay shows by default, and custom room statuses staff can put on a stay. Rows are tinted by their colour.
+ *
+ * The screen moved from Client Sheet → Statuses to Settings → Statuses (the "Daily Sheet" cards, next to Lead status); it is the same
+ * forms posting to the same routes, still under the Sheet Statuses permission. The old address redirects there. Errors go to the
+ * "sheetStatuses" bag so the settings page can show them in its Statuses tab.
  */
 class StatusController extends Controller
 {
+    /** Where the screen lives now. */
+    private function home(): string
+    {
+        return route('admin.settings.index') . '#statuses';
+    }
+
+    /** The old Client Sheet → Statuses address (bookmarks, older links). */
     public function index()
     {
-        return view('admin.sheet.setup.statuses', [
+        return redirect()->to($this->home());
+    }
+
+    /** What the Settings → Statuses tab shows for the Daily Sheet. */
+    public static function viewData(): array
+    {
+        return [
             'room'    => Status::where('kind', 'room')->orderBy('sort_order')->orderBy('id')->get(),
             'payment' => Status::where('kind', 'payment')->orderBy('sort_order')->get(),
-            'inUse'   => Stay::whereNotNull('status_id')->selectRaw('status_id, count(*) n')->groupBy('status_id')->pluck('n', 'status_id'),
-        ]);
+            'inUse'   => Stay::whereNotNull('status_id')->selectRaw('status_id, count(*) n')->groupBy('status_id')->pluck('n', 'status_id')
+                ->union(Stay::whereNotNull('payment_status_id')->selectRaw('payment_status_id AS status_id, count(*) n')->groupBy('payment_status_id')->pluck('n', 'status_id')->all()),
+        ];
     }
 
     public function store(Request $request)
     {
-        $data = $request->validate([
-            'name'  => ['required', 'string', 'max:30'],
-            'color' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+        $data = $request->validateWithBag('sheetStatuses', [
+            'kind'    => ['nullable', Rule::in(['room', 'payment'])],
+            'name'    => ['required', 'string', 'max:30'],
+            'color'   => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'trigger' => ['nullable', Rule::in(array_keys(Status::TRIGGERS))],   // payment statuses only
         ]);
-        $this->assertUnique('room', $data['name'], null);
-        Status::create(['kind' => 'room', 'name' => trim($data['name']), 'color' => strtoupper($data['color']), 'sort_order' => (int) Status::where('kind', 'room')->max('sort_order') + 1]);
+        $kind = $data['kind'] ?? 'room';
+        $this->assertUnique($kind, $data['name'], null);
+        Status::create([
+            'kind' => $kind, 'name' => trim($data['name']), 'color' => strtoupper($data['color']),
+            'trigger_key' => $kind === 'payment' ? ($data['trigger'] ?? null) : null,
+            'sort_order' => (int) Status::where('kind', $kind)->max('sort_order') + 1,
+        ]);
         Status::flush();
 
-        return redirect()->route('admin.sheet-setup.statuses.index')->with('success', "Status “{$data['name']}” added.");
+        return redirect()->to($this->home())->with('success', "Status “{$data['name']}” added.");
     }
 
     public function update(Request $request)
     {
-        $data = $request->validate([
+        $data = $request->validateWithBag('sheetStatuses', [
             'statuses'             => ['required', 'array'],
             'statuses.*.name'      => ['required', 'string', 'max:30'],
             'statuses.*.color'     => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'statuses.*.is_active' => ['nullable', 'boolean'],
+            'statuses.*.trigger'   => ['nullable', Rule::in(array_keys(Status::TRIGGERS))],   // payment statuses only
             'default'              => ['required', 'integer'],
         ]);
         $all = Status::cached()->keyBy('id');
         $default = $all->get((int) $data['default']);
         if (!$default || $default->kind !== 'room' || in_array($default->key, ['empty', 'block', 'latecheckout'], true)) {
-            throw ValidationException::withMessages(['default' => 'Choose which room status is the default.']);
+            throw ValidationException::withMessages(['default' => 'Choose which room status is the default.'])->errorBag('sheetStatuses');
         }
 
         foreach ($data['statuses'] as $id => $d) {
@@ -62,25 +89,30 @@ class StatusController extends Controller
             if (!$st->isSystem()) {
                 $st->is_active = (bool) ($d['is_active'] ?? false);
             }
+            // What picking a payment status does: DUE is worked out from the amounts and takes none; only the form of a payment row posts one.
+            if ($st->kind === 'payment' && $st->key !== 'due' && array_key_exists('trigger', $d)) {
+                $st->trigger_key = $d['trigger'] ?: null;
+            }
             $st->is_default = $st->kind === 'room' && $st->id === $default->id && $st->is_active;
             $st->save();
         }
         Status::flush();
 
-        return redirect()->route('admin.sheet-setup.statuses.index')->with('success', 'Statuses saved.');
+        return redirect()->to($this->home())->with('success', 'Statuses saved.');
     }
 
     public function destroy(Status $status)
     {
         if ($status->isSystem()) {
-            return back()->with('error', "“{$status->name}” is part of how the sheet works and can't be deleted. You can rename and recolour it.");
+            return redirect()->to($this->home())->with('error', "“{$status->name}” is part of how the sheet works and can't be deleted. You can rename and recolour it.");
         }
-        $n = Stay::where('status_id', $status->id)->count();
+        $column = $status->kind === 'payment' ? 'payment_status_id' : 'status_id';
+        $n = Stay::where($column, $status->id)->count();
         $status->delete(); // stays that carried it go back to the status the sheet works out
-        Stay::where('status_id', $status->id)->update(['status_id' => null]);
+        Stay::where($column, $status->id)->update([$column => null]);
         Status::flush();
 
-        return redirect()->route('admin.sheet-setup.statuses.index')->with('success', "Status “{$status->name}” deleted" . ($n ? " ({$n} " . ($n === 1 ? 'stay goes' : 'stays go') . ' back to its normal status).' : '.'));
+        return redirect()->to($this->home())->with('success', "Status “{$status->name}” deleted" . ($n ? " ({$n} " . ($n === 1 ? 'stay goes' : 'stays go') . ' back to its normal status).' : '.'));
     }
 
     /** Names must be different within a kind (ignoring case). */
@@ -96,7 +128,7 @@ class StatusController extends Controller
             return mb_strtolower(trim($theirs)) === $name;
         });
         if ($clash) {
-            throw ValidationException::withMessages([$posted ? "statuses.{$ignore}.name" : 'name' => "There is already a status called “{$clash->name}”."]);
+            throw ValidationException::withMessages([$posted ? "statuses.{$ignore}.name" : 'name' => "There is already a status called “{$clash->name}”."])->errorBag('sheetStatuses');
         }
     }
 }

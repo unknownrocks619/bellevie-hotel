@@ -97,7 +97,15 @@
                 <div class="row g-2">
                     <div class="col-md-3"><label class="form-label" for="{{ $ctx }}PfIssue">Issue date</label><input type="date" id="{{ $ctx }}PfIssue" name="issue_date" class="form-control" value="{{ now()->toDateString() }}" required></div>
                     <div class="col-md-3"><label class="form-label" for="{{ $ctx }}PfValid">Valid until</label><input type="date" id="{{ $ctx }}PfValid" name="valid_until" class="form-control" value="{{ now()->addDays(7)->toDateString() }}"></div>
-                    <div class="col-md-2"><label class="form-label" for="{{ $ctx }}PfDisc">Discount ({{ $currency }})</label><input type="number" id="{{ $ctx }}PfDisc" step="0.01" min="0" name="discount" class="form-control" value="0"></div>
+                    @php $__rates = \App\Models\RateType::ordered(); $__rateDefault = \App\Models\RateType::suggestedFor($lead->organization_type)?->id; @endphp
+                    @if($__rates->isNotEmpty())
+                    <div class="col-md-3"><label class="form-label" for="{{ $ctx }}PfRate">Rate type</label>
+                        <select id="{{ $ctx }}PfRate" name="rate_type_id" class="form-select" data-pf-rate="{{ $ctx }}PfDisc">
+                            <option value="" data-pct="0">No rate type</option>
+                            @foreach($__rates as $__r)<option value="{{ $__r->id }}" data-pct="{{ (float) $__r->discount_percent }}" @selected($__r->id === $__rateDefault)>{{ $__r->label() }}</option>@endforeach
+                        </select></div>
+                    @endif
+                    <div class="col-md-2"><label class="form-label" for="{{ $ctx }}PfDisc">Discount ({{ $currency }})</label><input type="number" id="{{ $ctx }}PfDisc" step="0.01" min="0" name="discount" class="form-control" value="0" data-manual-placeholder="0"></div>
                     <div class="col-md-2"><label class="form-label" for="{{ $ctx }}PfSc">Service charge %</label><input type="number" id="{{ $ctx }}PfSc" step="0.01" min="0" name="service_charge_rate" class="form-control" value="{{ $defaults['service_charge_rate'] }}"></div>
                     <div class="col-md-2"><label class="form-label" for="{{ $ctx }}PfTax">{{ $vat }} %</label><input type="number" id="{{ $ctx }}PfTax" step="0.01" min="0" name="tax_rate" class="form-control" value="{{ $lead->tax_exempt ? 0 : $defaults['tax_rate'] }}" @readonly($lead->tax_exempt)>@if($lead->tax_exempt)<div class="lx-small text-success">Exempt</div>@endif</div>
                     <div class="col-md-6"><label class="form-label" for="{{ $ctx }}PfNotes">Notes to client</label><textarea id="{{ $ctx }}PfNotes" name="notes" rows="3" class="form-control" placeholder="Rates include breakfast"></textarea></div>
@@ -108,7 +116,7 @@
                 @endif
                 <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
                     <button class="lx-btn dark"><i class="bi bi-file-earmark-pdf"></i>Create and open</button>
-                    <span class="lx-muted lx-small">Opens the printable proforma in a new tab. The lead moves to “{{ \App\Models\Lead::STATUSES['quoted']['label'] }}”.</span>
+                    <span class="lx-muted lx-small">Opens the printable proforma in a new tab. @php $__quoteTo = \App\Models\LeadStatus::book()->trigger('progress', 'proforma_issued')?->status; @endphp @if($__quoteTo)The lead moves to “{{ $__quoteTo->name }}”.@endif</span>
                 </div>
             </form>
         </div>

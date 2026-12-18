@@ -10,7 +10,7 @@
     use App\Models\Lead;
     $money = fn($v) => $currency . ' ' . number_format((float) $v, 2);
     $money0 = fn($v) => $currency . ' ' . number_format((float) $v, 0);
-    $st = Lead::STAGE_STYLES[$lead->status] ?? Lead::STAGE_STYLES['new'];
+    $st = Lead::stageStyle($lead->status); // ['bg' => tint, 'fg' => colour] of its status (Settings → Statuses)
     $prio = Lead::PRIORITIES[$lead->priority] ?? null;
     $vat = \App\Models\Setting::vatLabel();
     $me = auth()->user();
@@ -74,6 +74,7 @@
     <div class="ld-tabs" role="tablist" aria-label="Lead sections">
         <button type="button" class="{{ $openTab === 'overview' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-overview" role="tab" aria-controls="tab-overview" aria-selected="{{ $openTab === 'overview' ? 'true' : 'false' }}">Overview</button>
         <button type="button" class="{{ $openTab === 'quote' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-quote" role="tab" aria-controls="tab-quote" aria-selected="{{ $openTab === 'quote' ? 'true' : 'false' }}">Quote and payments<span class="n">{{ $lead->proformas->count() ?: '' }}</span></button>
+        <button type="button" data-bs-toggle="tab" data-bs-target="#tab-proposal" role="tab" aria-controls="tab-proposal" aria-selected="false">Proposal<span class="n">{{ $lead->proposals()->count() ?: '' }}</span></button>
         @if($canDocs)<button type="button" data-bs-toggle="tab" data-bs-target="#tab-documents" role="tab" aria-controls="tab-documents" aria-selected="false">Documents<span class="n">{{ $leadDocs->count() ?: '' }}</span></button>@endif
         <button type="button" data-bs-toggle="tab" data-bs-target="#tab-activity" role="tab" aria-controls="tab-activity" aria-selected="false">Activity<span class="n">{{ $activityCount ?: '' }}</span></button>
         @if($staysCount > 0)<button type="button" data-bs-toggle="tab" data-bs-target="#tab-stays" role="tab" aria-controls="tab-stays" aria-selected="false">Stays and reviews<span class="n">{{ $staysCount }}</span></button>@endif
@@ -83,6 +84,7 @@
     <div class="tab-content">
         <div class="tab-pane fade {{ $openTab === 'overview' ? 'show active' : '' }}" id="tab-overview" role="tabpanel">@include('admin.leads._overview')</div>
         <div class="tab-pane fade {{ $openTab === 'quote' ? 'show active' : '' }}" id="tab-quote" role="tabpanel">@include('admin.leads._quote-tab')</div>
+        <div class="tab-pane fade" id="tab-proposal" role="tabpanel">@include('admin.leads._proposal-tab')</div>
         @if($canDocs)
         <div class="tab-pane fade" id="tab-documents" role="tabpanel">@include('admin.leads._documents-tab', ['part' => 'pane'])</div>
         @endif

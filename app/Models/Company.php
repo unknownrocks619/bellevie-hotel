@@ -33,6 +33,27 @@ class Company extends Model
 
     public const DEFAULT_COLLATE_DAY = 5;
 
+    /** How the client is doing with its payments. Set by staff (the account page); label, soft colours. */
+    public const FINANCIAL_STATUSES = [
+        'ok'    => ['label' => 'Up to date',            'fg' => '#15803D', 'bg' => '#ECFDF3'],
+        'delay' => ['label' => 'Minor delay',           'fg' => '#B45309', 'bg' => '#FEF5E7'],
+        'hold'  => ['label' => 'Dispute / credit hold', 'fg' => '#B91C1C', 'bg' => '#FEE2E2'],
+    ];
+
+    /** [label, text colour, background] of this company's financial status. */
+    public function financialStyle(): array
+    {
+        $s = self::FINANCIAL_STATUSES[$this->financial_status] ?? self::FINANCIAL_STATUSES['ok'];
+
+        return [$s['label'], $s['fg'], $s['bg']];
+    }
+
+    /** Label of the organization type (the list a lead uses: Government / Ministry, NGO, Bank …), or null when none is set. */
+    public function organizationTypeLabel(): ?string
+    {
+        return Lead::ORGANIZATION_TYPES[$this->organization_type] ?? null;
+    }
+
     protected function casts(): array
     {
         return [
@@ -47,6 +68,12 @@ class Company extends Model
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);
+    }
+
+    /** Leads for this company (linked with the Organization picker). */
+    public function leads(): HasMany
+    {
+        return $this->hasMany(Lead::class);
     }
 
     /** Documents filed against this company (its tax exemption certificate…). */

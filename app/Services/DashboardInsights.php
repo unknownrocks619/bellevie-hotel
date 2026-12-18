@@ -390,7 +390,7 @@ class DashboardInsights
         $created = fn (Carbon $a, Carbon $b) => $mine()->whereBetween('leads.created_at', [$a->copy()->startOfDay(), $b->copy()->endOfDay()])->count();
         $confirmed = fn (Carbon $a, Carbon $b) => $mine()->where('status', 'won')->whereBetween('closed_at', [$a->copy()->startOfDay(), $b->copy()->endOfDay()])->count();
         $open = $mine()->open()->selectRaw('status, COUNT(*) AS n, COALESCE(SUM(estimated_value), 0) AS value')->groupBy('status')->get()->keyBy('status');
-        $stages = collect(Lead::OPEN_STATUSES)->map(fn ($s) => ['key' => $s, 'label' => Lead::STATUSES[$s]['label'] ?? ucfirst($s), 'n' => (int) ($open[$s]->n ?? 0), 'value' => (float) ($open[$s]->value ?? 0)]);
+        $stages = \App\Models\LeadStatus::book()->open()->map(fn ($s) => ['key' => $s->key, 'label' => $s->name, 'n' => (int) ($open[$s->key]->n ?? 0), 'value' => (float) ($open[$s->key]->value ?? 0)])->values();
         $enquiries = $created($p['from'], $p['to']);
 
         return [

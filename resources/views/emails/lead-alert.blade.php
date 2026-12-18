@@ -41,7 +41,7 @@
                 <tr>
                     <td class="em-col" width="50%" valign="top" style="padding:12px 18px;border-bottom:1px solid #EFEAE0;border-right:1px solid #EFEAE0;">
                         <div style="{{ $label }}">ENQUIRY</div>
-                        <div style="font-size:13px;font-weight:500;padding-top:3px;">{{ \App\Models\Lead::ENQUIRY_TYPES[$lead->enquiry_type] ?? $lead->enquiry_type }}</div>
+                        <div style="font-size:13px;font-weight:500;padding-top:3px;">{{ $lead->enquiryLabel() }}</div>
                     </td>
                     <td class="em-col" valign="top" style="padding:12px 18px;border-bottom:1px solid #EFEAE0;">
                         <div style="{{ $label }}">DATES</div>

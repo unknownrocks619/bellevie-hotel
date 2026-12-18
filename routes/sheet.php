@@ -18,8 +18,10 @@ use App\Http\Controllers\Admin\Sheet\RoomHistoryController;
 use App\Http\Controllers\Admin\Sheet\CompanyStatementController;
 use App\Http\Controllers\Admin\Sheet\DataController;
 use App\Http\Controllers\Admin\Sheet\LedgerController;
+use App\Http\Controllers\Admin\Sheet\PaymentSplitController;
 use App\Http\Controllers\Admin\Sheet\PushController;
 use App\Http\Controllers\Admin\Sheet\QuickPayController;
+use App\Http\Controllers\Admin\Sheet\RefundController;
 use App\Http\Controllers\Admin\Sheet\SheetController;
 use App\Http\Controllers\Admin\Sheet\SheetViewController;
 use App\Http\Controllers\Admin\Sheet\StatusController;
@@ -129,8 +131,14 @@ Route::delete('/sheet/stays/{stay}', [StayController::class, 'destroy'])->name('
 Route::post('/sheet/stays/{stay}/charges', [LedgerController::class, 'storeCharge'])->name('sheet.charges.store');
 Route::delete('/sheet/charges/{charge}', [LedgerController::class, 'destroyCharge'])->name('sheet.charges.destroy');
 Route::post('/sheet/stays/{stay}/payments', [LedgerController::class, 'storePayment'])->name('sheet.payments.store');
+Route::get('/sheet/payments/stays', [PaymentSplitController::class, 'stays'])->name('sheet.payments.stays');                            // Split payments (opt-in): the rooms a payment can be shared with
+Route::get('/sheet/payments/{payment}/split', [PaymentSplitController::class, 'config'])->name('sheet.payments.split-config');       // what the Split dialogue shows for a payment
+Route::post('/sheet/payments/{payment}/split', [PaymentSplitController::class, 'store'])->name('sheet.payments.split');             // set how a payment is shared between rooms
 Route::delete('/sheet/payments/{payment}', [LedgerController::class, 'destroyPayment'])->name('sheet.payments.destroy');
 Route::get('/sheet/payments/{payment}/proof', [LedgerController::class, 'proof'])->name('sheet.payments.proof');
+Route::get('/sheet/stays/{stay}/refunds/config', [RefundController::class, 'config'])->name('sheet.refunds.config');   // what the Refund dialogue shows for a guest
+Route::post('/sheet/stays/{stay}/refunds', [RefundController::class, 'store'])->name('sheet.refunds.store');            // Refund payments (opt-in): money paid back to a guest
+Route::post('/sheet/stays/{stay}/payment-status', [StayController::class, 'setPaymentStatus'])->name('sheet.stays.payment-status');   // a label on the Payment status column
 Route::post('/sheet/stays/{stay}/factures', [LedgerController::class, 'storeFacture'])->name('sheet.factures.store');
 Route::delete('/sheet/factures/{facture}', [LedgerController::class, 'destroyFacture'])->name('sheet.factures.destroy');
 Route::get('/sheet/companies', [CompanyStatementController::class, 'index'])->name('sheet.companies.index');

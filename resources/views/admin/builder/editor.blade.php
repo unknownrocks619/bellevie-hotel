@@ -2641,5 +2641,6 @@ function renderPalette() {
 renderPalette();
 renderCanvas();
 </script>
+@include('partials.no-wheel-number')
 </body>
 </html>

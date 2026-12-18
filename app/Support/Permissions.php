@@ -49,6 +49,8 @@ class Permissions
             'payments'       => ['label' => 'Record payments',           'hint' => 'Record money received against a guest (with its proof), and open the proofs.'],
             'payment_proof_required' => ['label' => 'Require proof of payment', 'hint' => 'Ticked: this person must attach the proof (receipt, cheque or transfer slip) to every payment they record on the Daily Sheet (a guest, Quick Pay or a company payment), whatever the method. Not ticked: the proof is optional for them. A super admin is never forced.'],
             'payment_delete' => ['label' => 'Delete payments',           'hint' => 'Remove a guest payment that was recorded by mistake.'],
+            'refund'         => ['label' => 'Refund payments',           'hint' => 'Pay money back to a guest: pick the REFUND status on the Payment status menu of the Daily Sheet, choose the payments, the amount and the reason. Opt-in, not part of Record payments. Without this the REFUND status is greyed out.'],
+            'payment_split'  => ['label' => 'Split payments between rooms', 'hint' => 'Share one payment between several rooms, e.g. room 101 paid 850 and 50 of it belongs to room 202: while recording a payment ("Share with other rooms") and afterwards from the Split button of a payment line. It stays one payment with one voucher.'],
             'move'           => ['label' => 'Move a guest to another room', 'hint' => 'Move a guest who is staying to another room, in any building or floor. The stay continues; the old room becomes free and the reason is kept.'],
             'move_keep'      => ['label' => 'Choose which record to keep when moving onto an occupied room', 'hint' => 'In the Move form, a room held by a DIFFERENT guest can be picked: tick Force and choose whose record is kept. The other guest\'s record is DELETED (its charges, payments, factures and notes are carried over to the record kept) and this cannot be undone. Without it, staff can only move onto a free room or merge a guest who is already there (same name, company and arrival date). Needs "Move a guest to another room" as well. The Duplicate guests list stays super admin only.'],
             'history_export' => ['label' => 'Download room history (CSV)', 'hint' => 'The CSV button on a room\'s history page (the page itself needs History).'],
@@ -118,7 +120,16 @@ class Permissions
             'payment_record'  => ['label' => 'Record payments', 'hint' => 'Record a payment (amount, method, its details and the proof) against a lead\'s proforma or invoice, also after it is invoiced.'],
             'payment_proof'   => ['label' => 'Open payment proofs', 'hint' => 'Open the receipt, cheque or transfer slip attached to a lead\'s payment.'],
             'payment_proof_required' => ['label' => 'Require proof of payment', 'hint' => 'Ticked: this person must attach the proof (receipt, cheque or transfer slip) to every payment they record on a lead, whatever the method. Not ticked: the proof is optional for them. A super admin is never forced.'],
+            'proposal_record' => ['label' => 'Record service proposals', 'hint' => 'On the lead\'s Proposal tab: record a proposal sent by email or delivered by hand, change an emailed proposal\'s status (Sent / Opened / Awaiting feedback), edit and delete those records. Not given to anyone until ticked. Everyone who can open the lead can see the tab.'],
+            'proposal_file'   => ['label' => 'Open proposal files', 'hint' => 'Open the attachments of an emailed proposal and the signed proof of receipt of a delivery. Not given to anyone until ticked.'],
             'payment_delete'  => ['label' => 'Delete payments', 'hint' => 'Remove a payment recorded on a lead by mistake (on an invoiced lead: super admin only).'],
+        ],
+        'companies' => [
+            'financial_status' => ['label' => 'Set client financial status', 'hint' => 'On a company\'s account page: mark the client Up to date, Minor delay or Dispute / credit hold. Everyone who can open the page sees the status. Not given to anyone until ticked (the super admin always can).'],
+        ],
+        'settings' => [
+            'lead_statuses' => ['label' => 'Manage lead statuses', 'hint' => 'Settings → Statuses → Lead status: add, rename, recolour, reorder and delete the stages of a lead, and choose which step of its life moves a lead into a status by itself. Not given to anyone until ticked (the super admin always can). Needs "View" on Settings as well.'],
+            'rate_types' => ['label' => 'Manage rate types', 'hint' => 'Settings → Leads → Rate types: add, rename and delete the discounts a proposal is offered at (Public rate, Corporate rate −15%…) and say which organization types each one is suggested for. Not given to anyone until ticked (the super admin always can). Needs "View" on Settings as well.'],
         ],
         'inventory_stock' => [
             'see_costs' => ['label' => 'See costs', 'hint' => 'Average cost, stock value and cost % everywhere in Inventory, including exports.'],
@@ -320,6 +331,12 @@ class Permissions
         'admin.sheet.payments.store'        => 'payments',
         'admin.sheet.payments.destroy'      => 'payment_delete',
         'admin.sheet.payments.proof'        => 'payments',
+        'admin.sheet.refunds.store'         => 'refund',     // Refund payments (opt-in)
+        'admin.sheet.refunds.config'        => 'refund',
+        'admin.sheet.payments.stays'        => 'payment_split',   // Split payments between rooms (opt-in): the rooms a payment can be shared with
+        'admin.sheet.payments.split-config' => 'payment_split',
+        'admin.sheet.payments.split'        => 'payment_split',
+        'admin.sheet.stays.payment-status'  => 'payments',   // putting a label status on the Payment status column
         'admin.sheet.rooms.history'         => 'history', // who has stayed in a room: needs the module's History permission
         'admin.sheet.rooms.history.csv'     => 'history_export',
         'admin.sheet-setup.data.sync.index' => 'history', // Google Sheet change log (both directions)
@@ -335,20 +352,20 @@ class Permissions
         'admin.sheet.handover.history'      => 'handover',
         'admin.sheet.door-cards.index'          => 'door_cards',          // the Door cards page
         'admin.sheet.door-cards.cards'          => 'door_cards',          // its Live cards rows, fetched a page at a time
+        'admin.sheet.door-cards.grid'           => 'door_cards',          // its Live cards room grid (the default view), fetched a slice at a time
+        'admin.sheet.door-cards.room'           => 'door_cards',          // one room's drawer in that grid
         'admin.sheet.door-cards.stay-cards'     => 'door_cards',          // the card chips on the Daily Sheet
         'admin.sheet.door-cards.status'         => 'door_cards',          // the Live / Offline pill on the Daily Sheet (what it shows is gated again by connectionFor)
         'admin.sheet.door-cards.download'       => 'door_cards_settings', // the reader program (zip)
-        'admin.sheet.door-cards.grid'           => 'door_cards',          // its Live cards room grid (the default view), fetched a slice at a time
-        'admin.sheet.door-cards.room'           => 'door_cards',          // one room's drawer in that grid
         'admin.sheet.stays.key-cards'           => 'door_cards',          // "Card issued" in a guest's panel
         'admin.sheet.door-cards.master'         => 'door_cards_master',   // the Master cards tab's rows, fetched a page at a time
         'admin.sheet.door-cards.card-types'     => 'door_cards_settings', // how each card type is treated: automatic, master card or room card
         'admin.sheet.door-cards.settings'       => 'door_cards_settings', // grace, silent time, shared logins
         'admin.sheet.door-cards.readers.store'  => 'door_cards_settings', // make the reader's token
+        'admin.sheet.door-cards.readers.token-done' => 'door_cards_settings', // "I have copied it": stop keeping the new token
         'admin.sheet.door-cards.readers.revoke' => 'door_cards_settings',
         'admin.sheet.door-cards.doors.update'   => 'door_cards_settings', // match a BTLock door to a room
         'admin.sheet.door-cards.readers.start'  => 'door_cards_settings', // Start integration: the server takes what the reader sends
-        'admin.sheet.door-cards.readers.token-done' => 'door_cards_settings', // "I have copied it": stop keeping the new token
         'admin.sheet.door-cards.doors.confirm'  => 'door_cards_settings', // check a suggested door match
         'admin.sheet.door-cards.doors.confirm-all' => 'door_cards_settings',
         'admin.sheet.door-cards.live'           => 'door_cards_settings', // Go live / take offline
@@ -374,6 +391,23 @@ class Permissions
         'admin.invoices.normalisee'        => 'normalisee', // amending an existing number is checked in the controller
         'admin.invoices.booking-normalisee'=> 'normalisee',
         'admin.invoices.lead-normalisee'   => 'normalisee', // also needs leads.invoice_create (checked in the controller)
+        'admin.companies.financial-status' => 'financial_status', // needs "Set client financial status"
+        // Settings → Statuses → Lead status: every action needs the "Manage lead statuses" extra of the Settings module
+        'admin.settings.lead-statuses.store'    => 'lead_statuses',
+        'admin.settings.lead-statuses.update'   => 'lead_statuses',
+        'admin.settings.lead-statuses.reorder'  => 'lead_statuses',
+        'admin.settings.lead-statuses.triggers' => 'lead_statuses',
+        'admin.settings.lead-statuses.destroy'  => 'lead_statuses',
+        // Settings → Leads → Rate types (the discounts a proposal is offered at): needs the "Manage rate types" extra of the Settings module
+        'admin.settings.rate-types.store'       => 'rate_types',
+        'admin.settings.rate-types.update'      => 'rate_types',
+        'admin.settings.rate-types.destroy'     => 'rate_types',
+        // Leads → Proposal tab: recording needs "Record service proposals", opening a file needs "Open proposal files"
+        'admin.leads.proposals.store'           => 'proposal_record',
+        'admin.leads.proposals.update'          => 'proposal_record',
+        'admin.leads.proposals.status'          => 'proposal_record',
+        'admin.leads.proposals.destroy'         => 'proposal_record',
+        'admin.leads.proposals.file'            => 'proposal_file',
         'admin.leads.assign'           => 'assign', // change the owner (needs "Assign to staff")
         'admin.leads.tab-activity'     => 'view',   // Activity / Stays / Website journey tabs of the lead page (loaded on demand)
         'admin.leads.tab-stays'        => 'view',

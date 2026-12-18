@@ -11,6 +11,7 @@
         <form class="modal-content" method="POST" action="{{ route('admin.leads.emails.store', $lead) }}" id="emailForm" data-preview="{{ route('admin.leads.emails.preview', $lead) }}" data-default-subject="{{ $replySubject() }}">
             @csrf
             <input type="hidden" name="_composer" value="1">
+            <input type="hidden" name="back" id="emBack" value="{{ old('back') }}">{{-- "proposal" when opened from the Proposal tab: sending returns there --}}
             <input type="hidden" name="reply_to_activity_id" id="emReplyTo" value="{{ old('reply_to_activity_id') }}">
             <input type="hidden" name="next_follow_up_at" id="emFollow" value="{{ old('next_follow_up_at') }}">
             <div class="modal-header py-2 px-3">

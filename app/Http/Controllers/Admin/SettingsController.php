@@ -27,7 +27,11 @@ class SettingsController extends Controller
             $logoImage = Image::where('url', $settings['logo_url'])->first();
         }
         $mailAccounts = \App\Models\MailAccount::withCount('users')->orderByDesc('is_default')->orderBy('name')->get();
-        return view('admin.settings.index', compact('settings', 'logoImage', 'mailAccounts'));
+        // Statuses tab: lead statuses (needs the "Manage lead statuses" extra) and the Daily Sheet's (Sheet Statuses permission).
+        $user = auth()->user();
+        $leadStatusCounts = $user->canRoute('admin.settings.lead-statuses.update') ? LeadStatusController::counts() : [];
+        $sheetStatuses = $user->canRoute('admin.sheet-setup.statuses.index') ? \App\Http\Controllers\Admin\Sheet\StatusController::viewData() : null;
+        return view('admin.settings.index', compact('settings', 'logoImage', 'mailAccounts', 'leadStatusCounts', 'sheetStatuses'));
     }
 
     public function update(Request $request)

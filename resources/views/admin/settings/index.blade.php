@@ -1,9 +1,10 @@
 @extends('layouts.admin')
 @section('page-title', 'Settings')
 
-{{-- Settings: one form, eleven sections. A side menu (chips on phones) switches the sections; a sticky bar saves them all.
-     Section ids (#general #appearance #social #pricing #payments #invoices #bookings #documents #leads #email #security) are linked from
-     other pages (Settings#email, #payments, #bookings), so keep them. Notes: AGENTS.md → "Settings page layout". --}}
+{{-- Settings: one form, eleven sections, plus the Statuses tab (outside the form: it saves by itself). A side menu (chips on phones) switches
+     the sections; a sticky bar saves the form's sections together.
+     Section ids (#general #appearance #social #pricing #payments #invoices #bookings #documents #leads #statuses #email #security) are linked from
+     other pages (Settings#email, #payments, #bookings, #statuses), so keep them. Notes: AGENTS.md → "Settings page layout". --}}
 @push('page_styles')
 <style>
     .st{--line:#ECEEF1;--line2:#E3E6EA;--ink:#111827;--ink2:#4B5563;--ink3:#9CA3AF;--gold:var(--admin-gold,#C9A227);--gold7:#8A6D12;--navy:#0D1B2A;color:var(--ink);font-size:.875rem}
@@ -158,6 +159,10 @@
 @endpush
 
 @section('content')
+    @php
+        // The Statuses tab: lead statuses ("Manage lead statuses") and the Daily Sheet's statuses (Sheet Statuses); shown to whoever has either.
+        $showStatuses = auth()->user()->canRoute('admin.settings.lead-statuses.update') || $sheetStatuses !== null;
+    @endphp
     <div class="st">
         <div class="st-head">
             <h1>Hotel settings</h1>
@@ -178,6 +183,7 @@
                 <a href="#bookings" class="st-link" id="bookings-tab" data-bs-toggle="pill" data-bs-target="#bookings" role="tab" aria-controls="bookings" aria-selected="false"><i class="bi bi-calendar-x"></i>Bookings</a>
                 <a href="#documents" class="st-link" id="documents-tab" data-bs-toggle="pill" data-bs-target="#documents" role="tab" aria-controls="documents" aria-selected="false"><i class="bi bi-file-earmark-text"></i>Documents</a>
                 <a href="#leads" class="st-link" id="leads-tab" data-bs-toggle="pill" data-bs-target="#leads" role="tab" aria-controls="leads" aria-selected="false"><i class="bi bi-bar-chart-line"></i>Leads &amp; Analytics</a>
+                @if($showStatuses)<a href="#statuses" class="st-link" id="statuses-tab" data-bs-toggle="pill" data-bs-target="#statuses" role="tab" aria-controls="statuses" aria-selected="false"><i class="bi bi-palette"></i>Statuses</a>@endif
                 <div class="grp" role="presentation">System</div>
                 <a href="#email" class="st-link" id="email-tab" data-bs-toggle="pill" data-bs-target="#email" role="tab" aria-controls="email" aria-selected="false"><i class="bi bi-envelope"></i>Email / SMTP</a>
                 <a href="#security" class="st-link" id="security-tab" data-bs-toggle="pill" data-bs-target="#security" role="tab" aria-controls="security" aria-selected="false"><i class="bi bi-shield-lock"></i>Security</a>
@@ -588,6 +594,10 @@
                                 </div></div>
                             </div>
 
+                            @if(auth()->user()->canRoute('admin.settings.rate-types.update'))
+                                @include('admin.settings._rate-types')
+                            @endif
+
                             <div class="st-card">
                                 <div class="st-ch"><h3>Website analytics</h3></div>
                                 <div class="st-cb">
@@ -820,6 +830,11 @@
                     </div>
                     @endcanroute
                 </form>
+
+                {{-- Statuses: its own forms and AJAX, so it sits outside the settings form (forms can't be nested) and saves by itself. --}}
+                @if($showStatuses)
+                    <div class="tab-content">@include('admin.settings._statuses')</div>
+                @endif
             </div>
         </div>
     </div>

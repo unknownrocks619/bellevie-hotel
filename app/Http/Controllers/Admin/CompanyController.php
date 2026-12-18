@@ -7,7 +7,11 @@ use App\Models\Booking;
 use App\Models\Company;
 use App\Models\Document;
 use App\Models\Invoice;
+use App\Models\Lead;
 use App\Models\Setting;
+use App\Services\CompanyLifecycle;
+use App\Services\CompanyTimeline;
+use App\Services\Sheet\CompanyStatements;
 use App\Support\Contact;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -57,9 +61,45 @@ class CompanyController extends Controller
         return redirect()->route('admin.companies.edit', $company)->with('success', "Company {$company->name} added.");
     }
 
-    public function edit(Company $company)
+    /** The company's account page. ?tab= overview (default) | timeline | leads | details; ?type= filters the timeline. */
+    public function edit(Request $request, Company $company)
     {
-        return view('admin.companies.form', ['company' => $company, 'insights' => $this->insights($company)]);
+        $me = $request->user();
+        $insights = $this->insights($company);
+        $tabs = ['overview', 'timeline', 'leads', 'details'];
+        $tab = in_array($request->query('tab'), $tabs, true) ? $request->query('tab') : 'overview';
+        if ($tab === 'leads' && !$me->canRoute('admin.leads.index')) {
+            $tab = 'overview';
+        }
+
+        $data = ['company' => $company, 'insights' => $insights, 'tab' => $tab];
+
+        $timeline = new CompanyTimeline($company, $me);
+        if ($tab === 'timeline') {
+            $type = $request->query('type');
+            $data += ['timeline' => $timeline->rows($type), 'timelineCounts' => $timeline->counts(), 'timelineTypes' => $timeline->allowedTypes(), 'timelineType' => $type];
+        }
+        if ($tab === 'overview') {
+            $data['lifecycle'] = app(CompanyLifecycle::class)->groups($company, $me, $insights);
+        }
+        if ($tab === 'leads') {
+            $data['leads'] = Lead::visibleTo($me)->where('company_id', $company->id)->with('assignee:id,name')->latest()->get();
+        }
+        $data['leadCount'] = $me->canRoute('admin.leads.index') ? Lead::visibleTo($me)->where('company_id', $company->id)->count() : null;
+
+        return view('admin.companies.form', $data);
+    }
+
+    /** Client financial status (Up to date / Minor delay / Dispute-credit hold), set by staff with the "Set client financial status" extra. */
+    public function financialStatus(Request $request, Company $company)
+    {
+        $data = $request->validate(['financial_status' => ['required', Rule::in(array_keys(Company::FINANCIAL_STATUSES))]]);
+        $company->update($data);
+        $label = Company::FINANCIAL_STATUSES[$company->financial_status]['label'];
+
+        return $request->expectsJson()
+            ? response()->json(['ok' => true, 'label' => $label])
+            : back()->with('success', "Financial status: {$label}.");
     }
 
     public function update(Request $request, Company $company)
@@ -113,12 +153,16 @@ class CompanyController extends Controller
         $rows = Company::active()
             ->when($collating, fn ($q) => $q->collating())
             ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%' . addcslashes($term, '%_\\') . '%')->orWhere('legal_name', 'like', '%' . addcslashes($term, '%_\\') . '%')))
-            ->orderBy('name')->skip(($page - 1) * 20)->take(21)->get(['id', 'name', 'invoice_type']);
+            ->orderBy('name')->skip(($page - 1) * 20)->take(21)->get(['id', 'name', 'invoice_type', 'organization_type', 'city', 'country', 'contact_name']);
 
-        // ?names=1 (lead forms): the company's name is the value, so a typed name and a chosen one are saved the same way.
+        // ?names=1 (lead forms): the company's name is the value, so a typed name and a chosen one are saved the same way;
+        // company_id tells the form which company it is (the lead is linked to it), hint is a second line in the list.
         if ($request->boolean('names')) {
             return response()->json([
-                'results' => $rows->take(20)->map(fn (Company $c) => ['id' => $c->name, 'text' => $c->name])->values(),
+                'results' => $rows->take(20)->map(fn (Company $c) => [
+                    'id' => $c->name, 'text' => $c->name, 'company_id' => $c->id, 'organization_type' => $c->organization_type,
+                    'hint' => collect([$c->city ?: $c->country, $c->contact_name])->filter()->join(' · '),
+                ])->values(),
                 'more'    => $rows->count() > 20,
             ]);
         }
@@ -138,6 +182,7 @@ class CompanyController extends Controller
         $data = $request->validate([
             'name'         => ['required', 'string', 'max:160', Rule::unique('companies', 'name')->ignore($company?->id)->whereNull('deleted_at')],
             'legal_name'   => 'nullable|string|max:200',
+            'organization_type' => ['nullable', Rule::in(array_keys(Lead::ORGANIZATION_TYPES))],
             'tax_number'   => 'nullable|string|max:60',
             'rccm'         => 'nullable|string|max:60',
             'id_nat'       => 'nullable|string|max:60',
@@ -201,33 +246,60 @@ class CompanyController extends Controller
             ->all();
     }
 
-    /** Figures for the insights panel on the edit page. */
+    /**
+     * Figures for the account page. Stays come from two places, website bookings and the daily sheet, and both count here:
+     * revenue (checked out this year), balance (what is still owed), stays this month / year, the 6-month chart and the recent list.
+     */
     private function insights(Company $company): array
     {
         $year = today()->startOfYear();
         $stays = Booking::query()->withMoney()->where('company_id', $company->id)->with('room:id,name')->latest('check_in')->get();
         $done = $stays->where('status', 'checked_out');
 
-        // Monthly revenue (invoiced amount, else booking total) for the last 6 months, by check-out.
+        // Daily-sheet stays of the company, with their figures as of today (the same ones Company Statements shows).
+        $statements = app(CompanyStatements::class);
+        $sheetRows = $statements->rows($statements->query($company)->latest('arrival_date')->get(), today());
+        $sheetSum = $statements->summarise($sheetRows);
+        $leftOn = fn ($r) => $r['stay']->checked_out_on ?? $r['stay']->planned_departure ?? $r['stay']->arrival_date;
+        $sheetDone = $sheetRows->filter(fn ($r) => $r['stay']->status === 'checked_out');
+
+        // Monthly revenue (invoiced amount, else booking total; the sheet's billed total) for the last 6 months, by check-out.
         $months = collect(range(5, 0))->map(fn ($i) => today()->startOfMonth()->subMonthsNoOverflow($i));
         $chart = $months->map(fn ($m) => [
             'label' => $m->format('M'),
-            'value' => round($done->filter(fn ($b) => $b->check_out->isSameMonth($m))->sum(fn ($b) => (float) $b->due_amount), 2),
+            'value' => round($done->filter(fn ($b) => $b->check_out->isSameMonth($m))->sum(fn ($b) => (float) $b->due_amount)
+                + $sheetDone->filter(fn ($r) => $leftOn($r)->isSameMonth($m))->sum(fn ($r) => $r['fig']['total']), 2),
         ])->values();
 
+        // Newest first: website bookings and sheet stays in one list.
+        $recent = $stays->take(6)->map(fn ($b) => [
+            'label' => $b->booking_reference, 'who' => $b->guest_name, 'from' => $b->check_in, 'to' => $b->check_out,
+            'owed' => max(0, round((float) $b->due_amount - (float) $b->paid_amount, 2)), 'route' => 'admin.bookings.show', 'param' => ['booking' => $b],
+        ])->concat($sheetRows->take(6)->map(fn ($r) => [
+            'label' => 'Sheet · room ' . ($r['stay']->room?->number ?? '?'), 'who' => $r['stay']->guest_name, 'from' => $r['stay']->arrival_date, 'to' => $leftOn($r),
+            'owed' => max(0, round((float) $r['fig']['due'], 2)), 'route' => 'admin.sheet.stays.show', 'param' => ['stay' => $r['stay']],
+        ]))->sortByDesc('from')->take(6)->values();
+
         return [
-            'stays_month'   => $stays->filter(fn ($b) => $b->check_in->isSameMonth(today()))->count(),
-            'stays_year'    => $stays->filter(fn ($b) => $b->check_in->gte($year))->count(),
-            'revenue_year'  => round($done->filter(fn ($b) => $b->check_out->gte($year))->sum(fn ($b) => (float) $b->due_amount), 2),
-            'balance'       => round($done->sum(fn ($b) => max(0, (float) $b->due_amount - (float) $b->paid_amount)), 2),
-            'unpaid_stays'  => $done->filter(fn ($b) => (float) $b->due_amount - (float) $b->paid_amount > 0.009)->count(),
+            'stays_month'   => $stays->filter(fn ($b) => $b->check_in->isSameMonth(today()))->count()
+                + $sheetRows->filter(fn ($r) => $r['stay']->arrival_date->isSameMonth(today()))->count(),
+            'stays_year'    => $stays->filter(fn ($b) => $b->check_in->gte($year))->count()
+                + $sheetRows->filter(fn ($r) => $r['stay']->arrival_date->gte($year))->count(),
+            'revenue_year'  => round($done->filter(fn ($b) => $b->check_out->gte($year))->sum(fn ($b) => (float) $b->due_amount)
+                + $sheetDone->filter(fn ($r) => $leftOn($r)->gte($year))->sum(fn ($r) => $r['fig']['total']), 2),
+            'balance'       => round($done->sum(fn ($b) => max(0, (float) $b->due_amount - (float) $b->paid_amount)) + $sheetSum['outstanding'], 2),
+            'unpaid_stays'  => $done->filter(fn ($b) => (float) $b->due_amount - (float) $b->paid_amount > 0.009)->count() + $sheetSum['owing_stays'],
             'queued'        => $stays->whereNotNull('collate_queued_at')->filter(fn ($b) => !$b->isInvoiced())->values(),
             'not_invoiced'  => $done->filter(fn ($b) => !$b->isInvoiced() && !$b->collate_queued_at)->count(),
             'status'        => $company->collationStatus(),
+            'last_stay'     => collect([
+                $stays->whereNotIn('status', ['cancelled', 'no_show'])->filter(fn ($b) => $b->check_in->lte(today()))->max('check_in'),
+                $sheetRows->filter(fn ($r) => $r['stay']->arrival_date->lte(today()))->max(fn ($r) => $r['stay']->arrival_date),
+            ])->filter()->map(fn ($d) => \Illuminate\Support\Carbon::parse($d))->max(),
             'last_collated' => $company->invoices()->where('type', 'collated')->latest('id')->first(),
             'invoices'      => Invoice::query()->where(fn ($q) => $q->where('company_id', $company->id)
                                     ->orWhereIn('booking_id', $stays->pluck('id')))->with('booking:id,booking_reference')->latest('id')->limit(8)->get(),
-            'recent'        => $stays->take(6),
+            'recent'        => $recent,
             'chart'         => $chart,
             'currency'      => Setting::get('currency_symbol', '$'),
         ];

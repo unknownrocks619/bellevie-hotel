@@ -7,6 +7,8 @@
     $canFact   = $me->canRoute('admin.sheet.factures.store');
     $canPay    = $me->canRoute('admin.sheet.payments.store');
     $canDelPay = $me->canRoute('admin.sheet.payments.destroy');
+    $canRefund = $me->canRoute('admin.sheet.refunds.store');   // "Refund payments" (opt-in)
+    $canSplit  = $me->canRoute('admin.sheet.payments.split');   // "Split payments between rooms" (opt-in)
     $canSend   = $me->canRoute('admin.sheet.stays.send-to-sheet') && $stay->status !== 'cancelled';   // Send this guest's row to the Google Sheet
     $sendMode  = \App\Services\Sheet\PushQueue::mode();
     $st = Stay::STATES[$state];
@@ -117,19 +119,23 @@
     <section class="cp-sec" data-focus="payment">
         <h3><i class="bi bi-cash-coin"></i>Payments<span class="cp-n">{{ $stay->allocations->count() }}</span></h3>
         @forelse($stay->allocations->sortByDesc(fn ($a) => $a->payment?->paid_on) as $a)
-            @php $p = $a->payment; @endphp
+            @php $p = $a->payment; $with = $p && !$p->isRefund() && !$p->company_id ? $p->allocations->where('stay_id', '!=', $stay->id)->sortBy('id') : collect(); @endphp   {{-- the other rooms that hold a share of this same payment --}}
             @if($p)
             <div class="cp-line">
-                <span class="cs-pill green">{{ $p->methodLabel() }}</span>
+                @if($p->isRefund())<span class="cs-pill" style="background:#F4EFFE;color:#6D28D9;"><i class="bi bi-arrow-return-left"></i>Refund</span>@else<span class="cs-pill green">{{ $p->methodLabel() }}</span>@endif
                 <span class="cp-d">{{ $p->paid_on->format('d/m') }}</span>
-                <span class="cp-t">{{ collect([$p->reference, $p->bank_name])->filter()->unique()->implode(' · ') }}@if($p->hasProof()) <a href="{{ route('admin.sheet.payments.proof', $p) }}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i></a>@endif @if($p->company_id) <span class="cs-muted">· company payment {{ $currency }}{{ $m($p->amount) }}</span>@endif</span>
+                <span class="cp-t">{{ $p->isRefund() ? collect([$p->methodLabel(), $p->reference !== 'Refund' ? $p->reference : null, $p->account_holder ? 'to ' . $p->account_holder : null, $p->notes])->filter()->implode(' · ') : collect([$p->reference, $p->bank_name])->filter()->unique()->implode(' · ') }}@if($p->isRefund() && $p->refund?->received_by)<small class="d-block cs-muted">Received by {{ $p->refund->received_by }}@if($p->refund->signature) · signed @endif</small>@if($p->refund->signature)<img class="cp-sig" src="{{ $p->refund->signature }}" alt="Signature of {{ $p->refund->received_by }}">@endif @endif @if($p->hasProof()) <a href="{{ route('admin.sheet.payments.proof', $p) }}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i></a>@endif @if($p->company_id) <span class="cs-muted">· company payment {{ $currency }}{{ $m($p->amount) }}</span>@endif @if($with->isNotEmpty()) <span class="cs-muted" title="One payment, one voucher: this room holds {{ $cur($a->amount) }} of it"><i class="bi bi-diagram-2"></i> share of {{ $currency }}{{ $m($p->amount) }}, with {{ $with->map(fn ($x) => 'room ' . ($x->stay->room->number ?? '?') . ' ' . $cur($x->amount))->implode(', ') }}</span>@endif</span>
                 <b>{{ $cur($a->amount) }}</b>
-                @if($canDelPay)<form method="POST" action="{{ route('admin.sheet.payments.destroy', $p) }}" data-confirm="Remove this payment{{ $p->company_id ? ' of ' . $currency . $m($p->amount) . ' for the whole company (all its stays)' : '' }}?">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cp-x" aria-label="Remove payment"><i class="bi bi-x-lg"></i></button></form>@endif
+                @if($canSplit && \App\Services\Sheet\PaymentSplits::canSplit($p))<button type="button" class="cp-x cp-ic sp" data-split="{{ json_encode(['config' => route('admin.sheet.payments.split-config', $p), 'ref' => $stay->guest_name . ' · room ' . $stay->room->number, 'stay' => $stay->id]) }}" title="Share this payment with other rooms" aria-label="Share this payment with other rooms"><i class="bi bi-diagram-2"></i></button>@endif
+                @if($canDelPay)<form method="POST" action="{{ route('admin.sheet.payments.destroy', $p) }}" data-confirm="{{ $p->isRefund() ? 'Remove this refund? The money counts as paid again.' : ($with->isNotEmpty() ? 'Remove this payment of ' . $currency . $m($p->amount) . '? It is shared with ' . $with->map(fn ($x) => 'room ' . ($x->stay->room->number ?? '?') . ' (' . $currency . $m($x->amount) . ')')->implode(', ') . ', so it comes off ' . ($with->count() > 1 ? 'those rooms' : 'that room') . ' too.' : 'Remove this payment' . ($p->company_id ? ' of ' . $currency . $m($p->amount) . ' for the whole company (all its stays)' : '') . '?') }}">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cp-x" aria-label="Remove payment"><i class="bi bi-x-lg"></i></button></form>@endif
             </div>
             @endif
         @empty
             <div class="cs-small cs-muted mb-2">No payment yet.</div>
         @endforelse
+        @if($canRefund && $stay->allocations->contains(fn ($a) => (float) $a->amount > 0))
+        <button type="button" class="cs-btn" data-refund="{{ json_encode(['config' => route('admin.sheet.refunds.config', $stay), 'action' => route('admin.sheet.refunds.store', $stay), 'ref' => $stay->guest_name . ' · room ' . $stay->room->number, 'stay' => $stay->id]) }}"><i class="bi bi-arrow-return-left"></i>Refund</button>
+        @endif
         @if($canPay)
         <button type="button" class="cs-btn gold" data-pay="{{ json_encode(['action' => route('admin.sheet.payments.store', $stay), 'ref' => $stay->guest_name . ' · room ' . $stay->room->number, 'balance' => round(max(0, $fig['due']), 2), 'stay' => $stay->id, 'invoices' => app(\App\Services\StayBilling::class)->openInvoices($stay)->all()]) }}"><i class="bi bi-cash-coin"></i>Record payment</button>
         @endif
@@ -271,6 +277,7 @@
     .cp-line { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px dashed #EEF0F3; font-size:.9rem; }
     .cp-line .cp-d { color:var(--ink3); width:48px; flex:none; font-variant-numeric:tabular-nums; } .cp-line .cp-t { flex:1; min-width:0; overflow-wrap:anywhere; }
     .cp-line b { font-variant-numeric:tabular-nums; } .cp-line form { margin:0; }
+    .cp-sig { display:block; height:34px; max-width:150px; margin-top:4px; border:1px solid #EEF0F3; border-radius:6px; background:#fff; }
     .cp-x { border:0; background:none; color:var(--ink3); width:26px; height:26px; border-radius:6px; line-height:1; } .cp-x:hover { background:#FEF2F2; color:#B91C1C; }
     /* forms: labelled 12-column grid in a soft card */
     .cp-form { display:grid; grid-template-columns:repeat(12,1fr); gap:12px 14px; margin:14px 0 16px; padding:16px; background:#FAFAFB; border:1px solid var(--line); border-radius:12px; align-items:start; }

@@ -188,6 +188,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/leads/{lead}/tab/journey', [LeadController::class, 'tabJourney'])->name('leads.tab-journey');
         Route::get('/leads/{lead}/activity-files/{file}', [LeadController::class, 'activityFile'])->name('leads.activity-files.show'); // signed link to a private file
         Route::patch('/leads/{lead}/quick', [LeadController::class, 'quickUpdate'])->name('leads.quick-update');
+        Route::post('/leads/{lead}/company', [LeadController::class, 'createCompany'])->name('leads.create-company'); // "Create company from this lead"
         Route::post('/leads/{lead}/emails', [LeadEmailController::class, 'store'])->name('leads.emails.store');
         Route::post('/leads/{lead}/emails/preview', [LeadEmailController::class, 'preview'])->name('leads.emails.preview');
         Route::get('/leads/{lead}/emails/{email}', [LeadEmailController::class, 'show'])->name('leads.emails.show');
@@ -204,6 +205,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/leads/{lead}/invoices/{invoice}', [\App\Http\Controllers\Admin\LeadInvoiceController::class, 'show'])->name('leads.invoices.show');
         Route::get('/leads/{lead}/invoices/{invoice}/pdf', [\App\Http\Controllers\Admin\LeadInvoiceController::class, 'pdf'])->name('leads.invoices.pdf');
         Route::delete('/leads/{lead}/invoices/{invoice}', [\App\Http\Controllers\Admin\LeadInvoiceController::class, 'destroy'])->name('leads.invoices.destroy');
+        // Proposal tab: stage 2 of the client lifecycle, "Service proposal submitted" (by email / physical delivery)
+        Route::post('/leads/{lead}/proposals', [\App\Http\Controllers\Admin\LeadProposalController::class, 'store'])->name('leads.proposals.store');
+        Route::put('/leads/{lead}/proposals/{proposal}', [\App\Http\Controllers\Admin\LeadProposalController::class, 'update'])->name('leads.proposals.update'); // multipart form posted with _method=PUT
+        Route::patch('/leads/{lead}/proposals/{proposal}/status', [\App\Http\Controllers\Admin\LeadProposalController::class, 'status'])->name('leads.proposals.status');
+        Route::delete('/leads/{lead}/proposals/{proposal}', [\App\Http\Controllers\Admin\LeadProposalController::class, 'destroy'])->name('leads.proposals.destroy');
+        Route::get('/leads/{lead}/proposal-files/{file}', [\App\Http\Controllers\Admin\LeadProposalController::class, 'file'])->name('leads.proposals.file'); // signed link to a private file
         Route::resource('/leads', LeadController::class);
         Route::resource('/blog', BlogAdminController::class);
         Route::resource('/blog-categories', BlogCategoryController::class);
@@ -273,6 +280,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/settings/mail-accounts/{mailAccount}', [MailAccountController::class, 'update'])->name('settings.mail-accounts.update');
         Route::delete('/settings/mail-accounts/{mailAccount}', [MailAccountController::class, 'destroy'])->name('settings.mail-accounts.destroy');
         Route::post('/settings/mail-accounts/{mailAccount}/test', [MailAccountController::class, 'test'])->name('settings.mail-accounts.test');
+        // Settings → Statuses → Lead status (AJAX; each needs the "Manage lead statuses" extra, see App\Support\Permissions)
+        Route::post('/settings/lead-statuses', [\App\Http\Controllers\Admin\LeadStatusController::class, 'store'])->name('settings.lead-statuses.store');
+        Route::put('/settings/lead-statuses/order', [\App\Http\Controllers\Admin\LeadStatusController::class, 'reorder'])->name('settings.lead-statuses.reorder');
+        Route::patch('/settings/lead-statuses/{leadStatus}', [\App\Http\Controllers\Admin\LeadStatusController::class, 'update'])->name('settings.lead-statuses.update');
+        Route::put('/settings/lead-statuses/{leadStatus}/triggers', [\App\Http\Controllers\Admin\LeadStatusController::class, 'triggers'])->name('settings.lead-statuses.triggers');
+        Route::delete('/settings/lead-statuses/{leadStatus}', [\App\Http\Controllers\Admin\LeadStatusController::class, 'destroy'])->name('settings.lead-statuses.destroy');
+        // Settings → Leads → Rate types: the discounts a proposal is offered at (AJAX; each needs the "Manage rate types" extra)
+        Route::post('/settings/rate-types', [\App\Http\Controllers\Admin\RateTypeController::class, 'store'])->name('settings.rate-types.store');
+        Route::patch('/settings/rate-types/{rateType}', [\App\Http\Controllers\Admin\RateTypeController::class, 'update'])->name('settings.rate-types.update');
+        Route::delete('/settings/rate-types/{rateType}', [\App\Http\Controllers\Admin\RateTypeController::class, 'destroy'])->name('settings.rate-types.destroy');
         Route::get('/email-templates', [EmailTemplateController::class, 'index'])->name('email-templates.index');
         Route::get('/email-templates/{emailTemplate}/edit', [EmailTemplateController::class, 'edit'])->name('email-templates.edit');
         Route::put('/email-templates/{emailTemplate}', [EmailTemplateController::class, 'update'])->name('email-templates.update');

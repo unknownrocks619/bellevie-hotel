@@ -62,7 +62,7 @@
                     @php $s = $statuses[$c->id] ?? null; $bal = $balances[$c->id] ?? 0; @endphp
                     <tr @canroute('admin.companies.edit') data-href="{{ route('admin.companies.edit', $c) }}" @endcanroute class="{{ $c->is_active ? '' : 'gone' }}">
                         <td>
-                            <div class="fx-name">{{ $c->name }}</div>
+                            <div class="fx-name">{{ $c->name }}@if($c->financial_status !== 'ok') @php [$finL, $finF, $finB] = $c->financialStyle(); @endphp <span class="fx-pill ms-1" style="background:{{ $finB }};color:{{ $finF }};" title="Client financial status">{{ $finL }}</span>@endif</div>
                             <div class="fx-small fx-muted">{{ collect([$c->legal_name !== $c->name ? $c->legal_name : null, $c->tax_number ? \App\Models\Setting::vatLabel() . ' ' . $c->tax_number : null, $c->city])->filter()->join(' · ') ?: '—' }}</div>
                         </td>
                         <td><span class="fx-pill" style="background:{{ $c->collates() ? '#FBF6E6' : '#F3F4F6' }};color:{{ $c->collates() ? '#8A6D12' : '#4B5563' }};">{{ $c->typeLabel() }}</span>@unless($c->is_active)<span class="fx-tag ms-1">Inactive</span>@endunless</td>

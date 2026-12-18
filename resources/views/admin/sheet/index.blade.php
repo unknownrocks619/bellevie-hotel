@@ -18,6 +18,8 @@
     $canEdit   = $me->canRoute('admin.sheet.stays.update');
     $canStatus = $me->canRoute('admin.sheet.stays.status');
     $canPay    = $me->canRoute('admin.sheet.payments.store');
+    $canRefund = $me->canRoute('admin.sheet.refunds.store');                 // "Refund payments" (opt-in extra): the REFUND status opens the Refund dialogue
+    $canLabel  = $me->canRoute('admin.sheet.stays.payment-status');          // put a label status on the Payment status column
     $canSend   = $me->canRoute('admin.sheet.stays.send-to-sheet') && \App\Services\Sheet\PushQueue::mode() !== 'off'; // Send on a row: this guest's whole row to the Google Sheet
     $sendMode  = \App\Services\Sheet\PushQueue::mode();
     $back      = request()->getRequestUri();
@@ -228,11 +230,9 @@
                                 $s = $row['stay']; $f = $row['fig']; $st = Stay::STATES[$row['state']]; [$bg, $fg] = $s->companyColor();
                                 $to = $s->countedUntil($day); $issue = $sheet->issue($row, $day);
                                 $rst = $sheet->roomStatus($row); $pst = $sheet->payStatus($row);
-                                $roomMenu = ['kind' => 'room', 'title' => 'Room status', 'stay' => $s->id, 'items' => $sheet->roomMenu($row), 'foot' => 'CHECKIN, CONTINUE, CHECKOUT and LATE CHECKOUT move the guest. Other statuses are labels. Names and colours are set under Statuses.'];
-                                $payMenu = ['kind' => 'pay', 'title' => 'Payment status', 'stay' => $s->id, 'items' => [
-                                    ['id' => 0, 'name' => \App\Models\Sheet\Status::key('payment', 'paid')->name, 'color' => \App\Models\Sheet\Status::key('payment', 'paid')->color, 'hint' => $f['due'] > 0.004 ? 'Record the payment that settles it' : 'Nothing is owed', 'state' => $f['due'] > 0.004 ? ($canPay ? 'ok' : 'off') : 'current', 'why' => 'You cannot record payments', 'confirm' => '', 'act' => 'pay'],
-                                    ['id' => 0, 'name' => \App\Models\Sheet\Status::key('payment', 'due')->name, 'color' => \App\Models\Sheet\Status::key('payment', 'due')->color, 'hint' => 'Automatic: it stays due until payments cover the amount', 'state' => $f['due'] > 0.004 ? 'current' : 'off', 'why' => 'Set by the amounts, not by hand', 'confirm' => '', 'act' => 'none'],
-                                ], 'foot' => 'This follows what is owed. Record a payment to settle it.'];
+                                $roomMenu = ['kind' => 'room', 'title' => 'Room status', 'stay' => $s->id, 'items' => $sheet->roomMenu($row), 'foot' => 'CHECKIN, CONTINUE, CHECKOUT and LATE CHECKOUT move the guest. Other statuses are labels. Names and colours are set in Settings → Statuses.'];
+                                $payMenu = ['kind' => 'pay', 'title' => 'Payment status', 'stay' => $s->id, 'items' => $sheet->payMenu($row, $canPay, $canRefund, $canLabel),
+                                    'foot' => 'DUE and PAID follow what is owed. A trigger decides what a status does: record a payment, refund, or just a label. Set in Settings → Statuses.'];
                                 $extra = $f['resto'] + $f['laundry'] + $f['other'];
                                 $asks = $canPay ? app(\App\Services\StayBilling::class)->openInvoices($s) : collect();   // an invoice may still ask (TVA) when the sheet says PAID
                                 $payCfg = ['action' => route('admin.sheet.payments.store', $s), 'ref' => $s->guest_name . ' · room ' . $room->number, 'balance' => round(max(0, $f['due']), 2), 'stay' => $s->id, 'invoices' => $asks->all()];
@@ -250,7 +250,8 @@
                                 @if($split)<td class="r">{{ $m($f['resto']) }}</td><td class="r">{{ $m($f['laundry']) }}</td><td class="r">{{ $m($f['other']) }}</td>@else<td class="r">{{ $m($extra) }}</td>@endif
                                 <td class="r">{{ $m($f['paid']) }}</td>
                                 <td class="r due {{ $f['pay'] }}">{{ $m0($f['due']) }}@if($f['pay'] === 'credit')<div class="cs-small">credit</div>@elseif($f['pay'] === 'paid')<div class="cs-small">paid</div>@endif</td>
-                                <td><button type="button" class="rs rs-btn" style="{{ $pst->style() }}" data-st-menu="{{ json_encode($payMenu) }}" @if($f['pay'] === 'credit') title="Paid in advance: credit of {{ $currency }}{{ number_format(-$f['due'], 2) }}" @endif>{{ $pst->name }}</button></td>
+                                <td><button type="button" class="rs rs-btn" style="{{ $pst->style() }}" data-st-menu="{{ json_encode($payMenu) }}" @if($f['pay'] === 'credit') title="Paid in advance: credit of {{ $currency }}{{ number_format(-$f['due'], 2) }}" @endif>{{ $pst->name }}</button>
+                                    @if($canRefund)<button type="button" hidden data-refund="{{ json_encode(['config' => route('admin.sheet.refunds.config', $s), 'action' => route('admin.sheet.refunds.store', $s), 'ref' => $s->guest_name . ' · room ' . $room->number, 'stay' => $s->id]) }}" aria-hidden="true" tabindex="-1"></button>@endif</td>
                                 <td>
                                     @if($canStatus && $isToday)<button type="button" data-rooms-status class="rs rs-btn" style="{{ $rst->style() }}" data-st-menu="{{ json_encode($roomMenu) }}">{{ $rst->name }}</button>
                                     @else<span class="rs" style="{{ $rst->style() }}">{{ $rst->name }}</span>@endif
@@ -320,6 +321,8 @@
 </div>
 
 @include('admin.sheet._stay-pay')
+@include('admin.sheet._stay-refund')
+@include('admin.sheet._stay-split')
 @include('admin.sheet._panel-invoices-js')
 @if($canCreate)
 @if($checkinRoom && $isToday && !$checkinRoom->isBlocked())<button type="button" hidden id="sxAutoCheckin" data-new-stay data-room="{{ $checkinRoom->id }}" data-number="{{ $checkinRoom->number }}" data-rate="{{ $checkinRoom->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $checkinRoom) }}"></button>@endif
@@ -733,7 +736,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var q = new URLSearchParams(new FormData(f)); Array.from(q.keys()).forEach(function (k) { if (q.get(k) === '') q.delete(k); });
         load(f.action + (q.toString() ? '?' + q.toString() : ''));
     });
-    var csrf = $('meta[name=csrf-token]').content, statusUrl = @json(route('admin.sheet.stays.status', 0));
+    var csrf = $('meta[name=csrf-token]').content, statusUrl = @json(route('admin.sheet.stays.status', 0)), payStatusUrl = @json(route('admin.sheet.stays.payment-status', 0));
     fillKeys();
 
     // ---- status menu: the same card as the booking and lead status menus, opened from a status pill
@@ -747,7 +750,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function openMenu(btn) {
         var m = JSON.parse(btn.dataset.stMenu);
         closeMenu(); menuBtn = btn; btn.setAttribute('aria-expanded', 'true');
-        var icons = { pay: 'bi-cash-coin', newstay: 'bi-person-plus' };
+        var icons = { pay: 'bi-cash-coin', newstay: 'bi-person-plus', refund: 'bi-arrow-return-left' };
         var h = '<div class="h">' + esc(m.title) + '</div>';
         m.items.forEach(function (it, i) {
             var cls = it.state === 'current' ? 'is-now' : (it.state === 'off' ? 'is-off' : '');
@@ -766,11 +769,16 @@ document.addEventListener('DOMContentLoaded', function () {
     function choose(m, it, btn) {
         if (it.state !== 'ok') return;
         var row = btn.closest('tr');
-        if (it.act === 'pay') { closeMenu(); var pb = row && $('[data-pay]', row); if (pb) pb.click(); return; }
+        if (it.act === 'pay') {
+            closeMenu(); var pb = row && $('[data-pay]', row);
+            if (pb) { pb.dataset.payStatus = it.id; pb.click(); delete pb.dataset.payStatus; }   // the dialogue records which status it was opened under
+            return;
+        }
+        if (it.act === 'refund') { closeMenu(); var rb = row && $('[data-refund]', row); if (rb) rb.click(); return; }
         if (it.act === 'newstay') { closeMenu(); var nb = row && $('[data-new-stay]', row); if (nb) nb.click(); return; }
         var run = function () {
             if (menuEl) menuEl.classList.add('busy'); busy(true);   // the confirm dialog may already have closed the menu
-            fetch(statusUrl.replace('/0/status', '/' + m.stay + '/status'), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify({ status_id: it.id }) })
+            fetch((m.kind === 'pay' ? payStatusUrl : statusUrl).replace('/0/', '/' + m.stay + '/'), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify({ status_id: it.id }) })
                 .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
                 .then(function (res) {
                     closeMenu(); busy(false);

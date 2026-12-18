@@ -33,13 +33,17 @@ class LeadEmailController extends Controller
             $updates['next_follow_up_at'] = $data['next_follow_up_at'];
             $updates['reminder_sent_at'] = null;
         }
-        if ($lead->status === 'new') {
-            $updates['status'] = 'contacted';
-        }
-        $from = $lead->status_label;
         $lead->update($updates);
-        if (isset($updates['status'])) {
-            $lead->log('status', "{$from} → {$lead->status_label}", ['to' => 'contacted']);
+        \App\Services\LeadProgress::fire($lead, 'contact_made'); // New → Contacted unless Settings → Statuses says otherwise
+        // A proforma sent from here is a proposal by email: it records itself on the lead's Proposal tab (stage 2 of the lifecycle).
+        $proposal = null;
+        if (($attachment['kind'] ?? null) === 'proforma' && $attachment['model'] instanceof \App\Models\Proforma) {
+            $proposal = \App\Services\LeadProposals::recordEmail($lead, $email, $attachment['model'], $user);
+        }
+        // Sent from the Proposal tab: come back to it, with the new record in view.
+        if (($data['back'] ?? null) === 'proposal') {
+            return redirect()->to(route('admin.leads.show', $lead) . '#proposal' . ($proposal ? '-' . $proposal->id : ''))
+                ->with('success', "Email sent to {$email->to_address}" . ($proposal ? ' and recorded as a proposal.' : '.'));
         }
 
         return redirect()->to(route('admin.leads.show', $lead) . '#activity-' . $email->lead_activity_id)
@@ -89,6 +93,7 @@ class LeadEmailController extends Controller
             'attach'               => ['nullable', 'string', 'regex:/^(proforma|invoice):\d+$/'],   // the PDF that travels with the email
             'quote'                => 'nullable|boolean',
             'next_follow_up_at'    => 'nullable|date',
+            'back'                 => 'nullable|in:proposal',   // where to land after sending: the Proposal tab
         ]);
 
         $quote = null;

@@ -14,7 +14,7 @@
             <select class="form-select" data-item-room aria-label="Room" style="max-width:170px;{{ $cat === 'room' ? '' : 'display:none;' }}">
                 <option value="">Pick a room…</option>
                 @foreach($rooms as $r)
-                    <option value="{{ $r->id }}" data-type="{{ $r->room_type_id }}" data-rate="{{ (float) $r->price_per_night }}" data-name="{{ $r->name }}" @selected($item && $item->room_id === $r->id)>{{ $r->name }}{{ $r->room_number ? ' #' . $r->room_number : '' }}{{ $r->is_active ? '' : ' (inactive)' }}</option>
+                    <option value="{{ $r->id }}" data-type="{{ $r->room_type_id }}" data-rate="{{ (float) $r->price_per_night }}" data-name="{{ $r->name }}" @selected($item && $item->room_id === $r->id)>{{ $r->name }}{{ $r->is_active ? '' : ' (inactive)' }}</option>
                 @endforeach
             </select>
             <input name="items[{{ $i }}][description]" class="form-control" value="{{ $item->description ?? '' }}" placeholder="Description" aria-label="Description">

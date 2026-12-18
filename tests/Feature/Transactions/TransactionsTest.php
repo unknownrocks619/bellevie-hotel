@@ -96,6 +96,23 @@ class TransactionsTest extends TestCase
         $this->assertGreaterThanOrEqual(350, $summary['total']);
     }
 
+    public function test_a_card_payment_shows_the_last_four_digits_next_to_the_method(): void
+    {
+        $lead = Lead::create(['contact_name' => 'Cardy Lead', 'organization' => 'Acme', 'email' => 'cardy@example.test', 'enquiry_type' => 'conference', 'source' => 'phone', 'status' => 'won', 'priority' => 'warm']);
+        BookingPayment::create(['lead_id' => $lead->id, 'amount' => 41, 'paid_at' => '2026-12-13', 'method' => 'card', 'reference' => 'AUTH-LEAD-CARD', 'details' => ['auth_code' => 'AUTH-LEAD-CARD', 'last4' => '4242']]);
+        BookingPayment::create(['lead_id' => $lead->id, 'amount' => 42, 'paid_at' => '2026-12-13', 'method' => 'cash', 'reference' => 'PV-NOT-CARD', 'details' => ['last4' => '9999']]);   // only a card shows it
+        BookingPayment::create(['lead_id' => $lead->id, 'amount' => 43, 'paid_at' => '2026-12-13', 'method' => 'card', 'reference' => 'AUTH-NO-DIGITS', 'details' => ['auth_code' => 'AUTH-NO-DIGITS']]);   // last 4 is optional
+        $guestStay = $this->stay(null, 'Sheet Carder');
+        $p = Payment::create(['amount' => 44, 'paid_on' => '2026-12-13', 'method' => 'card', 'reference' => 'AUTH-SHEET-CARD', 'details' => ['last4' => '1234']]);
+        $p->allocations()->create(['stay_id' => $guestStay->id, 'amount' => 44]);
+
+        $html = $this->act($this->admin())->get(route('admin.transactions.index'))->assertOk()->assertSee('AUTH-LEAD-CARD')->assertSee('AUTH-SHEET-CARD')->assertSee('AUTH-NO-DIGITS')->getContent();
+        $this->assertMatchesRegularExpression('/Card\s*<span class="cs-muted" title="Last 4 digits of the card">•••• 4242<\/span>/u', $html);
+        $this->assertMatchesRegularExpression('/Card\s*<span class="cs-muted" title="Last 4 digits of the card">•••• 1234<\/span>/u', $html);
+        $this->assertStringNotContainsString('•••• 9999', $html);
+        $this->assertSame(2, substr_count($html, 'Last 4 digits of the card'));
+    }
+
     public function test_filters_narrow_the_list_and_the_totals(): void
     {
         $c = $this->makePayments();

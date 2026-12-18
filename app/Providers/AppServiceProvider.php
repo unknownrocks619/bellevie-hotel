@@ -12,6 +12,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(\App\Services\ImageService::class);
         $this->app->singleton(\App\Services\HistoryRecorder::class);
+        // Lead statuses and their triggers, read once per request / queue job (LeadStatus::book(), forgotten when one is saved).
+        $this->app->scoped(\App\Support\LeadStatusBook::class);
     }
 
     public function boot(): void

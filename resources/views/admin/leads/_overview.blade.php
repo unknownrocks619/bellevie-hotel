@@ -29,7 +29,7 @@
     // One-line story of the enquiry.
     $who = $lead->contact_name . ($lead->position ? ' (' . $lead->position . ')' : '') . ($lead->organization ? ' from ' . $lead->organization : '');
     $via = Str::lower(Lead::SOURCES[$lead->source] ?? $lead->source);
-    $what = Str::lower(Lead::ENQUIRY_TYPES[$lead->enquiry_type] ?? $lead->enquiry_type);
+    $what = Str::lower($lead->enquiryLabel(' and '));
     $story = "{$who} contacted us by {$via} about {$what}"
         . ($lead->check_in ? ' for ' . $range($lead->check_in, $lead->check_out) : ($lead->conference_start_date ? ' on ' . $lead->conference_start_date->format('d M Y') : ''))
         . '.';
@@ -54,6 +54,17 @@
         ? ($canEmail ? new HtmlString('<a href="#" data-email-compose title="Write an email to ' . e($shownEmail) . '">' . e($shownEmail) . '</a> <i class="bi bi-reply" style="color:var(--lx-gold700);"></i>')
             : ($seeContacts ? $link('mailto:' . $lead->email, $lead->email) : $shownEmail))
         : null;
+    // Organization: a link to the company's account when the lead is linked to one; else "Create company" for staff who may add companies.
+    $orgCell = $lead->organization;
+    if ($lead->organization) {
+        $linkedCo = $lead->linkedCompany();
+        if ($linkedCo && auth()->user()->canRoute('admin.companies.edit')) {
+            $orgCell = new HtmlString(e($lead->organization) . ' <a href="' . route('admin.companies.edit', $linkedCo) . '" class="lx-small" title="Open this company\'s account page"><i class="bi bi-link-45deg"></i>Account</a>');
+        } elseif (!$linkedCo && auth()->user()->canRoute('admin.companies.store') && auth()->user()->canRoute('admin.leads.create-company')) {
+            $orgCell = new HtmlString(e($lead->organization) . ' <form method="POST" action="' . route('admin.leads.create-company', $lead) . '" class="d-inline" onclick="event.stopPropagation()">' . csrf_field()
+                . '<button class="btn btn-link btn-sm p-0 lx-small" title="Make a company from this organization and link the lead to it">Create company</button></form>');
+        }
+    }
     $due = fn ($text, $over) => new HtmlString('<span class="' . ($over ? 'lx-due-over' : '') . '">' . e($text) . '</span>');
 
     // section => [title, icon, rows: [label, value, field-to-focus, 'optional'?]]
@@ -61,16 +72,17 @@
         'contact' => ['Contact', 'bi-person', [
             ['Name', $lead->contact_name, 'contact_name'],
             ['Position', $lead->position, 'position'],
-            ['Organization', $lead->organization, 'organization'],
+            ['Organization', $orgCell, 'organization'],
             ['Type', Lead::ORGANIZATION_TYPES[$lead->organization_type] ?? null, 'organization_type'],
             ['Phone', $lead->phone ? ($seeContacts ? $link('tel:' . $lead->phone, $lead->phone) : \App\Support\Contact::phone($lead->phone)) : null, 'phone'],
             ['Other phone', \App\Support\Contact::phone($lead->alt_phone), 'alt_phone', 'optional'],
             ['Email', $emailValue, 'email'],
             ['Address', $lead->address, 'address'],
+            ['First contact', $lead->first_contact_at?->format('D, d M Y · g:i A'), 'first_contact_at'],
             ['Guest record', $lead->guest ? new HtmlString('<a href="' . route('admin.guests.show', $lead->guest) . '">' . e($lead->guest->full_name) . '</a>') : null, null, 'optional'],
         ]],
         'enquiry' => ['Enquiry', 'bi-calendar3', [
-            ['For', Lead::ENQUIRY_TYPES[$lead->enquiry_type] ?? $lead->enquiry_type, 'enquiry_type'],
+            ['For', $lead->enquiryLabel(), 'enquiry_types[]'],
             ['Source', (Lead::SOURCES[$lead->source] ?? $lead->source) . ($lead->visitorSession ? ' · ' . $lead->visitorSession->source_label : ''), 'source'],
             ['Stay', $lead->check_in ? $range($lead->check_in, $lead->check_out) . ($lead->nights ? ' (' . $lead->nights . ' ' . Str::plural('night', $lead->nights) . ')' : '') : null, 'check_in'],
             ['Rooms', $roomItems->isNotEmpty() ? new HtmlString($roomItems->map(fn ($r) => e($r->description) . ' <span class="lx-muted">× ' . $n($r->quantity) . '</span>')->join('<br>')) : null, null],

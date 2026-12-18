@@ -478,6 +478,7 @@ class CompanyStatementController extends Controller
                 foreach ($apply as $id => $amount) {
                     $payment->allocations()->create(['stay_id' => $id, 'amount' => $amount]);
                 }
+                Stay::whereIn('id', $apply->keys())->whereNotNull('payment_status_id')->update(['payment_status_id' => null]);   // a payment takes REFUND (or a hand-picked label) off the rows
             });
         } catch (\Throwable $e) {
             if ($stored) {
@@ -492,6 +493,9 @@ class CompanyStatementController extends Controller
     public function destroyPayment(Company $company, Payment $payment)
     {
         abort_unless($payment->company_id === $company->id, 404);
+        if (\App\Models\Sheet\RefundSource::where('payment_id', $payment->id)->exists()) {
+            return redirect()->route('admin.sheet.companies.show', $company)->with('error', 'Part of this payment was refunded to a guest. Remove the refund first.');
+        }
         $payment->delete(); // its allocations go with it
 
         return redirect()->route('admin.sheet.companies.show', $company)->with('success', 'Payment removed.');

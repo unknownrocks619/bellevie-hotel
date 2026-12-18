@@ -4,9 +4,12 @@
 @endphp
 @php
     $firstName = \Illuminate\Support\Str::before($lead->contact_name, ' ') ?: $lead->contact_name;
+    $initials = collect(preg_split('/[\s\-\/&]+/', trim((string) $lead->contact_name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->join('');
+    $linkedCo = $lead->linkedCompany();   // the company account this lead belongs to (tag under the name, for staff who can open accounts)
     $canEmailLead = $me->canRoute('admin.leads.emails.store');
     $seeContacts = \App\Support\Contact::visible();
-    $stageLabel = fn ($s) => Lead::STATUSES[$s]['label'];
+    $statusBook = \App\Models\LeadStatus::book();
+    $stageLabel = fn ($s) => $statusBook->get($s)?->name ?? ucfirst((string) $s);
 
     // Status menu: the four working steps (blocked once invoiced), then the outcome (still allowed while invoiced and open).
     $reopenAsk = fn ($s) => 'Reopen this lead at “' . $stageLabel($s) . '”?' . ($leadBookings->isNotEmpty() ? ' Booking ' . $wonInfo['booked'] . ' stays: cancel it on the booking page if the deal is off.' : '');
@@ -48,15 +51,17 @@
     $valueSub = $latestProforma ? 'Proforma ' . $latestProforma->number : ($lead->estimated_value > 0 ? 'Estimate' . ($lead->items->contains('price_includes_vat', true) ? '' : ', before tax') : 'Not priced yet');
     $srcLabel = (Lead::SOURCES[$lead->source] ?? $lead->source) . ($lead->visitorSession ? ' · ' . $lead->visitorSession->source_label : '');
 
-    // Progress strip (display only): New · Contacted · Proforma sent · Negotiation · then Confirmed, or Lost
-    $stepKeys = ['new', 'contacted', 'quoted', 'negotiation'];
+    // Progress strip (display only): the open statuses in the order of Settings → Statuses (New · Contacted · Proforma sent · Negotiation …), then Confirmed, or Lost
+    $stepKeys = $statusBook->openKeys();
     $curIdx = array_search($lead->status, $stepKeys, true);
     $lostIdx = $lead->status === 'lost' ? $lead->progress['step'] - 1 : null;   // the step it was lost at (-1 = unknown)
-    // Negotiation only appears once the lead has been there (now, or at any time before): one cheap lookup of the status entries.
-    $showNegotiation = $lead->status === 'negotiation' || $lead->activities()->where('type', 'status')->where('meta->to', 'negotiation')->limit(1)->value('id') !== null;
+    // An optional step (Negotiation) only appears once the lead has been there (now, or at any time before): one count() per optional
+    // status (the Overview may only run count queries on the timeline, never load it; see LeadPageTabsTest).
+    $optionalKeys = $statusBook->open()->filter(fn ($s) => $s->optional)->keys()->all();
+    $reachedOptional = array_values(array_filter($optionalKeys, fn ($k) => $lead->activities()->reorder()->where('type', 'status')->where('meta->to', $k)->count() > 0));
     $strip = [];
     foreach ($stepKeys as $i => $k) {
-        if ($k === 'negotiation' && !$showNegotiation) continue;
+        if (in_array($k, $optionalKeys, true) && $lead->status !== $k && !in_array($k, $reachedOptional, true)) continue;
         $done = $lead->status === 'won' || ($lead->status === 'lost' ? $i <= $lostIdx : ($curIdx !== false && $i < $curIdx));
         $cur = $curIdx !== false && $i === $curIdx;
         $note = $k === 'quoted' && $latestProforma ? $latestProforma->number : ($k === 'contacted' && $lead->last_contacted_at && ($done || $cur) ? $lead->last_contacted_at->format('j M') : '');
@@ -71,12 +76,17 @@
     <span>Created {{ $lead->created_at->format('d M Y') }}@if($lead->creator) by <b class="fw-semibold" style="color:var(--lx-ink2);">{{ $lead->creator->name }}</b>@endif</span>
 </div>
 
+{{-- One card, like the company account header: who (tile, name, line, badges) and the actions on top, the five facts under them, the progress strip last. --}}
+<div class="ld-sum">
 <div class="ld-hero">
     <div class="ld-who">
-        <x-admin-avatar :name="$lead->contact_name" :seed="'lead' . $lead->id" size="lg" />
+        <div class="ld-logo" title="{{ $lead->contact_name }}">{{ $initials ?: '?' }}</div>
         <div style="min-width:0;">
-            <div class="ld-title">
-                <h1 class="ld-name">{{ $lead->contact_name }}</h1>
+            <h1 class="ld-name">{{ $lead->contact_name }}</h1>
+            @if($lead->position || $lead->organization)
+                <div class="ld-subline">{{ collect([$lead->position, $lead->organization])->filter()->join(' · ') }}</div>
+            @endif
+            <div class="ld-badges">
                 @if($stageMenu)
                 <div class="dropdown">
                     <button type="button" class="lx-pill ld-pill-btn" data-bs-toggle="dropdown" aria-expanded="false" title="Change status" aria-haspopup="true" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"><i class="d"></i>{{ $lead->status_label }}@if($lead->status === 'lost' && $lead->lost_reason) · {{ Lead::LOST_REASONS[$lead->lost_reason] ?? '' }}@endif<i class="bi bi-chevron-down caret"></i></button>
@@ -87,10 +97,8 @@
                 @endif
                 @if($prio)<span class="lx-pill" style="background:{{ $prio['color'] }}1a;color:{{ $prio['color'] }};"><i class="bi bi-flag"></i>{{ $prio['label'] }}</span>@endif
                 @if($invoiced)<span class="ld-chip-inv" title="Invoiced: the status is locked{{ $lead->invoicedStatusChoices() ? ' (Confirmed or Lost can still be chosen)' : '' }}. Delete the invoice to change it."><i class="bi bi-lock-fill"></i>Invoiced · {{ $invoiceNumbers->join(', ') }}</span>@endif
+                @if($linkedCo && $me->canRoute('admin.companies.edit'))<a href="{{ route('admin.companies.edit', $linkedCo) }}" class="ld-tag" title="Open this company's account page"><i class="bi bi-building"></i>{{ $linkedCo->name }} · account</a>@endif
             </div>
-            @if($lead->position || $lead->organization)
-                <div class="ld-subline">{{ collect([$lead->position, $lead->organization])->filter()->join(' · ') }}</div>
-            @endif
         </div>
     </div>
 
@@ -155,10 +163,9 @@
     </div>
 </div>
 
-<div class="ld-sum">
     <div class="ld-facts">
         <div class="ld-fact stay"><div class="k"><i class="bi bi-calendar3"></i>Stay / event</div><div class="v">{{ $stayMain }}</div><div class="s">{{ $stayParts ? implode(' · ', $stayParts) : 'No rooms or guests noted yet' }}</div></div>
-        <div class="ld-fact"><div class="k"><i class="bi bi-signpost-split"></i>Enquiry</div><div class="v">{{ Lead::ENQUIRY_TYPES[$lead->enquiry_type] ?? $lead->enquiry_type }}</div><div class="s">{{ $srcLabel }}</div></div>
+        <div class="ld-fact"><div class="k"><i class="bi bi-signpost-split"></i>Enquiry</div><div class="v">{{ $lead->enquiryLabel() }}</div><div class="s">{{ $srcLabel }}</div></div>
         <div class="ld-fact"><div class="k"><i class="bi bi-cash-coin"></i>Estimated value</div><div class="v">{{ $money0($valueMain) }}</div><div class="s">{{ $valueSub }}</div></div>
         <div class="ld-fact"><div class="k"><i class="bi bi-person"></i>Owner</div>
             <div class="v own">

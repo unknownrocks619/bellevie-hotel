@@ -25,6 +25,8 @@ class Lead extends Model
             'closed_at'              => 'datetime',
             'reminder_sent_at'       => 'datetime',
             'spam_at'                => 'datetime',
+            'enquiry_types'          => 'array',
+            'first_contact_at'       => 'datetime',
             'needs_conference'       => 'boolean',
             'tax_exempt'             => 'boolean',
             'tax_document_received'  => 'boolean',
@@ -32,27 +34,15 @@ class Lead extends Model
         ];
     }
 
-    /** Pipeline stages, in order. `probability` drives the weighted pipeline value. */
-    public const STATUSES = [
-        'new'         => ['label' => 'New',               'color' => '#6c757d', 'probability' => 10],
-        'contacted'   => ['label' => 'Contacted',         'color' => '#0dcaf0', 'probability' => 25],
-        'quoted'      => ['label' => 'Proforma Sent',     'color' => '#6f42c1', 'probability' => 50],
-        'negotiation' => ['label' => 'Negotiation',       'color' => '#fd7e14', 'probability' => 75],
-        'won'         => ['label' => 'Confirmed',   'color' => '#198754', 'probability' => 100],
-        'lost'        => ['label' => 'Lost',              'color' => '#dc3545', 'probability' => 0],
-    ];
+    // Pipeline stages (name, colour, order, chance of winning) are rows of lead_statuses, set in Settings → Statuses → Lead status:
+    // see App\Models\LeadStatus and LeadStatus::book(). leads.status holds a status `key`. 'won' (Confirmed) and 'lost' (Lost) are
+    // the two outcomes with fixed keys; every other status is an open stage.
 
-    public const OPEN_STATUSES = ['new', 'contacted', 'quoted', 'negotiation'];
-
-    /** Soft stage pill colours used by the admin lead screens (tint background + strong text). */
-    public const STAGE_STYLES = [
-        'new'         => ['bg' => '#EFF4FF', 'fg' => '#2563EB'],
-        'contacted'   => ['bg' => '#F4EFFE', 'fg' => '#7C3AED'],
-        'quoted'      => ['bg' => '#FBF6E6', 'fg' => '#8A6D12'],
-        'negotiation' => ['bg' => '#FEF5E7', 'fg' => '#B45309'],
-        'won'         => ['bg' => '#ECFDF3', 'fg' => '#15803D'],
-        'lost'        => ['bg' => '#F3F4F6', 'fg' => '#4B5563'],
-    ];
+    /** Soft pill colours (tint background + strong text) of a status, for the admin lead screens. */
+    public static function stageStyle(?string $key): array
+    {
+        return LeadStatus::book()->get($key)?->pill ?? ['bg' => '#F3F4F6', 'fg' => '#4B5563'];
+    }
 
     public const SOURCES = [
         'walk_in'         => 'Walk-in',
@@ -63,6 +53,9 @@ class Lead extends Model
         'website_conference' => 'Website – Conference Form',
         'website_booking' => 'Website – Booking',
         'referral'        => 'Referral',
+        'field'           => 'Field prospecting',
+        'trade_show'      => 'Trade show / event',
+        'linkedin'        => 'LinkedIn',
         'travel_agent'    => 'Travel Agent',
         'ota'             => 'OTA (Booking.com, Agoda…)',
         'social'          => 'Social Media',
@@ -79,12 +72,62 @@ class Lead extends Model
         'other'            => 'Other',
     ];
 
+    /**
+     * What a lead can ask for: tick any of them. `enquiry_types` holds the ticked keys. `enquiry_type` stays as the single "main"
+     * value (older screens, reports and the website forms read it); the model keeps it in step on every save.
+     */
+    public const ENQUIRY_SERVICES = [
+        'rooms'      => 'Rooms',
+        'conference' => 'Conference / Meeting',
+        'event'      => 'Event / Banquet',
+        'restaurant' => 'Restaurant / Catering',
+        'other'      => 'Other',
+    ];
+
+    /** The services a single legacy `enquiry_type` stands for ('rooms_conference' is both). */
+    public static function expandEnquiry(?string $type): array
+    {
+        return match (true) {
+            blank($type)                 => [],
+            $type === 'rooms_conference' => ['rooms', 'conference'],
+            default                      => [$type],
+        };
+    }
+
+    /** The single legacy value for ticked services: rooms + conference is 'rooms_conference', otherwise the first ticked (list order). */
+    public static function primaryEnquiry(array $types): string
+    {
+        $types = array_values(array_intersect(array_keys(self::ENQUIRY_SERVICES), $types));
+
+        return in_array('rooms', $types, true) && in_array('conference', $types, true) ? 'rooms_conference' : ($types[0] ?? 'rooms');
+    }
+
+    /** The services this lead asks for (older leads without the list fall back to their single type). */
+    public function enquiryKeys(): array
+    {
+        $keys = is_array($this->enquiry_types) ? array_values(array_filter($this->enquiry_types)) : [];
+
+        return $keys ?: self::expandEnquiry($this->enquiry_type);
+    }
+
+    /** "Rooms + Conference / Meeting", for every screen that shows what the lead is about. */
+    public function enquiryLabel(string $glue = ' + '): string
+    {
+        return collect($this->enquiryKeys())->map(fn ($k) => self::ENQUIRY_SERVICES[$k] ?? self::ENQUIRY_TYPES[$k] ?? $k)->join($glue) ?: '—';
+    }
+
+    public function wantsRooms(): bool
+    {
+        return in_array('rooms', $this->enquiryKeys(), true);
+    }
+
     public const ORGANIZATION_TYPES = [
         'government'   => 'Government / Ministry',
         'ngo'          => 'NGO',
         'ingo'         => 'INGO',
         'un_agency'    => 'UN Agency',
         'corporate'    => 'Corporate',
+        'bank'         => 'Bank',
         'embassy'      => 'Embassy',
         'diplomatic'   => 'Diplomatic',
         'travel_agent' => 'Travel Agent',
@@ -133,8 +176,27 @@ class Lead extends Model
 
     protected static function booted(): void
     {
+        // The ticked list and the single legacy value never disagree: the list wins when it was set, otherwise it follows the single value.
+        static::saving(function (Lead $lead) {
+            if ($lead->isDirty('enquiry_types') && !empty($lead->enquiry_types)) {
+                // Kept in the order of the form (Rooms, Conference, Event, …), whatever order they were ticked in.
+                $lead->enquiry_types = array_values(array_unique(array_merge(array_intersect(array_keys(self::ENQUIRY_SERVICES), $lead->enquiry_types), $lead->enquiry_types)));
+                $lead->enquiry_type = self::primaryEnquiry($lead->enquiry_types);
+            } elseif (filled($lead->enquiry_type) && ($lead->isDirty('enquiry_type') || empty($lead->enquiry_types))) {
+                $lead->enquiry_types = self::expandEnquiry($lead->enquiry_type);
+            }
+        });
+
         static::creating(function (Lead $lead) {
             $lead->reference = self::nextReference();
+            // When the client first got in touch: the moment the lead is entered unless staff say it was earlier.
+            if (blank($lead->first_contact_at)) {
+                $lead->first_contact_at = now();
+            }
+            // A lead made without a status starts where the "new enquiry" step of Settings → Statuses says.
+            if (blank($lead->status)) {
+                $lead->status = LeadStatus::book()->entryKey();
+            }
         });
     }
 
@@ -160,6 +222,29 @@ class Lead extends Model
     public function proformas(): HasMany
     {
         return $this->hasMany(Proforma::class)->latest('id');
+    }
+
+    /** The lead's requirement lines as a proforma snapshots them (also used to work out a rate type's discount before the proforma exists). */
+    public function proformaLines(): array
+    {
+        $this->loadMissing('items.roomType');
+
+        return $this->items->map(fn (LeadItem $i) => [
+            'category'    => $i->category,
+            'description' => $i->description . ($i->roomType && !str_contains($i->description, $i->roomType->name) ? ' — ' . $i->roomType->name : ''),
+            'qty_label'   => $i->quantity_label,
+            'quantity'    => (float) $i->quantity,
+            'duration'    => (float) $i->duration,
+            'unit_price'  => (float) $i->unit_price,
+            'amount'      => (float) $i->amount,
+            'vat_inclusive' => (bool) $i->price_includes_vat,
+        ] + ($i->category === 'room' ? array_combine(['check_in', 'check_out'], array_map(fn ($d) => $d?->toDateString(), $i->stay($this))) : []))->values()->all();
+    }
+
+    /** Service proposals handed to the client, by email or physically (the lead page's Proposal tab), newest first. */
+    public function proposals(): HasMany
+    {
+        return $this->hasMany(LeadProposal::class)->latest('occurred_at')->latest('id');
     }
 
     /** Invoices issued straight from the lead (won, no booking), newest first; deleted ones are soft deleted. */
@@ -243,9 +328,26 @@ class Lead extends Model
             ?? $this->exemptCompany()?->taxDocument();
     }
 
+    /** The company this lead is for (set with the organization picker, or found by its exact name). Kept even when the company is deleted. */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class)->withTrashed();
+    }
+
+    /** The linked company while it still exists (not deleted); the one to show a link to. */
+    public function linkedCompany(): ?Company
+    {
+        $c = $this->company_id ? $this->company : null;
+
+        return $c && !$c->trashed() ? $c : null;
+    }
+
     /** The company in the Companies list that this lead's organization is, when it is exempt with its certificate in order. */
     public function exemptCompany(): ?Company
     {
+        if ($c = $this->linkedCompany()) {
+            return $c->is_active && $c->tax_exempt && $c->taxExemptionReady() ? $c : null;
+        }
         $org = mb_strtolower(trim((string) $this->organization));
         if ($org === '') {
             return null;
@@ -436,7 +538,7 @@ class Lead extends Model
 
     public function needsRoomBooking(): bool
     {
-        return in_array($this->enquiry_type, self::ROOM_ENQUIRIES, true)
+        return $this->wantsRooms()
             || ($this->relationLoaded('items') ? $this->items->contains('category', 'room') : $this->items()->where('category', 'room')->exists());
     }
 
@@ -461,7 +563,7 @@ class Lead extends Model
     // ── Scopes ──────────────────────────────────────────────────
     public function scopeOpen(Builder $q): Builder
     {
-        return $q->whereIn('status', self::OPEN_STATUSES);
+        return $q->whereIn('leads.status', LeadStatus::book()->openKeys());
     }
 
     /** Open leads whose follow-up is due, or whose decision date has passed. */
@@ -555,17 +657,17 @@ class Lead extends Model
 
     public function isOpen(): bool
     {
-        return in_array($this->status, self::OPEN_STATUSES, true);
+        return LeadStatus::book()->isOpenKey($this->status);
     }
 
     public function getStatusLabelAttribute(): string
     {
-        return self::STATUSES[$this->status]['label'] ?? ucfirst($this->status);
+        return LeadStatus::book()->get($this->status)?->name ?? ucfirst((string) $this->status);
     }
 
     public function getStatusColorAttribute(): string
     {
-        return self::STATUSES[$this->status]['color'] ?? '#6c757d';
+        return LeadStatus::book()->get($this->status)?->fg ?? '#6c757d';
     }
 
     /** What the "Confirmed" pop-up needs: the rooms that become bookings and whether the lead's dates are still needed. */
@@ -590,46 +692,60 @@ class Lead extends Model
         return $this->check_in && $this->check_out ? (int) $this->check_in->diffInDays($this->check_out) : null;
     }
 
-    /** Pipeline stages a lead moves through, in order (Lost is an exit, not a step). */
-    public const PIPELINE = ['new', 'contacted', 'quoted', 'negotiation', 'won'];
-
     /**
-     * How far the lead is through the pipeline (4 working steps, then the won outcome = 100%).
+     * How far the lead is through the pipeline (the open stages, then the Confirmed outcome = 100%).
      * Lost leads keep the step they reached (from the timeline when loaded), flagged as lost.
      */
     public function getProgressAttribute(): array
     {
-        $of = count(self::PIPELINE);
+        $book = LeadStatus::book();
+        $pipeline = $book->pipeline();
+        $of = count($pipeline);
         $lost = $this->status === 'lost';
         $stage = $lost ? $this->lostAtStage() : $this->status;
-        $step = $stage ? (array_search($stage, self::PIPELINE, true) ?: 0) + 1 : ($lost ? 0 : $of);
+        $step = $stage ? (array_search($stage, $pipeline, true) ?: 0) + 1 : ($lost ? 0 : $of);
         return [
             'step'  => $step,
             'of'    => $of,
-            'pct'   => (int) round($step / $of * 100),
+            'pct'   => (int) round($step / max(1, $of) * 100),
             'lost'  => $lost,
             'won'   => $this->status === 'won',
-            // Confirmed is the outcome, not a step: open leads count the 4 working steps.
-            'label' => $lost ? ($stage ? 'Lost at ' . self::STATUSES[$stage]['label'] : 'Lost')
+            // Confirmed is the outcome, not a step: open leads count the working steps.
+            'label' => $lost ? ($stage ? 'Lost at ' . ($book->get($stage)?->name ?? ucfirst($stage)) : 'Lost')
                 : ($this->status === 'won' ? 'Confirmed' : 'Step ' . $step . ' of ' . ($of - 1) . ' · outcome open'),
         ];
     }
 
-    /** Stage the lead was at when it was marked lost (only if the timeline is already loaded, to avoid a query per row). */
+    /**
+     * Stage (status key) the lead was at when it was marked lost (only if the timeline is already loaded, to avoid a query per row):
+     * the "from" the entry recorded, else the status the previous entry moved it to, else the old entries' "From → To" text.
+     */
     private function lostAtStage(): ?string
     {
         if (!$this->relationLoaded('activities')) {
             return null;
         }
-        $labels = array_flip(array_map(fn ($s) => $s['label'], self::STATUSES));
-        $entry = $this->activities->where('type', 'status')->filter(fn ($a) => ($a->meta['to'] ?? null) === 'lost')->sortByDesc('id')->first();
-        $from = $entry ? trim(\Illuminate\Support\Str::before((string) $entry->body, '→')) : null;
-        return $from && isset($labels[$from]) && $labels[$from] !== 'lost' ? $labels[$from] : null;
+        $book = LeadStatus::book();
+        $trail = $this->activities->where('type', 'status')->sortBy('id')->values();
+        $at = $trail->search(fn ($a) => ($a->meta['to'] ?? null) === 'lost');
+        if ($at === false) {
+            return null;
+        }
+        // The last time it was marked lost.
+        $last = $trail->keys()->filter(fn ($i) => ($trail[$i]->meta['to'] ?? null) === 'lost')->last();
+        $entry = $trail[$last];
+        $from = $entry->meta['from'] ?? ($last > 0 ? ($trail[$last - 1]->meta['to'] ?? null) : null);
+        if ($from === null) {
+            $label = trim(\Illuminate\Support\Str::before((string) $entry->body, '→'));
+            $from = $book->all()->first(fn (LeadStatus $s) => $s->name === $label)?->key;
+        }
+
+        return $from && $from !== 'lost' && $book->get($from) ? $from : null;
     }
 
     public function getWeightedValueAttribute(): float
     {
-        return (float) $this->estimated_value * (self::STATUSES[$this->status]['probability'] ?? 0) / 100;
+        return (float) $this->estimated_value * (LeadStatus::book()->get($this->status)?->probability ?? 0) / 100;
     }
 
     public function getIsFollowUpOverdueAttribute(): bool

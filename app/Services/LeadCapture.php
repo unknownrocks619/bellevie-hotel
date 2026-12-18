@@ -27,7 +27,7 @@ class LeadCapture
             ], $request);
 
             $lead = Lead::create(array_merge([
-                'status'             => 'new',
+                'status'             => \App\Models\LeadStatus::book()->entryKey(),
                 'priority'           => 'warm',
                 'visitor_session_id' => $session?->id,
                 'next_follow_up_at'  => $verdict['spam'] ? null : now()->addHours(4),
@@ -47,6 +47,9 @@ class LeadCapture
             if ($session && !$session->lead_id) {
                 $session->update(['lead_id' => $lead->id]);
             }
+
+            // A known client writing in (its exact name) lands on that company's account.
+            app(LeadCompany::class)->autoLink($lead);
 
             $this->alerts->newLead($lead);
             return $lead;

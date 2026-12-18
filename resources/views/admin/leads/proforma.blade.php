@@ -146,7 +146,7 @@
 
     <table class="totals">
         <tr><td>Subtotal{{ $hasInclusive || $proforma->tax > 0 ? ' (excl. ' . $taxLabel . ')' : '' }}</td><td>{{ $currency }} {{ $money($proforma->subtotal) }}</td></tr>
-        @if($proforma->discount > 0)<tr><td>Discount</td><td>− {{ $currency }} {{ $money($proforma->discount) }}</td></tr>@endif
+        @if($proforma->discount > 0)<tr><td>Discount{{ $proforma->rate_type_name && $proforma->rate_type_percent > 0 ? ' (' . \App\Models\RateType::labelFor($proforma->rate_type_name, $proforma->rate_type_percent) . ')' : '' }}</td><td>− {{ $currency }} {{ $money($proforma->discount) }}</td></tr>@endif
         @if($proforma->service_charge_rate > 0)<tr><td>Service Charge ({{ rtrim(rtrim($proforma->service_charge_rate,'0'),'.') }}%)</td><td>{{ $currency }} {{ $money($proforma->service_charge) }}</td></tr>@endif
         @if($proforma->tax_exempt)
             <tr><td>{{ $taxLabel }}</td><td>Exempt</td></tr>

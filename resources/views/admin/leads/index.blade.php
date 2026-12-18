@@ -5,7 +5,9 @@
     use App\Models\Lead;
     $__canMove = auth()->user()->canRoute('admin.leads.status');
     $fmt = fn($v) => $currency . ' ' . number_format((float) $v, 0);
-    $stageStyle = Lead::STAGE_STYLES;
+    $statusBook = \App\Models\LeadStatus::book();                          // Settings → Statuses → Lead status
+    $stageStyle = $statusBook->all()->map(fn ($s) => $s->pill)->all();     // key => ['bg' => tint, 'fg' => colour]
+    $stageLabel = fn ($k) => $statusBook->get($k)?->name ?? ucfirst((string) $k);
     $avatarColors = [['#E0E7FF', '#3730A3'], ['#FCE7F3', '#9D174D'], ['#DCFCE7', '#166534'], ['#FEF3C7', '#92400E'], ['#E0F2FE', '#075985'], ['#F3E8FF', '#6B21A8']];
     $initials = fn (?string $name) => collect(preg_split('/\s+/', trim((string) $name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->join('') ?: '?';
     $avatar = function (?string $name, $seed, string $size = '') use ($avatarColors, $initials) {
@@ -193,13 +195,13 @@
         {{-- Stage --}}
         <div class="dropdown">
             <a href="#" class="lx-chip {{ $stages ? 'set' : '' }}" data-bs-toggle="dropdown" data-bs-auto-close="outside" role="button" aria-expanded="false">
-                <i class="bi {{ $stages ? 'bi-diagram-3' : 'bi-plus' }}"></i>{{ $stages ? 'Stage: ' . collect($stages)->map(fn ($s) => Lead::STATUSES[$s]['label'])->join(', ') : 'Stage' }}
+                <i class="bi {{ $stages ? 'bi-diagram-3' : 'bi-plus' }}"></i>{{ $stages ? 'Stage: ' . collect($stages)->map(fn ($s) => $stageLabel($s))->join(', ') : 'Stage' }}
                 @if($stages)<span class="x" onclick="event.stopPropagation();location.href='{{ $without('stage') }}'" role="button" aria-label="Clear stage filter"><i class="bi bi-x"></i></span>@endif
             </a>
             <div class="dropdown-menu lx-drop">
-                @foreach(Lead::STATUSES as $k => $s)
+                @foreach($statusBook->all() as $k => $s)
                     <label class="opt"><input type="checkbox" class="form-check-input m-0" name="stage[]" value="{{ $k }}" @checked(in_array($k, $stages, true))>
-                        <span class="lx-pill" style="background:{{ $stageStyle[$k]['bg'] }};color:{{ $stageStyle[$k]['fg'] }};"><i class="d"></i>{{ $s['label'] }}</span></label>
+                        <span class="lx-pill" style="background:{{ $stageStyle[$k]['bg'] }};color:{{ $stageStyle[$k]['fg'] }};"><i class="d"></i>{{ $s->name }}</span></label>
                 @endforeach
                 <div class="d-flex justify-content-between mt-2"><a href="{{ $without('stage') }}" class="btn btn-sm btn-link px-1">Clear</a><button class="lx-btn gold" style="height:30px;">Apply</button></div>
             </div>
@@ -264,7 +266,7 @@
         <tbody>
         @forelse($leads as $lead)
             @php
-                $st = $stageStyle[$lead->status] ?? $stageStyle['new'];
+                $st = $stageStyle[$lead->status] ?? Lead::stageStyle(null);
                 $rooms = (float) ($lead->room_qty ?? 0);
                 $fu = $lead->next_follow_up_at;
                 // Next step: the most urgent thing to do with this lead.
@@ -300,7 +302,7 @@
                     </div>
                 </td>
                 <td>
-                    <div style="line-height:1.3;">{{ Lead::ENQUIRY_TYPES[$lead->enquiry_type] ?? $lead->enquiry_type }}</div>
+                    <div style="line-height:1.3;">{{ $lead->enquiryLabel() }}</div>
                     <div class="lx-muted lx-small" style="white-space:nowrap;">
                         @if($lead->needs_conference)<i class="bi bi-easel"></i> {{ $lead->conference_pax ?? '?' }} pax{{ $lead->conference_days ? ' · ' . $lead->conference_days . ' ' . \Illuminate\Support\Str::plural('day', $lead->conference_days) : '' }}
                         @elseif($rooms > 0)<i class="bi bi-door-open"></i> {{ rtrim(rtrim(number_format($rooms, 2), '0'), '.') }} {{ \Illuminate\Support\Str::plural('room', $rooms) }}{{ $lead->nights ? ' · ' . $lead->nights . ' ' . \Illuminate\Support\Str::plural('night', $lead->nights) : '' }}
@@ -384,8 +386,8 @@
 
 @else
 @php
-    $openKeys = ['new', 'contacted', 'quoted', 'negotiation'];
-    $stageSums = collect(Lead::STATUSES)->map(fn ($s, $k) => (float) $leads->get($k, collect())->sum('estimated_value'));
+    $openKeys = $statusBook->openKeys();
+    $stageSums = $statusBook->all()->map(fn ($s, $k) => (float) $leads->get($k, collect())->sum('estimated_value'));
     $openSum = $stageSums->only($openKeys)->sum();
     $barTotal = $openSum + $stageSums->get('won', 0);
 @endphp
@@ -394,23 +396,23 @@
     <div class="lb-track" role="img" aria-label="Pipeline value by stage">
         @if($barTotal > 0)
             @foreach(array_merge($openKeys, ['won']) as $k)
-                @if($stageSums[$k] > 0)<span style="width:{{ round($stageSums[$k] / $barTotal * 100, 2) }}%;background:{{ $stageStyle[$k]['fg'] }};" title="{{ Lead::STATUSES[$k]['label'] }}: {{ $fmt($stageSums[$k]) }}"></span>@endif
+                @if($stageSums[$k] > 0)<span style="width:{{ round($stageSums[$k] / $barTotal * 100, 2) }}%;background:{{ $stageStyle[$k]['fg'] }};" title="{{ $stageLabel($k) }}: {{ $fmt($stageSums[$k]) }}"></span>@endif
             @endforeach
         @endif
     </div>
     <div class="lb-legend">
         @foreach(array_merge($openKeys, ['won']) as $k)
-            <span><i style="background:{{ $stageStyle[$k]['fg'] }};"></i>{{ Lead::STATUSES[$k]['label'] }}<b>{{ $fmt($stageSums[$k]) }}</b></span>
+            <span><i style="background:{{ $stageStyle[$k]['fg'] }};"></i>{{ $stageLabel($k) }}<b>{{ $fmt($stageSums[$k]) }}</b></span>
         @endforeach
     </div>
 </div>
 
 <div class="board" id="leadBoard">
-    @foreach(Lead::STATUSES as $key => $s)
+    @foreach($statusBook->all() as $key => $s)
         @php $col = $leads->get($key, collect()); $st = $stageStyle[$key] ?? ['bg' => '#F3F4F6', 'fg' => '#4B5563']; @endphp
         <div class="board-col {{ $key }}">
             <div class="board-col-head">
-                <span class="d-flex align-items-center gap-2"><span class="lx-pill" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"><i class="d"></i>{{ $s['label'] }}</span><span class="c">{{ $col->count() }}</span></span>
+                <span class="d-flex align-items-center gap-2"><span class="lx-pill" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"><i class="d"></i>{{ $s->name }}</span><span class="c">{{ $col->count() }}</span></span>
                 @if($col->sum('estimated_value') > 0)<span class="sum">{{ $fmt($col->sum('estimated_value')) }}</span>@endif
             </div>
             <div class="board-col-body" data-status="{{ $key }}">
@@ -424,7 +426,7 @@
                     @php
                         $won = [
                             'name'     => $lead->contact_name,
-                            'room'     => (in_array($lead->enquiry_type, Lead::ROOM_ENQUIRIES, true) || $rooms > 0) && !in_array($lead->id, $invoicedIds ?? [], true),
+                            'room'     => ($lead->wantsRooms() || $rooms > 0) && !in_array($lead->id, $invoicedIds ?? [], true),
                             'booked'   => $lead->createdBookings->pluck('booking_reference')->push($lead->booking?->booking_reference)->filter()->unique()->join(', '),
                         ] + $lead->wonDates();
                     @endphp

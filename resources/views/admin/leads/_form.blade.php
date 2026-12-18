@@ -10,7 +10,6 @@
     $enquiryMeta = [
         'rooms'            => ['bi-door-open', 'Group or individual stay'],
         'conference'       => ['bi-easel', 'Hall or meeting'],
-        'rooms_conference' => ['bi-buildings', 'Stay with an event'],
         'event'            => ['bi-balloon', 'Wedding, party, banquet'],
         'restaurant'       => ['bi-cup-hot', 'Catering or dining'],
         'other'            => ['bi-three-dots', 'Anything else'],
@@ -20,7 +19,7 @@
         'website_contact' => 'bi-globe2', 'website_conference' => 'bi-globe2', 'website_booking' => 'bi-globe2',
         'referral' => 'bi-people', 'travel_agent' => 'bi-briefcase', 'ota' => 'bi-shop', 'social' => 'bi-instagram', 'repeat' => 'bi-arrow-repeat',
     ];
-    $curEnquiry = old('enquiry_type', $lead->enquiry_type ?? 'rooms');
+    $curTypes   = (array) old('enquiry_types', $lead->enquiryKeys() ?: ['rooms']);   // ticked services
     $curSource  = old('source', $lead->source ?? 'phone');
     $curSeating = old('seating_arrangement', $lead->seating_arrangement);
     $showMoreContact = old('alt_phone', $lead->alt_phone) || old('address', $lead->address) || $errors->hasAny(['alt_phone', 'address']);
@@ -36,15 +35,28 @@
     .lf-nav a.on { background:#fff; color:var(--lx-ink); box-shadow:0 0 0 1px var(--lx-line2); }
     .lf-nav a .bad { margin-left:auto; color:#DC2626; font-size:.75rem; }
     .lf-sum { position:sticky; top:84px; }
-    .lf-sec { scroll-margin-top:90px; }
+    /* Every section is its own card with a header band, so it is clear where one ends and the next begins */
+    .lf-main { min-width:0; display:flex; flex-direction:column; gap:16px; }
+    .lx .lf-sec { background:#fff; border:1px solid #CBD2DA; border-radius:12px; box-shadow:0 1px 2px rgba(13,27,42,.06); scroll-margin-top:90px; }
+    .lx .lf-sec[hidden] { display:none; }
+    .lf-sec-h { display:flex; align-items:center; gap:12px; padding:13px 22px; background:#F6F7F9; border-bottom:1px solid #DDE2E8; border-radius:11px 11px 0 0; }
+    .lf-sec-h .ic { width:30px; height:30px; border-radius:8px; background:var(--lx-gold50); color:var(--lx-gold700); display:flex; align-items:center; justify-content:center; flex:none; }
+    .lf-sec-h .t { font-size:.95rem; font-weight:700; color:var(--lx-navy); line-height:1.2; }
+    .lf-sec-h .h { font-size:.78rem; color:var(--lx-ink3); margin-top:1px; }
+    .lf-sec-b { padding:20px 22px; }
+    @media (max-width:699px) { .lf-sec-h { padding:12px 16px; } .lf-sec-b { padding:16px; } }
     .lf-types { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
-    .lf-type { border:1px solid var(--lx-line2); border-radius:10px; padding:11px 12px; display:flex; gap:10px; align-items:center; background:#fff; cursor:pointer; margin:0; }
+    .lf-type { position:relative; border:1px solid var(--lx-line2); border-radius:10px; padding:11px 12px; display:flex; gap:10px; align-items:center; background:#fff; cursor:pointer; margin:0; }
     .lf-type:hover { border-color:#c8cdd3; }
     .lf-type i { font-size:1.15rem; color:var(--lx-ink3); }
     .lf-type b { font-weight:600; font-size:.84rem; display:block; line-height:1.25; }
     .lf-type small { color:var(--lx-ink3); font-size:.72rem; }
     .lx-chip-radio:checked + .lf-type { border-color:var(--lx-gold); background:var(--lx-gold50); }
     .lx-chip-radio:checked + .lf-type i { color:var(--lx-gold700); }
+    .lf-type .tick { margin-left:auto; flex:none; width:20px; height:20px; border:1px solid var(--lx-line2); border-radius:6px; background:#fff; display:flex; align-items:center; justify-content:center; color:transparent; font-size:.8rem; }
+    .lf-type .tick i { font-size:.8rem; color:inherit; }
+    .lx-chip-radio:checked + .lf-type .tick { background:var(--lx-gold); border-color:var(--lx-gold); color:#fff; }
+    .lx-chip-radio:checked + .lf-type .tick i { color:#fff; }
     .lx-chip-radio:focus-visible + .lf-type { box-shadow:0 0 0 3px rgba(201,162,39,.35); }
     .lf-toggle.form-switch { padding-left:14px; }
     .lf-toggle { display:flex; align-items:center; gap:12px; padding:12px 14px; border:1px solid var(--lx-line); border-radius:10px; background:#FCFCFD; margin:0; cursor:pointer; }
@@ -94,18 +106,18 @@
     <div class="lf-grid">
         <nav class="lf-nav" aria-label="Form sections">
             <a href="#sec-contact" class="on"><i class="bi bi-person"></i>Contact @if($errors->hasAny(['contact_name','phone','email']))<i class="bi bi-exclamation-circle bad"></i>@endif</a>
-            <a href="#sec-enquiry"><i class="bi bi-chat-square-text"></i>Enquiry @if($errors->hasAny(['check_out','enquiry_type','source']))<i class="bi bi-exclamation-circle bad"></i>@endif</a>
+            <a href="#sec-enquiry"><i class="bi bi-chat-square-text"></i>Enquiry @if($errors->hasAny(['check_out','enquiry_types','source']))<i class="bi bi-exclamation-circle bad"></i>@endif</a>
             <a href="#sec-conference"><i class="bi bi-easel"></i>Conference</a>
             <a href="#sec-rates"><i class="bi bi-list-check"></i>Rooms and rates</a>
             <a href="#sec-payment"><i class="bi bi-cash-coin"></i>Payment and tax</a>
             @unless($isEdit)<a href="#sec-notes"><i class="bi bi-sticky"></i>Notes</a>@endunless
         </nav>
 
-        <div class="lx-card" style="min-width:0;">
+        <div class="lf-main">
             {{-- CONTACT --}}
-            <section class="lx-sec lf-sec" id="sec-contact">
-                <div class="lx-sec-h" style="margin-bottom:0;"><div class="t">Contact</div></div>
-                <p class="lx-hint">Who is asking. A phone number or email is enough to start.</p>
+            <section class="lf-sec" id="sec-contact">
+                <div class="lf-sec-h"><span class="ic"><i class="bi bi-person"></i></span><div><div class="t">Contact</div><div class="h">Who is asking. A phone number or email is enough to start.</div></div></div>
+                <div class="lf-sec-b">
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label" for="lfName">Full name <span class="text-danger">*</span></label>
@@ -118,7 +130,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="lfOrg">Organization</label>
-                        @include('admin.leads._org-picker', ['orgId' => 'lfOrg', 'orgValue' => old('organization', $lead->organization), 'orgPlaceholder' => 'Type a name or pick a company, e.g. Ministry of Planning'])
+                        @include('admin.leads._org-picker', ['orgId' => 'lfOrg', 'orgValue' => old('organization', $lead->organization), 'orgCompany' => $lead->linkedCompany(), 'orgCreate' => true, 'orgPlaceholder' => 'Type a name or pick a company, e.g. Ministry of Planning'])
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="lfOrgType">Organization type</label>
@@ -128,6 +140,7 @@
                                 <option value="{{ $k }}" @selected(old('organization_type', $lead->organization_type) === $k)>{{ $v }}</option>
                             @endforeach
                         </select>
+                        <div class="form-text" data-org-type-note title="A copy: later changes to the company do not change this lead." @if($isEdit || !$lead->company_id || blank($lead->organization_type)) hidden @endif><i class="bi bi-link-45deg"></i>Copied from the company account.</div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="lfPhone">Phone</label>
@@ -138,6 +151,12 @@
                         <label class="form-label" for="lfEmail">Email</label>
                         <input type="email" id="lfEmail" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ \App\Support\Contact::inputValue(old('email'), $lead->email) }}" placeholder="{{ \App\Support\Contact::placeholder($lead->email, 'name@organization.org') }}">
                         @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="lfFirstContact">First contact date &amp; time</label>
+                        <input type="datetime-local" id="lfFirstContact" name="first_contact_at" class="form-control @error('first_contact_at') is-invalid @enderror" max="{{ now()->format('Y-m-d\TH:i') }}" value="{{ old('first_contact_at', $dt($lead->first_contact_at)) }}">
+                        @error('first_contact_at')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        <div class="form-text">When they first got in touch. Not the same as when this lead is entered.</div>
                     </div>
                 </div>
                 <div class="collapse {{ $showMoreContact ? 'show' : '' }}" id="lfMoreContact">
@@ -158,20 +177,24 @@
                 @if($isEdit && $lead->guest)
                     <div class="lx-alert info mt-3 mb-0"><i class="bi bi-person-check"></i><div>Linked to guest <a href="{{ route('admin.guests.show', $lead->guest) }}">{{ $lead->guest->full_name }}</a>.</div></div>
                 @endif
+                </div>
             </section>
 
             {{-- ENQUIRY --}}
-            <section class="lx-sec lf-sec" id="sec-enquiry">
-                <div class="lx-sec-h" style="margin-bottom:0;"><div class="t">Enquiry</div></div>
-                <p class="lx-hint">What they want and how they reached us.</p>
-                <div class="lf-types" role="radiogroup" aria-label="Enquiry for">
-                    @foreach(Lead::ENQUIRY_TYPES as $k => $v)
+            <section class="lf-sec" id="sec-enquiry">
+                <div class="lf-sec-h"><span class="ic"><i class="bi bi-chat-square-text"></i></span><div><div class="t">Enquiry</div><div class="h">What they want and how they reached us.</div></div></div>
+                <div class="lf-sec-b">
+                <div class="form-label">What are they asking for? <span class="text-danger">*</span> <span class="lx-muted fw-normal">Tick everything that applies.</span></div>
+                <input type="hidden" name="enquiry_types[]" value="">
+                <div class="lf-types" role="group" aria-label="What they are asking for">
+                    @foreach(Lead::ENQUIRY_SERVICES as $k => $v)
                         <div>
-                            <input type="radio" class="lx-chip-radio" name="enquiry_type" id="enq_{{ $k }}" value="{{ $k }}" @checked($curEnquiry === $k) required>
-                            <label class="lf-type" for="enq_{{ $k }}"><i class="bi {{ $enquiryMeta[$k][0] ?? 'bi-dot' }}"></i><span><b>{{ $v }}</b><small>{{ $enquiryMeta[$k][1] ?? '' }}</small></span></label>
+                            <input type="checkbox" class="lx-chip-radio" name="enquiry_types[]" id="enq_{{ $k }}" value="{{ $k }}" @checked(in_array($k, $curTypes, true))>
+                            <label class="lf-type" for="enq_{{ $k }}"><i class="bi {{ $enquiryMeta[$k][0] ?? 'bi-dot' }}"></i><span><b>{{ $v }}</b><small>{{ $enquiryMeta[$k][1] ?? '' }}</small></span><span class="tick"><i class="bi bi-check-lg"></i></span></label>
                         </div>
                     @endforeach
                 </div>
+                <div class="text-danger small mt-2" id="enqErr" @if(!$errors->has('enquiry_types')) hidden @endif>{{ $errors->first('enquiry_types') ?: 'Tick at least one thing the client is asking for.' }}</div>
 
                 <div class="mt-3">
                     <div class="form-label">How did they reach us? <span class="text-danger">*</span></div>
@@ -185,6 +208,8 @@
                     </div>
                 </div>
 
+                {{-- The stay: only when they ask for rooms (or it already has something in it) --}}
+                <div id="stayBlock">
                 <div class="row g-3 mt-1">
                     <div class="col-6 col-md-3">
                         <label class="form-label" for="checkIn">Check-in <span class="text-danger lf-req">*</span></label>
@@ -206,10 +231,14 @@
                     </div>
                 </div>
                 <div class="lx-muted lx-small mt-2" id="nightsDisplay"></div>
+                </div>
+                </div>
             </section>
 
             {{-- CONFERENCE --}}
-            <section class="lx-sec lf-sec" id="sec-conference">
+            <section class="lf-sec" id="sec-conference">
+                <div class="lf-sec-h"><span class="ic"><i class="bi bi-easel"></i></span><div><div class="t">Conference or meeting hall</div><div class="h">Shown when they ask for a conference, meeting or event.</div></div></div>
+                <div class="lf-sec-b">
                 <label class="lf-toggle form-switch" for="needsConference">
                     <input class="form-check-input" type="checkbox" role="switch" name="needs_conference" value="1" id="needsConference" @checked(old('needs_conference', $lead->needs_conference))>
                     <span><b>Needs a conference or meeting hall</b><span class="d-block lx-muted lx-small">Turns on by itself for conference and event enquiries.</span></span>
@@ -251,18 +280,20 @@
                         <textarea id="lfEquip" name="conference_equipment" rows="2" class="form-control" placeholder="Projector, sound system, podium, backdrop, flip charts…">{{ old('conference_equipment', $lead->conference_equipment) }}</textarea>
                     </div>
                 </div>
+                </div>
             </section>
 
             {{-- ROOMS & RATES --}}
-            <section class="lx-sec lf-sec" id="sec-rates">
-                <div class="lx-sec-h" style="margin-bottom:0;"><div class="t">Rooms and rates</div></div>
-                <p class="lx-hint">These lines build the estimated value and the proforma.</p>
+            <section class="lf-sec" id="sec-rates">
+                <div class="lf-sec-h"><span class="ic"><i class="bi bi-list-check"></i></span><div><div class="t">Rooms and rates</div><div class="h">These lines build the estimated value and the proforma.</div></div></div>
+                <div class="lf-sec-b">
                 @php $ratesLocked = $lead->exists && $lead->requirementsLockedFor(auth()->user()); @endphp
                 @if($ratesLocked)
                     <div class="lx-alert info mb-3"><i class="bi bi-lock"></i><div><b>Locked — version {{ $lead->requirement_version }} has a proforma.</b> These lines are kept exactly as quoted. To change them, open the lead and use <b>New requirement</b> on “Requirements and rates”; it copies these lines into a new version you can edit.</div></div>
                 @endif
                 <fieldset @disabled($ratesLocked) style="{{ $ratesLocked ? 'opacity:.65;' : '' }}">
 
+                <div id="roomsBlock">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <div class="form-label mb-0"><i class="bi bi-door-open me-1"></i>Rooms</div>
                     <button type="button" class="lx-btn sm" id="addRoomBtn"><i class="bi bi-plus-lg"></i>Add room</button>
@@ -274,6 +305,7 @@
                     </table>
                 </div>
                 <div class="lf-empty" id="roomsEmpty">No rooms yet. Rates fill in from the room price and can be changed for a negotiated rate.</div>
+                </div>
 
                 <div class="mt-4 mb-2">
                     <div class="form-label mb-2"><i class="bi bi-list-check me-1"></i>Hall, meals and services</div>
@@ -305,11 +337,13 @@
                     <label class="form-label" for="lfSpecial">Special requirements</label>
                     <textarea id="lfSpecial" name="special_requirements" rows="3" class="form-control" placeholder="Airport pickup, vegetarian meals, early check-in, VIP amenities, decoration…">{{ old('special_requirements', $lead->special_requirements) }}</textarea>
                 </div>
+                </div>
             </section>
 
             {{-- PAYMENT & TAX --}}
-            <section class="lx-sec lf-sec" id="sec-payment">
-                <div class="lx-sec-h"><div class="t">Payment and tax</div></div>
+            <section class="lf-sec" id="sec-payment">
+                <div class="lf-sec-h"><span class="ic"><i class="bi bi-cash-coin"></i></span><div><div class="t">Payment and tax</div><div class="h">How they will pay, and whether they are exempt.</div></div></div>
+                <div class="lf-sec-b">
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label" for="lfPay">Payment mode</label>
@@ -338,13 +372,15 @@
                         <div class="lx-muted lx-small mt-1"><i class="bi bi-info-circle"></i> After saving, upload the file in the lead's <b>Documents</b> tab. Until it is uploaded the lead can't be quoted, won, invoiced or paid.</div>
                     </div>
                 </div>
+                </div>
             </section>
 
             @unless($isEdit)
-            <section class="lx-sec lf-sec" id="sec-notes">
-                <div class="lx-sec-h" style="margin-bottom:0;"><label class="t" for="lfNote">Notes</label></div>
-                <p class="lx-hint">Saved as the first entry on the lead’s timeline.</p>
-                <textarea name="initial_note" id="lfNote" rows="4" class="form-control" placeholder="What did the client ask? Anything promised?">{{ old('initial_note') }}</textarea>
+            <section class="lf-sec" id="sec-notes">
+                <div class="lf-sec-h"><span class="ic"><i class="bi bi-sticky"></i></span><div><div class="t">Notes</div><div class="h">Saved as the first entry on the lead’s timeline.</div></div></div>
+                <div class="lf-sec-b">
+                <textarea name="initial_note" id="lfNote" rows="4" class="form-control" aria-label="Notes" placeholder="What did the client ask? Anything promised?">{{ old('initial_note') }}</textarea>
+                </div>
             </section>
             @endunless
         </div>
@@ -357,13 +393,14 @@
                     @php
                         $__invoiced = ($lead->exists ?? false) && $lead->isInvoiced();
                         // Invoiced: an open lead may only become Confirmed or Lost; a closed one is locked.
-                        $__allowed = $__invoiced ? array_merge([$lead->status], $lead->invoicedStatusChoices()) : array_keys(Lead::STATUSES);
+                        $__book = \App\Models\LeadStatus::book();
+                        $__allowed = $__invoiced ? array_merge([$lead->status], $lead->invoicedStatusChoices()) : $__book->keys();
                         $__locked = $__invoiced && count($__allowed) === 1;
                     @endphp
                     <select name="status" id="leadStatus" class="form-select" @disabled($__locked) @if($__invoiced) title="Invoiced" @endif>
-                        @foreach(Lead::STATUSES as $k => $s)
+                        @foreach($__book->all() as $k => $s)
                             @if(in_array($k, $__allowed, true))
-                            <option value="{{ $k }}" @selected(old('status', $lead->status ?? 'new') === $k)>{{ $s['label'] }}</option>
+                            <option value="{{ $k }}" @selected(old('status', $lead->status ?? $__book->entryKey()) === $k)>{{ $s->name }}</option>
                             @endif
                         @endforeach
                     </select>
@@ -454,7 +491,7 @@
                 @foreach($roomsByType as $type => $list)
                     <optgroup label="{{ $type }}">
                         @foreach($list as $r)
-                            <option value="{{ $r->id }}" data-rate="{{ $r->price_per_night }}">{{ $r->name }}{{ $r->room_number ? ' #' . $r->room_number : '' }} — {{ $currency }}{{ number_format($r->price_per_night) }}{{ $r->price_includes_vat ? ' incl. ' . $vat : '' }}{{ $r->is_active ? '' : ' (inactive)' }}</option>
+                            <option value="{{ $r->id }}" data-rate="{{ $r->price_per_night }}">{{ $r->name }} — {{ $currency }}{{ number_format($r->price_per_night) }}{{ $r->price_includes_vat ? ' incl. ' . $vat : '' }}{{ $r->is_active ? '' : ' (inactive)' }}</option>
                         @endforeach
                     </optgroup>
                 @endforeach
@@ -563,8 +600,9 @@
         });
     });
 
-    const enqValue = () => (document.querySelector('[name=enquiry_type]:checked') || {}).value;
-    const wantsRooms = () => ['rooms', 'rooms_conference'].includes(enqValue());
+    const enqTicked = () => [...document.querySelectorAll('input[type=checkbox][name="enquiry_types[]"]:checked')].map(c => c.value);
+    const wantsRooms = () => enqTicked().includes('rooms');
+    const wantsHall = () => enqTicked().some(v => ['conference', 'event'].includes(v));
 
     document.getElementById('addRoomBtn').addEventListener('click', () => {
         addRow({ category: 'room', duration: nights() || 1 }).querySelector('.rm-room').focus();
@@ -589,26 +627,48 @@
     toggle(document.getElementById('needsConference'), '#conferenceFields');
     toggle(document.getElementById('taxExempt'), '.tax-fields');
 
-    document.querySelectorAll('[name=enquiry_type]').forEach(r => r.addEventListener('change', () => {
+    // What is shown follows what they ask for: the rooms table only with Rooms (or while it already holds lines), the conference card
+    // only with a conference / event (or while it is switched on), the stay dates and guests only with Rooms (or once filled in).
+    // Stay dates are required whenever Rooms is ticked.
+    const needsConf = document.getElementById('needsConference');
+    const confCard = document.getElementById('sec-conference');
+    const confNav = document.querySelector('.lf-nav a[href="#sec-conference"]');
+    const roomsBlock = document.getElementById('roomsBlock');
+    const stayBlock = document.getElementById('stayBlock');
+    const enqErr = document.getElementById('enqErr');
+    const syncParts = () => {
+        roomsBlock.hidden = !(wantsRooms() || roomsBody.children.length > 0);
+        // Check-in, check-out and guests belong to a stay: hidden unless Rooms is ticked or they already hold something.
+        stayBlock.hidden = !(wantsRooms() || ['checkIn', 'checkOut', 'lfAdults', 'lfChildren'].some(id => document.getElementById(id).value));
+        const showConf = wantsHall() || needsConf.checked;
+        confCard.hidden = !showConf;
+        if (confNav) confNav.style.display = showConf ? '' : 'none';
+        ['checkIn', 'checkOut'].forEach(id => document.getElementById(id).required = wantsRooms());
+        document.querySelectorAll('.lf-req').forEach(m => m.hidden = !wantsRooms());
+        if (enqTicked().length) enqErr.hidden = true;
+    };
+    document.querySelectorAll('input[type=checkbox][name="enquiry_types[]"]').forEach(c => c.addEventListener('change', () => {
         if (wantsRooms() && !roomsBody.children.length) addRow({ category: 'room', duration: nights() || 1 });
-        // A room line nobody filled in is dropped when the enquiry isn't about rooms (the server ignores blank lines anyway).
+        // A room line nobody filled in is dropped when Rooms is not ticked (the server ignores blank lines anyway).
         if (!wantsRooms()) {
             roomsBody.querySelectorAll('tr').forEach(tr => { if (!tr.querySelector('.rm-room').value && !parseFloat(tr.querySelector('.it-price').value)) tr.remove(); });
             recalc();
         }
-        if (['conference', 'rooms_conference', 'event'].includes(enqValue())) {
-            const c = document.getElementById('needsConference');
-            if (!c.checked) { c.checked = true; c.dispatchEvent(new Event('change')); }
-        }
+        // The hall switch follows Conference / Event, unless staff have set it themselves.
+        if (wantsHall() && !needsConf.checked) { needsConf.checked = true; needsConf.dataset.auto = '1'; needsConf.dispatchEvent(new Event('change')); }
+        if (!wantsHall() && needsConf.checked && needsConf.dataset.auto === '1') { needsConf.checked = false; needsConf.dataset.auto = ''; needsConf.dispatchEvent(new Event('change')); }
+        syncParts();
     }));
+    needsConf.addEventListener('change', e => { if (e.isTrusted) needsConf.dataset.auto = ''; syncParts(); });
+    syncParts();
 
-    // Stay dates are asked for whenever the enquiry is about rooms.
-    const stayDates = () => {
-        ['checkIn', 'checkOut'].forEach(id => document.getElementById(id).required = wantsRooms());
-        document.querySelectorAll('.lf-req').forEach(m => m.hidden = !wantsRooms());
-    };
-    document.querySelectorAll('[name=enquiry_type]').forEach(r => r.addEventListener('change', stayDates));
-    stayDates();
+    // At least one thing must be ticked.
+    document.getElementById('leadStatus').form.addEventListener('submit', e => {
+        if (enqTicked().length) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        enqErr.hidden = false;
+        document.getElementById('sec-enquiry').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
 
     const st = document.getElementById('leadStatus');
 
