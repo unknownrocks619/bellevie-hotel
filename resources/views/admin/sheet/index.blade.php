@@ -171,7 +171,7 @@
     <div class="sx-chips" role="tablist" aria-label="Quick filters">
         <a href="{{ $u(['f' => '']) }}" class="sx-chip {{ $filters['f'] === '' ? 'on' : '' }}">All<span class="n">{{ $counts['all'] }}</span></a>
         @foreach(\App\Services\Sheet\SheetService::QUICK as $k => $label)
-            @continue($k === 'auto' && !$isToday && $filters['f'] !== 'auto')   {{-- Auto continued is read from today's clock: it has nothing to say about another day --}}
+            @continue($k === 'auto' && (!$isToday || !\App\Services\Sheet\StayService::autoContinueOn()) && $filters['f'] !== 'auto')   {{-- Auto continued is read from today's clock (nothing to say about another day) and only exists while the routine is switched on (Settings → Pricing → Stay times) --}}
             <a href="{{ $u(['f' => $filters['f'] === $k ? '' : $k]) }}" class="sx-chip {{ $k }} {{ $filters['f'] === $k ? 'on' : '' }} {{ $counts[$k] === 0 ? 'zero' : '' }}"><i class="bi {{ $quickIcons[$k] }}"></i>{{ $label }}<span class="n">{{ $counts[$k] }}</span></a>
         @endforeach
     </div>

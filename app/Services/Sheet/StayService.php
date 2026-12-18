@@ -159,6 +159,16 @@ class StayService
     }
 
     /**
+     * Is the "past the check-out time + grace, a guest due out today and still in the house shows CONTINUE by itself" routine switched on?
+     * Settings → Pricing → Stay times (`sheet_auto_continue`, '1' / '0'). Nothing saved = off, so it changes nothing until the hotel turns it on.
+     * Only the automatic part follows it: CONTINUE picked by hand (a label) works either way.
+     */
+    public static function autoContinueOn(): bool
+    {
+        return Setting::get('sheet_auto_continue', '0') === '1';
+    }
+
+    /**
      * Minutes after the check-out time a guest is still given to leave. It is the Door cards grace (`doorcards_grace_minutes`, Door cards →
      * Set up, 90 unless changed): one "how long past check-out time is still on time" for the hotel.
      */

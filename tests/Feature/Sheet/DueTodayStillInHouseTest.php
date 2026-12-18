@@ -39,6 +39,7 @@ class DueTodayStillInHouseTest extends TestCase
         Setting::set('check_out_time', '12:00');
         Setting::set('sheet_eod_timezone', 'Africa/Kinshasa');
         Setting::set('doorcards_grace_minutes', '30');
+        Setting::set('sheet_auto_continue', '1');   // Settings → Pricing → Stay times: off until the hotel switches it on (see the last tests)
         $this->at('09:00');   // 10:00 at the hotel
     }
 
@@ -471,5 +472,112 @@ class DueTodayStillInHouseTest extends TestCase
         $u = $this->admin();
         $this->act($u)->post(route('admin.sheet.views.store'), ['name' => 'Moved on', 'query' => ['f' => 'auto']]);
         $this->assertSame(['f' => 'auto'], UserPreference::read($u, 'admin.sheet.index', 'views')[0]['query']);
+    }
+
+    // ---------------------------------------------------------------- the switch (Settings → Pricing → Stay times), off until switched on
+
+    private function switchOff(): void
+    {
+        Setting::where('key', 'sheet_auto_continue')->delete();   // nothing saved = off, as on a hotel that never touched it
+        Cache::flush();
+        Status::flush();
+    }
+
+    public function test_it_is_off_until_it_is_switched_on_and_nothing_is_converted(): void
+    {
+        $this->switchOff();
+        $this->assertFalse(StayService::autoContinueOn());
+        $u = $this->admin();
+        $s = $this->due();
+        $this->at('11:31');   // well past the 12:30 cut-off
+
+        $fresh = $s->fresh();
+        $this->assertSame('departing', $fresh->state(today()), 'still "leaves today" until they are checked out, as before');
+        $this->assertNull($fresh->stayingOn(today()));
+        $this->assertFalse($fresh->autoContinued(today()));
+        $this->assertSame('CHECKOUT', $this->pill($s));
+        $html = $this->rowHtml($u, $s);
+        $this->assertSame('CHECKOUT', $this->rowPill($html));
+        $this->assertStringNotContainsString('Was due out', $html);
+        $this->assertDoesNotMatchRegularExpression('/sx-chip auto/', $this->act($u)->get(route('admin.sheet.index', ['building' => $s->room->building_id]))->getContent(), 'no Auto continued chip while it is off');
+        $this->assertSame(today()->toDateString() . '|off', SheetController::clockToken(), 'an open sheet has nothing to refresh for');
+        // the guest can still be checked out late, as before
+        $this->act($u)->post(route('admin.sheet.stays.check-out', $s))->assertSessionHasNoErrors();
+        $this->assertTrue($s->fresh()->late_checkout);
+    }
+
+    public function test_a_guest_who_left_after_the_cut_off_is_not_auto_continued_while_it_is_off(): void
+    {
+        $this->switchOff();
+        $left = $this->due('2026-12-18', null, ['status' => 'checked_out', 'checked_out_on' => '2026-12-18', 'checked_out_at' => '2026-12-18 11:40:00', 'late_checkout' => true]);
+        $this->at('11:45');
+        $this->assertFalse($left->fresh()->autoContinued(today()));
+    }
+
+    public function test_continue_by_hand_works_with_the_switch_off(): void
+    {
+        $this->switchOff();
+        $u = $this->admin();
+        $s = $this->due();
+        $this->pick($u, $s, 'continue')->assertOk();
+        $this->assertSame(Status::key('room', 'continue')->id, $s->fresh()->status_id);
+        $this->assertSame('continue', $s->fresh()->state(today()));
+        $html = $this->rowHtml($u, $s);
+        $this->assertSame('CONTINUE', $this->rowPill($html));
+        $this->assertStringContainsString('marked CONTINUE', $html);
+        $this->assertFalse($s->fresh()->autoContinued(today()), 'a hand label is never "auto"');
+    }
+
+    public function test_switching_it_on_or_off_tells_open_sheets_to_refresh(): void
+    {
+        $this->switchOff();
+        $this->at('09:00');
+        $off = SheetController::clockToken();
+        Setting::set('sheet_auto_continue', '1');
+        $on = SheetController::clockToken();
+        $this->assertNotSame($off, $on, 'the open page re-fetches when the switch is turned on');
+        $this->assertSame(today()->toDateString() . '|early', $on);
+        $this->at('11:31');
+        $this->assertSame(today()->toDateString() . '|late', SheetController::clockToken());
+        Setting::set('sheet_auto_continue', '0');
+        $this->assertSame(today()->toDateString() . '|off', SheetController::clockToken());
+    }
+
+    public function test_the_switch_is_in_settings_next_to_the_check_out_time_and_saves(): void
+    {
+        $this->switchOff();
+        $u = $this->admin();
+        $tag = function () use ($u) {
+            $page = $this->act($u)->get(route('admin.settings.index'))->assertOk()->getContent();
+            $this->assertSame(1, preg_match('/<input[^>]*name="sheet_auto_continue"[^>]*>/', $page, $m), 'the switch is on the page');
+            $this->assertLessThan(strpos($page, 'name="sheet_auto_continue"'), strpos($page, 'name="check_out_time"'), 'after the check-out time');
+
+            return $m[0];
+        };
+        $this->assertStringNotContainsString('checked', $tag(), 'off by default');
+
+        $this->act($u)->post(route('admin.settings.update'), ['hotel_name' => 'Bellevie', 'sheet_stay_times_present' => 1, 'sheet_auto_continue' => 1])->assertRedirect();
+        $this->assertTrue(StayService::autoContinueOn());
+        $this->assertStringContainsString('checked', $tag());
+
+        // another form saved without this block leaves it alone
+        $this->act($u)->post(route('admin.settings.update'), ['hotel_name' => 'Bellevie Two'])->assertRedirect();
+        $this->assertTrue(StayService::autoContinueOn());
+
+        // an unticked switch (the block is posted, the box is not) is off
+        $this->act($u)->post(route('admin.settings.update'), ['hotel_name' => 'Bellevie', 'sheet_stay_times_present' => 1])->assertRedirect();
+        $this->assertFalse(StayService::autoContinueOn());
+    }
+
+    public function test_someone_without_the_pricing_section_cannot_flip_the_switch(): void
+    {
+        Setting::set('sheet_auto_continue', '1');
+        $general = $this->admin('staff', ['settings.view', 'settings.edit', 'settings_sections.general']);
+        $this->act($general)->post(route('admin.settings.update'), ['hotel_name' => 'Still General', 'sheet_stay_times_present' => 1])->assertRedirect();
+        $this->assertTrue(StayService::autoContinueOn(), 'posting the block by hand does nothing without Pricing');
+
+        $pricing = $this->admin('staff', ['settings.view', 'settings.edit', 'settings_sections.pricing']);
+        $this->act($pricing)->post(route('admin.settings.update'), ['sheet_stay_times_present' => 1])->assertRedirect();
+        $this->assertFalse(StayService::autoContinueOn(), 'with Pricing they can');
     }
 }

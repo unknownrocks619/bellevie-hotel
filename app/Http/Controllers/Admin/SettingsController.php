@@ -121,6 +121,11 @@ class SettingsController extends Controller
             }
         }
 
+        // Pricing tab, Stay times: the Daily Sheet "still in after check-out time shows CONTINUE" routine (off unless ticked).
+        if ($can('pricing') && $request->has('sheet_stay_times_present')) {
+            Setting::set('sheet_auto_continue', $request->boolean('sheet_auto_continue') ? '1' : '0', 'sheet');
+        }
+
         // No-show reasons (Bookings tab): trimmed, blanks and duplicates dropped, order kept.
         if ($can('bookings') && $request->has('no_show_reasons_present')) {
             $reasons = collect($request->input('no_show_reasons', []))->map(fn ($r) => trim((string) $r))->filter()

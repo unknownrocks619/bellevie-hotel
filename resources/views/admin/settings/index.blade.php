@@ -420,6 +420,19 @@
                                         <div class="form-text">A check-out after this time counts as late on the Daily Sheet.</div>
                                     </div>
                                     <div class="col-12"><div class="form-text mt-0">Both times are shown on the website's contact page and in booking emails.</div></div>
+                                    <div class="col-12">
+                                        <input type="hidden" name="sheet_stay_times_present" value="1">
+                                        <div class="st-sr pt-3 border-top">
+                                            <div>
+                                                <label class="t" for="sheet_auto_continue">Daily Sheet: show guests who are still in after check-out time as CONTINUE</label>
+                                                <div class="d">When on, a guest due out today who is still in the house after the check-out time plus the grace ({{ \App\Services\Sheet\DoorCards::graceMinutes() }} minutes, set under Door cards → Set up) shows CONTINUE on the Daily Sheet by itself and is listed under "Auto continued". Nothing about the stay is changed: the planned departure stays, so they show OVERDUE the next day unless someone checks them out or changes the date. When off, they stay CHECKOUT until they are checked out. Open sheets pick the change up within a few seconds, so turn it on in a quiet hour.</div>
+                                            </div>
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" name="sheet_auto_continue" value="1" id="sheet_auto_continue"
+                                                    {{ (old('sheet_auto_continue', \App\Services\Sheet\StayService::autoContinueOn() ? '1' : '0') == '1') ? 'checked' : '' }}>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div></div>
                             </div>
                         </section>

@@ -343,7 +343,7 @@ class SheetController extends Controller
      */
     public static function clockToken(): string
     {
-        return today()->toDateString() . '|' . (StayService::pastLeaveBy(today()) ? 'late' : 'early');
+        return today()->toDateString() . '|' . (!StayService::autoContinueOn() ? 'off' : (StayService::pastLeaveBy(today()) ? 'late' : 'early'));   // 'off' → 'early' when the hotel switches it on: open sheets refresh
     }
 
     public static function pulseToken(): string

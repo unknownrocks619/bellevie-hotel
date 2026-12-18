@@ -351,7 +351,7 @@ class Stay extends Model
             return 'label';
         }
 
-        return StayService::pastLeaveBy($this->planned_departure) ? 'late' : null;
+        return StayService::autoContinueOn() && StayService::pastLeaveBy($this->planned_departure) ? 'late' : null;   // 'late' is the automatic part: only when the hotel has switched it on
     }
 
     /**
@@ -361,7 +361,7 @@ class Stay extends Model
      */
     public function autoContinued(Carbon $day): bool
     {
-        if (!$this->planned_departure || !$this->planned_departure->isSameDay($day) || !$day->isSameDay(today()) || $this->arrival_date->isSameDay($day)) {
+        if (!StayService::autoContinueOn() || !$this->planned_departure || !$this->planned_departure->isSameDay($day) || !$day->isSameDay(today()) || $this->arrival_date->isSameDay($day)) {
             return false;
         }
         if ($this->status === 'in_house') {
