@@ -23,12 +23,23 @@ class PaymentSplitController extends Controller
 
     public function __construct(private PaymentSplits $splits) {}
 
-    /** The rooms a payment can be shared with: guests in the house and bookings not checked in yet, like the sheet's floor map. */
-    public function stays(SheetService $sheet): JsonResponse
+    /**
+     * The rooms a payment can be shared with: guests in the house and bookings not checked in yet, like the sheet's floor map.
+     *
+     * Plain call: every room, {currency, stays: [...]} (what the Record payment dialog loads once). With ?select2=1 it answers a Select2 search box
+     * instead, the Split dialog's picker: q (room number or guest name), page, exclude[] (rooms already listed) in; out
+     * {results: [{text: "Building · Floor", children: [{id, text, room, guest, company, due}]}], pagination: {more}}, in building, floor, room order.
+     * Same route, so the same permission ("Split payments between rooms") covers both.
+     */
+    public function stays(Request $request, SheetService $sheet): JsonResponse
     {
         $today = today();
-        $stays = $sheet->stays($today)->load('room')->filter(fn (Stay $s) => in_array($s->status, ['in_house', 'reserved'], true) && $s->room)
+        $stays = $sheet->stays($today)->load(['room.building', 'room.floor'])->filter(fn (Stay $s) => in_array($s->status, ['in_house', 'reserved'], true) && $s->room)
             ->sortBy(fn (Stay $s) => $s->room->number, SORT_NATURAL)->values();
+
+        if ($request->boolean('select2')) {
+            return $this->picker($request, $stays, $today);
+        }
 
         return response()->json([
             'currency' => Setting::get('currency_symbol', '$'),
@@ -40,6 +51,44 @@ class PaymentSplitController extends Controller
                 'due'     => round(max(0, $s->figures($today)['due']), 2),
             ])->all(),
         ])->header('Cache-Control', 'no-store');
+    }
+
+    /** The Select2 answer of stays(): matches on room number or guest name, grouped by building and floor, a page at a time. */
+    private function picker(Request $request, $stays, $today): JsonResponse
+    {
+        $perPage = 40;
+        $page = max(1, (int) $request->query('page', 1));
+        $q = mb_strtolower(trim((string) $request->query('q', '')));
+        $skip = array_map('strval', (array) $request->query('exclude', []));
+        $cur = Setting::get('currency_symbol', '$');
+
+        $hits = $stays
+            ->reject(fn (Stay $s) => in_array((string) $s->id, $skip, true))
+            ->filter(fn (Stay $s) => $q === '' || str_contains(mb_strtolower((string) $s->room->number), $q) || str_contains(mb_strtolower((string) $s->guest_name), $q))
+            ->sort(fn (Stay $a, Stay $b) => [mb_strtolower($a->room->building->name ?? ''), $a->room->floor->number ?? 0] <=> [mb_strtolower($b->room->building->name ?? ''), $b->room->floor->number ?? 0]
+                ?: strnatcmp((string) $a->room->number, (string) $b->room->number))
+            ->values();
+        $slice = $hits->slice(($page - 1) * $perPage, $perPage);
+
+        $groups = $slice->groupBy(fn (Stay $s) => ($s->room->building->name ?? '?') . ' · ' . ($s->room->floor ? $s->room->floor->heading() : '?'))
+            ->map(fn ($rows, $label) => [
+                'text'     => $label,
+                'children' => $rows->map(function (Stay $s) use ($today, $cur) {
+                    $due = round(max(0, $s->figures($today)['due']), 2);
+
+                    return [
+                        'id'      => $s->id,
+                        'text'    => 'Room ' . $s->room->number . ' · ' . $s->guest_name . ($due > 0 ? ' · owes ' . $cur . number_format($due, 2) : ''),
+                        'room'    => (string) $s->room->number,
+                        'guest'   => $s->guest_name,
+                        'company' => $s->company->name ?? null,
+                        'due'     => $due,
+                        'owes'    => $due > 0 ? $cur . number_format($due, 2) : null,
+                    ];
+                })->values()->all(),
+            ])->values()->all();
+
+        return response()->json(['results' => $groups, 'pagination' => ['more' => $hits->count() > $page * $perPage]])->header('Cache-Control', 'no-store');
     }
 
     public function config(Payment $payment): JsonResponse

@@ -3,7 +3,8 @@
     trigger is "Refund"), through a button with data-refund='{"config","action","ref","stay"}'. It lists the guest's payments with what is left
     on each; ticking several shows their total, and the amount can't be more than that. With nothing ticked any amount can be typed.
     A reason is required, a proof is optional. Posts to admin.sheet.refunds.store (the opt-in "Refund payments" extra); errors come back in
-    the "refund" bag and reopen the dialogue. Include once per page; the guest panel's button works too (it closes the panel first).
+    the "refund" bag and reopen the dialogue. Include once per page; the guest panel's button opens it OVER the panel (the panel stays, the
+    refund is posted without leaving the page and the panel refreshes: see _inplace-js).
 --}}
 @canroute('admin.sheet.refunds.store')
 @php
@@ -325,8 +326,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('click', function (e) {
         var b = e.target.closest('[data-refund]'); if (!b) return;
         e.preventDefault();
-        var cfg = JSON.parse(b.dataset.refund), oc = b.closest('.offcanvas');
-        if (oc) { oc.addEventListener('hidden.bs.offcanvas', function () { openFor(cfg); }, { once: true }); bootstrap.Offcanvas.getOrCreateInstance(oc).hide(); } else openFor(cfg);
+        openFor(JSON.parse(b.dataset.refund));
     });
     var re = document.getElementById('rfReopen');
     if (re) { var r = JSON.parse(re.textContent); openFor(r.cfg, r.old); }

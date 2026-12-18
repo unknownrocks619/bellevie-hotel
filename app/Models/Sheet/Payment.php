@@ -25,6 +25,12 @@ class Payment extends Model
         return $this->belongsTo(Company::class);
     }
 
+    /** Who recorded it in the app (nobody for what the Google Sheet brought in: see from_sheet). */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'created_by');
+    }
+
     /** The collated invoice this payment was recorded against, if any. */
     public function invoice(): BelongsTo
     {

@@ -52,7 +52,7 @@ class InvoiceEmailController extends Controller
     public function send(Request $request, Invoice $invoice)
     {
         if ($blocker = $this->mailer->blocker($invoice)) {
-            return back()->with('error', $blocker);
+            return $this->answer($request, 'error', $blocker);
         }
         // Without "See emails & phone numbers" the address is never shown or chosen: it goes to the one on file.
         $stored = $this->mailer->recipient($invoice)['email'];
@@ -78,7 +78,7 @@ class InvoiceEmailController extends Controller
             $this->mailer->send($invoice, $request->user(), $account, $data['to'], $data['subject'], $data['body'], $request->has('cc') ? (string) ($data['cc'] ?? '') : null);
         } catch (\Throwable $e) {
             report($e);
-            return back()->with('error', 'The email could not be sent: ' . $e->getMessage());
+            return $this->answer($request, 'error', 'The email could not be sent: ' . $e->getMessage());
         }
 
         // No address was on file: the one typed here can be kept on the company for next time.
@@ -88,7 +88,17 @@ class InvoiceEmailController extends Controller
             $kept = " It is now saved as {$co->name}'s email address.";
         }
 
-        return back()->with('success', "Invoice {$invoice->number} emailed to " . Contact::email($data['to']) . '.' . $kept);
+        return $this->answer($request, 'success', "Invoice {$invoice->number} emailed to " . Contact::email($data['to']) . '.' . $kept);
+    }
+
+    /** The dialog may be open over the guest panel on the Daily Sheet, which posts it without leaving the page and wants JSON back. */
+    private function answer(Request $request, string $key, string $message)
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => $key === 'success', 'message' => $message], $key === 'success' ? 200 : 422);
+        }
+
+        return back()->with($key, $message);
     }
 
     /** The email exactly as it was sent (shown in an iframe). */

@@ -324,6 +324,8 @@
 @include('admin.sheet._stay-refund')
 @include('admin.sheet._stay-split')
 @include('admin.sheet._panel-invoices-js')
+@include('admin.sheet._panel-js')
+@include('admin.sheet._inplace-js')
 @if($canCreate)
 @if($checkinRoom && $isToday && !$checkinRoom->isBlocked())<button type="button" hidden id="sxAutoCheckin" data-new-stay data-room="{{ $checkinRoom->id }}" data-number="{{ $checkinRoom->number }}" data-rate="{{ $checkinRoom->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $checkinRoom) }}"></button>@endif
 
@@ -610,16 +612,40 @@ document.addEventListener('DOMContentLoaded', function () {
             update();
         }
     };
-    var panelEl = $('#csPanel'), body = $('#csPanelBody'), panel = new bootstrap.Offcanvas(panelEl);
+    var panelEl = $('#csPanel'), body = $('#csPanelBody'), panel = new bootstrap.Offcanvas(panelEl), curStay = null;
+    var LOADING = '<div class="cs-empty"><div class="ic"><i class="bi bi-hourglass-split"></i></div>Loading…</div>';
+    function stayUrl(id) { return urlTpl.replace(/\/0$/, '/' + id) + '?date=' + dateParam() + '&back=' + encodeURIComponent(location.pathname + location.search); }
+    function stayGet(id) { return fetch(stayUrl(id), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', cache: 'no-store' }); }
     function openStay(id, focus) {
-        body.innerHTML = '<div class="cs-empty"><div class="ic"><i class="bi bi-hourglass-split"></i></div>Loading…</div>';
+        curStay = String(id);
+        body.innerHTML = LOADING;
         panel.show();
-        var url = urlTpl.replace(/\/0$/, '/' + id) + '?date=' + dateParam() + '&back=' + encodeURIComponent(location.pathname + location.search);
-        fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (h) {
+        stayGet(id).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (h) {
+            if (curStay !== String(id)) return;
             body.innerHTML = h;
-            var f = focus && $('[data-focus="' + focus + '"]', body); if (f) { f.scrollIntoView({ block: 'center' }); var i = $('input:not([type=hidden]),select', f); if (i) i.focus(); }
+            var f = focus && $('[data-focus="' + focus + '"]', body);
+            if (f) { if (window.csxTab) window.csxTab(f); f.scrollIntoView({ block: 'center' }); var i = $('input:not([type=hidden]),select', f); if (i) i.focus(); }
         }).catch(function () { body.innerHTML = '<div class="cs-empty"><div class="ic"><i class="bi bi-wifi-off"></i></div><h3>Could not load this guest</h3><button class="cs-btn" onclick="location.reload()">Reload the page</button></div>'; });
     }
+    // Something was saved from the panel, or from a dialog opened over it: fetch the same guest again and swap it in. The panel stays
+    // open, and so does where you were (the scroll, the tab, the sections you had opened).
+    function refreshStay() {
+        if (curStay == null || !panelEl.classList.contains('show')) return Promise.resolve();
+        var id = curStay, keep = { top: body.scrollTop, open: $$('details', body).map(function (d) { return d.open; }), tab: window.csxTabNow ? window.csxTabNow() : null };
+        return stayGet(id).then(function (r) {
+            if (r.status === 404) { panel.hide(); return null; }   // the stay is gone (removed): nothing left to show
+            if (!r.ok) throw new Error(r.status);
+            return r.text();
+        }).then(function (h) {
+            if (h == null || curStay !== id) return;
+            body.innerHTML = h;
+            $$('details', body).forEach(function (d, i) { if (keep.open[i] != null) d.open = keep.open[i]; });
+            if (keep.tab && window.csxTab) window.csxTab(keep.tab);
+            body.scrollTop = keep.top;
+        }).catch(function () { if (window.appToast) appToast('It was saved, but the panel could not be refreshed. Close it and open it again.', 'error'); });
+    }
+    panelEl.addEventListener('hidden.bs.offcanvas', function () { curStay = null; });
+    window.csxPanel = { id: function () { return curStay; }, open: openStay, refresh: refreshStay, close: function () { panel.hide(); } };
     document.addEventListener('click', function (e) {
         var b = e.target.closest('[data-open-stay]'); if (b) { e.preventDefault(); openStay(b.dataset.openStay); return; }
         var cell = e.target.closest('[data-cell-room]');
@@ -915,20 +941,21 @@ document.addEventListener('DOMContentLoaded', function () {
                 } else o.replaceWith(imp(n));
             });
         }
-        function refresh() {
+        // force: our own save from the guest panel; the rows behind it are brought up to date now, with the panel still open and no toast
+        function refresh(force) {
             return fetch(location.href, { headers: AJAX, credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
                 if (!r.ok || (r.redirected && !/\/admin\/sheet/.test(r.url))) throw 0;
                 return r.text();
             }).then(function (h) {
                 var doc = new DOMParser().parseFromString(h, 'text/html'), nm = doc.querySelector('#sxMain');
-                if (!nm || userBusy()) return false;     // not now: the token stays as it was, so the next tick tries again
+                if (!nm || (force !== true && userBusy())) return false;     // not now: the token stays as it was, so the next tick tries again
                 var stats = { rows: 0, full: false };
                 patchMain(nm, stats);
                 var nt = doc.querySelector('#sxTitle'), ot = $('#sxTitle');
                 if (nt && ot && ot.innerHTML !== nt.innerHTML) ot.innerHTML = nt.innerHTML;
                 var np = doc.querySelector('#sxPage'); if (np) pageEl.dataset.syncToken = np.dataset.syncToken || '';
                 if (window.sxApplyFloors) window.sxApplyFloors();
-                if ((stats.rows || stats.full) && window.appToast) appToast(stats.rows ? 'Updated from the Google Sheet: ' + stats.rows + (stats.rows === 1 ? ' room' : ' rooms') : 'Updated from the Google Sheet', 'success');
+                if (force !== true && (stats.rows || stats.full) && window.appToast) appToast(stats.rows ? 'Updated from the Google Sheet: ' + stats.rows + (stats.rows === 1 ? ' room' : ' rooms') : 'Updated from the Google Sheet', 'success');
                 return true;
             });
         }

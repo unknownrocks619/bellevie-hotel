@@ -30,7 +30,7 @@ class StayController extends Controller
     public function show(Request $request, Stay $stay)
     {
         $day = $request->query('date') ? Carbon::parse($request->query('date'))->startOfDay() : today();
-        $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'people', 'charges', 'allocations.payment.allocations.stay.room', 'factures', 'invoices.company']);
+        $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'people', 'charges.creator', 'allocations.payment.allocations.stay.room', 'allocations.payment.creator', 'allocations.payment.refund', 'factures', 'invoices.company']);
         $canMove = $request->user()->canRoute('admin.sheet.stays.move') && in_array($stay->status, ['reserved', 'in_house'], true);
         $rooms = $canMove ? $this->merges->tree($stay, $request->user()->hasPermission('sheet', 'move_keep')) : ['tree' => [], 'merge' => []];
 

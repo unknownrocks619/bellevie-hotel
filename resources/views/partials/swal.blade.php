@@ -12,8 +12,9 @@
 </style>
 <script>
 (function () {
-    // Inside an open Bootstrap modal the pop-up has to live in the modal, or the modal takes the focus back.
-    var target = function () { return document.querySelector('.modal.show') || document.body; };
+    // Inside an open Bootstrap modal (or side panel) the pop-up has to live in it, or the modal / panel takes the focus back
+    // (a panel's focus trap would also send the cursor, and the panel's scroll, to the top the moment a confirmation opens).
+    var target = function () { return document.querySelector('.modal.show') || document.querySelector('.offcanvas.show') || document.body; };
 
     window.appPopup = function (options) {
         return Swal.fire(Object.assign({ target: target(), confirmButtonColor: '#C9A227', cancelButtonColor: '#6B7280', reverseButtons: true }, options));

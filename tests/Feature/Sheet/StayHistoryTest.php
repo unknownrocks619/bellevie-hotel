@@ -83,7 +83,7 @@ class StayHistoryTest extends TestCase
         $stay = $this->stay($this->r101);
         $who = $this->user('Amina Staff', 'staff', ['sheet.view', 'sheet.history']);
 
-        $this->panel($stay, $who)->assertSee('id="cpHistory"', false)->assertSee('Nothing has been recorded for this guest yet')->assertSee('<span class="cp-n">0</span>', false);
+        $this->panel($stay, $who)->assertSee('id="cpHistory"', false)->assertSee('Nothing has been recorded for this guest yet')->assertSee('data-history-count>0</span>', false);
         $this->assertCount(0, app(StayHistory::class)->for($stay));
     }
 
@@ -107,7 +107,7 @@ class StayHistoryTest extends TestCase
 
         $this->assertSame(6, ActivityLog::where('subject_type', Stay::class)->where('subject_id', $stay->id)->count(), 'every action, the removals too, is about the stay');
 
-        $html = $this->panel($stay, $rita)->assertSee('<span class="cp-n">6</span>', false)->getContent();
+        $html = $this->panel($stay, $rita)->assertSee('data-history-count>6</span>', false)->getContent();
         foreach (['Added a laundry charge of 20.00 dated 13/12: shirts', 'Recorded a payment of 100.00 (other)', 'Added facture 8458', 'rate: 80.00 → 95', 'Removed the laundry charge of 20.00 dated 13/12', 'Removed a payment of 100.00 (other) paid on 13/12', 'by Rita Admin'] as $needle) {
             $this->assertStringContainsString(e($needle), $html, $needle);
         }
@@ -128,7 +128,7 @@ class StayHistoryTest extends TestCase
         $this->assertSame(['app', 'sheet'], $items->pluck('source')->all(), 'the app entry (10:30) is newer than the sheet change (08:00)');
         $this->assertSame('Resto: 50.00 → 70.00', $items[1]['text']);
         $this->assertStringContainsString('from the Google Sheet, edited by Front desk', $items[1]['by']);
-        $this->panel($stay, $rita)->assertSee('<span class="cp-n">2</span>', false)->assertSee('Resto: 50.00 → 70.00')->assertSee('from the Google Sheet, edited by Front desk')->assertSee('Added a other charge');
+        $this->panel($stay, $rita)->assertSee('data-history-count>2</span>', false)->assertSee('Resto: 50.00 → 70.00')->assertSee('from the Google Sheet, edited by Front desk')->assertSee('Added a other charge');
     }
 
     public function test_a_merge_is_in_the_history_of_the_record_that_remains(): void

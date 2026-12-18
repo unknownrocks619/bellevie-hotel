@@ -36,17 +36,16 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('input', function (e) { var f = e.target.closest('form.cp-inv'); if (f) recalc(f); });
     document.addEventListener('change', function (e) { var f = e.target.closest('form.cp-inv'); if (f) recalc(f); });
 
-    // Email an invoice: the panel traps focus, so it is closed before the composer opens.
+    // Email an invoice: the composer opens over the panel, which stays (the email is sent without leaving the page, see _inplace-js).
     document.addEventListener('click', function (e) {
         var b = e.target.closest('[data-invoice-email]'); if (!b) return;
         e.preventDefault();
-        var open = function () { bmOpenComposer(b.dataset.invoiceEmail); };
-        if (b.closest('.offcanvas')) { panel.addEventListener('hidden.bs.offcanvas', open, { once: true }); bootstrap.Offcanvas.getOrCreateInstance(panel).hide(); } else { open(); }
+        bmOpenComposer(b.dataset.invoiceEmail);
     });
     @if(session('open_invoice_email') && auth()->user()->canRoute('admin.invoices.email-composer'))
-    // "Email it after generating": nothing is sent until Send. (The panel reopens from ?open=, so it is closed first.)
+    // "Email it after generating", from a page that was reloaded (not the panel): nothing is sent until Send.
     var openNow = function () { bmOpenComposer(@json(route('admin.invoices.email-composer', session('open_invoice_email')))); };
-    panel.addEventListener('shown.bs.offcanvas', function () { panel.addEventListener('hidden.bs.offcanvas', openNow, { once: true }); bootstrap.Offcanvas.getOrCreateInstance(panel).hide(); }, { once: true });
+    panel.addEventListener('shown.bs.offcanvas', openNow, { once: true });
     if (!new URLSearchParams(location.search).get('open')) openNow();
     @endif
 });

@@ -1,7 +1,8 @@
 {{--
     "Record payment" for one guest stay on the Daily Sheet: the same dialog as bookings and leads (admin/bookings/_payment-modal),
-    pointed at a stay by any button with data-pay='{"action","ref","balance","stay"}'. Include once per page. Opening it from the
-    guest panel closes the panel first (the panel traps focus). After a refused payment the page reloads with the dialog open again.
+    pointed at a stay by any button with data-pay='{"action","ref","balance","stay"}'. Include once per page. Opened from the guest
+    panel it opens OVER the panel, which stays; the payment is then posted without leaving the page (_inplace-js): a refusal is written in
+    the dialog, a save closes it and refreshes the panel. Opened from the page (Quick Pay) a refused payment reloads with the dialog open again.
 --}}
 @php
     $reStay = old('_stay') ? \App\Models\Sheet\Stay::with(['room', 'charges', 'allocations.payment', 'invoices'])->find(old('_stay')) : null;
@@ -31,9 +32,8 @@ document.addEventListener('DOMContentLoaded', function () {
         e.preventDefault();
         var d = JSON.parse(b.dataset.pay); d.cap = false; d.label = 'due now'; d.what = 'what is due';
         var ps = form.querySelector('[name=pay_status]'); if (ps) ps.value = b.dataset.payStatus || '';
-        var open = function () { form.dispatchEvent(new CustomEvent('pm:configure', { detail: d })); bootstrap.Modal.getOrCreateInstance(modalEl).show(); };
-        var oc = b.closest('.offcanvas');
-        if (oc) { oc.addEventListener('hidden.bs.offcanvas', open, { once: true }); bootstrap.Offcanvas.getOrCreateInstance(oc).hide(); } else { open(); }
+        // From the guest panel the dialog simply opens over it (the panel stays; a save refreshes it, see _inplace-js).
+        form.dispatchEvent(new CustomEvent('pm:configure', { detail: d })); bootstrap.Modal.getOrCreateInstance(modalEl).show();
     });
 });
 </script>

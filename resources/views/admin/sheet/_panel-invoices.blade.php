@@ -1,7 +1,7 @@
 {{--
     The guest panel's Invoices section: this stay's invoices and a form for what isn't billed yet.
     Vars (from the panel): $stay, $billing (StayController::billing), $back, $currency, $m, $cur, $me.
-    The panel is fetched into the page, so its script lives in _panel-invoices-js.
+    The panel is fetched into the page, so its script lives in _panel-invoices-js; its styles are in _panel-style.
 --}}
 @php
     $u = $billing['unbilled'];
@@ -16,45 +16,49 @@
     $open = in_array($stay->status, ['in_house', 'checked_out'], true);
     $hasCharges = count($u['charges']) > 0;
 @endphp
-<section class="cp-sec" data-focus="invoice">
-    <h3><i class="bi bi-receipt-cutoff"></i>Invoices<span class="cp-n">{{ $billing['invoices']->count() }}</span></h3>
+<section data-focus="invoice">
+    <div class="dx-h"><div class="t"><i class="bi bi-receipt-cutoff"></i>Invoices <span class="c">{{ $billing['invoices']->count() }}</span></div></div>
 
-    @forelse($billing['invoices'] as $inv)
+    @if($billing['invoices']->isNotEmpty())
+    <div class="dx-list">
+    @foreach($billing['invoices'] as $inv)
         @php
             $amount = (float) $inv->pivot->amount;
             $got = $billing['paid'][$inv->id] ?? 0.0;
             [$tone, $label] = $got >= $amount - 0.004 ? ['green', 'Paid'] : ($got > 0.004 ? ['amber', 'Part paid'] : ['red', 'Unpaid']);
         @endphp
-        <div class="cp-line">
-            <span class="cs-pill navy">{{ $inv->number }}</span>
-            <span class="cp-d">{{ $inv->issue_date->format('d/m') }}</span>
-            <span class="cp-t"><span class="cs-pill {{ $tone }}">{{ $label }}</span>@if($got > 0.004 && $got < $amount - 0.004) <span class="cs-small cs-muted">{{ $cur($got) }} paid</span>@endif @if($inv->type === 'collated') <span class="cs-small cs-muted">on {{ $inv->company->name ?? 'the company' }}'s invoice</span>@endif</span>
-            <b>{{ $cur($amount) }}</b>
+        <div class="dx-row">
+            <span class="dx-kind navy">{{ $inv->number }}</span>
+            <span class="d">{{ $inv->issue_date->format('d/m') }}</span>
+            <span class="t"><span class="dx-kind {{ $tone }}">{{ $label }}</span>@if($got > 0.004 && $got < $amount - 0.004) <span class="cs-small cs-muted">{{ $cur($got) }} paid</span>@endif @if($inv->type === 'collated') <span class="cs-small cs-muted">on {{ $inv->company->name ?? 'the company' }}'s invoice</span>@endif</span>
+            <span class="a num">{{ $cur($amount) }}</span>
             <span class="d-inline-flex gap-1 align-items-center">
-                @if($canOpen)<a href="{{ route('admin.invoices.show', $inv) }}" target="_blank" class="cp-x cp-ic" title="Open / print" aria-label="Open {{ $inv->number }}"><i class="bi bi-printer"></i></a>@endif
-                @if($canPdf)<a href="{{ route('admin.invoices.pdf', $inv) }}" class="cp-x cp-ic" title="Download PDF" aria-label="Download PDF of {{ $inv->number }}"><i class="bi bi-file-earmark-pdf"></i></a>@endif
-                @if($canMail && !$mailer->blocker($inv))<button type="button" class="cp-x cp-ic" data-invoice-email="{{ route('admin.invoices.email-composer', $inv) }}" title="Email invoice" aria-label="Email {{ $inv->number }}"><i class="bi bi-envelope"></i></button>@endif
+                @if($canOpen)<a href="{{ route('admin.invoices.show', $inv) }}" target="_blank" class="dx-ic" title="Open / print" aria-label="Open {{ $inv->number }}"><i class="bi bi-printer"></i></a>@endif
+                @if($canPdf)<a href="{{ route('admin.invoices.pdf', $inv) }}" class="dx-ic" title="Download PDF" aria-label="Download PDF of {{ $inv->number }}"><i class="bi bi-file-earmark-pdf"></i></a>@endif
+                @if($canMail && !$mailer->blocker($inv))<button type="button" class="dx-ic" data-invoice-email="{{ route('admin.invoices.email-composer', $inv) }}" title="Email invoice" aria-label="Email {{ $inv->number }}"><i class="bi bi-envelope"></i></button>@endif
                 @if($canDel && $inv->type === 'stay')
                     @if($got > 0.004)
-                        <button type="button" class="cp-x cp-ic" disabled title="Payments are recorded against it: delete those first" aria-label="Delete {{ $inv->number }}"><i class="bi bi-trash"></i></button>
+                        <button type="button" class="dx-ic" disabled style="opacity:.35;cursor:not-allowed;" title="Payments are recorded against it: delete those first" aria-label="Delete {{ $inv->number }}"><i class="bi bi-trash"></i></button>
                     @else
-                        <form method="POST" action="{{ route('admin.invoices.destroy', $inv) }}" data-confirm="Delete {{ $inv->number }}? What it billed can be invoiced again. The number is never reused.">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="cp-x" title="Delete invoice" aria-label="Delete {{ $inv->number }}"><i class="bi bi-trash"></i></button></form>
+                        <form method="POST" action="{{ route('admin.invoices.destroy', $inv) }}" data-confirm="Delete {{ $inv->number }}? What it billed can be invoiced again. The number is never reused.">@csrf @method('DELETE')<input type="hidden" name="_back" value="{{ $back }}"><button class="dx-ic del" title="Delete invoice" aria-label="Delete {{ $inv->number }}"><i class="bi bi-trash"></i></button></form>
                     @endif
                 @endif
             </span>
         </div>
-    @empty
-        <div class="cs-small cs-muted mb-2">Not invoiced yet.</div>
-    @endforelse
+    @endforeach
+    </div>
+    @else
+        <div class="dx-empty">Not invoiced yet.</div>
+    @endif
 
     @foreach($billing['warnings'] as $w)
         <div class="cs-small cp-warn"><i class="bi bi-exclamation-triangle me-1"></i>{{ $w }}</div>
     @endforeach
 
     @if(!$open)
-        <div class="cs-small cs-muted mb-2">Invoices can be made once the guest has checked in.</div>
+        <div class="cs-small cs-muted mt-2">Invoices can be made once the guest has checked in.</div>
     @elseif($u['total'] <= 0.004)
-        @if($billing['invoices']->isNotEmpty())<div class="cs-small cs-muted mb-2 mt-2"><i class="bi bi-check2-circle me-1"></i>Everything is invoiced.</div>@endif
+        @if($billing['invoices']->isNotEmpty())<div class="cs-small cs-muted mt-2"><i class="bi bi-check2-circle me-1"></i>Everything is invoiced.</div>@endif
     @else
         <div class="cp-left"><span>Not invoiced yet</span><b>{{ $cur($u['total']) }}</b><small>at sheet prices</small></div>
         <div class="d-flex gap-2 flex-wrap mb-2">
@@ -117,16 +121,3 @@
         @endif
     @endif
 </section>
-<style>
-    .cp-ic { display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
-    .cp-ic:hover { background:#F3F4F6; color:#0D1B2A; } .cp-ic:disabled { opacity:.35; }
-    .cp-warn { color:#92400E; background:#FFFBF1; border:1px solid #F5D79E; border-radius:9px; padding:8px 11px; margin:8px 0; }
-    .cp-left { display:flex; align-items:baseline; gap:10px; margin:12px 0 10px; } .cp-left span { font-weight:600; color:var(--ink2); } .cp-left b { font-size:1.15rem; font-variant-numeric:tabular-nums; } .cp-left small { color:var(--ink3); }
-    .cp-new > summary { list-style:none; display:inline-flex; width:max-content; } .cp-new > summary::-webkit-details-marker { display:none; }
-    .cp-item { background:#fff; border:1px solid var(--line); border-radius:10px; padding:4px 12px; gap:0 !important; }
-    .cp-tick { display:flex; align-items:flex-start; gap:10px; padding:7px 0; margin:0; font-size:.9rem; cursor:pointer; }
-    .cp-tick input { flex:none; margin-top:3px; } .cp-tick span { flex:1; min-width:0; } .cp-tick b { font-variant-numeric:tabular-nums; }
-    .cp-upto { display:flex; align-items:center; gap:8px; padding:0 0 8px 28px; } .cp-upto .cs-l { white-space:nowrap; } .cp-upto input { max-width:170px; height:34px !important; }
-    .cp-consent { color:#92400E; background:#FFFBF1; border:1px solid #F5D79E; border-radius:9px; padding:9px 11px; }
-    .cp-sum div { display:flex; justify-content:space-between; font-variant-numeric:tabular-nums; } .cp-sum .grand { border-top:1px solid var(--line2); padding-top:6px; font-size:1.05rem; }
-</style>

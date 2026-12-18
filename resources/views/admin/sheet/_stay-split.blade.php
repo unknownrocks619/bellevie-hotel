@@ -3,9 +3,11 @@
     the guest panel (data-split='{"config","ref","stay"}'). One payment, one voucher: the dialog lists the rooms that hold a part of it now; the
     room it was opened from keeps whatever the others do not take, other rooms are added from a list and given an amount, and a room that was
     already paid back from this payment cannot go below that. The total always stays the payment's amount. Posts to admin.sheet.payments.split,
-    which says the same in words when it refuses. Include once per page; the panel's button closes the panel first.
+    which says the same in words when it refuses. Include once per page; the panel's button opens it OVER the panel, which stays (the split is
+    posted without leaving the page and the panel refreshes: see _inplace-js).
 --}}
 @canroute('admin.sheet.payments.split')
+@include('admin.sheet._select2-assets')
 <div class="modal fade" id="splitModal" tabindex="-1" aria-labelledby="splitTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" method="POST" action="#" id="splitForm" novalidate>
@@ -24,7 +26,8 @@
                 <div class="sp-h">Who holds it</div>
                 <div id="spRows" class="sp-rows" aria-live="polite"></div>
                 <div class="sp-add">
-                    <select id="spAdd" class="form-select form-select-sm" aria-label="Give a part of this payment to another room" disabled><option value="">Give a part to another room…</option></select>
+                    {{-- a Select2 search box (room number or guest name), rooms grouped by building and floor: admin.sheet.payments.stays?select2=1 --}}
+                    <select id="spAdd" class="form-select form-select-sm" aria-label="Give a part of this payment to another room" disabled><option value=""></option></select>
                 </div>
                 <div class="sp-sum" id="spSum" aria-live="polite"></div>
                 <div class="sp-note">It stays <b>one payment</b>: the same voucher and proof, counted once in Transactions and the day close. Each room's Paid shows only its part.</div>
@@ -101,8 +104,6 @@ document.addEventListener('DOMContentLoaded', function () {
         var taken = r2(total - k);
         sumEl.textContent = bad || (others.length && taken > 0 ? 'Room ' + (mine ? mine.room : '') + ' keeps ' + money(k) + '; ' + others.length + (others.length > 1 ? ' other rooms take ' : ' other room takes ') + money(taken) + '.' : 'Nothing is shared yet: add a room below.');
         submit.disabled = !!bad || !cfg;
-        // rooms already listed are not offered again
-        Array.prototype.forEach.call(addSel.options, function (o) { o.hidden = o.disabled = !!o.value && (String(o.value) === String(me) || others.some(function (x) { return String(x.id) === String(o.value); })); });
     }
 
     rowsEl.addEventListener('input', function (e) {
@@ -113,19 +114,43 @@ document.addEventListener('DOMContentLoaded', function () {
         var b = e.target.closest('.sp-del'); if (!b || b.disabled) return;
         others.splice(+b.closest('.sp-row').dataset.i, 1); draw();
     });
-    addSel.addEventListener('change', function () {
-        var o = addSel.options[addSel.selectedIndex]; if (!o || !o.value) return;
-        others.push({ id: o.value, room: o.dataset.room, guest: o.dataset.guest, floor: 0, amount: '' });
-        addSel.value = ''; draw();
-        var ins = rowsEl.querySelectorAll('.sp-in'); if (ins.length) ins[ins.length - 1].focus();
-    });
+    // The room picker: a Select2 search (room number or guest name) over admin.sheet.payments.stays, rooms grouped by building and floor.
+    // The rooms already listed (and the one the dialog was opened from) are sent as "exclude" so they are not offered again.
+    var $j = window.jQuery, picker = null;
+    function optionHtml(d) {
+        if (!d.id) return d.text;   // a group heading or the placeholder
+        return $j('<span class="sx-opt"><b>Room ' + esc(d.room) + '</b><span class="g">' + esc(d.guest) + (d.company ? ' · ' + esc(d.company) : '') + '</span>' + (d.owes ? '<span class="o">owes ' + esc(d.owes) + '</span>' : '') + '</span>');
+    }
+    if ($j && $j.fn.select2) {
+        picker = $j(addSel).select2({
+            width: '100%', dropdownParent: $j(modalEl), placeholder: 'Give a part to another room…', allowClear: false,
+            selectionCssClass: 'sx-s2 sx-s2-sm', dropdownCssClass: 'sx-s2-drop', minimumInputLength: 0,
+            language: { searching: function () { return 'Searching…'; }, noResults: function () { return 'No room with that number or guest'; }, loadingMore: function () { return 'Loading more…'; }, inputTooShort: function () { return ''; } },
+            templateResult: optionHtml,
+            templateSelection: function (d) { return d.id ? 'Room ' + d.room + ' · ' + d.guest : d.text; },
+            ajax: {
+                url: function () { return cfg ? cfg.stays : ''; }, dataType: 'json', delay: 250, cache: false,
+                data: function (p) { return { select2: 1, q: p.term || '', page: p.page || 1, exclude: [me].concat(others.map(function (o) { return o.id; })).filter(Boolean) }; },
+                processResults: function (d) { return { results: d.results, pagination: { more: d.pagination && d.pagination.more } }; }
+            }
+        });
+        picker.on('select2:open', function () { setTimeout(function () { var f = document.querySelector('.select2-container--open .select2-search__field'); if (f) f.focus(); }, 0); });
+        picker.on('select2:select', function (e) {
+            var d = e.params.data; if (!d || !d.id) return;
+            others.push({ id: d.id, room: d.room, guest: d.guest, floor: 0, amount: '' });
+            picker.val(null).trigger('change');   // back to the placeholder, ready for the next room
+            draw();
+            var ins = rowsEl.querySelectorAll('.sp-in'); if (ins.length) ins[ins.length - 1].focus();
+        });
+    }
+    function pickerOn(on) { if (picker) picker.prop('disabled', !on); else addSel.disabled = !on; }
     form.addEventListener('submit', function () { submit.disabled = true; submit.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…'; });
 
     function openFor(c) {
         var n = ++seq;
         cfg = null; me = c.stay; others = []; total = 0;
         $('spRef').textContent = c.ref; $('spPay').innerHTML = '<span class="text-muted">Loading the payment…</span>';
-        rowsEl.innerHTML = ''; sumEl.textContent = ''; sumEl.className = 'sp-sum'; addSel.disabled = true; addSel.length = 1;
+        rowsEl.innerHTML = ''; sumEl.textContent = ''; sumEl.className = 'sp-sum'; pickerOn(false); if (picker) picker.val(null).trigger('change');
         submit.disabled = true; submit.innerHTML = '<i class="bi bi-diagram-2 me-1"></i>Save split';
         form.querySelector('[name=_stay]').value = c.stay;
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
@@ -136,22 +161,14 @@ document.addEventListener('DOMContentLoaded', function () {
             $('spPay').innerHTML = '<b>' + money(total) + '</b><span>' + esc(j.payment.method_label) + (j.payment.reference ? ' · ' + esc(j.payment.reference) : '') + (j.payment.paid_on ? ' · ' + esc(day(j.payment.paid_on)) : '') + '</span>';
             others = j.shares.filter(function (s) { return String(s.stay_id) !== String(me); }).map(function (s) { return { id: s.stay_id, room: s.room, guest: s.guest, floor: s.floor, amount: s.amount.toFixed(2) }; });
             draw();
-            return get(j.stays);
-        }).then(function (j) {
-            if (!j || n !== seq) return;
-            (j.stays || []).forEach(function (s) {
-                var o = new Option('Room ' + s.room + ' · ' + s.guest + (s.due > 0 ? ' · owes ' + money(s.due) : ''), s.id);
-                o.dataset.room = s.room; o.dataset.guest = s.guest; addSel.add(o);
-            });
-            addSel.disabled = false; sync();
+            pickerOn(true);   // the rooms are searched for as you type (cfg.stays)
         }).catch(function () { if (n === seq) { $('spPay').innerHTML = '<span class="text-danger">This payment could not be loaded. Close this and try again.</span>'; } });
     }
 
     document.addEventListener('click', function (e) {
         var b = e.target.closest('[data-split]'); if (!b) return;
         e.preventDefault();
-        var c = JSON.parse(b.dataset.split), oc = b.closest('.offcanvas');
-        if (oc) { oc.addEventListener('hidden.bs.offcanvas', function () { openFor(c); }, { once: true }); bootstrap.Offcanvas.getOrCreateInstance(oc).hide(); } else openFor(c);
+        openFor(JSON.parse(b.dataset.split));
     });
 });
 </script>

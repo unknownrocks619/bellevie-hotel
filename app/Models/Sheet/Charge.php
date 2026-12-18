@@ -20,4 +20,10 @@ class Charge extends Model
     {
         return $this->belongsTo(Stay::class, 'stay_id');
     }
+
+    /** Who added it in the app (nobody for what the Google Sheet brought in: see from_sheet). */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'created_by');
+    }
 }

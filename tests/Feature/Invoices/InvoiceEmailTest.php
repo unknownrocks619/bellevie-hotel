@@ -97,6 +97,24 @@ class InvoiceEmailTest extends TestCase
         $this->invoiceFor($admin, $b2)->assertSessionMissing('open_invoice_email');
     }
 
+    public function test_sending_from_a_dialog_over_the_guest_panel_is_answered_with_json(): void
+    {
+        $admin = $this->user('super_admin');
+        $b = $this->booking();
+        $this->invoiceFor($admin, $b);
+        $invoice = $b->fresh()->invoice;
+
+        $before = $this->sent()->count();
+        $this->actingAs($admin)->postJson(route('admin.invoices.email-send', $invoice), ['to' => 'ana@example.test', 'subject' => 'Your invoice', 'body' => 'Here it is.'])
+            ->assertOk()->assertJsonPath('ok', true)->assertJsonPath('message', fn ($m) => is_string($m) && $m !== '');
+        $this->assertSame($before + 1, $this->sent()->count());
+
+        // a refusal is a 422 with the reasons (what the dialog shows under the field), not a redirect
+        $this->actingAs($admin)->postJson(route('admin.invoices.email-send', $invoice), ['to' => 'not-an-address', 'subject' => 'Your invoice', 'body' => 'Here it is.'])
+            ->assertStatus(422)->assertJsonStructure(['errors']);
+        $this->assertSame($before + 1, $this->sent()->count());
+    }
+
     public function test_composer_has_the_standard_text_and_sends_the_pdf_to_the_guest(): void
     {
         $admin = $this->user('super_admin');

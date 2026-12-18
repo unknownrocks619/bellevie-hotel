@@ -192,6 +192,55 @@ class SplitPaymentTest extends TestCase
         $this->assertEqualsCanonicalizing([$a->id, $b->id], array_column($rooms, 'id'));
     }
 
+    public function test_the_split_dialogs_room_search_finds_by_room_or_guest_in_building_and_floor_groups(): void
+    {
+        $other = Building::create(['name' => 'AA' . uniqid()]);
+        $ground = $this->building->floors()->create(['number' => 0]);
+        $first = $this->building->floors()->create(['number' => 1]);
+        $mk = fn ($floor, $b, $num, $guest) => Stay::create(['room_id' => $floor->rooms()->create(['building_id' => $b->id, 'number' => $num])->id, 'guest_name' => $guest, 'arrival_date' => '2026-11-14', 'rate' => 95, 'status' => 'in_house']);
+        $s10 = $mk($first, $this->building, '10', 'Kisoka David');
+        $s2 = $mk($first, $this->building, '2', 'Amuri Moro');
+        $s101 = $mk($ground, $this->building, '101', 'Ntaboba Eric');
+        $sA = $mk($other->floors()->create(['number' => 3]), $other, '301', 'Kisoka Junior');
+        $u = $this->user();
+        $url = route('admin.sheet.payments.stays', ['select2' => 1]);
+
+        // everything, in building (A…), floor and natural room order: "AA… · Floor 3" first, then the ground floor, then floor 1 (2 before 10)
+        $all = $this->act($u)->getJson($url)->assertOk();
+        $labels = array_column($all->json('results'), 'text');
+        $this->assertSame([$other->name . ' · Floor 3', $this->building->name . ' · Ground floor', $this->building->name . ' · Floor 1'], $labels);
+        $this->assertSame([$s2->id, $s10->id], array_column($all->json('results.2.children'), 'id'));
+        $this->assertFalse($all->json('pagination.more'));
+        $row = $all->json('results.2.children.0');
+        $this->assertSame('2', $row['room']);
+        $this->assertSame('Amuri Moro', $row['guest']);
+        $this->assertStringStartsWith('Room 2 · Amuri Moro · owes ', $row['text']);
+
+        // by guest name (any case) and by room number
+        $byName = $this->act($u)->getJson($url . '&q=kisoka')->json('results');
+        $this->assertEqualsCanonicalizing([$s10->id, $sA->id], collect($byName)->pluck('children')->flatten(1)->pluck('id')->all());
+        $this->assertSame([$s101->id, $s10->id], collect($this->act($u)->getJson($url . '&q=10')->json('results'))->pluck('children')->flatten(1)->pluck('id')->all());
+        $this->assertSame([], $this->act($u)->getJson($url . '&q=nobody-by-that-name')->json('results'));
+
+        // rooms already listed are left out; the list pages
+        $left = collect($this->act($u)->getJson($url . '&exclude[]=' . $s2->id . '&exclude[]=' . $s10->id)->json('results'))->pluck('children')->flatten(1)->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$s101->id, $sA->id], $left);
+        for ($i = 0; $i < 41; $i++) {
+            $mk($first, $this->building, '9' . $i . 'x', 'Many ' . $i);
+        }
+        $page1 = $this->act($u)->getJson($url)->assertOk();
+        $this->assertTrue($page1->json('pagination.more'));
+        $page2 = collect($this->act($u)->getJson($url . '&page=2')->json('results'))->pluck('children')->flatten(1);
+        $this->assertSame(5, $page2->count());   // 45 rooms: 40 on the first page
+    }
+
+    public function test_the_room_search_needs_the_same_permission_as_the_split(): void
+    {
+        $payer = $this->user('staff', ['sheet.view', 'sheet.payments']);
+        $this->act($payer)->getJson(route('admin.sheet.payments.stays', ['select2' => 1, 'q' => 'a']))->assertForbidden();
+        $this->act($this->splitter())->getJson(route('admin.sheet.payments.stays', ['select2' => 1]))->assertOk();
+    }
+
     public function test_a_room_can_not_end_below_what_was_already_paid_back_from_its_part(): void
     {
         $a = $this->stay('101');
