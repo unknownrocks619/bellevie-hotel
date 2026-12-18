@@ -935,7 +935,9 @@ class ClientSheetTest extends TestCase
         $byName = collect($room['items'])->keyBy('name');
         $this->assertSame('off', $byName['CHECKIN']['state']);
         $this->assertSame('ok', $byName['LEAVING']['state']);
-        $this->assertSame('ok', $byName['CONTINUE']['state'] === 'current' ? 'ok' : $byName['CONTINUE']['state']);
+        // CONTINUE is only a label and never moves the planned departure (10/12), so it cannot keep a guest who is already overdue: the menu says why
+        $this->assertSame('off', $byName['CONTINUE']['state']);
+        $this->assertStringContainsString('10/12', $byName['CONTINUE']['why']);
         $this->assertStringNotContainsString('>CHECKOUT<', $html); // renamed everywhere
         $this->assertStringContainsString('--rs:#DC2626;', $html);   // OVERDUE's red tints that row
     }

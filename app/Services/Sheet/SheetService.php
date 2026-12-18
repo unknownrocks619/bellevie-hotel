@@ -35,7 +35,7 @@ class SheetService
                 $rows = [];
                 foreach ($byRoom->get($room->id, collect())->sortBy('arrival_date') as $stay) {
                     $fig = $stay->figures($day);
-                    $rows[] = ['stay' => $stay, 'fig' => $fig, 'state' => $stay->state($day)];
+                    $rows[] = ['stay' => $stay, 'fig' => $fig, 'state' => $stay->state($day), 'auto' => $stay->autoContinued($day)];
                     if (in_array($stay->status, ['in_house', 'checked_out'], true) && ($stay->status === 'in_house' || $stay->checked_out_on?->gte($day))) {
                         $occupied++;
                         $pax += $stay->pax;
@@ -59,6 +59,7 @@ class SheetService
         'inhouse'  => 'Continue',
         'credit'   => 'In credit',
         'empty'    => 'Empty',
+        'auto'     => 'Auto continued',   // today's guests the sheet moved to CONTINUE on its own after check-out time + grace (Stay::autoContinued)
     ];
 
     /** The query keys that make up a filter (a saved view stores exactly these). */
@@ -68,11 +69,12 @@ class SheetService
     public function rowMatches(array $row, string $quick): bool
     {
         $stay = $row['stay'];
-        if ($row['state'] === 'checkout') { // a guest who has left is only listed under Check-out, never as a live row
-            return $quick === 'leaving';
+        if ($row['state'] === 'checkout') { // a guest who has left is only listed under Check-out, never as a live row (and under Auto continued if they were moved to CONTINUE before they left)
+            return $quick === 'leaving' || ($quick === 'auto' && !empty($row['auto']));
         }
 
         return match ($quick) {
+            'auto'     => !empty($row['auto']),
             // needs a person to do something: not arrived, should have left, leaves today, or expected today and not checked in yet
             'action'   => in_array($row['state'], ['noshow', 'overdue', 'departing', 'expected'], true),
             'owing'    => $row['fig']['due'] > 0.004,
@@ -189,6 +191,7 @@ class SheetService
                 foreach ($r['rows'] as $row) {
                     if ($row['state'] === 'checkout') {
                         $c['leaving']++;
+                        !empty($row['auto']) && $c['auto']++;   // moved to CONTINUE earlier today, then left
                     }
                 }
                 if (!$live) { // empty, or only a guest who has already left
@@ -216,7 +219,9 @@ class SheetService
         $stay = $row['stay'];
         if ($stay->status_id && in_array($stay->status, ['reserved', 'in_house'], true)) {
             $custom = Status::byId((int) $stay->status_id);
-            if ($custom && $custom->is_active && $custom->kind === 'room') {
+            // CONTINUE put by hand only covers the day the guest was due out: once the date has passed they are OVERDUE again, whatever label is left
+            $staleContinue = $custom && $custom->key === 'continue' && ($row['state'] ?? null) === 'overdue';
+            if ($custom && $custom->is_active && $custom->kind === 'room' && !$staleContinue) {
                 return $custom;
             }
         }
@@ -316,6 +321,7 @@ class SheetService
             } elseif ($st->key === 'continue') {
                 $hint = $s->status === 'checked_out' ? 'Undo the check-out: the guest is still here' : 'The guest is staying on';
                 if ($s->status === 'reserved') { $state = 'off'; $why = 'Not arrived yet'; }
+                if ($s->status === 'in_house' && $row['state'] === 'overdue') { $state = 'off'; $why = 'Planned departure ' . $s->planned_departure->format('d/m') . ' has passed: change the date on the guest'; }   // CONTINUE is a label, it cannot keep an overdue guest
             } elseif (in_array($st->key, ['checkout', 'latecheckout'], true)) {
                 $hint = $st->key === 'latecheckout' ? 'The guest leaves after the check-out time; the room is freed like any check-out' : 'The guest leaves and the stay is closed';
                 if ($s->status === 'reserved') { $state = 'off'; $why = 'Not arrived yet'; }
@@ -343,6 +349,14 @@ class SheetService
             'overdue'   => ['red', 'Should have left ' . $s->planned_departure->format('d M') . ' · ' . (int) abs($s->planned_departure->diffInDays($day)) . ' d ago'],
             'noshow'    => ['red', 'Expected ' . $s->arrival_date->format('d M') . ', not arrived'],
             'departing' => ['amber', 'Leaves today'],
+            // due out today and still here after the check-out time + grace: the sheet moved them to CONTINUE itself (or staff did, by hand)
+            'continue'  => match ($s->stayingOn($day)) {
+                'late'  => ['amber', 'Was due out ' . StayService::checkOutTime() . ' · still in house'],
+                'label' => ['blue', 'Due out today · marked CONTINUE'],
+                default => null,
+            },
+            // moved to CONTINUE earlier today, then checked out
+            'checkout'  => ($row['auto'] ?? false) ? ['amber', 'Auto continued ' . StayService::leaveByAt($s->planned_departure)->format('H:i') . ', left ' . DayCloser::clock($s->checked_out_at)->format('H:i')] : null,
             'checkin'   => ['blue', 'Arriving today'],
             'expected'  => ['blue', 'Arrives ' . $s->arrival_date->format('d M')],
             default     => null,

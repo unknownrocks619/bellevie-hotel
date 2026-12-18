@@ -32,7 +32,9 @@ class HousekeepingHandoverTest extends TestCase
         Cache::flush();
         Setting::set('sheet_inclusive_days', '1');
         Setting::set('sheet_eod_timezone', 'Africa/Kinshasa');
-        Carbon::setTestNow('2026-12-16 17:30:00');   // a Wednesday, 18:30 at the hotel
+        // A Wednesday, 09:00 at the hotel: before the check-out time + grace, so a guest due out today is still "leaving" (CHECK OUT). After that
+        // the sheet shows them as CONTINUE by itself (DueTodayStillInHouseTest); these tests are about the list rules, not the conversion.
+        Carbon::setTestNow('2026-12-16 08:00:00');
         $this->b1 = Building::create(['name' => 'Building One', 'sort_order' => 1]);
         $this->b2 = Building::create(['name' => 'Building Two', 'sort_order' => 2]);
     }

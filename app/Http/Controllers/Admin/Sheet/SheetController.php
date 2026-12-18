@@ -12,6 +12,7 @@ use App\Models\Sheet\Tag;
 use App\Models\UserPreference;
 use App\Services\Sheet\SheetService;
 use App\Services\Sheet\StayMerge;
+use App\Services\Sheet\StayService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -66,7 +67,7 @@ class SheetController extends Controller
         $blocks = $selected->flatMap(fn ($b) => collect($sheet->board($b, $day, $stays))->map(fn ($blk) => $blk + ['building' => $b]))->all();
         $base = $sheet->filter($blocks, array_diff_key($filters, ['f' => 1]));
         // guests who have left are listed only under Check-out (or when someone searches for them); their rooms show as empty
-        $showLeft = $filters['f'] === 'leaving' || $filters['q'] !== '';
+        $showLeft = in_array($filters['f'], ['leaving', 'auto'], true) || $filters['q'] !== '';   // Auto continued also lists the guests moved to CONTINUE who then left
         $visible = $filters['f'] ? $sheet->filter($showLeft ? $base : $sheet->hideLeft($base), ['f' => $filters['f']]) : ($showLeft ? $base : $sheet->hideLeft($base));
         $blocks = $sheet->hideLeft($blocks);
         $matchIds = collect($visible)->flatMap(fn ($b) => collect($b['rooms'])->pluck('room.id'))->flip();
@@ -332,7 +333,17 @@ class SheetController extends Controller
         $info = self::syncInfo();
         [$tip, $bad] = self::syncTip($info, $request->user()->canRoute('admin.sheet.sync'));
 
-        return response()->json(['token' => self::pulseToken(), 'tip' => $tip, 'bad' => $bad, 'on' => $info['on']])->header('Cache-Control', 'no-store');
+        return response()->json(['token' => self::pulseToken(), 'clock' => self::clockToken(), 'tip' => $tip, 'bad' => $bad, 'on' => $info['on']])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Moves when the hotel clock passes the check-out time + grace of today (and when the day changes): from then on the guests due out today who
+     * are still in the house show CONTINUE. The open sheet compares it with the one it was drawn with and fetches itself, with no Google Sheet
+     * involved (the sync token above only moves on a sync). Also moves if the check-out time or the grace is changed across the cut-off.
+     */
+    public static function clockToken(): string
+    {
+        return today()->toDateString() . '|' . (StayService::pastLeaveBy(today()) ? 'late' : 'early');
     }
 
     public static function pulseToken(): string

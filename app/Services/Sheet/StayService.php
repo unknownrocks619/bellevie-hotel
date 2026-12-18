@@ -159,6 +159,32 @@ class StayService
     }
 
     /**
+     * Minutes after the check-out time a guest is still given to leave. It is the Door cards grace (`doorcards_grace_minutes`, Door cards →
+     * Set up, 90 unless changed): one "how long past check-out time is still on time" for the hotel.
+     */
+    public static function graceMinutes(): int
+    {
+        return DoorCards::graceMinutes();
+    }
+
+    /**
+     * The moment, on the hotel's clock, after which a guest due out on `$day` and still in the house is no longer "leaving": the check-out time
+     * of that day plus the grace (12:00 + 30 minutes = 12:30).
+     */
+    public static function leaveByAt(Carbon $day): Carbon
+    {
+        return Carbon::parse($day->toDateString() . ' ' . self::checkOutTime() . ':00', DayCloser::timezone())->addMinutes(self::graceMinutes());
+    }
+
+    /**
+     * Has that moment passed (hotel clock)? Minute by minute like isLate(): exactly at 12:30 the guest is still on time, 12:31 is past it.
+     */
+    public static function pastLeaveBy(Carbon $day, ?Carbon $now = null): bool
+    {
+        return DayCloser::clock($now)->format('Y-m-d H:i') > self::leaveByAt($day)->format('Y-m-d H:i');
+    }
+
+    /**
      * Is a check-out recorded at this moment, for this check-out date, after the hotel's check-out time? The time of day is only known
      * for a check-out recorded on the day itself (on the hotel's clock), so a back-dated check-out is never late.
      */

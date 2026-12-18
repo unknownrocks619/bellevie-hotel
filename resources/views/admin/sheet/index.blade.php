@@ -37,7 +37,7 @@
     $canSave = collect($filters)->filter()->isNotEmpty();
     $rowsShown = collect($blocks)->flatMap(fn ($b) => collect($b['rooms'])->flatMap(fn ($r) => $r['rows']));
     $tot = ['total' => $rowsShown->sum(fn ($r) => $r['fig']['total']), 'paid' => $rowsShown->sum(fn ($r) => $r['fig']['paid']), 'due' => $rowsShown->sum(fn ($r) => max(0, $r['fig']['due']))];
-    $quickIcons = ['action' => 'bi-lightning-charge', 'owing' => 'bi-hourglass-split', 'leaving' => 'bi-box-arrow-right', 'arriving' => 'bi-box-arrow-in-right', 'inhouse' => 'bi-person-check', 'credit' => 'bi-arrow-return-left', 'empty' => 'bi-door-open'];
+    $quickIcons = ['action' => 'bi-lightning-charge', 'owing' => 'bi-hourglass-split', 'leaving' => 'bi-box-arrow-right', 'arriving' => 'bi-box-arrow-in-right', 'inhouse' => 'bi-person-check', 'credit' => 'bi-arrow-return-left', 'empty' => 'bi-door-open', 'auto' => 'bi-arrow-repeat'];
     $sortLabels = ['room' => 'Room', 'guest' => 'Guest', 'company' => 'Company', 'stay' => 'Stay', 'rent' => 'Rent', 'total' => 'Total', 'extras' => 'Extras', 'paid' => 'Paid', 'due' => 'Due', 'status' => 'Status', 'rooms' => 'Rooms status'];
     $sortLink = function (string $key, string $class = '') use ($filters, $u, $sortLabels) {
         $on = $filters['sort'] === $key;
@@ -53,7 +53,7 @@
     $tone = ['overdue' => 'bad', 'noshow' => 'bad', 'departing' => 'warn', 'checkin' => 'soon', 'expected' => 'soon'];
 @endphp
 
-<div class="cs sx {{ $ui['density'] === 'compact' ? 'sx-compact' : '' }} " id="sxPage" data-date="{{ $day->toDateString() }}" data-sync-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken() }}">
+<div class="cs sx {{ $ui['density'] === 'compact' ? 'sx-compact' : '' }} " id="sxPage" data-date="{{ $day->toDateString() }}" data-sync-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken() }}" data-clock-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::clockToken() }}">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
         <div id="sxTitle">
             <h1 class="cs-title"><i class="bi bi-grid-3x3-gap" style="color:var(--gold)"></i>Daily Sheet
@@ -171,6 +171,7 @@
     <div class="sx-chips" role="tablist" aria-label="Quick filters">
         <a href="{{ $u(['f' => '']) }}" class="sx-chip {{ $filters['f'] === '' ? 'on' : '' }}">All<span class="n">{{ $counts['all'] }}</span></a>
         @foreach(\App\Services\Sheet\SheetService::QUICK as $k => $label)
+            @continue($k === 'auto' && !$isToday && $filters['f'] !== 'auto')   {{-- Auto continued is read from today's clock: it has nothing to say about another day --}}
             <a href="{{ $u(['f' => $filters['f'] === $k ? '' : $k]) }}" class="sx-chip {{ $k }} {{ $filters['f'] === $k ? 'on' : '' }} {{ $counts[$k] === 0 ? 'zero' : '' }}"><i class="bi {{ $quickIcons[$k] }}"></i>{{ $label }}<span class="n">{{ $counts[$k] }}</span></a>
         @endforeach
     </div>
@@ -255,7 +256,7 @@
                                 <td>
                                     @if($canStatus && $isToday)<button type="button" data-rooms-status class="rs rs-btn" style="{{ $rst->style() }}" data-st-menu="{{ json_encode($roomMenu) }}">{{ $rst->name }}</button>
                                     @else<span class="rs" style="{{ $rst->style() }}">{{ $rst->name }}</span>@endif
-                                    @if($issue && in_array($row['state'], ['overdue', 'noshow'], true))<div class="rs-note">{{ $issue[1] }}</div>@endif
+                                    @if($issue && in_array($row['state'], ['overdue', 'noshow', 'continue', 'checkout'], true))<div class="rs-note {{ $issue[0] }}">{{ $issue[1] }}</div>@endif
                                 </td>
                                 <td class="r act">
                                     @if($canPay && ($f['due'] > 0.004 || $asks->isNotEmpty()))<button type="button" class="cs-btn sm icon" data-pay="{{ json_encode($payCfg) }}" title="Record a payment" aria-label="Record a payment for {{ $s->guest_name }}"><i class="bi bi-cash-coin"></i></button>@endif
@@ -474,6 +475,7 @@
     .sx-st-menu.busy { opacity:.6; pointer-events:none; }
     .rs { display:inline-block; min-width:78px; text-align:center; padding:3px 9px; border-radius:5px; font-size:.7rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; background:color-mix(in srgb, var(--rs, #64748B) 15%, #fff); color:color-mix(in srgb, var(--rs, #64748B) 72%, #000); }
     .rs-note { font-size:.7rem; color:#B91C1C; margin-top:2px; font-weight:600; }
+    .rs-note.amber { color:#92400E; } .rs-note.blue { color:#1D4ED8; }
     .cs-t td.r, .cs-t th.r { border-left:1px solid #F1F3F5; } .cs-t th.r { border-left-color:#EDEFF2; }
     .cs-t .z { color:#CBD2D9; font-weight:400; }
     .sx-gap td { height:14px; padding:0 !important; border:0 !important; background:#F1F2F4; }
@@ -729,7 +731,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             main.replaceChildren.apply(main, Array.prototype.slice.call(nm.childNodes));
             ['#sxTitle', '#sxDateNav', '#sxNewStayBtn'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o) o.innerHTML = n.innerHTML; });
-            var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.date = np.dataset.date; pageEl.dataset.syncToken = np.dataset.syncToken || ''; }
+            var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.date = np.dataset.date; pageEl.dataset.syncToken = np.dataset.syncToken || ''; pageEl.dataset.clockToken = np.dataset.clockToken || ''; }
             var nsv = doc.querySelector('#sxSaveView .modal-dialog'), osv = $('#sxSaveView .modal-dialog'); if (nsv && osv) osv.innerHTML = nsv.innerHTML;
             document.title = doc.title || document.title;
             closeMenu();
@@ -744,6 +746,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (err === 'nav') return;
             if (err && err.name === 'AbortError') return;
             busy(false); location.href = url;
+        }).then(function () {
+            if (inflight === ctl) inflight = null;   // done: it was never reset, so userBusy() stayed true after the first load and the quiet refresh (clock, Google Sheet) never ran again
         });
     }
     window.addEventListener('popstate', function () { load(location.href, { noPush: true }); });
@@ -942,7 +946,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }
         // force: our own save from the guest panel; the rows behind it are brought up to date now, with the panel still open and no toast
-        function refresh(force) {
+        function refresh(force, byClock) {
             return fetch(location.href, { headers: AJAX, credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
                 if (!r.ok || (r.redirected && !/\/admin\/sheet/.test(r.url))) throw 0;
                 return r.text();
@@ -953,9 +957,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 patchMain(nm, stats);
                 var nt = doc.querySelector('#sxTitle'), ot = $('#sxTitle');
                 if (nt && ot && ot.innerHTML !== nt.innerHTML) ot.innerHTML = nt.innerHTML;
-                var np = doc.querySelector('#sxPage'); if (np) pageEl.dataset.syncToken = np.dataset.syncToken || '';
+                var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.syncToken = np.dataset.syncToken || ''; pageEl.dataset.clockToken = np.dataset.clockToken || ''; }
                 if (window.sxApplyFloors) window.sxApplyFloors();
-                if (force !== true && (stats.rows || stats.full) && window.appToast) appToast(stats.rows ? 'Updated from the Google Sheet: ' + stats.rows + (stats.rows === 1 ? ' room' : ' rooms') : 'Updated from the Google Sheet', 'success');
+                if (force !== true && (stats.rows || stats.full) && window.appToast) {
+                    var what = byClock ? 'Past check-out time: ' : 'Updated from the Google Sheet: ';   // the clock moved the rows (guests due out today now show CONTINUE), not a sync
+                    appToast(stats.rows ? what + stats.rows + (stats.rows === 1 ? ' room' : ' rooms') : (byClock ? 'Updated' : 'Updated from the Google Sheet'), 'success');
+                }
                 return true;
             });
         }
@@ -968,6 +975,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }).then(function (j) {
                 var ic = $('.sx-sync');
                 if (ic && j.tip) { ic.title = j.tip; if (ic.tagName === 'SPAN') ic.setAttribute('aria-label', j.tip); ic.classList.toggle('bad', !!j.bad); }
+                // the hotel clock passed the check-out time + grace: guests due out today who are still here now show CONTINUE (works with no Google Sheet connected)
+                if (j.clock && pageEl.dataset.clockToken && j.clock !== pageEl.dataset.clockToken) return refresh(false, true);
                 if (!j.on) return;
                 if (!pageEl.dataset.syncToken) { pageEl.dataset.syncToken = j.token; return; }
                 if (j.token !== pageEl.dataset.syncToken) return refresh();

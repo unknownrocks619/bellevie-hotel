@@ -5,6 +5,8 @@ namespace App\Models\Sheet;
 use App\Models\Company;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Sheet\DayCloser;
+use App\Services\Sheet\StayService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -322,7 +324,7 @@ class Stay extends Model
         }
         if ($this->status === 'in_house' && $this->planned_departure) {
             if ($this->planned_departure->isSameDay($day)) {
-                return 'departing';
+                return $this->stayingOn($day) ? 'continue' : 'departing';   // due out today and still here after the check-out time + grace: staying on
             }
             if ($this->planned_departure->lt($day) && $day->isSameDay(today())) {
                 return 'overdue';
@@ -330,6 +332,44 @@ class Stay extends Model
         }
 
         return 'continue';
+    }
+
+    /**
+     * A guest in the house whose planned departure is the day looked at, and that day is today: why the sheet no longer calls them "leaving".
+     *   'late'  = the check-out time plus the grace has passed on the hotel's clock and they are still here, so the sheet moves them to CONTINUE
+     *             by itself (nothing is saved: it is worked out from the clock, so it needs no click and follows a change of check-out time or grace);
+     *   'label' = staff picked CONTINUE by hand (the label on the stay). It never moves the planned departure, so tomorrow they are OVERDUE again;
+     *   null    = still leaving today, or not this case.
+     */
+    public function stayingOn(Carbon $day): ?string
+    {
+        if ($this->status !== 'in_house' || !$this->planned_departure || !$this->planned_departure->isSameDay($day) || !$day->isSameDay(today()) || $this->arrival_date->isSameDay($day)) {
+            return null;
+        }
+        $label = $this->status_id ? Status::byId((int) $this->status_id) : null;
+        if ($label && $label->is_active && $label->key === 'continue') {
+            return 'label';
+        }
+
+        return StayService::pastLeaveBy($this->planned_departure) ? 'late' : null;
+    }
+
+    /**
+     * Was this guest moved to CONTINUE by the sheet on its own today (the "Auto continued" chip)? Due out today, and either still in the house
+     * after the check-out time + grace, or checked out later today than that moment (they were shown as CONTINUE until they left). A label put by
+     * hand does not count. Today only: the conversion is read from the clock, so it says nothing about other days.
+     */
+    public function autoContinued(Carbon $day): bool
+    {
+        if (!$this->planned_departure || !$this->planned_departure->isSameDay($day) || !$day->isSameDay(today()) || $this->arrival_date->isSameDay($day)) {
+            return false;
+        }
+        if ($this->status === 'in_house') {
+            return $this->stayingOn($day) === 'late';
+        }
+
+        return $this->status === 'checked_out' && $this->checked_out_on?->isSameDay($day) && $this->checked_out_at
+            && DayCloser::clock($this->checked_out_at)->format('Y-m-d H:i') > StayService::leaveByAt($this->planned_departure)->format('Y-m-d H:i');
     }
 
     /** A stable pastel colour for the company (their sheet colours rows by company). */

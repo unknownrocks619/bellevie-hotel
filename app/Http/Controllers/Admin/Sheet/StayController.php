@@ -398,8 +398,16 @@ class StayController extends Controller
                 if ($stay->status === 'checked_out') {
                     $this->stays->reopen($stay);
                     $msg = "{$stay->guest_name}'s check-out was undone.";
+                } elseif ($stay->planned_departure && $stay->planned_departure->lt(today())) {
+                    // CONTINUE is a label, it never moves the planned departure, so on a guest whose date has passed it could not change the row
+                    // (they stay OVERDUE): say so instead of answering "done" and showing nothing.
+                    $fail('The planned departure (' . $stay->planned_departure->format('d/m') . ') has passed and CONTINUE does not move it. Change the date in the guest\'s Manage tab to keep them.');
+                } elseif ($stay->planned_departure && $stay->planned_departure->isSameDay(today())) {
+                    // Due out today: the label makes the row say CONTINUE for today. The planned date stays, so tomorrow they are OVERDUE unless it is changed.
+                    $stay->update(['status_id' => $st->id]);
+                    $msg = "{$stay->guest_name}: {$st->name}. The planned departure is still {$stay->planned_departure->format('d/m')}, so the row shows " . Status::key('room', 'overdue')->name . ' tomorrow unless the date is changed.';
                 } else {
-                    $stay->update(['status_id' => null]);
+                    $stay->update(['status_id' => null]);   // nothing to hold off: clears any other label
                 }
                 break;
             case 'checkout':

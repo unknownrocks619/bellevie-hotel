@@ -33,6 +33,7 @@
     .dx-chip { display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 11px; border-radius:999px; font-size:.78rem; font-weight:700; border:1px solid var(--b1); background:#fff; color:var(--t2); white-space:nowrap; }
     .dx-chip.navy  { background:#E8EDF3; border-color:#B6C2D0; color:var(--t1); }
     .dx-chip.blue  { background:var(--blubg); border-color:var(--blubd); color:var(--blu); }
+    .dx-chip.amber { background:var(--ambbg); border-color:var(--ambbd); color:#7C3A0A; }
     .dx-chip.grey  { background:#F1F3F5; border-color:var(--b1); color:var(--t2); }
     .dx-chip.red   { background:var(--redbg); border-color:var(--redbd); color:var(--red); }
     .dx-chip .dot { width:8px; height:8px; border-radius:50%; background:currentColor; }

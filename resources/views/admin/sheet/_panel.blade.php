@@ -80,7 +80,19 @@
                 @if($state === 'expected')<span class="dx-chip blue" title="Shown as {{ $st['label'] }} on the sheet"><i class="bi bi-box-arrow-in-right"></i>Arriving {{ $stay->arrival_date->isToday() ? 'today' : $dt($stay->arrival_date) }}</span>
                 @else<span class="dx-chip red" title="Shown as {{ $st['label'] }} on the sheet"><i class="bi bi-exclamation-circle"></i>{{ $st['label'] }} · expected {{ $stay->arrival_date->format('d/m') }}</span>@endif
             @elseif($isIn)
-                <span class="dx-chip {{ $state === 'overdue' ? 'red' : 'navy' }}" title="Shown as {{ $st['label'] }} on the sheet"><span class="dot" style="color:{{ $state === 'overdue' ? '#B91C1C' : '#16A34A' }}"></span>{{ $state === 'overdue' ? 'Overdue to leave' : 'In house' }} · day {{ $fig['days'] }}</span>
+                @php
+                    // what the sheet's row says about this guest: the Rooms status (a label picked by hand wins) and, for a guest due out today, why
+                    $rowNow = ['stay' => $stay, 'fig' => $fig, 'state' => $state, 'auto' => $stay->autoContinued($day)];
+                    $rstNow = app(\App\Services\Sheet\SheetService::class)->roomStatus($rowNow);
+                    $noteNow = $state === 'continue' ? app(\App\Services\Sheet\SheetService::class)->issue($rowNow, $day) : null;
+                @endphp
+                @if($state === 'departing')
+                    <span class="dx-chip amber" title="Shown as {{ $st['label'] }} on the sheet"><i class="bi bi-box-arrow-right"></i>Check-out today · day {{ $fig['days'] }}</span>
+                @else
+                    <span class="dx-chip {{ $state === 'overdue' ? 'red' : 'navy' }}" title="Shown as {{ $st['label'] }} on the sheet"><span class="dot" style="color:{{ $state === 'overdue' ? '#B91C1C' : '#16A34A' }}"></span>{{ $state === 'overdue' ? 'Overdue to leave' : 'In house' }} · day {{ $fig['days'] }}</span>
+                @endif
+                @if($noteNow)<span class="dx-chip {{ $noteNow[0] === 'blue' ? 'blue' : 'amber' }}" title="{{ $noteNow[0] === 'blue' ? 'CONTINUE was picked by hand. The planned departure did not move, so the row shows OVERDUE tomorrow unless the date is changed.' : 'Still here after the check-out time and the grace, so the sheet shows CONTINUE by itself. The planned departure did not move.' }}"><i class="bi bi-hourglass-split"></i>{{ $noteNow[1] }}</span>@endif
+                <span class="rs" style="{{ $rstNow->style() }}" title="Rooms status on the sheet">{{ $rstNow->name }}</span>
             @elseif($stay->status === 'cancelled')
                 <span class="dx-chip grey">Cancelled</span>
             @else
