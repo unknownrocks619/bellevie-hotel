@@ -43,6 +43,10 @@
     $leftAt = $stay->checked_out_at ? \App\Services\Sheet\DayCloser::clock($stay->checked_out_at)->format('H:i') : null;
     $zero = (float) $fig['total'] == 0.0 && (float) $fig['paid'] == 0.0;
     $pay = $zero ? 'zero' : $fig['pay'];   // due | paid | credit | zero
+    // the Payment status the ledger no longer has a column for: DUE / PAID from the amounts, or the label put on the guest (REFUND, ON HOLD...).
+    // Nothing billed yet and no label = nothing to say (the balance block below says "Nothing billed yet").
+    $payStatus = app(\App\Services\Sheet\SheetService::class)->payStatus(['stay' => $stay, 'fig' => $fig]);
+    $showPayStatus = $stay->payment_status_id || !$zero;
     $paidShare = $fig['total'] > 0 ? min(100, max(0, (int) round($fig['paid'] / $fig['total'] * 100))) : 0;
     $unnamed = $stay->unnamed();
     $named = 1 + $stay->people->count();
@@ -98,6 +102,7 @@
             @else
                 <span class="dx-chip grey" title="Shown as {{ $st['label'] }} on the sheet"><i class="bi bi-box-arrow-right"></i>Left {{ $stay->checked_out_on?->format('d/m') }} · {{ $plural($fig['days'], 'night') }}</span>
             @endif
+            @if($showPayStatus)<span class="rs" style="{{ $payStatus->style() }}" title="Payment status"><i class="bi bi-cash-coin me-1"></i>{{ $payStatus->name }}</span>@endif
             @if($stay->status === 'checked_out' && $stay->late_checkout)<span class="rs" style="{{ $lateSt->style() }}" title="Checked out{{ $leftAt ? ' at ' . $leftAt : '' }}, after the {{ $limit }} check-out time. The room is free like after any check-out.">{{ $lateSt->name }}{{ $leftAt ? ' · ' . $leftAt : '' }}</span>@endif
             @foreach($stay->room->tags as $t)<span class="dx-chip" style="background:{{ $t->color }}14;color:{{ $t->color }};border-color:{{ $t->color }}55;"><i class="bi bi-tag"></i>{{ $t->name }}</span>@endforeach
         </div>

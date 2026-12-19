@@ -269,6 +269,36 @@ class SheetRefundTest extends TestCase
         $this->act($this->user('staff', ['sheet.view']))->postJson(route('admin.sheet.stays.payment-status', $stay), ['status_id' => $hold->id])->assertForbidden();
     }
 
+    /** The payment status pill on the drawer's header (the ledger no longer has a Payment status column): its name, or null when there is none. */
+    private function drawerPayStatus(User $u, Stay $stay): ?string
+    {
+        $html = $this->act($u)->get(route('admin.sheet.stays.show', $stay))->assertOk()->getContent();
+
+        return preg_match('/title="Payment status"><i class="bi bi-cash-coin me-1"><\/i>([^<]+)<\/span>/', $html, $m) ? trim($m[1]) : null;
+    }
+
+    public function test_the_drawer_shows_the_payment_status_that_the_ledger_column_used_to(): void
+    {
+        $admin = $this->user();
+        $stay = $this->stay();
+
+        $this->assertSame('DUE', $this->drawerPayStatus($admin, $stay), 'what is owed says DUE');
+        $this->paid($stay, $stay->fresh(['charges', 'allocations.payment'])->figures(today())['total']);
+        $this->assertSame('PAID', $this->drawerPayStatus($admin, $stay), 'settled says PAID');
+
+        // a label put on the guest replaces what the amounts say, REFUND included
+        $hold = Status::create(['kind' => 'payment', 'name' => 'ON HOLD', 'color' => '#0E7490', 'sort_order' => 9]);
+        Status::flush();
+        $stay->update(['payment_status_id' => $hold->id]);
+        $this->assertSame('ON HOLD', $this->drawerPayStatus($admin, $stay));
+        $stay->update(['payment_status_id' => Status::key('payment', 'refund')->id]);
+        $this->assertSame('REFUND', $this->drawerPayStatus($admin, $stay));
+
+        // nothing billed yet and no label: no pill (the balance block already says "Nothing billed yet")
+        $later = Stay::create(['room_id' => $stay->room_id, 'guest_name' => 'Later', 'arrival_date' => '2026-12-20', 'rate' => 95, 'status' => 'reserved']);
+        $this->assertNull($this->drawerPayStatus($admin, $later));
+    }
+
     public function test_a_payment_takes_the_label_off_unless_it_was_made_under_a_custom_record_payment_status(): void
     {
         $stay = $this->stay();
