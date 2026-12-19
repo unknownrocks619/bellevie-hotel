@@ -168,9 +168,11 @@ class SheetRefundTest extends TestCase
         $this->paid($stay, 100);
         $url = route('admin.sheet.index', ['building' => 'all']);
 
+        // the ledger has no payment-status column (the REFUND status was picked there): the Refund button is on the guest's drawer, the dialogue on the sheet
+        $drawer = $this->act($this->refunder())->get(route('admin.sheet.stays.show', $stay))->assertOk()->getContent();
+        $this->assertStringContainsString('data-refund=', $drawer);
+        $this->assertStringContainsString(route('admin.sheet.refunds.config', $stay), str_replace('\\/', '/', html_entity_decode($drawer)));
         $html = $this->act($this->refunder())->get($url)->assertOk()->getContent();
-        $this->assertStringContainsString('data-refund=', $html);
-        $this->assertStringContainsString(route('admin.sheet.refunds.config', $stay), str_replace('\\/', '/', html_entity_decode($html)));
         $this->assertStringContainsString('id="refundModal"', $html);
         // each method asks for what Record payment asks for, worded for money going out, and the handover is signed for
         foreach (['name="details[voucher_number]"', 'Receipt / expense voucher number', 'name="details[cheque_number]"', 'Issued to (name on the cheque)', 'name="details[cheque_date]"', 'name="received_by"', 'id="rfPad"', 'name="signature"'] as $needle) {
@@ -178,11 +180,9 @@ class SheetRefundTest extends TestCase
         }
         $this->assertMatchesRegularExpression('/<fieldset class="rf-det" data-method="cheque"\s+hidden disabled\s*>/', $html);   // only the chosen method's box is live
 
-        $html = $this->act($this->user('staff', ['sheet.view', 'sheet.payments']))->get($url)->assertOk()->getContent();
-        $this->assertStringNotContainsString('data-refund=', $html);
-        $this->assertStringNotContainsString('id="refundModal"', $html);
-        // the status is still in the menu, greyed out
-        $this->assertStringContainsString('You cannot refund payments', html_entity_decode($html));
+        $staff = $this->user('staff', ['sheet.view', 'sheet.payments']);
+        $this->assertStringNotContainsString('data-refund=', $this->act($staff)->get(route('admin.sheet.stays.show', $stay))->assertOk()->getContent());
+        $this->assertStringNotContainsString('id="refundModal"', $this->act($staff)->get($url)->assertOk()->getContent());
     }
 
     // ── Settings → Statuses ──────────────────────────────────────
@@ -247,7 +247,7 @@ class SheetRefundTest extends TestCase
         $this->assertNotNull(Status::key('payment', 'refund')->id);
     }
 
-    // ── Labels on the Payment status column ──────────────────────
+    // ── Labels on a guest's payment status (stored; the ledger no longer has a column for them) ──────────────────────
 
     public function test_a_status_without_a_trigger_is_a_label_that_replaces_due_and_can_be_taken_off(): void
     {
@@ -258,8 +258,6 @@ class SheetRefundTest extends TestCase
 
         $this->act($payer)->postJson(route('admin.sheet.stays.payment-status', $stay), ['status_id' => $hold->id])->assertOk();
         $this->assertSame($hold->id, $stay->fresh()->payment_status_id);
-        $html = $this->act($payer)->get(route('admin.sheet.index', ['building' => 'all']))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/rs rs-btn"[^>]*>ON HOLD</', $html);
 
         // picking what the amounts say (DUE) takes the label off
         $this->act($payer)->postJson(route('admin.sheet.stays.payment-status', $stay), ['status_id' => Status::key('payment', 'due')->id])->assertOk();
@@ -344,10 +342,8 @@ class SheetRefundTest extends TestCase
         $src = RefundSource::where('refund_id', $refund->id)->orderBy('payment_id')->get()->pluck('amount', 'payment_id')->map(fn ($v) => (float) $v)->all();
         $this->assertSame([$a->id => 100.0, $b->id => 20.0], $src);
 
-        // the row shows REFUND now
+        // the guest carries REFUND now (the ledger has no payment-status column to show it in)
         $this->assertSame(Status::key('payment', 'refund')->id, $stay->fresh()->payment_status_id);
-        $html = $this->act($this->refunder())->get(route('admin.sheet.index', ['building' => 'all']))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/rs rs-btn"[^>]*>REFUND</', $html);
     }
 
     public function test_the_amount_cannot_exceed_the_chosen_payments_but_is_free_when_none_is_chosen(): void

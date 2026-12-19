@@ -18,8 +18,6 @@
     $canEdit   = $me->canRoute('admin.sheet.stays.update');
     $canStatus = $me->canRoute('admin.sheet.stays.status');
     $canPay    = $me->canRoute('admin.sheet.payments.store');
-    $canRefund = $me->canRoute('admin.sheet.refunds.store');                 // "Refund payments" (opt-in extra): the REFUND status opens the Refund dialogue
-    $canLabel  = $me->canRoute('admin.sheet.stays.payment-status');          // put a label status on the Payment status column
     $canSend   = $me->canRoute('admin.sheet.stays.send-to-sheet') && \App\Services\Sheet\PushQueue::mode() !== 'off'; // Send on a row: this guest's whole row to the Google Sheet
     $sendMode  = \App\Services\Sheet\PushQueue::mode();
     $back      = request()->getRequestUri();
@@ -38,7 +36,7 @@
     $rowsShown = collect($blocks)->flatMap(fn ($b) => collect($b['rooms'])->flatMap(fn ($r) => $r['rows']));
     $tot = ['total' => $rowsShown->sum(fn ($r) => $r['fig']['total']), 'paid' => $rowsShown->sum(fn ($r) => $r['fig']['paid']), 'due' => $rowsShown->sum(fn ($r) => max(0, $r['fig']['due']))];
     $quickIcons = ['action' => 'bi-lightning-charge', 'owing' => 'bi-hourglass-split', 'leaving' => 'bi-box-arrow-right', 'arriving' => 'bi-box-arrow-in-right', 'inhouse' => 'bi-person-check', 'credit' => 'bi-arrow-return-left', 'empty' => 'bi-door-open', 'auto' => 'bi-arrow-repeat'];
-    $sortLabels = ['room' => 'Room', 'guest' => 'Guest', 'company' => 'Company', 'stay' => 'Stay', 'rent' => 'Rent', 'total' => 'Total', 'extras' => 'Extras', 'paid' => 'Paid', 'due' => 'Due', 'status' => 'Status', 'rooms' => 'Rooms status'];
+    $sortLabels = ['room' => 'Room', 'guest' => 'Guest', 'company' => 'Company', 'stay' => 'Stay', 'rent' => 'Rent', 'total' => 'Total', 'extras' => 'Extras', 'paid' => 'Paid', 'due' => 'Due', 'rooms' => 'Rooms status'];
     $sortLink = function (string $key, string $class = '') use ($filters, $u, $sortLabels) {
         $on = $filters['sort'] === $key;
         $next = !$on ? ['sort' => $key, 'dir' => ''] : ($filters['dir'] === '' ? ['sort' => $key, 'dir' => 'desc'] : ['sort' => '', 'dir' => '']);
@@ -49,7 +47,7 @@
     };
     $kRoom = fn ($k) => \App\Models\Sheet\Status::key('room', $k);
     $split = $ui['extras'] === 'split';
-    $cols = $split ? 14 : 12;   // the table must have exactly this many columns in every row, or a blank strip appears on the right
+    $cols = $split ? 13 : 11;   // the table must have exactly this many columns in every row, or a blank strip appears on the right
     $tone = ['overdue' => 'bad', 'noshow' => 'bad', 'departing' => 'warn', 'checkin' => 'soon', 'expected' => 'soon'];
 @endphp
 
@@ -101,7 +99,7 @@
     @if($kpiRooms || $kpiMoney)
     <div class="cs-card"><div class="cs-kpis {{ $kpiRooms && $kpiMoney ? 'k6' : 'k3' }}">
         @if($kpiRooms)
-        <div class="cs-kpi"><div class="l"><i class="bi bi-door-closed"></i>Rooms occupied</div><div class="v">{{ $summary['occupied'] }}<span class="cs-muted" style="font-size:.9rem;font-weight:500;"> / {{ $summary['rooms'] }}</span></div><div class="t">{{ $summary['pax'] }} {{ Str::plural('guest', $summary['pax']) }}</div></div>
+        <div class="cs-kpi"><div class="l"><i class="bi bi-door-closed"></i>Rooms occupied</div><div class="v">{{ $summary['occupied'] }}<span class="cs-muted" style="font-size:.9rem;font-weight:500;"> / {{ $summary['rooms'] }}</span></div><div class="t">{{ $summary['pax'] }} {{ Str::plural('guest', $summary['pax']) }}</div>@if(count($summary['buildings']) > 1)<div class="t" title="Rooms occupied in each building">{{ collect($summary['buildings'])->map(fn ($x) => $x['name'] . ' ' . $x['occupied'])->implode(' · ') }}</div>@endif</div>
         <a class="cs-kpi" href="{{ $u(['f' => 'arriving']) }}"><div class="l"><i class="bi bi-box-arrow-in-right"></i>Check-in</div><div class="v">{{ $summary['arrivals'] }}</div></a>
         <a class="cs-kpi" href="{{ $u(['f' => 'leaving']) }}"><div class="l"><i class="bi bi-box-arrow-right"></i>Check-out</div><div class="v">{{ $summary['departures'] }}</div></a>
         @endif
@@ -205,7 +203,7 @@
             <thead><tr>
                 <th>{{ $sortLink('room') }}</th><th>{{ $sortLink('guest') }}</th><th>{{ $sortLink('company') }}</th><th>{{ $sortLink('stay') }}</th><th class="r">{{ $sortLink('rent') }}</th><th class="r">{{ $sortLink('total') }}</th>
                 @if($split)<th class="r">Resto</th><th class="r">Laundry</th><th class="r">Other</th>@else<th class="r">{{ $sortLink('extras') }}</th>@endif
-                <th class="r">{{ $sortLink('paid') }}</th><th class="r">{{ $sortLink('due') }}</th><th>{{ $sortLink('status') }}</th><th>{{ $sortLink('rooms') }}</th><th class="r"></th>
+                <th class="r">{{ $sortLink('paid') }}</th><th class="r">{{ $sortLink('due') }}</th><th>{{ $sortLink('rooms') }}</th><th class="r"></th>
             </tr></thead>
             @forelse($pageBlocks as $blk)
                 @unless($loop->first)<tbody class="sx-gapb" aria-hidden="true"><tr class="sx-gap"><td colspan="{{ $cols }}"></td></tr></tbody>@endunless
@@ -220,8 +218,7 @@
                     @if(empty($r['rows']))
                         <tr class="vac {{ $room->isBlocked() ? 'blk' : '' }}" id="room-{{ $room->id }}">
                             <td class="no">@if($canHistory)<a href="{{ route('admin.sheet.rooms.history', $room) }}" class="sx-hist" title="Who has stayed in room {{ $room->number }}">{{ $room->number }}</a>@else{{ $room->number }}@endif {{-- --}}@if(!empty($blk['flat']))<div class="cs-small cs-muted fw-normal">{{ $r['floor']->heading() }}</div>@endif</td>
-                            <td colspan="{{ $cols - 4 }}" class="cs-muted">@if($room->isBlocked())<i class="bi bi-slash-circle me-1"></i>{{ $room->block_reason }}@endif</td>
-                            <td></td>
+                            <td colspan="{{ $cols - 3 }}" class="cs-muted">@if($room->isBlocked())<i class="bi bi-slash-circle me-1"></i>{{ $room->block_reason }}@endif</td>
                             <td>@include('admin.sheet._room-pill-empty')</td>
                             <td class="r">@if($canCreate && $isToday && !$room->isBlocked())<button type="button" class="cs-btn sm" data-new-stay data-room="{{ $room->id }}" data-number="{{ $room->number }}" data-rate="{{ $room->default_rate }}" data-url="{{ route('admin.sheet.stays.store', $room) }}"><i class="bi bi-person-plus"></i>Check in</button>@endif</td>
                         </tr>
@@ -230,10 +227,8 @@
                             @php
                                 $s = $row['stay']; $f = $row['fig']; $st = Stay::STATES[$row['state']]; [$bg, $fg] = $s->companyColor();
                                 $to = $s->countedUntil($day); $issue = $sheet->issue($row, $day);
-                                $rst = $sheet->roomStatus($row); $pst = $sheet->payStatus($row);
+                                $rst = $sheet->roomStatus($row);
                                 $roomMenu = ['kind' => 'room', 'title' => 'Room status', 'stay' => $s->id, 'items' => $sheet->roomMenu($row), 'foot' => 'CHECKIN, CONTINUE, CHECKOUT and LATE CHECKOUT move the guest. Other statuses are labels. Names and colours are set in Settings → Statuses.'];
-                                $payMenu = ['kind' => 'pay', 'title' => 'Payment status', 'stay' => $s->id, 'items' => $sheet->payMenu($row, $canPay, $canRefund, $canLabel),
-                                    'foot' => 'DUE and PAID follow what is owed. A trigger decides what a status does: record a payment, refund, or just a label. Set in Settings → Statuses.'];
                                 $extra = $f['resto'] + $f['laundry'] + $f['other'];
                                 $asks = $canPay ? app(\App\Services\StayBilling::class)->openInvoices($s) : collect();   // an invoice may still ask (TVA) when the sheet says PAID
                                 $payCfg = ['action' => route('admin.sheet.payments.store', $s), 'ref' => $s->guest_name . ' · room ' . $room->number, 'balance' => round(max(0, $f['due']), 2), 'stay' => $s->id, 'invoices' => $asks->all()];
@@ -251,8 +246,6 @@
                                 @if($split)<td class="r">{{ $m($f['resto']) }}</td><td class="r">{{ $m($f['laundry']) }}</td><td class="r">{{ $m($f['other']) }}</td>@else<td class="r">{{ $m($extra) }}</td>@endif
                                 <td class="r">{{ $m($f['paid']) }}</td>
                                 <td class="r due {{ $f['pay'] }}">{{ $m0($f['due']) }}@if($f['pay'] === 'credit')<div class="cs-small">credit</div>@elseif($f['pay'] === 'paid')<div class="cs-small">paid</div>@endif</td>
-                                <td><button type="button" class="rs rs-btn" style="{{ $pst->style() }}" data-st-menu="{{ json_encode($payMenu) }}" @if($f['pay'] === 'credit') title="Paid in advance: credit of {{ $currency }}{{ number_format(-$f['due'], 2) }}" @endif>{{ $pst->name }}</button>
-                                    @if($canRefund)<button type="button" hidden data-refund="{{ json_encode(['config' => route('admin.sheet.refunds.config', $s), 'action' => route('admin.sheet.refunds.store', $s), 'ref' => $s->guest_name . ' · room ' . $room->number, 'stay' => $s->id]) }}" aria-hidden="true" tabindex="-1"></button>@endif</td>
                                 <td>
                                     @if($canStatus && $isToday)<button type="button" data-rooms-status class="rs rs-btn" style="{{ $rst->style() }}" data-st-menu="{{ json_encode($roomMenu) }}">{{ $rst->name }}</button>
                                     @else<span class="rs" style="{{ $rst->style() }}">{{ $rst->name }}</span>@endif
@@ -274,7 +267,7 @@
                         @if($split)<td class="r">{{ $m($blk['sum']['resto']) }}</td><td class="r">{{ $m($blk['sum']['laundry']) }}</td><td class="r">{{ $m($blk['sum']['other']) }}</td>@else<td class="r">{{ $m($blk['sum']['resto'] + $blk['sum']['laundry'] + $blk['sum']['other']) }}</td>@endif
                         <td class="r">{{ $m($blk['sum']['paid']) }}</td>
                         <td class="r due {{ $blk['sum']['due'] > 0.004 ? 'due' : '' }}">{{ $m($blk['sum']['due']) }}</td>
-                        <td colspan="3"></td>
+                        <td colspan="2"></td>
                     </tr>
                 @endif
                 </tbody>
@@ -283,7 +276,7 @@
                     <a href="{{ route('admin.sheet.index', $keepQ) }}" class="cs-btn mt-3">Show everything</a></div></td></tr></tbody>
             @endforelse
             @if($rowsShown->isNotEmpty())
-            <tfoot><tr><td colspan="5" class="fw-semibold">{{ $rowsShown->count() }} {{ Str::plural('stay', $rowsShown->count()) }} shown</td><td class="r fw-semibold">{{ $m0($tot['total']) }}</td><td @if($split) colspan="3" @endif></td><td class="r fw-semibold">{{ $m0($tot['paid']) }}</td><td class="r fw-bold" style="color:#B91C1C;">{{ $m0($tot['due']) }}</td><td colspan="3"></td></tr></tfoot>
+            <tfoot><tr><td colspan="5" class="fw-semibold">{{ $rowsShown->count() }} {{ Str::plural('stay', $rowsShown->count()) }} shown<span class="cs-muted fw-normal"> · {{ $occupancyShown['rooms'] }} {{ Str::plural('room', $occupancyShown['rooms']) }} occupied · Pax {{ $occupancyShown['pax'] }}</span></td><td class="r fw-semibold">{{ $m0($tot['total']) }}</td><td @if($split) colspan="3" @endif></td><td class="r fw-semibold">{{ $m0($tot['paid']) }}</td><td class="r fw-bold" style="color:#B91C1C;">{{ $m0($tot['due']) }}</td><td colspan="2"></td></tr></tfoot>
             @endif
         </table>
         </div>

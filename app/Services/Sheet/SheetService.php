@@ -19,9 +19,48 @@ class SheetService
     }
 
     /**
-     * Floors of a building with their rooms; each room carries the stays on it that day (two when a guest leaves and another arrives).
+     * Row states that have a guest in the room on the day looked at: arrived today (checkin), staying on (continue, which is also a guest who
+     * is due out today and still here after the check-out time), due out today and not left yet (departing), or past their planned
+     * departure and still in (overdue). Not these: checkout (the guest has left), expected and noshow (a booking that has not arrived).
+     */
+    public const OCCUPYING = ['checkin', 'continue', 'departing', 'overdue'];
+
+    /**
+     * THE occupancy calculation of the Daily Sheet. The top "Rooms occupied" card, every floor line ("Rooms occupied n · Pax n") and the table
+     * footer all call this, so they cannot disagree; the dashboard and the housekeeping hand-over read the same states. Each room counts once,
+     * whatever stays are on it (a guest who left plus the one who came in; two stays on one room); pax adds up the people of the stays that
+     * are in it. Blocked rooms are counted when a guest is in them, and not when they are empty.
      *
-     * @return array<int, array{floor: \App\Models\Sheet\Floor, rooms: array, occupied: int, pax: int, due: float}>
+     * @param iterable $rooms room entries as board() / filter() make them: ['room' => Room, 'rows' => [['stay' => Stay, 'state' => string, ...]]]
+     *
+     * @return array{rooms: int, pax: int, stays: int}
+     */
+    public function occupancy(iterable $rooms): array
+    {
+        $out = ['rooms' => 0, 'pax' => 0, 'stays' => 0];
+        foreach ($rooms as $r) {
+            $in = array_filter($r['rows'], fn (array $row) => in_array($row['state'], self::OCCUPYING, true));
+            if ($in) {
+                $out['rooms']++;
+                $out['stays'] += count($in);
+                $out['pax'] += array_sum(array_map(fn (array $row) => (int) $row['stay']->pax, $in));
+            }
+        }
+
+        return $out;
+    }
+
+    /** The same rule for a caller that has stays but no board (the dashboard): the stays of a day, grouped per room, each with its state that day. */
+    public function occupancyOnDay(Collection $stays, Carbon $day): array
+    {
+        return $this->occupancy($stays->groupBy('room_id')->map(fn (Collection $g) => ['rows' => $g->map(fn (Stay $s) => ['stay' => $s, 'state' => $s->state($day)])->all()]));
+    }
+
+    /**
+     * Floors of a building with their rooms; each room carries the stays on it that day (two when a guest leaves and another arrives).
+     * `occupied` and `pax` of a floor come from occupancy().
+     *
+     * @return array<int, array{floor: \App\Models\Sheet\Floor, building: Building, rooms: array, occupied: int, pax: int, due: float}>
      */
     public function board(Building $building, Carbon $day, Collection $stays): array
     {
@@ -29,22 +68,18 @@ class SheetService
         $out = [];
         foreach ($building->floors as $floor) {
             $rooms = [];
-            $occupied = $pax = 0;
             $due = 0.0;
             foreach ($floor->rooms as $room) {
                 $rows = [];
                 foreach ($byRoom->get($room->id, collect())->sortBy('arrival_date') as $stay) {
                     $fig = $stay->figures($day);
                     $rows[] = ['stay' => $stay, 'fig' => $fig, 'state' => $stay->state($day), 'auto' => $stay->autoContinued($day)];
-                    if (in_array($stay->status, ['in_house', 'checked_out'], true) && ($stay->status === 'in_house' || $stay->checked_out_on?->gte($day))) {
-                        $occupied++;
-                        $pax += $stay->pax;
-                    }
                     $due += max(0, $fig['due']);
                 }
                 $rooms[] = ['room' => $room, 'rows' => $rows];
             }
-            $out[] = ['floor' => $floor, 'rooms' => $rooms, 'occupied' => $occupied, 'pax' => $pax, 'due' => round($due, 2)];
+            $occ = $this->occupancy($rooms);
+            $out[] = ['floor' => $floor, 'building' => $building, 'rooms' => $rooms, 'occupied' => $occ['rooms'], 'pax' => $occ['pax'], 'due' => round($due, 2)];
         }
 
         return $out;
@@ -164,16 +199,14 @@ class SheetService
                 }
             }
             if ($rooms) {
-                $occupied = $pax = 0;
                 $due = 0.0;
                 foreach ($rooms as $r) {
                     foreach ($r['rows'] as $row) {
-                        $occupied += in_array($row['stay']->status, ['in_house'], true) ? 1 : 0;
-                        $pax += $row['stay']->status === 'in_house' ? $row['stay']->pax : 0;
                         $due += max(0, $row['fig']['due']);
                     }
                 }
-                $out[] = ['rooms' => $rooms, 'occupied' => $occupied, 'pax' => $pax, 'due' => round($due, 2)] + $block;
+                $occ = $this->occupancy($rooms);   // of the rooms that passed the filters
+                $out[] = ['rooms' => $rooms, 'occupied' => $occ['rooms'], 'pax' => $occ['pax'], 'due' => round($due, 2)] + $block;
             }
         }
 
@@ -363,10 +396,14 @@ class SheetService
         };
     }
 
-    /** Whole-hotel figures for a day, over the stays on the sheet. */
-    public function summary(Collection $stays, Carbon $day, int $roomsTotal): array
+    /**
+     * Whole-hotel figures for a day. Rooms occupied, guests (pax) and the split per building are worked out by occupancy() over the same
+     * floors the ledger draws (`$blocks`: board() of every active building), so the card is the sum of the floor lines by construction.
+     *
+     * @param array|null $blocks board() blocks of every active building; null = no board at hand, the stays are grouped per room instead
+     */
+    public function summary(Collection $stays, Carbon $day, int $roomsTotal, ?array $blocks = null): array
     {
-        $present = $stays->filter(fn (Stay $s) => in_array($s->status, ['in_house', 'checked_out'], true));
         $sum = ['billed' => 0.0, 'paid' => 0.0, 'outstanding' => 0.0, 'credit' => 0.0];
         foreach ($stays as $s) {
             $f = $s->figures($day);
@@ -375,10 +412,22 @@ class SheetService
             $f['due'] > 0 ? $sum['outstanding'] += $f['due'] : $sum['credit'] += -$f['due'];
         }
 
+        $buildings = [];
+        if ($blocks === null) {
+            $occ = $this->occupancyOnDay($stays, $day);
+        } else {
+            $occ = $this->occupancy(collect($blocks)->flatMap(fn (array $b) => $b['rooms']));
+            foreach (collect($blocks)->groupBy(fn (array $b) => $b['building']->id) as $id => $group) {
+                $b = $group->first()['building'];
+                $buildings[] = ['id' => (int) $id, 'name' => $b->tabLabel(), 'rooms' => $group->sum(fn (array $blk) => count($blk['rooms'])), 'occupied' => $group->sum('occupied'), 'pax' => $group->sum('pax')];
+            }
+        }
+
         return [
             'rooms'       => $roomsTotal,
-            'occupied'    => $present->count(),
-            'pax'         => $present->sum('pax'),
+            'occupied'    => $occ['rooms'],
+            'pax'         => $occ['pax'],
+            'buildings'   => $buildings,
             'arrivals'    => $stays->filter(fn (Stay $s) => $s->arrival_date->isSameDay($day) && in_array($s->status, ['in_house', 'checked_out'], true))->count(),
             'departures'  => $stays->filter(fn (Stay $s) => in_array($s->state($day), ['departing', 'checkout'], true))->count(),
             'billed'      => round($sum['billed'], 2),

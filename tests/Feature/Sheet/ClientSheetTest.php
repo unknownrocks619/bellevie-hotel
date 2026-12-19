@@ -862,7 +862,7 @@ class ClientSheetTest extends TestCase
 
         $due = $order(['sort' => 'due', 'dir' => 'desc']);
         $this->assertSame('OVERDUE ONE', $due[0]); // 8 days at the default rate, nothing paid: the biggest balance
-        $this->assertSame('SETTLED TWO', $order(['sort' => 'status'])[0]); // paid before due
+        $this->assertSame(['OVERDUE ONE', 'SETTLED TWO', 'LATE THREE'], array_slice($order(['sort' => 'status']), 0, 3)); // there is no payment-status column to sort by: the old parameter is ignored (room order)
         $this->assertSame(['OVERDUE ONE', 'SETTLED TWO', 'LATE THREE'], array_slice($order(['sort' => 'room']), 0, 3));
 
         $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id, 'sort' => 'due', 'dir' => 'desc']))->getContent();
@@ -926,10 +926,10 @@ class ClientSheetTest extends TestCase
         $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id]))->assertOk()->getContent();
         $this->assertStringContainsString('data-st-menu=', $html);
         $this->assertStringContainsString('class="stay tinted', $html);
+        // the ledger has no payment-status column any more: the only menu on a row is the room status one
+        $this->assertStringNotContainsString('data-st-menu="{&quot;kind&quot;:&quot;pay', $html);
+        $this->assertStringNotContainsString('>Status<i class="bi', $html);
         // the overdue guest's menu: CHECKIN is out of reach (already in), CHECKOUT is offered
-        preg_match('/data-stay="' . $x['over']->id . '".*?data-st-menu="([^"]*)"[^>]*>DUE/s', $html, $m);
-        $pay = json_decode(html_entity_decode($m[1]), true);
-        $this->assertSame('pay', $pay['kind']);
         preg_match('/data-stay="' . $x['over']->id . '".*?data-st-menu="(\{&quot;kind&quot;:&quot;room[^"]*)"/s', $html, $m2);
         $room = json_decode(html_entity_decode($m2[1]), true);
         $byName = collect($room['items'])->keyBy('name');
@@ -999,7 +999,7 @@ class ClientSheetTest extends TestCase
         $x = $this->filterFixture();
         $this->stay($x['vacant'], ['guest_name' => 'LEFT EARLIER', 'arrival_date' => today()->subDays(3)->toDateString(), 'status' => 'checked_out', 'checked_out_on' => today()->toDateString()]);
         $u = $this->admin();
-        foreach (['sum' => 12, 'split' => 14] as $mode => $expected) {
+        foreach (['sum' => 11, 'split' => 13] as $mode => $expected) {   // no payment-status column since 2026-12-19
             $this->act($u)->postJson(route('admin.sheet.preferences.update'), ['extras' => $mode])->assertOk();
             foreach ([[], ['f' => 'empty'], ['f' => 'owing'], ['sort' => 'due'], ['q' => 'zzzz-nothing']] as $q) {
                 $html = $this->act($u)->get(route('admin.sheet.index', ['building' => $x['b']->id] + $q))->assertOk()->getContent();

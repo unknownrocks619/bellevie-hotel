@@ -25,6 +25,7 @@ use App\Models\VisitorSession;
 use App\Services\Inventory\LossWatch;
 use App\Services\Sheet\CompanyStatements;
 use App\Services\Sheet\DayCloser;
+use App\Services\Sheet\SheetService;
 use App\Support\Contact;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -117,12 +118,16 @@ class DashboardInsights
             return null;
         }
         $today = today();
-        $inHouse = Stay::where('status', 'in_house')->whereDate('arrival_date', '<=', $today)->get(['id', 'room_id', 'pax']);
-        $taken = $inHouse->pluck('room_id')->unique();
+        // "Occupied" is the Daily Sheet's own rule (SheetService::occupancy): a room with a guest in it today, each room once. Same figure as the
+        // sheet's top card, so the dashboard and the sheet never say different things.
+        $sheet = app(SheetService::class);
+        $roomIds = $buildings->flatMap(fn ($b) => $b->rooms->pluck('id'))->all();
+        $stays = Stay::onSheet($today)->whereIn('room_id', $roomIds)->get();
+        $now = $sheet->occupancyOnDay($stays, $today);
 
-        $rows = $buildings->map(function (Building $b) use ($taken) {
+        $rows = $buildings->map(function (Building $b) use ($stays, $sheet, $today) {
             $blocked = $b->rooms->where('status', 'blocked')->count();
-            $occupied = $b->rooms->pluck('id')->intersect($taken)->count();
+            $occupied = $sheet->occupancyOnDay($stays->whereIn('room_id', $b->rooms->pluck('id')->all()), $today)['rooms'];
             $lettable = max(0, $b->rooms->count() - $blocked);
 
             return ['name' => $b->code ?: $b->name, 'occupied' => $occupied, 'rooms' => $b->rooms->count(), 'lettable' => $lettable,
@@ -133,11 +138,9 @@ class DashboardInsights
         $occupied = $rows->sum('occupied');
         $pct = $lettable ? (int) min(100, round($occupied / $lettable * 100)) : 0;
 
-        // The same figure a week ago: rooms someone slept in that night.
+        // The same figure a week ago, by the same rule on that day: rooms with a guest in them then.
         $then = $today->copy()->subDays(7);
-        $before = Stay::whereIn('status', ['in_house', 'checked_out'])->whereDate('arrival_date', '<=', $then)
-            ->where(fn ($q) => $q->whereNull('checked_out_on')->orWhereDate('checked_out_on', '>', $then))
-            ->distinct()->count('room_id');
+        $before = $sheet->occupancyOnDay(Stay::onSheet($then)->whereIn('room_id', $roomIds)->get(), $then)['rooms'];
 
         return [
             'buildings'   => $rows,
@@ -147,8 +150,8 @@ class DashboardInsights
             'empty'       => max(0, $lettable - $occupied),
             'pct'         => $pct,
             'week_points' => $lettable && $before ? $pct - (int) min(100, round($before / $lettable * 100)) : null,
-            'stays'       => $inHouse->count(),
-            'pax'         => (int) $inHouse->sum('pax'),
+            'stays'       => $now['stays'],
+            'pax'         => $now['pax'],
             'arrived'     => Stay::whereIn('status', ['in_house', 'checked_out'])->whereDate('arrival_date', $today)->count(),
             'to_arrive'   => Stay::where('status', 'reserved')->whereDate('arrival_date', $today)->count(),
             'left'        => Stay::where('status', 'checked_out')->whereDate('checked_out_on', $today)->count(),

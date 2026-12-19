@@ -29,7 +29,7 @@ class SheetController extends Controller
     /** Rooms per page in the ledger. */
 
     /** Columns the ledger can be sorted by. */
-    public const SORTS = ['room', 'guest', 'company', 'stay', 'rent', 'total', 'extras', 'paid', 'due', 'status', 'rooms'];
+    public const SORTS = ['room', 'guest', 'company', 'stay', 'rent', 'total', 'extras', 'paid', 'due', 'rooms'];   // (no payment-status column any more: Due says what is owed, the guest's drawer the rest)
 
     public const UI_DEFAULTS = ['map' => true, 'density' => 'compact', 'extras' => 'sum', 'merge' => false, 'empty' => false];
 
@@ -64,7 +64,11 @@ class SheetController extends Controller
 
         $filters = self::filtersFrom($request->query());
         $ui = array_merge(self::UI_DEFAULTS, UserPreference::read($user, self::AREA, 'ui', []) ?: []);
-        $blocks = $selected->flatMap(fn ($b) => collect($sheet->board($b, $day, $stays))->map(fn ($blk) => $blk + ['building' => $b]))->all();
+        // Every active building's floors are drawn once, here: the top card, the floor map, the ledger's floor lines and its footer all read these
+        // rows, and "rooms occupied" is only ever worked out by SheetService::occupancy(), so those numbers cannot disagree.
+        $boards = $buildings->mapWithKeys(fn ($b) => [$b->id => $sheet->board($b, $day, $stays)]);
+        $summary = $sheet->summary($stays, $day, $roomsTotal, $boards->flatMap(fn ($floors) => $floors)->all());   // the whole hotel, whatever is filtered below
+        $blocks = $selected->flatMap(fn ($b) => $boards[$b->id])->all();
         $base = $sheet->filter($blocks, array_diff_key($filters, ['f' => 1]));
         // guests who have left are listed only under Check-out (or when someone searches for them); their rooms show as empty
         $showLeft = in_array($filters['f'], ['leaving', 'auto'], true) || $filters['q'] !== '';   // Auto continued also lists the guests moved to CONTINUE who then left
@@ -108,7 +112,8 @@ class SheetController extends Controller
             'activeView'  => $activeView,
             'everything'  => $this->everythingQuery($user),
             'ui'          => $ui,
-            'summary'     => $sheet->summary($stays, $day, $roomsTotal),
+            'summary'     => $summary,
+            'occupancyShown' => $sheet->occupancy(collect($visible)->flatMap(fn ($b) => $b['rooms'])),   // the table footer: the rooms listed, by the same rule as the card
             'movement'    => $sheet->movement($day),
             'syncInfo'    => self::syncInfo(),
             'sheet'       => $sheet,
@@ -126,7 +131,7 @@ class SheetController extends Controller
             'lastRates'   => Stay::whereNotNull('company_id')->orderByDesc('id')->get(['company_id', 'rate'])->unique('company_id')->pluck('rate', 'company_id'),
             'methods'     => Payment::methods(),
             'currency'    => Setting::get('currency_symbol', '$'),
-            'perBuilding' => $buildings->mapWithKeys(fn ($b) => [$b->id => $stays->filter(fn (Stay $s) => $b->floors->flatMap->rooms->pluck('id')->contains($s->room_id) && $s->status === 'in_house')->count()]),
+            'perBuilding' => collect($summary['buildings'])->pluck('occupied', 'id'),   // the number on each building tab: its rooms occupied, as the card says
         ]);
     }
 
@@ -213,7 +218,6 @@ class SheetController extends Controller
                 'extras'  => $f['resto'] + $f['laundry'] + $f['other'],
                 'paid'    => $f['paid'],
                 'due'     => $f['due'],
-                'status'  => $f['due'] > 0.004 ? 1 : 0,
                 'rooms'   => $sheet->roomStatus($row)->sort_order,
                 default   => null,
             };
