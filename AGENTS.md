@@ -445,7 +445,7 @@ Setting::set('key', 'value');
 - **Room price** of a booking: "Change price" on the Payment card → `PATCH admin.bookings.price` (`BookingAdminController@updatePrice`, `Booking::repriced()` keeps the tax share). Extra permission `bookings.price` ("Change room price", not granted to existing staff). Blocked while invoiced.
 - **Payment status / method changes are not reported** to the super admin any more (removed from `Booking::AMOUNT_FIELDS`; migration `2026_12_05_000013` closed the open ones). Amount alerts: price / amount fields, discount added on the invoice (above the booking's), invoice deleted, booking deleted.
 - **Invoice extras:** the Generate invoice modal takes extra lines (`items[n][category|description|quantity|duration|unit_price]`, categories and presets from `LeadItem`, row partial `_invoice-row.blade.php`). `Invoice::extraLine()`; rates are before VAT; extras are marked `extra => true`. A new invoice after a delete is prefilled from the deleted one (`Invoice::draftFor`). No restaurant / conference module exists, so these are typed by hand.
-- Tax on the booking page is labelled with `Setting::vatLabel()`. "Prepared by" on invoices / proformas adds the creator's job title when set (Staffs or My Account).
+- Tax on the booking page is labelled with `Setting::vatLabel()`. "Prepared by" on invoices / proformas adds the creator's job title when set (Staffs or My Account). Whoever loads `creator` for these templates must load `job_title`, `phone` and `email` as well (`InvoiceController::show` used `creator:id,name` and the role never printed on the collated / guest invoice page; fixed 2026-12-20, test in `CompanyStatementInvoiceTest`).
 
 ## Winning room leads, invoice pre-fill, proforma disparity, SweetAlert (2026-12-05)
 

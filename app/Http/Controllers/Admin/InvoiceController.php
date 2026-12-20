@@ -295,7 +295,8 @@ class InvoiceController extends Controller
         if (!$invoice->coversStays()) {
             return ($url = $invoice->adminUrl()) ? redirect()->to($url) : abort(404);
         }
-        $invoice->load(['company' => fn ($q) => $q->withTrashed(), 'creator:id,name', 'normaliseeUser:id,name', 'bookings.payments', 'stays.allocations.payment']);
+        // The creator's job title, phone and email are printed under "Prepared by", so they have to be loaded too.
+        $invoice->load(['company' => fn ($q) => $q->withTrashed(), 'creator:id,name,job_title,phone,email', 'normaliseeUser:id,name', 'bookings.payments', 'stays.allocations.payment']);
 
         return view($invoice->type === 'stay' ? 'admin.invoices.stay' : 'admin.invoices.collated', [
             'invoice'  => $invoice,

@@ -244,6 +244,23 @@ class CompanyStatementInvoiceTest extends TestCase
         $this->assertSame('N-1', $invoice->fresh()->normalisee_number);
     }
 
+    public function test_the_invoice_says_who_prepared_it_with_their_job_title_when_they_have_one(): void
+    {
+        $admin = $this->admin();
+        $c = $this->company();
+        $a = $this->stay($c, 'Ann Guest', '2026-12-01', '2026-12-03');
+        $invoice = $this->issue($admin, $c, [$a]);
+
+        // no job title: just the name (and the contact line the person has)
+        $page = $this->act($admin)->get(route('admin.invoices.show', $invoice))->assertOk()->assertSee('Prepared by:', false)->assertSee($admin->name)->getContent();
+        $this->assertDoesNotMatchRegularExpression('/<\/strong>\s*,/', $page);
+
+        // with a job title and a phone: both are on the printed page, the page loads them (it used to fetch only id and name)
+        $admin->update(['job_title' => 'General Manager', 'phone' => '+243 810 000 111']);
+        $this->act($admin)->get(route('admin.invoices.show', $invoice))->assertOk()
+            ->assertSee($admin->name . '</strong>, General Manager', false)->assertSee('+243 810 000 111')->assertSee($admin->email);
+    }
+
     public function test_the_invoice_prints_downloads_emails_and_keeps_what_was_sent(): void
     {
         $admin = $this->admin();
