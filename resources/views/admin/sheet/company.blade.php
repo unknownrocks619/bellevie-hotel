@@ -191,7 +191,6 @@
                 <th class="r">{!! $sortLink('billed', 'Billed', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
                 <th class="r">{!! $sortLink('paid', 'Paid', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
                 <th class="r">{!! $sortLink('due', 'Due', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
-                <th>{!! $sortLink('age', 'Duration', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
                 <th>Factures</th>
             </tr></thead>
             <tbody>
@@ -212,12 +211,11 @@
                     <td class="r">{{ $m($pp['total']) }}@if($pp['charges'] > 0.004)<div class="cs-small cs-muted">incl. {{ $m($pp['charges']) }} extras</div>@endif</td>
                     <td class="r">{{ $m($fg['paid']) }}</td>
                     <td class="r fw-bold" style="color:{{ $dueColor($fg['due']) }}">{{ $m($fg['due']) }}@if($r['end'] && abs($sf['due'] - $fg['due']) > 0.004)<div class="cs-small cs-muted fw-normal" title="Due for the nights up to {{ $asOf->format('d/m/Y') }}; the rest is for nights still to come">{{ $m($sf['due']) }} so far</div>@endif</td>
-                    <td class="cs-small">@if($r['state'] === 'overdue')<span class="cs-pill red">{{ $r['age'] }} days</span>@elseif($r['age'] !== null && $r['stay']->status !== 'in_house'){{ $r['age'] }} days @elseif($r['state'] === 'credit')<span class="cs-pill blue">Credit</span>@elseif($r['state'] === 'settled')<span class="cs-pill green">Settled</span>@else<span class="cs-muted">–</span>@endif</td>
                     <td class="cs-small">{{ $s->factures->pluck('number')->implode(' · ') }}</td>
                 </tr>
             @endforeach
             </tbody>
-            <tfoot><tr><td colspan="{{ $canPick ? 7 : 6 }}" class="fw-semibold">{{ $shown['stays'] }} {{ $shown['stays'] === 1 ? 'stay' : 'stays' }} shown</td><td class="r fw-semibold">{{ $m($shown['billed']) }}</td><td class="r fw-semibold">{{ $m($shown['paid']) }}</td><td class="r fw-bold">{{ $m($shown['outstanding'] - $shown['credit']) }}</td><td colspan="2"></td></tr></tfoot>
+            <tfoot><tr><td colspan="{{ $canPick ? 7 : 6 }}" class="fw-semibold">{{ $shown['stays'] }} {{ $shown['stays'] === 1 ? 'stay' : 'stays' }} shown</td><td class="r fw-semibold">{{ $m($shown['billed']) }}</td><td class="r fw-semibold">{{ $m($shown['paid']) }}</td><td class="r fw-bold">{{ $m($shown['outstanding'] - $shown['credit']) }}</td><td></td></tr></tfoot>
         </table></div>
         @if($rows->hasPages())<div class="p-3" data-ajax-pager>{{ $rows->links() }}</div>@endif
         @endif
