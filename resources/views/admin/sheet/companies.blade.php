@@ -14,7 +14,7 @@
     $bucketNames = array_keys(\App\Services\Sheet\CompanyStatements::BUCKETS);
     $keep = request()->except(['page', 'restore']);
     $statusUrl = fn ($s) => route('admin.sheet.companies.index', array_filter(array_merge($keep, ['status' => $s]), fn ($v) => $v !== '' && $v !== null));
-    $filtered = $f['q'] !== '' || $f['status'] !== '' || $f['type'] !== '' || $f['building'] !== '' || $asOf->toDateString() !== today()->toDateString();
+    $filtered = $f['q'] !== '' || $f['status'] !== '' || $f['type'] !== '' || $f['building'] !== '' || $picked !== null;
     $maxCollected = max(1, collect($collected)->max('amount'));
 @endphp
 <div class="cs">
@@ -22,7 +22,7 @@
         <div>
             <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Daily Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Company statements</span></div>
             <h1 class="cs-title"><i class="bi bi-buildings" style="color:var(--gold)"></i>Company statements</h1>
-            <div class="cs-sub mt-1">What each company owes across all its guests, as of {{ $asOf->format('d F Y') }}.</div>
+            <div class="cs-sub mt-1">What each company owes across all its guests, as of {{ $asOf->format('d F Y') }}.@if($picked === null) <span class="cs-muted">Guests still in the house are counted to their planned departure.</span>@endif</div>
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <a href="{{ route('admin.sheet.index') }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back to sheet</a>
@@ -73,7 +73,7 @@
             <div style="flex:1 1 220px"><label for="cpQ">Search</label><input id="cpQ" name="q" value="{{ $f['q'] }}" class="form-control" placeholder="Company or contact name"></div>
             <div><label>Invoicing</label><select name="type" class="form-select" onchange="this.form.submit()"><option value="">All types</option>@foreach($types as $key => $t)<option value="{{ $key }}" @selected($f['type'] === $key)>{{ $t['short'] }}</option>@endforeach</select></div>
             <div><label>Building</label><select name="building" class="form-select" onchange="this.form.submit()"><option value="">All buildings</option>@foreach($buildings as $b)<option value="{{ $b->id }}" @selected($f['building'] === (string) $b->id)>{{ $b->name }}</option>@endforeach</select></div>
-            <div><label>As of</label><input type="date" name="date" value="{{ $asOf->toDateString() }}" max="{{ today()->toDateString() }}" class="form-control" onchange="this.form.submit()"></div>
+            <div><label title="Leave empty to count every guest to their own check-out, or planned departure while they are still here">As of</label><input type="date" name="date" value="{{ $picked?->toDateString() }}" class="form-control" onchange="this.form.submit()" title="Leave empty to count every guest to their own check-out, or planned departure while they are still here"></div>
             <button class="cs-btn dark" style="height:34px"><i class="bi bi-search"></i>Apply</button>
             @if($filtered)<a href="{{ route('admin.sheet.companies.index') }}" class="cs-btn" style="height:34px">Clear</a>@endif
         </form>

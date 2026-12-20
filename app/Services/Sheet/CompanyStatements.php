@@ -42,13 +42,23 @@ class CompanyStatements
         return [match (true) { $days <= 30 => 'd30', $days <= 60 => 'd60', $days <= 90 => 'd90', default => 'd90p' }, $days];
     }
 
-    /** @return Collection<int, array{stay: Stay, fig: array, bucket: ?string, age: ?int, state: string, invoices: Collection, invoiced_amount: ?float, unbilled: float, billing: string}> */
-    public function rows(Collection $stays, Carbon $asOf): Collection
+    /**
+     * One row per stay. By default the figures are the stay so far, up to `$asOf` (what every other screen uses). With `$whole` a guest who is
+     * still in the house is counted to their planned departure instead (Stay::plannedEnd(): checked-out guests keep their real check-out, an
+     * overdue guest or one with no planned date is counted up to `$asOf`). `$picked` says `$asOf` is a day somebody picked in the "As of" box,
+     * not just today. Every row carries both: 'fig' is what the page shows, 'sofar' is the stay up to `$asOf`, which is what a payment may cover
+     * (Quick Pay and the company payment dialog refuse more than that), and 'end' is the planned departure the row was counted to, or null.
+     *
+     * @return Collection<int, array{stay: Stay, fig: array, sofar: array, end: ?Carbon, bucket: ?string, age: ?int, state: string, invoices: Collection, invoiced_amount: ?float, unbilled: float, billing: string}>
+     */
+    public function rows(Collection $stays, Carbon $asOf, bool $whole = false, bool $picked = false): Collection
     {
         $billing = app(\App\Services\StayBilling::class);
 
-        return $stays->map(function (Stay $s) use ($asOf, $billing) {
-            $fig = $s->figures($asOf);
+        return $stays->map(function (Stay $s) use ($asOf, $billing, $whole, $picked) {
+            $sofar = $s->figures($asOf);
+            $end = $whole ? $s->plannedEnd($picked ? $asOf : null) : null;
+            $fig = $end ? $s->figures($asOf, $end) : $sofar;
             $owes = $fig['due'] > 0.004;
             [$bucket, $age] = $owes ? self::age($s, $asOf) : [null, null];
             $state = match (true) {
@@ -63,7 +73,7 @@ class CompanyStatements
             $invoices = $s->loadMissing('invoices')->invoices->sortBy([['issue_date', 'asc'], ['id', 'asc']])->values();
             $left = $billing->unbilled($s)['total'];
 
-            return ['stay' => $s, 'fig' => $fig, 'bucket' => $bucket, 'age' => $age, 'state' => $state, 'invoices' => $invoices,
+            return ['stay' => $s, 'fig' => $fig, 'sofar' => $sofar, 'end' => $end, 'bucket' => $bucket, 'age' => $age, 'state' => $state, 'invoices' => $invoices,
                 'invoiced_amount' => $invoices->isNotEmpty() ? round((float) $invoices->sum('pivot.amount'), 2) : null,
                 'unbilled' => $left, 'billing' => $invoices->isEmpty() ? 'none' : ($left > 0.004 ? 'part' : 'full')];
         })->values();
@@ -90,7 +100,8 @@ class CompanyStatements
             'extras'      => round($rows->sum(fn ($r) => $r['fig']['charges']), 2),
             'paid'        => round($rows->sum(fn ($r) => $r['fig']['paid']), 2),
             'outstanding' => round($owing->sum(fn ($r) => $r['fig']['due']), 2),
-            'credit'      => round(-$rows->filter(fn ($r) => $r['fig']['due'] < -0.004)->sum(fn ($r) => $r['fig']['due']), 2),
+            'due_sofar'   => round($rows->sum(fn ($r) => max(0, ($r['sofar'] ?? $r['fig'])['due'])), 2),   // what is due for the nights up to the day looked at (the part a payment can cover today)
+            'credit'    => round(-$rows->filter(fn ($r) => $r['fig']['due'] < -0.004)->sum(fn ($r) => $r['fig']['due']), 2),
             'owing_stays' => $owing->count(),
             'overdue'     => round($owing->filter(fn ($r) => ($r['age'] ?? 0) > self::OVERDUE_DAYS)->sum(fn ($r) => $r['fig']['due']), 2),
             'buckets'     => array_map(fn ($v) => round($v, 2), $buckets),

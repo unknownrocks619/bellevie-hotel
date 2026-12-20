@@ -51,7 +51,7 @@
     $tone = ['overdue' => 'bad', 'noshow' => 'bad', 'departing' => 'warn', 'checkin' => 'soon', 'expected' => 'soon'];
 @endphp
 
-<div class="cs sx {{ $ui['density'] === 'compact' ? 'sx-compact' : '' }} " id="sxPage" data-date="{{ $day->toDateString() }}" data-sync-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken() }}" data-clock-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::clockToken() }}">
+<div class="cs sx {{ $ui['density'] === 'compact' ? 'sx-compact' : '' }} " id="sxPage" data-date="{{ $day->toDateString() }}" data-pinned="{{ $isToday ? '' : $day->toDateString() }}" data-sync-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken() }}" data-clock-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::clockToken() }}">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
         <div id="sxTitle">
             <h1 class="cs-title"><i class="bi bi-grid-3x3-gap" style="color:var(--gold)"></i>Daily Sheet
@@ -493,7 +493,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-    var urlTpl = @json(route('admin.sheet.stays.show', 0)), dateParam = function () { return $('#sxPage').dataset.date; };
+    var urlTpl = @json(route('admin.sheet.stays.show', 0)), dateParam = function () { return $('#sxPage').dataset.pinned || ''; };   // a date only when the person is looking at another day: "today" is the server's business, so a page left open overnight cannot send yesterday's date
     // Is the email or phone already a guest? Ask whether to use them instead of typing a second copy.
     // `f` is the main guest's form, or one added person: their form in the guest panel, or their row on the check-in dialog.
     window.cpGuestCheck = function (f) {
@@ -724,7 +724,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             main.replaceChildren.apply(main, Array.prototype.slice.call(nm.childNodes));
             ['#sxTitle', '#sxDateNav', '#sxNewStayBtn'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o) o.innerHTML = n.innerHTML; });
-            var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.date = np.dataset.date; pageEl.dataset.syncToken = np.dataset.syncToken || ''; pageEl.dataset.clockToken = np.dataset.clockToken || ''; }
+            var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.date = np.dataset.date; pageEl.dataset.pinned = np.dataset.pinned || ''; pageEl.dataset.syncToken = np.dataset.syncToken || ''; pageEl.dataset.clockToken = np.dataset.clockToken || ''; }
             var nsv = doc.querySelector('#sxSaveView .modal-dialog'), osv = $('#sxSaveView .modal-dialog'); if (nsv && osv) osv.innerHTML = nsv.innerHTML;
             document.title = doc.title || document.title;
             closeMenu();
@@ -950,7 +950,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 patchMain(nm, stats);
                 var nt = doc.querySelector('#sxTitle'), ot = $('#sxTitle');
                 if (nt && ot && ot.innerHTML !== nt.innerHTML) ot.innerHTML = nt.innerHTML;
-                var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.syncToken = np.dataset.syncToken || ''; pageEl.dataset.clockToken = np.dataset.clockToken || ''; }
+                var np = doc.querySelector('#sxPage');
+                if (np) {
+                    if (np.dataset.date !== pageEl.dataset.date) {   // midnight passed on a page left open: the date box and the New check-in / Hand over buttons were still drawn for yesterday
+                        pageEl.dataset.date = np.dataset.date;
+                        ['#sxDateNav', '#sxNewStayBtn'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o) o.innerHTML = n.innerHTML; });
+                    }
+                    pageEl.dataset.pinned = np.dataset.pinned || '';
+                    pageEl.dataset.syncToken = np.dataset.syncToken || ''; pageEl.dataset.clockToken = np.dataset.clockToken || '';
+                }
                 if (window.sxApplyFloors) window.sxApplyFloors();
                 if (force !== true && (stats.rows || stats.full) && window.appToast) {
                     var what = byClock ? 'Past check-out time: ' : 'Updated from the Google Sheet: ';   // the clock moved the rows (guests due out today now show CONTINUE), not a sync

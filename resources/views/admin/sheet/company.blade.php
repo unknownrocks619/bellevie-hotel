@@ -30,7 +30,7 @@
     $bucketTotal = array_sum($sum['buckets']);
     $keep = request()->except(['page', 'restore']);
     $tabUrl = fn ($s) => route('admin.sheet.companies.show', [$company] + array_merge($keep, ['status' => $s]));
-    $filtered = $f['q'] !== '' || $f['building'] !== '' || $f['from'] !== '' || $f['to'] !== '' || $f['period'] !== '' || $f['status'] !== 'unsettled' || !$isToday;
+    $filtered = $f['q'] !== '' || $f['building'] !== '' || $f['from'] !== '' || $f['to'] !== '' || $f['period'] !== '' || $f['status'] !== 'unsettled' || $picked !== null;
     $canPick = ($canPay || $canInvoice) && $isToday;
     $invColors = ['paid' => 'green', 'part' => 'amber', 'unpaid' => 'red'];
     $invLabels = ['paid' => 'Paid', 'part' => 'Part paid', 'unpaid' => 'Unpaid'];
@@ -43,27 +43,29 @@
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
         <div>
             <h1 class="cs-title">{{ $company->name }}@if($type)<span class="cs-pill gold">{{ $type['short'] }}</span>@endif @if(!$company->is_active)<span class="cs-pill">Inactive</span>@endif</h1>
-            <div class="cs-sub mt-1">Statement as of {{ $asOf->format('d F Y') }}@if($company->legal_name && $company->legal_name !== $company->name) · {{ $company->legal_name }}@endif</div>
+            <div class="cs-sub mt-1" id="cpSub">Statement as of {{ $asOf->format('d F Y') }}@if($company->legal_name && $company->legal_name !== $company->name) · {{ $company->legal_name }}@endif
+                @if($picked === null)<div class="cs-small cs-muted mt-1" title="Leave “As of” empty to see every guest to their own end: left guests to their check-out, guests still in the house to their planned departure.">Each guest is counted to their own check-out; guests still in the house to their planned departure.</div>@endif</div>
         </div>
         <div class="d-flex gap-2 align-items-center flex-wrap">
             <a href="{{ route('admin.sheet.companies.index', ['restore' => 1]) }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back</a>
-            @if($canExport)<a href="{{ route('admin.sheet.companies.csv', [$company] + $keep) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>@endif
-            @if($canPrint)<a href="{{ route('admin.sheet.companies.print', [$company] + $keep) }}" target="_blank" class="cs-btn"><i class="bi bi-printer"></i>Print statement</a>@endif
-            @if($canInvoice && $isToday && count($invoiceStayIds))<button type="button" class="cs-btn dark" data-collate data-company="{{ $company->id }}" data-company-name="{{ $company->name }}" data-stays='@json($invoiceStayIds)' title="Invoice the stays in the list below"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
+            @if($canExport)<a href="{{ route('admin.sheet.companies.csv', [$company] + $keep) }}" id="cpCsv" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>@endif
+            @if($canPrint)<a href="{{ route('admin.sheet.companies.print', [$company] + $keep) }}" id="cpPrint" target="_blank" class="cs-btn"><i class="bi bi-printer"></i>Print statement</a>@endif
+            {{-- Always there while it can be used; hidden when nothing in the list below is left to invoice (the list changes in place, so it has to be able to come back) --}}
+            @if($canInvoice && $isToday)<button type="button" class="cs-btn dark" id="cpInvAll" @if(!count($invoiceStayIds)) style="display:none" @endif data-collate data-company="{{ $company->id }}" data-company-name="{{ $company->name }}" data-stays='@json($invoiceStayIds)' title="Invoice the stays in the list below"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
             @if($canPay && $isToday && $owed > 0.004)<button type="button" class="cs-btn gold" id="cpPayAll" data-bs-toggle="modal" data-bs-target="#paymentModal"><i class="bi bi-cash-coin"></i>Record payment</button>@endif
         </div>
     </div>
 
-    <div class="cs-card"><div class="cs-kpis k6">
+    <div class="cs-card"><div class="cs-kpis k6" id="cpKpis">
         <div class="cs-kpi"><div class="l"><i class="bi bi-receipt"></i>Billed</div><div class="v">{{ $k($sum['billed']) }}</div><div class="t">Room {{ $k($sum['room']) }} · extras {{ $k($sum['extras']) }}</div></div>
         <div class="cs-kpi"><div class="l"><i class="bi bi-cash-coin"></i>Paid</div><div class="v">{{ $k($sum['paid']) }}</div><div class="t">{{ $pct }}% of billed</div></div>
-        <div class="cs-kpi {{ $sum['outstanding'] > 0 ? 'warn' : '' }}"><div class="l"><i class="bi bi-hourglass-split"></i>Outstanding</div><div class="v">{{ $k($sum['outstanding']) }}</div><div class="t">{{ $sum['owing_stays'] }} {{ $sum['owing_stays'] === 1 ? 'stay' : 'stays' }}</div></div>
+        <div class="cs-kpi {{ $sum['outstanding'] > 0 ? 'warn' : '' }}"><div class="l"><i class="bi bi-hourglass-split"></i>Outstanding</div><div class="v">{{ $k($sum['outstanding']) }}</div><div class="t">{{ $sum['owing_stays'] }} {{ $sum['owing_stays'] === 1 ? 'stay' : 'stays' }}@if(abs($sum['due_sofar'] - $sum['outstanding']) > 0.004) · {{ $k($sum['due_sofar']) }} due so far @endif</div></div>
         <div class="cs-kpi {{ $sum['overdue'] > 0 ? 'bad' : '' }}"><div class="l"><i class="bi bi-exclamation-triangle"></i>Overdue</div><div class="v">{{ $k($sum['overdue']) }}</div><div class="t">@if($sum['oldest_age'])oldest left {{ $sum['oldest_age'] }} days ago @else nothing late @endif</div></div>
         <div class="cs-kpi"><div class="l"><i class="bi bi-door-open"></i>In house now</div><div class="v">{{ $sum['open'] }}</div><div class="t">{{ $sum['stays'] }} stays in all</div></div>
         <div class="cs-kpi"><div class="l"><i class="bi bi-calendar-check"></i>Last payment</div><div class="v" style="font-size:1.05rem">{{ $sum['last_paid']?->format('d M Y') ?? 'None yet' }}</div><div class="t">@if($sum['credit'] > 0.004){{ $k($sum['credit']) }} in credit @else {{ $paymentsTab['count'] }} payments recorded @endif</div></div>
     </div></div>
 
-    <div class="ins mb-3">
+    <div class="ins mb-3" id="cpInsights">
         <div class="cs-card"><div class="cs-h"><h2><i class="bi bi-person-lines-fill"></i>Company</h2></div><div class="ins-b"><dl class="kv">
             @if($company->contact_name)<dt>Contact</dt><dd>{{ $company->contact_name }}</dd>@endif
             @if($company->email)<dt>Email</dt><dd>{{ $company->email }}</dd>@endif
@@ -139,25 +141,23 @@
     </div>
 
     @if($tab === 'stays')
-    <div class="cs-card">
-        <div class="cp-tabs">
+    <div class="cs-card" id="cpList">
+        <div class="cp-tabs" id="cpTabsBox">
             @foreach($statuses as $key => $label)<a href="{{ $tabUrl($key) }}" class="cp-tab {{ $f['status'] === $key ? 'on' : '' }}">{{ $label }} <b>{{ $counts[$key] }}</b></a>@endforeach
         </div>
         <form method="GET" action="{{ route('admin.sheet.companies.show', $company) }}" class="cp-fil">
             <input type="hidden" name="status" value="{{ $f['status'] }}"><input type="hidden" name="sort" value="{{ $f['sort'] }}"><input type="hidden" name="dir" value="{{ $f['dir'] }}">
             <div style="flex:1 1 200px"><label for="cpQ">Search</label><input id="cpQ" name="q" value="{{ $f['q'] }}" class="form-control" placeholder="Guest, room or facture"></div>
-            <div><label>Building</label><select name="building" class="form-select" onchange="this.form.submit()"><option value="">All</option>@foreach($buildings as $b)<option value="{{ $b->id }}" @selected($f['building'] === (string) $b->id)>{{ $b->name }}</option>@endforeach</select></div>
-            <div><label for="cpPeriod">Stays in</label><select id="cpPeriod" name="period" class="form-select" onchange="this.form.submit()"><option value="">Any time</option>@foreach($periods as $pk => $pl)<option value="{{ $pk }}" @selected($f['period'] === (string) $pk)>{{ $pl }}</option>@endforeach</select></div>
-            <div><label>Arrived from</label><input type="date" name="from" value="{{ $f['from'] }}" class="form-control" onchange="this.form.submit()"></div>
-            <div><label>Arrived to</label><input type="date" name="to" value="{{ $f['to'] }}" class="form-control" onchange="this.form.submit()"></div>
-            <div><label>As of</label><input type="date" name="date" value="{{ $asOf->toDateString() }}" max="{{ today()->toDateString() }}" class="form-control" onchange="this.form.submit()"></div>
+            @php $submit = "this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()"; @endphp
+            <div><label>Building</label><select name="building" class="form-select" onchange="{{ $submit }}"><option value="">All</option>@foreach($buildings as $b)<option value="{{ $b->id }}" @selected($f['building'] === (string) $b->id)>{{ $b->name }}</option>@endforeach</select></div>
+            <div><label for="cpPeriod">Stays in</label><select id="cpPeriod" name="period" class="form-select" onchange="{{ $submit }}"><option value="">Any time</option>@foreach($periods as $pk => $pl)<option value="{{ $pk }}" @selected($f['period'] === (string) $pk)>{{ $pl }}</option>@endforeach</select></div>
+            <div><label>Arrived from</label><input type="date" name="from" value="{{ $f['from'] }}" class="form-control" onchange="{{ $submit }}"></div>
+            <div><label>Arrived to</label><input type="date" name="to" value="{{ $f['to'] }}" class="form-control" onchange="{{ $submit }}"></div>
+            {{-- Empty by default: every guest is shown to their own end. A day picked here cuts the statement at that day (a future day is allowed). --}}
+            <div><label title="Leave empty to see every guest to their own check-out, or planned departure while they are still here">As of</label><input type="date" name="date" value="{{ $picked?->toDateString() }}" class="form-control" onchange="{{ $submit }}" title="Leave empty to see every guest to their own check-out, or planned departure while they are still here"></div>
             <button class="cs-btn dark" style="height:34px"><i class="bi bi-search"></i>Apply</button>
-            @if($filtered)<a href="{{ route('admin.sheet.companies.show', $company) }}" class="cs-btn" style="height:34px">Clear</a>@endif
+            <a href="{{ route('admin.sheet.companies.show', $company) }}" id="cpClear" class="cs-btn" style="height:34px;{{ $filtered ? '' : 'display:none' }}">Clear</a>
         </form>
-
-        @if($win)
-        <div class="cs-small px-3 py-2" style="background:#F5F8FF;border-top:1px solid var(--line);color:#1E3A8A;" id="cpWinNote"><i class="bi bi-calendar-range me-1"></i><b>{{ ($win['from'] ?? null) ? $win['from']->format('d/m/Y') . ' to ' . (($win['to'] ?? null) ?: $asOf)->format('d/m/Y') : 'Up to ' . $win['to']->format('d/m/Y') }}</b>: From, To, Days and Billed count only this period (extras charged inside it). Paid and Due are each stay's real balance, so Billed less Paid is not always Due.</div>
-        @endif
 
         @if($canPick)
         <div id="cpSelBar" class="d-none align-items-center justify-content-between gap-3 px-3 py-2" style="background:#FFFBEB;border-top:1px solid var(--line);border-bottom:1px solid var(--line);">
@@ -167,6 +167,13 @@
                 @if($canPay)<button type="button" class="cs-btn gold sm" id="cpPaySel"><i class="bi bi-cash-coin"></i>Record payment for selected</button>@endif
             </span>
         </div>
+        @endif
+
+        {{-- Everything below the filters is swapped in place when a filter changes (_company-ajax-js): no reload, the scroll stays where it is. --}}
+        {{-- data-scope: what the payment dialog covers (the stays inside the building, period and arrival filters, as of today). When it changes the page is loaded again. --}}
+        <div id="cpRows" data-scope="{{ $f['building'] }}|{{ $f['period'] }}|{{ $f['from'] }}|{{ $f['to'] }}|{{ $isToday ? '' : $asOf->toDateString() }}">
+        @if($win)
+        <div class="cs-small px-3 py-2" style="background:#F5F8FF;border-top:1px solid var(--line);color:#1E3A8A;" id="cpWinNote"><i class="bi bi-calendar-range me-1"></i><b>{{ ($win['from'] ?? null) ? $win['from']->format('d/m/Y') . ' to ' . (($win['to'] ?? null) ?: $asOf)->format('d/m/Y') : 'Up to ' . $win['to']->format('d/m/Y') }}</b>: From, To, Days and Billed count only this period (extras charged inside it). Paid and Due are each stay's real balance, so Billed less Paid is not always Due.</div>
         @endif
 
         @if($rows->isEmpty())
@@ -184,14 +191,15 @@
                 <th class="r">{!! $sortLink('billed', 'Billed', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
                 <th class="r">{!! $sortLink('paid', 'Paid', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
                 <th class="r">{!! $sortLink('due', 'Due', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
-                <th>{!! $sortLink('age', 'Age', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
+                <th>{!! $sortLink('age', 'Duration', $f, $natural, 'admin.sheet.companies.show', [$company]) !!}</th>
                 <th>Factures</th>
             </tr></thead>
             <tbody>
             @foreach($rows as $r)
                 @php $s = $r['stay']; $fg = $r['fig']; @endphp
-                <tr data-stay="{{ $s->id }}" data-due="{{ $fg['due'] > 0.004 ? round($fg['due'], 2) : 0 }}" data-invoiced="{{ $r['billing'] === 'full' ? 1 : 0 }}">
-                    @if($canPick)<td>@if(($canPay && $fg['due'] > 0.004) || ($canInvoice && $r['unbilled'] > 0.004))<input type="checkbox" class="form-check-input cp-pick" aria-label="Select {{ $s->guest_name }}">@endif</td>@endif
+                @php $sf = $r['sofar']; @endphp {{-- what is due for the nights up to today: the most a payment can cover --}}
+                <tr data-stay="{{ $s->id }}" data-due="{{ $sf['due'] > 0.004 ? round($sf['due'], 2) : 0 }}" data-invoiced="{{ $r['billing'] === 'full' ? 1 : 0 }}">
+                    @if($canPick)<td>@if(($canPay && $sf['due'] > 0.004) || ($canInvoice && $r['unbilled'] > 0.004))<input type="checkbox" class="form-check-input cp-pick" aria-label="Select {{ $s->guest_name }}">@endif</td>@endif
                     <td class="fw-semibold">{{ $s->guest_name }}@if($s->status === 'in_house')<span class="cs-pill green ms-2">In house</span>@endif
                         @if($r['invoices']->isNotEmpty())<div class="mt-1">
                             @foreach($r['invoices'] as $iv)@if($canInvView)<a href="{{ route('admin.invoices.show', $iv) }}" class="cs-pill navy text-decoration-none me-1" title="Billed on this invoice"><i class="bi bi-receipt"></i>Invoiced · {{ $iv->number }}</a>@else<span class="cs-pill navy me-1"><i class="bi bi-receipt"></i>Invoiced · {{ $iv->number }}</span>@endif @endforeach
@@ -199,11 +207,11 @@
                             @elseif(abs($r['invoiced_amount'] - $fg['total']) > 0.004)<span class="cs-small cs-muted ms-1" title="The amount changed after the invoice was issued">invoiced {{ $m($r['invoiced_amount']) }}</span>@endif</div>@endif</td>
                     <td>{{ $s->room->number }} <span class="cs-muted">{{ $s->room->building->tabLabel() }}</span></td>
                     @php $pp = $r['p']; @endphp
-                    <td @if($pp['cut'] && !$pp['from']->isSameDay($s->arrival_date)) title="Arrived {{ $s->arrival_date->format('d/m/Y') }}" @endif>{{ $pp['from']->format('d/m/Y') }}</td><td>{{ $pp['to']->format('d/m/Y') }}</td>
-                    <td class="c">{{ $pp['days'] }}</td><td class="r">{{ $m($s->rate) }}</td>
+                    <td @if($pp['cut'] && !$pp['from']->isSameDay($s->arrival_date)) title="Arrived {{ $s->arrival_date->format('d/m/Y') }}" @endif>{{ $pp['from']->format('d/m/Y') }}</td><td>{{ $pp['to']->format('d/m/Y') }}@if($r['end'])<div class="cs-small cs-muted" title="Still in the house: counted to the planned departure">planned</div>@endif</td>
+                    <td class="c">{{ $pp['days'] }}@if($r['end'] && !$pp['cut'])<div class="cs-small cs-muted" title="Days up to {{ $asOf->format('d/m/Y') }}">{{ $sf['days'] }} so far</div>@endif</td><td class="r">{{ $m($s->rate) }}</td>
                     <td class="r">{{ $m($pp['total']) }}@if($pp['charges'] > 0.004)<div class="cs-small cs-muted">incl. {{ $m($pp['charges']) }} extras</div>@endif</td>
                     <td class="r">{{ $m($fg['paid']) }}</td>
-                    <td class="r fw-bold" style="color:{{ $dueColor($fg['due']) }}">{{ $m($fg['due']) }}</td>
+                    <td class="r fw-bold" style="color:{{ $dueColor($fg['due']) }}">{{ $m($fg['due']) }}@if($r['end'] && abs($sf['due'] - $fg['due']) > 0.004)<div class="cs-small cs-muted fw-normal" title="Due for the nights up to {{ $asOf->format('d/m/Y') }}; the rest is for nights still to come">{{ $m($sf['due']) }} so far</div>@endif</td>
                     <td class="cs-small">@if($r['state'] === 'overdue')<span class="cs-pill red">{{ $r['age'] }} days</span>@elseif($r['age'] !== null && $r['stay']->status !== 'in_house'){{ $r['age'] }} days @elseif($r['state'] === 'credit')<span class="cs-pill blue">Credit</span>@elseif($r['state'] === 'settled')<span class="cs-pill green">Settled</span>@else<span class="cs-muted">–</span>@endif</td>
                     <td class="cs-small">{{ $s->factures->pluck('number')->implode(' · ') }}</td>
                 </tr>
@@ -211,8 +219,9 @@
             </tbody>
             <tfoot><tr><td colspan="{{ $canPick ? 7 : 6 }}" class="fw-semibold">{{ $shown['stays'] }} {{ $shown['stays'] === 1 ? 'stay' : 'stays' }} shown</td><td class="r fw-semibold">{{ $m($shown['billed']) }}</td><td class="r fw-semibold">{{ $m($shown['paid']) }}</td><td class="r fw-bold">{{ $m($shown['outstanding'] - $shown['credit']) }}</td><td colspan="2"></td></tr></tfoot>
         </table></div>
-        @if($rows->hasPages())<div class="p-3">{{ $rows->links() }}</div>@endif
+        @if($rows->hasPages())<div class="p-3" data-ajax-pager>{{ $rows->links() }}</div>@endif
         @endif
+        </div>{{-- /#cpRows --}}
     </div>
 
 
@@ -233,9 +242,12 @@
 @endif
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    var picks = Array.prototype.slice.call(document.querySelectorAll('.cp-pick')), bar = document.getElementById('cpSelBar');
+    // The list under the filters is swapped in place when a filter changes (_company-ajax-js), so the ticks are looked up each time, not bound once.
+    var bar = document.getElementById('cpSelBar');
     var invBtn = document.getElementById('cpInvSel');
+    function livePicks() { return Array.prototype.slice.call(document.querySelectorAll('.cp-pick')); }
     function refresh() {
+        var picks = livePicks();
         var on = picks.filter(function (c) { return c.checked; }), due = 0, ids = [];
         on.forEach(function (c) { var tr = c.closest('tr'); due += parseFloat(tr.dataset.due); ids.push(parseInt(tr.dataset.stay, 10)); tr.classList.add('sel'); });
         picks.forEach(function (c) { if (!c.checked) c.closest('tr').classList.remove('sel'); });
@@ -244,16 +256,18 @@ document.addEventListener('DOMContentLoaded', function () {
         bar.classList.toggle('d-none', !on.length); bar.classList.toggle('d-flex', !!on.length);
         document.getElementById('cpSelN').textContent = on.length; document.getElementById('cpSelDue').textContent = due.toFixed(2);
     }
-    picks.forEach(function (c) { c.addEventListener('change', refresh); });
     // Header box: ticks / unticks every selectable stay on the page
-    var all = document.getElementById('cpPickAll');
     function syncAll() {
+        var all = document.getElementById('cpPickAll');
         if (!all) return;
-        var n = picks.filter(function (c) { return c.checked; }).length;
+        var picks = livePicks(), n = picks.filter(function (c) { return c.checked; }).length;
         all.checked = picks.length > 0 && n === picks.length; all.indeterminate = n > 0 && n < picks.length; all.disabled = picks.length === 0;
     }
-    if (all) all.addEventListener('change', function () { picks.forEach(function (c) { c.checked = all.checked; }); refresh(); syncAll(); });
-    picks.forEach(function (c) { c.addEventListener('change', syncAll); });
+    document.addEventListener('change', function (e) {
+        if (e.target.classList && e.target.classList.contains('cp-pick')) { refresh(); syncAll(); }
+        else if (e.target.id === 'cpPickAll') { livePicks().forEach(function (c) { c.checked = e.target.checked; }); refresh(); syncAll(); }
+    });
+    window.cpAfterSwap = function () { refresh(); syncAll(); };
     syncAll();
     document.querySelectorAll('[data-inv-del-blocked]').forEach(function (b) {
         b.addEventListener('click', function () { appAlert('Invoice ' + b.dataset.invDelBlocked + ' has payments recorded against it. Delete those payments first (Payments tab), then delete the invoice.', 'info'); });
@@ -261,7 +275,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var btn = document.getElementById('cpPaySel');
     if (btn) btn.addEventListener('click', function () {
         var chosen = {}, total = 0;
-        picks.forEach(function (c) { if (c.checked) { var tr = c.closest('tr'), d = parseFloat(tr.dataset.due); if (d > 0) { chosen[tr.dataset.stay] = d; total += d; } } });
+        livePicks().forEach(function (c) { if (c.checked) { var tr = c.closest('tr'), d = parseFloat(tr.dataset.due); if (d > 0) { chosen[tr.dataset.stay] = d; total += d; } } });
         var modal = document.getElementById('paymentModal'), amount = document.getElementById('pmAmount');
         if (!modal) return;
         var sel = document.getElementById('spInvoice'); if (sel) { sel.value = ''; sel.dispatchEvent(new Event('change', {bubbles: true})); }
@@ -283,6 +297,7 @@ document.addEventListener('DOMContentLoaded', function () {
     @endif
 });
 </script>
+@if($tab === 'stays')@include('admin.sheet._company-ajax-js')@endif
 @if($canInvoice)
 @if($collateStay)<button type="button" hidden id="cpCollateStay" data-collate data-company="{{ $company->id }}" data-company-name="{{ $company->name }}" data-stays="[{{ $collateStay->id }}]"></button>@endif
 @include('admin.invoices._collate-modal', ['lockCompany' => $company, 'collateCompany' => null])

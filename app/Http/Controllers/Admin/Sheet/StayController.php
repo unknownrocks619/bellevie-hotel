@@ -29,15 +29,22 @@ class StayController extends Controller
     /** The panel shown beside the sheet: figures, ledger and forms. */
     public function show(Request $request, Stay $stay)
     {
-        $day = $request->query('date') ? Carbon::parse($request->query('date'))->startOfDay() : today();
+        $picked = $request->query('date') ? Carbon::parse($request->query('date'))->startOfDay() : null;   // the sheet sends no day while it shows today
+        $day = $picked ?? today();
+        // A guest still in the house on a sheet that shows today: the bill card shows the whole planned stay (Stay::plannedEnd). 'fig' stays the stay
+        // so far: it is what the row, the payment limit, the check-out and the dock use.
+        $wholeEnd = $stay->plannedEnd($picked);
         $stay->load(['room.building', 'room.floor', 'room.tags', 'company', 'guest', 'moves.user', 'people', 'charges.creator', 'allocations.payment.allocations.stay.room', 'allocations.payment.creator', 'allocations.payment.refund', 'factures', 'invoices.company']);
         $canMove = $request->user()->canRoute('admin.sheet.stays.move') && in_array($stay->status, ['reserved', 'in_house'], true);
         $rooms = $canMove ? $this->merges->tree($stay, $request->user()->hasPermission('sheet', 'move_keep')) : ['tree' => [], 'merge' => []];
 
-        return view('admin.sheet._panel', [
+        // Never kept by a browser: the figures are for a day, and a second computer must get the server's answer for this moment, not a copy.
+        return response()->view('admin.sheet._panel', [
             'stay'      => $stay,
             'day'       => $day,
             'fig'       => $stay->figures($day),
+            'whole'     => $wholeEnd ? $stay->figures($day, $wholeEnd) : null,
+            'wholeEnd'  => $wholeEnd,
             'state'     => $stay->state($day),
             'back'      => $request->query('back', route('admin.sheet.index', [], false)),
             'companies' => Company::active()->orderBy('name')->get(['id', 'name']),
@@ -54,7 +61,7 @@ class StayController extends Controller
             'methods'   => Payment::methods(),
             'billing'   => $this->billing($request, $stay),
             'currency'  => Setting::get('currency_symbol', '$'),
-        ]);
+        ], 200, ['Cache-Control' => 'no-store, private']);
     }
 
     /** The panel's Invoices section, or null for someone who may neither see nor make invoices. */

@@ -221,17 +221,21 @@ class Stay extends Model
         return round($this->allocations->filter(fn ($a) => $a->payment && $a->payment->paid_on->lte($asOf))->sum('amount'), 2);
     }
 
-    /** Everything the sheet shows for this stay as of a day. */
-    public function figures(Carbon $asOf): array
+    /**
+     * Everything the sheet shows for this stay as of a day. With `$plannedEnd` (see plannedEnd()) the room is counted to that day, as if the
+     * guest left on it, instead of up to `$asOf`; the charges and what was paid are still the ones up to `$asOf`.
+     */
+    public function figures(Carbon $asOf, ?Carbon $plannedEnd = null): array
     {
-        $room = $this->roomTotal($asOf);
+        $days = $plannedEnd ? $this->leftOn($plannedEnd)->days($plannedEnd) : $this->days($asOf);
+        $room = round($days * (float) $this->rate, 2);
         $c = $this->chargeTotals($asOf);
         $paid = $this->paidTotal($asOf);
         $total = round($room + array_sum($c), 2);
         $due = round($total - $paid, 2);
 
         return [
-            'days'    => $this->days($asOf),
+            'days'    => $days,
             'room'    => $room,
             'resto'   => $c['resto'],
             'laundry' => $c['laundry'],
@@ -251,7 +255,7 @@ class Stay extends Model
      *
      * @return array{from: Carbon, to: Carbon, days: int, room: float, resto: float, laundry: float, other: float, charges: float, total: float}
      */
-    public function figuresWithin(Carbon $asOf, ?Carbon $from, ?Carbon $to): array
+    public function figuresWithin(Carbon $asOf, ?Carbon $from, ?Carbon $to, ?Carbon $plannedEnd = null): array
     {
         $from = $from?->copy()->startOfDay();
         $to = $to?->copy()->startOfDay();
@@ -259,12 +263,15 @@ class Stay extends Model
         if ($from && $from->gt($start)) {
             $start = $from;
         }
-        $end = $this->lastBilledDay($asOf);
+        // With a planned end the days are counted as if the guest left on it (see figures()); the charges stay the ones up to `$asOf`.
+        $ref = $plannedEnd ? $this->leftOn($plannedEnd) : $this;
+        $upTo = $plannedEnd ?? $asOf;
+        $end = $ref->lastBilledDay($upTo);
         if ($to && $to->lt($end)) {
             $end = $to->copy();
         }
-        $days = ($this->days($asOf) === 0 || $end->lt($start)) ? 0 : (int) $start->diffInDays($end) + (self::inclusiveDays() ? 1 : 0);
-        $shownTo = $this->countedUntil($asOf);
+        $days = ($ref->days($upTo) === 0 || $end->lt($start)) ? 0 : (int) $start->diffInDays($end) + (self::inclusiveDays() ? 1 : 0);
+        $shownTo = $ref->countedUntil($upTo);
         if ($to && $to->lt($shownTo)) {
             $shownTo = $to->copy();
         }
@@ -303,10 +310,49 @@ class Stay extends Model
         if ($this->status !== 'in_house') {
             return $this->figures($on);
         }
+
+        return $this->leftOn($on)->figures($on);
+    }
+
+    /** A copy of this stay as it would be once the guest has checked out on a day. Nothing is saved. */
+    private function leftOn(Carbon $on): static
+    {
         $left = clone $this;
         $left->forceFill(['status' => 'checked_out', 'checked_out_on' => $on->copy()->startOfDay()]);
 
-        return $left->figures($on);
+        return $left;
+    }
+
+    /**
+     * The day a statement counts a guest who is still in the house up to when it shows the whole planned stay: their planned departure, so a
+     * guest here from 14/12 to 21/12 is 7 nights on every day of the stay, not one more each morning. Null means "count them so far" (up to the
+     * day looked at, as the sheet does), which is what happens when:
+     *  - they are not in the house, or no departure is planned (a guest who has left is counted to their real check-out);
+     *  - the planned departure is behind us: they are overdue, still here, and counted up to today;
+     *  - they are due out today but staying on (CONTINUE, by label or after the check-out time): they sleep here tonight;
+     *  - a day up to today was picked in the "As of" box: that is the stay up to that day, nothing more;
+     *  - a day after today was picked but it comes before the planned departure: the stay up to that day.
+     * `$picked` is the day picked in the "As of" box, null when it is empty (the default). Money only moves on the pages that ask for this.
+     */
+    public function plannedEnd(?Carbon $picked = null): ?Carbon
+    {
+        if ($this->status !== 'in_house' || !$this->planned_departure) {
+            return null;
+        }
+        $today = today();
+        $end = $this->planned_departure->copy()->startOfDay();
+        if ($end->lt($this->arrival_date->copy()->startOfDay()) || $end->lt($today)) {
+            return null;
+        }
+        $day = $picked?->copy()->startOfDay();
+        if ($day && ($day->lte($today) || $day->lt($end))) {
+            return null;
+        }
+        if ($end->eq($today) && $this->stayingOn($today)) {
+            return null;
+        }
+
+        return $end;
     }
 
     /** Row state for a day (CHECKIN / CONTINUE / CHECKOUT on their sheet, plus the cases they had to spot by eye). */

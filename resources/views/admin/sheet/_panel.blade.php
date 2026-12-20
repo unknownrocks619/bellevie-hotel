@@ -48,6 +48,14 @@
     $payStatus = app(\App\Services\Sheet\SheetService::class)->payStatus(['stay' => $stay, 'fig' => $fig]);
     $showPayStatus = $stay->payment_status_id || !$zero;
     $paidShare = $fig['total'] > 0 ? min(100, max(0, (int) round($fig['paid'] / $fig['total'] * 100))) : 0;
+    // The Stay box and the bill card show the whole planned stay when the controller sent it (a guest still in the house, the sheet on today):
+    // $bf is what they show. Everything that moves money (the payment limit, the dock, check-out) keeps $fig, the stay up to the day looked at.
+    $whole = $whole ?? null;
+    $wholeEnd = $wholeEnd ?? null;
+    $bf = $whole ?? $fig;
+    $bZero = (float) $bf['total'] == 0.0 && (float) $bf['paid'] == 0.0;
+    $bPay = $bZero ? 'zero' : $bf['pay'];   // due | paid | credit | zero, of the bill card
+    $bShare = $bf['total'] > 0 ? min(100, max(0, (int) round($bf['paid'] / $bf['total'] * 100))) : 0;
     $unnamed = $stay->unnamed();
     $named = 1 + $stay->people->count();
     $nCharge = fn ($k) => $stay->charges->where('kind', $k)->count();
@@ -126,6 +134,7 @@
         <div><div class="l">Stay</div>
             @if($stay->status === 'reserved')<div class="v">—</div><div class="s">billing starts on arrival</div>
             @elseif($nights)<div class="v">{{ $plural($fig['days'], 'night') }}</div><div class="s">the check-out day is not charged</div>
+            @elseif($whole)<div class="v">{{ $plural($whole['days'], 'night') }}</div><div class="s">planned to {{ $dt($wholeEnd) }} · {{ $plural($fig['days'], 'day') }} so far</div>
             @else<div class="v">{{ $plural($fig['days'], 'day') }}</div><div class="s">so far{{ $leaveFig ? ' · leaving today = ' . $plural($leaveFig['days'], 'night') : '' }}</div>@endif</div>
         <div><div class="l">Rate</div><div class="v num">{{ $cur($stay->rate) }}</div><div class="s">a night</div></div>
         <div><div class="l">Guests</div><div class="v">{{ $stay->pax }}</div><div class="s">@if($unnamed)<span style="color:var(--amb);font-weight:700;">{{ $unnamed }} not named</span>@else all named @endif</div></div>
@@ -134,19 +143,19 @@
     {{-- The bill: lines on the left, the balance in colour on the right --}}
     <section class="dx-bill" data-focus="bill">
         <div class="l">
-            <div class="dx-cap"><span>The bill</span><span class="asof">figures as of {{ $day->format('d/m/Y') }}</span></div>
-            <div class="dx-ln"><span class="n">Room <small>{{ $stay->status === 'reserved' ? 'starts on arrival' : $fig['days'] . ' ' . ($nights ? 'nights' : 'days') . ' × ' . $cur($stay->rate) }}</small></span><span class="a num">{{ $cur($fig['room']) }}</span></div>
+            <div class="dx-cap"><span>The bill</span><span class="asof">figures as of {{ $day->format('d/m/Y') }}@if($whole) · the whole stay, to {{ $dt($wholeEnd) }}@endif</span></div>
+            <div class="dx-ln"><span class="n">Room <small>{{ $stay->status === 'reserved' ? 'starts on arrival' : $bf['days'] . ' ' . ($nights || $whole ? 'nights' : 'days') . ' × ' . $cur($stay->rate) }}</small></span><span class="a num">{{ $cur($bf['room']) }}</span></div>
             @foreach(['resto' => 'Restaurant', 'laundry' => 'Laundry', 'other' => 'Other'] as $k => $label)
-            <div class="dx-ln"><span class="n">{{ $label }}@if($nCharge($k)) <small>{{ $plural($nCharge($k), 'charge') }}</small>@endif @if($canCharge)<button type="button" class="dx-plus" title="Add a {{ strtolower($label) }} charge" aria-label="Add a {{ strtolower($label) }} charge" data-dx-charge="{{ $k }}"><i class="bi bi-plus-lg"></i></button>@endif</span><span class="a num{{ (float) $fig[$k] == 0.0 ? ' zero' : '' }}">{{ $cur($fig[$k]) }}</span></div>
+            <div class="dx-ln"><span class="n">{{ $label }}@if($nCharge($k)) <small>{{ $plural($nCharge($k), 'charge') }}</small>@endif @if($canCharge)<button type="button" class="dx-plus" title="Add a {{ strtolower($label) }} charge" aria-label="Add a {{ strtolower($label) }} charge" data-dx-charge="{{ $k }}"><i class="bi bi-plus-lg"></i></button>@endif</span><span class="a num{{ (float) $bf[$k] == 0.0 ? ' zero' : '' }}">{{ $cur($bf[$k]) }}</span></div>
             @endforeach
-            <div class="dx-ln tot"><span class="n">Total billed</span><span class="a num">{{ $currency }}{{ $m($fig['total']) }}</span></div>
-            <div class="dx-ln paid"><span class="n"><i class="bi bi-cash-coin"></i> Paid <small>{{ $plural($stay->allocations->count(), 'payment') }}</small></span><span class="a num">{{ (float) $fig['paid'] != 0.0 ? '− ' : '' }}{{ $currency }}{{ $m(abs($fig['paid'])) }}</span></div>
+            <div class="dx-ln tot"><span class="n">Total billed @if($whole)<small>whole stay</small>@endif</span><span class="a num">{{ $currency }}{{ $m($bf['total']) }}</span></div>
+            <div class="dx-ln paid"><span class="n"><i class="bi bi-cash-coin"></i> Paid <small>{{ $plural($stay->allocations->count(), 'payment') }}</small></span><span class="a num">{{ (float) $bf['paid'] != 0.0 ? '− ' : '' }}{{ $currency }}{{ $m(abs($bf['paid'])) }}</span></div>
         </div>
-        @if($pay === 'due')
-        <div class="r due dx-bal"><div class="k">Amount due</div><div class="v">{{ $currency }}{{ $m($fig['due']) }}</div><div class="s">{{ $fig['paid'] > 0 ? 'Paid ' . $currency . $m($fig['paid']) . ' of ' . $currency . $m($fig['total']) : 'Nothing paid yet' }}</div><div class="dx-meter"><i style="width:{{ $paidShare }}%"></i></div>@if($refundJson)<button type="button" class="dx-link" data-refund="{{ $refundJson }}">Refund…</button>@endif</div>
-        @elseif($pay === 'credit')
-        <div class="r credit dx-bal"><div class="k">In credit</div><div class="v">{{ $currency }}{{ $m(abs($fig['due'])) }}</div><div class="s">{{ $stay->status === 'reserved' ? 'Paid ahead, before arrival.' : 'They have paid more than the bill so far.' }}</div>@if($refundJson)<button type="button" class="dx-link" data-refund="{{ $refundJson }}">Refund…</button>@endif</div>
-        @elseif($pay === 'zero')
+        @if($bPay === 'due')
+        <div class="r due dx-bal"><div class="k">Amount due</div><div class="v">{{ $currency }}{{ $m($bf['due']) }}</div><div class="s">{{ $bf['paid'] > 0 ? 'Paid ' . $currency . $m($bf['paid']) . ' of ' . $currency . $m($bf['total']) : 'Nothing paid yet' }}</div>@if($whole && abs($fig['due'] - $bf['due']) > 0.004)<div class="s" title="Due for the nights up to {{ $day->format('d/m/Y') }}. The rest is for nights still to come: a payment can cover the nights so far.">{{ $currency }}{{ $m(max(0, $fig['due'])) }} of it due so far</div>@endif<div class="dx-meter"><i style="width:{{ $bShare }}%"></i></div>@if($refundJson)<button type="button" class="dx-link" data-refund="{{ $refundJson }}">Refund…</button>@endif</div>
+        @elseif($bPay === 'credit')
+        <div class="r credit dx-bal"><div class="k">In credit</div><div class="v">{{ $currency }}{{ $m(abs($bf['due'])) }}</div><div class="s">{{ $stay->status === 'reserved' ? 'Paid ahead, before arrival.' : ($whole ? 'They have paid more than the whole planned stay comes to.' : 'They have paid more than the bill so far.') }}</div>@if($refundJson)<button type="button" class="dx-link" data-refund="{{ $refundJson }}">Refund…</button>@endif</div>
+        @elseif($bPay === 'zero')
         <div class="r zero dx-bal"><div class="k" style="color:var(--t2)">Balance</div><div class="v" style="color:var(--t2)">{{ $currency }}0.00</div><div class="s">Nothing billed yet.</div></div>
         @else
         <div class="r paid dx-bal"><div class="k">Settled</div><div class="v">{{ $currency }}0.00</div><div class="s"><i class="bi bi-check-circle-fill"></i> Paid in full</div><div class="dx-meter"><i style="width:100%"></i></div>@if($refundJson)<button type="button" class="dx-link" data-refund="{{ $refundJson }}">Refund…</button>@endif</div>

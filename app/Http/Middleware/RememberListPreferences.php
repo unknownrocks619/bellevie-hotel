@@ -28,7 +28,7 @@ class RememberListPreferences
     private const EXTRA_ROUTES = ['admin.analytics.sessions', 'admin.analytics.leads', 'admin.bookings.calendar'];
 
     /** Extra query keys not remembered on one page (e.g. the month being looked at). */
-    private const IGNORED_ON = ['admin.bookings.calendar' => ['m'], 'admin.documents.index' => ['deleted'], 'admin.sheet.index' => ['date', 'open', 'focus', 'view', 'sync', 'checkin']];
+    private const IGNORED_ON = ['admin.bookings.calendar' => ['m'], 'admin.documents.index' => ['deleted'], 'admin.sheet.index' => ['date', 'open', 'focus', 'view', 'sync', 'checkin'], 'admin.sheet.companies.index' => ['date']];   // a picked day is a one-time look, never the next visit's starting point
 
     /** List pages that should not remember (their filters are links to one record; Door cards always opens on what needs attention). */
     private const EXCLUDED_ROUTES = ['admin.history.index', 'admin.sheet.door-cards.index'];

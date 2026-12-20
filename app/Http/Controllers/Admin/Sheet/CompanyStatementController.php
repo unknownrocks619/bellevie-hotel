@@ -64,23 +64,34 @@ class CompanyStatementController extends Controller
         ];
     }
 
-    private function asOf(Request $r): Carbon
+    /** The day picked in the "As of" box, or null when it is empty (the default: nobody cut the statement at a day). */
+    private function picked(Request $r): ?Carbon
     {
         try {
-            return $r->query('date') ? Carbon::parse($r->query('date'))->startOfDay() : today();
+            return trim((string) $r->query('date', '')) !== '' ? Carbon::parse($r->query('date'))->startOfDay() : null;
         } catch (\Throwable) {
-            return today();
+            return null;
         }
     }
 
+    /**
+     * The day the figures are as of: the picked day, or today when none is picked. With none picked every guest runs to their own end: a guest
+     * who has left to their check-out, a guest still in the house to their planned departure (today when it has passed or there is none).
+     * Nothing here limits the picked day to the past: a future day shows the stay up to that day, or the whole planned stay once it has passed.
+     */
+    private function asOf(Request $r): Carbon
+    {
+        return $this->picked($r) ?? today();
+    }
+
     /** One entry per company: its summary plus the company. Search, type and building applied; status not yet. */
-    private function companyRows(array $f, Carbon $asOf): Collection
+    private function companyRows(array $f, Carbon $asOf, ?Carbon $picked): Collection
     {
         $stays = $this->statements->query(null, $f['building'] !== '' ? (int) $f['building'] : null)->whereDate('arrival_date', '<=', $asOf)->get();
 
-        return $stays->groupBy('company_id')->map(function (Collection $group) use ($asOf) {
+        return $stays->groupBy('company_id')->map(function (Collection $group) use ($asOf, $picked) {
             $company = $group->first()->company;
-            $rows = $this->statements->rows($group, $asOf);
+            $rows = $this->statements->rows($group, $asOf, true, $picked !== null);
 
             return $company ? ['company' => $company, 'sum' => $this->statements->summarise($rows)] : null;
         })->filter()
@@ -131,8 +142,9 @@ class CompanyStatementController extends Controller
     public function index(Request $request)
     {
         $f = $this->listFilters($request);
-        $asOf = $this->asOf($request);
-        $base = $this->companyRows($f, $asOf);
+        $picked = $this->picked($request);
+        $asOf = $picked ?? today();
+        $base = $this->companyRows($f, $asOf, $picked);
         $counts = ['' => $base->count()] + collect(self::STATUSES)->map(fn ($l, $k) => $base->filter(fn ($r) => self::matchesStatus($r, $k))->count())->all();
         $rows = $f['status'] !== '' ? $base->filter(fn ($r) => self::matchesStatus($r, $f['status']))->values() : $base;
         $rows = $this->sortCompanies($rows, $f['sort'], $f['dir']);
@@ -163,6 +175,7 @@ class CompanyStatementController extends Controller
             'rows'      => $pager,
             'f'         => $f,
             'asOf'      => $asOf,
+            'picked'    => $picked,
             'counts'    => $counts,
             'totals'    => $totals,
             'buckets'   => array_map(fn ($v) => round($v, 2), $buckets),
@@ -177,8 +190,9 @@ class CompanyStatementController extends Controller
     public function export(Request $request): StreamedResponse
     {
         $f = $this->listFilters($request);
-        $asOf = $this->asOf($request);
-        $rows = $this->companyRows($f, $asOf);
+        $picked = $this->picked($request);
+        $asOf = $picked ?? today();
+        $rows = $this->companyRows($f, $asOf, $picked);
         if ($f['status'] !== '') {
             $rows = $rows->filter(fn ($r) => self::matchesStatus($r, $f['status']));
         }
@@ -225,7 +239,8 @@ class CompanyStatementController extends Controller
     private function statement(Company $company, Request $request): array
     {
         $f = $this->stayFilters($request);
-        $asOf = $this->asOf($request);
+        $picked = $this->picked($request);
+        $asOf = $picked ?? today();
         // The period the rows are counted in: "Stays in" and "Arrived to" together (a day has to be inside both). Null = no period.
         // "Arrived from" never cuts anything: every stay listed arrived on or after it, so its first day is already inside.
         [$pf, $pt] = $f['period'] !== '' ? $this->periodRange($f['period'], $asOf) : [null, null];
@@ -241,8 +256,8 @@ class CompanyStatementController extends Controller
             ->when($pf, fn ($q) => $q->whereDate('arrival_date', '<=', $pt)->where(fn ($w) => $w->whereNull('checked_out_on')->orWhereRaw(Stay::sqlLastDay() . ' >= ?', [$pf->toDateString()])))
             ->orderBy('arrival_date')->get();
         // Each row also carries 'p': From, To, Days and what was billed inside the period (the whole stay when there is none). Paid and Due stay real.
-        $all = $this->statements->rows($stays, $asOf)->map(function (array $r) use ($asOf, $win) {
-            $r['p'] = $r['stay']->figuresWithin($asOf, $win['from'] ?? null, $win['to'] ?? null) + ['cut' => $win !== null];
+        $all = $this->statements->rows($stays, $asOf, true, $picked !== null)->map(function (array $r) use ($asOf, $win) {
+            $r['p'] = $r['stay']->figuresWithin($asOf, $win['from'] ?? null, $win['to'] ?? null, $r['end']) + ['cut' => $win !== null];
 
             return $r;
         });
@@ -275,7 +290,7 @@ class CompanyStatementController extends Controller
         };
         $rows = ($f['dir'] === 'desc' ? $rows->sortByDesc($key, SORT_NATURAL | SORT_FLAG_CASE) : $rows->sortBy($key, SORT_NATURAL | SORT_FLAG_CASE))->values();
 
-        return [$f, $asOf, $all, $rows, $counts, $win];
+        return [$f, $asOf, $all, $rows, $counts, $win, $picked];
     }
 
     /** The totals of the rows shown, with Billed (and its room / extras parts) for the period when the rows are cut to one. */
@@ -310,7 +325,7 @@ class CompanyStatementController extends Controller
 
     public function show(Request $request, Company $company)
     {
-        [$f, $asOf, $all, $rows, $counts, $win] = $this->statement($company, $request);
+        [$f, $asOf, $all, $rows, $counts, $win, $picked] = $this->statement($company, $request);
         $sum = $this->statements->summarise($all);
         $shownSum = $this->shownTotals($rows, $win);
         $page = min(max(1, (int) $request->query('page', 1)), max(1, (int) ceil($rows->count() / self::STAY_PER_PAGE)));
@@ -360,13 +375,16 @@ class CompanyStatementController extends Controller
             'periods'    => self::PERIODS,
             'company'    => $company,
             'asOf'       => $asOf,
+            'picked'     => $picked,
             'f'          => $f,
             'rows'       => $pager,
             'shown'      => $shownSum,
             'win'        => $win,
             'sum'        => $sum,
             'counts'     => $counts,
-            'owing'      => $all->filter(fn ($r) => $r['fig']['due'] > 0.004)->sortBy(fn ($r) => $r['stay']->arrival_date->timestamp)->values(),
+            // What the payment dialog offers: what is due for the nights up to today. A payment may not cover more (storePayment), so these rows
+            // carry the "so far" figures even when the page shows the whole planned stay.
+            'owing'      => $all->map(fn ($r) => ['fig' => $r['sofar']] + $r)->filter(fn ($r) => $r['fig']['due'] > 0.004)->sortBy(fn ($r) => $r['stay']->arrival_date->timestamp)->values(),
             'tab'        => $tab,
             'paymentsTab' => $paymentsTab,
             'collected'  => $this->statements->collectedByMonth($company, 12, $asOf),
@@ -395,12 +413,13 @@ class CompanyStatementController extends Controller
 
     public function print(Request $request, Company $company)
     {
-        [$f, $asOf, $all, $rows, , $win] = $this->statement($company, $request);
+        [$f, $asOf, $all, $rows, , $win, $picked] = $this->statement($company, $request);
 
         return view('admin.sheet.company-print', [
             'win'      => $win,
             'company'  => $company,
             'asOf'     => $asOf,
+            'picked'   => $picked,
             'f'        => $f,
             'rows'     => $rows,
             'sum'      => $this->statements->summarise($rows),
