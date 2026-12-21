@@ -146,7 +146,11 @@ Route::get('/sheet/companies/export', [CompanyStatementController::class, 'expor
 Route::get('/sheet/companies/{company}', [CompanyStatementController::class, 'show'])->name('sheet.companies.show');
 Route::post('/sheet/companies/{company}/payments', [CompanyStatementController::class, 'storePayment'])->name('sheet.companies.payments.store');
 Route::get('/sheet/companies/{company}/statement.csv', [CompanyStatementController::class, 'csv'])->name('sheet.companies.csv');
-Route::get('/sheet/companies/{company}/print', [CompanyStatementController::class, 'print'])->name('sheet.companies.print');
+// Print (permission sheet_companies.print): POST records the print (who, filters, totals, the page as it is) and sends the browser to the saved page
+Route::post('/sheet/companies/{company}/print', [CompanyStatementController::class, 'print'])->name('sheet.companies.print');
+Route::get('/sheet/companies/{company}/prints', [CompanyStatementController::class, 'prints'])->name('sheet.companies.prints.index');   // "Printed statements" list (HTML for the dialog)
+Route::get('/sheet/companies/prints/{statementPrint}', [CompanyStatementController::class, 'printShow'])->whereNumber('statementPrint')->name('sheet.companies.prints.show');
+Route::post('/sheet/companies/prints/{statementPrint}/reprint', [CompanyStatementController::class, 'reprint'])->whereNumber('statementPrint')->name('sheet.companies.prints.reprint');
 Route::delete('/sheet/companies/{company}/payments/{payment}', [CompanyStatementController::class, 'destroyPayment'])->name('sheet.companies.payments.destroy');
 Route::get('/sheet/companies/{company}/payments/{payment}/proof', [CompanyStatementController::class, 'proof'])->name('sheet.companies.payments.proof');
 

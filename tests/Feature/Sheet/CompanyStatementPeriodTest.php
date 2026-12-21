@@ -213,7 +213,8 @@ class CompanyStatementPeriodTest extends TestCase
         $this->assertSame(['2026-12-08', '2026-12-14', '7'], [$cols[3], $cols[4], $cols[5]], 'From, To and Days of the period');
         $this->assertSame('700', (string) (float) $cols[11], 'Billed of the period');
 
-        $print = $act('admin.sheet.companies.print', ['period' => '7'])->assertOk();
+        $saved = $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->post(route('admin.sheet.companies.print', [$c, 'period' => '7', 'status' => 'all']))->assertRedirect()->headers->get('Location');
+        $print = $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->get($saved)->assertOk();
         $print->assertSee('08/12/2026')->assertSee('count only this period', false);
         $this->assertStringNotContainsString('25/10/2026', $print->getContent());
     }

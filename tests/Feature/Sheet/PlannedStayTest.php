@@ -234,7 +234,8 @@ class PlannedStayTest extends TestCase
         $this->assertStringContainsString('2026-12-14,2026-12-21,7,90', $csv, 'From, To, Days and Rate of the guest in the house');
         $this->assertStringContainsString(',670,', $csv);
 
-        $print = $this->act($u)->get(route('admin.sheet.companies.print', $c))->assertOk()->getContent();
+        $saved = $this->act($u)->post(route('admin.sheet.companies.print', $c))->assertRedirect()->headers->get('Location');
+        $print = $this->act($u)->get($saved)->assertOk()->getContent();
         $this->assertStringContainsString('21/12/2026', $print);
         $this->assertStringContainsString('counted to their planned departure', $print);
     }

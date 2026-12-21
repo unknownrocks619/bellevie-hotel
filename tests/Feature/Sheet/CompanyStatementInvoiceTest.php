@@ -385,8 +385,9 @@ class CompanyStatementInvoiceTest extends TestCase
         $c = $this->company();
         $this->stay($c, 'Ann', '2026-12-01', '2026-12-03');
 
-        $this->act($admin)->get(route('admin.sheet.companies.print', $c))->assertOk()
-            ->assertSee('Printed by')->assertSee($admin->name)->assertSee('Accountant')->assertSee('Super Admin')->assertSee('14 Dec 2026, 10:00');
+        $saved = $this->act($admin)->post(route('admin.sheet.companies.print', $c))->assertRedirect()->headers->get('Location');   // Print records it, then opens the saved page
+        $this->act($admin)->get($saved)->assertOk()
+            ->assertSee('Printed by')->assertSee($admin->name)->assertSee('Accountant')->assertSee('Super Admin')->assertSee('14/12/2026 at 11:00', false);   // the hotel's clock: 10:00 UTC is 11:00 in Kinshasa
     }
 
     public function test_email_after_generating_opens_the_composer_even_when_the_company_has_no_email(): void

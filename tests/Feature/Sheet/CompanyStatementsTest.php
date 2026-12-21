@@ -167,15 +167,15 @@ class CompanyStatementsTest extends TestCase
 
         $viewer = $this->admin('staff', ['sheet_companies.view']);
         $this->act($viewer)->get(route('admin.sheet.companies.index'))->assertOk()->assertDontSee('Export CSV');
-        $this->act($viewer)->get(route('admin.sheet.companies.show', $f['acme']))->assertOk()->assertDontSee('Print statement')->assertDontSee('Record payment');
+        $this->act($viewer)->get(route('admin.sheet.companies.show', $f['acme']))->assertOk()->assertDontSee('id="cpPrintForm"', false)->assertDontSee('id="cpPrintsBtn"', false)->assertDontSee('Record payment');
         $this->act($viewer)->get(route('admin.sheet.companies.export'))->assertForbidden();
         $this->act($viewer)->get(route('admin.sheet.companies.csv', $f['acme']))->assertForbidden();
-        $this->act($viewer)->get(route('admin.sheet.companies.print', $f['acme']))->assertForbidden();
+        $this->act($viewer)->post(route('admin.sheet.companies.print', $f['acme']))->assertForbidden();
         $this->act($viewer)->post(route('admin.sheet.companies.payments.store', $f['acme']), $this->pay(10))->assertForbidden();
 
         $full = $this->admin('staff', ['sheet_companies.view', 'sheet_companies.export', 'sheet_companies.print', 'sheet_companies.payments']);
         $this->act($full)->get(route('admin.sheet.companies.index'))->assertSee('Export CSV');
-        $this->act($full)->get(route('admin.sheet.companies.show', $f['acme']))->assertSee('Print statement')->assertSee('Record payment');
+        $this->act($full)->get(route('admin.sheet.companies.show', $f['acme']))->assertSee('id="cpPrintForm"', false)->assertSee('Record payment');
         $this->act($full)->get(route('admin.sheet.companies.export'))->assertOk();
     }
 
@@ -303,8 +303,10 @@ class CompanyStatementsTest extends TestCase
     public function test_a_company_statement_can_be_printed(): void
     {
         $f = $this->fixture();
-        $this->act($this->admin())->get(route('admin.sheet.companies.print', $f['acme']))->assertOk()
-            ->assertSee('Statement of account')->assertSee('Amount due')->assertSee('Old Debt')->assertSee('Print / save as PDF');
+        $u = $this->admin();
+        $saved = $this->act($u)->post(route('admin.sheet.companies.print', $f['acme']))->assertRedirect()->headers->get('Location');
+        $this->act($u)->get($saved)->assertOk()
+            ->assertSee('Statement')->assertSee('Balance due')->assertSee('Old Debt')->assertSee('Printed by');
     }
 
     public function test_a_company_payment_can_be_opened_and_removed_from_the_company_page_only_for_that_company(): void

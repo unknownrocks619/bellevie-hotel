@@ -50,7 +50,9 @@
 
     function swap(doc) {
         SWAP.forEach(function (id) { var n = doc.getElementById(id), o = document.getElementById(id); if (n && o) o.innerHTML = n.innerHTML; });
-        ['cpCsv', 'cpPrint'].forEach(function (id) { var n = doc.getElementById(id), o = document.getElementById(id); if (n && o) o.href = n.href; });   // these carry the filters
+        var nc = doc.getElementById('cpCsv'), oc = document.getElementById('cpCsv'); if (nc && oc) oc.href = nc.href;                                   // the CSV link and the Print form carry the filters
+        var npf = doc.getElementById('cpPrintForm'), opf = document.getElementById('cpPrintForm'); if (npf && opf) opf.action = npf.action;
+        var npb = doc.getElementById('cpPrint'), opb = document.getElementById('cpPrint'); if (npb && opb) { opb.disabled = npb.disabled; opb.title = npb.title; }   // nothing to print when no stay matches
         var ni = doc.getElementById('cpInvAll'), oi = document.getElementById('cpInvAll');                                                          // "Generate invoice": the stays it covers, and whether anything is left to invoice
         if (ni && oi) { oi.dataset.stays = ni.dataset.stays; oi.style.display = ni.style.display; }
         // The boxes follow the page (Clear, back and forward change them), except the one being typed in.

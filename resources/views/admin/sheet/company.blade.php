@@ -49,7 +49,6 @@
         <div class="d-flex gap-2 align-items-center flex-wrap">
             <a href="{{ route('admin.sheet.companies.index', ['restore' => 1]) }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back</a>
             @if($canExport)<a href="{{ route('admin.sheet.companies.csv', [$company] + $keep) }}" id="cpCsv" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>@endif
-            @if($canPrint)<a href="{{ route('admin.sheet.companies.print', [$company] + $keep) }}" id="cpPrint" target="_blank" class="cs-btn"><i class="bi bi-printer"></i>Print statement</a>@endif
             {{-- Always there while it can be used; hidden when nothing in the list below is left to invoice (the list changes in place, so it has to be able to come back) --}}
             @if($canInvoice && $isToday)<button type="button" class="cs-btn dark" id="cpInvAll" @if(!count($invoiceStayIds)) style="display:none" @endif data-collate data-company="{{ $company->id }}" data-company-name="{{ $company->name }}" data-stays='@json($invoiceStayIds)' title="Invoice the stays in the list below"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
             @if($canPay && $isToday && $owed > 0.004)<button type="button" class="cs-btn gold" id="cpPayAll" data-bs-toggle="modal" data-bs-target="#paymentModal"><i class="bi bi-cash-coin"></i>Record payment</button>@endif
@@ -142,8 +141,19 @@
 
     @if($tab === 'stays')
     <div class="cs-card" id="cpList">
-        <div class="cp-tabs" id="cpTabsBox">
-            @foreach($statuses as $key => $label)<a href="{{ $tabUrl($key) }}" class="cp-tab {{ $f['status'] === $key ? 'on' : '' }}">{{ $label }} <b>{{ $counts[$key] }}</b></a>@endforeach
+        <div class="cp-top">
+            <div class="cp-tabs" id="cpTabsBox">
+                @foreach($statuses as $key => $label)<a href="{{ $tabUrl($key) }}" class="cp-tab {{ $f['status'] === $key ? 'on' : '' }}">{{ $label }} <b>{{ $counts[$key] }}</b></a>@endforeach
+            </div>
+            @if($canPrint)
+            {{-- Print = the stays the filters below show (the address carries them), recorded first (who, when, filters, totals), then the saved page opens in a new tab and prints. The form's address follows the filters (_company-ajax-js). --}}
+            <div class="cp-acts">
+                <form method="POST" action="{{ route('admin.sheet.companies.print', [$company] + $keep) }}" target="_blank" id="cpPrintForm" class="m-0">@csrf
+                    <button type="submit" class="cs-btn" id="cpPrint" @if($rows->isEmpty()) disabled title="Nothing to print: no stay matches the filters" @else title="Print the stays listed below, with the filters picked" @endif><i class="bi bi-printer"></i>Print</button>
+                </form>
+                <button type="button" class="cs-btn" id="cpPrintsBtn" data-bs-toggle="modal" data-bs-target="#cpPrintsModal" data-url="{{ route('admin.sheet.companies.prints.index', $company) }}" title="Who printed this statement, and when"><i class="bi bi-clock-history"></i>Printed <b id="cpPrintsN">{{ $printsCount }}</b></button>
+            </div>
+            @endif
         </div>
         <form method="GET" action="{{ route('admin.sheet.companies.show', $company) }}" class="cp-fil">
             <input type="hidden" name="status" value="{{ $f['status'] }}"><input type="hidden" name="sort" value="{{ $f['sort'] }}"><input type="hidden" name="dir" value="{{ $f['dir'] }}">
@@ -234,6 +244,31 @@
 </div>
 @if($canNrm)
 @include('admin.invoices._nrm-modal')
+@endif
+@if($canPrint && $tab === 'stays')
+<div class="modal fade" id="cpPrintsModal" tabindex="-1" aria-labelledby="cpPrintsTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="cpPrintsTitle"><i class="bi bi-clock-history me-2"></i>Printed statements · {{ $company->name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body p-0" id="cpPrintsBody"><div class="cs-small cs-muted p-3">Loading…</div></div>
+    </div></div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // The list is asked for each time the dialog opens, so a print made a moment ago in the other tab is there.
+    var modal = document.getElementById('cpPrintsModal'), body = document.getElementById('cpPrintsBody'), btn = document.getElementById('cpPrintsBtn');
+    if (!modal || !btn) return;
+    modal.addEventListener('show.bs.modal', function () {
+        body.innerHTML = '<div class="cs-small cs-muted p-3">Loading…</div>';
+        fetch(btn.dataset.url, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' } })
+            .then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.text(); })
+            .then(function (html) {
+                body.innerHTML = html;
+                var n = body.querySelector('[data-total]'); if (n) document.getElementById('cpPrintsN').textContent = n.dataset.total;
+            })
+            .catch(function () { body.innerHTML = '<div class="p-3 text-danger">The list could not be loaded. Close this window and try again.</div>'; });
+    });
+});
+</script>
 @endif
 @if($canPay && $isToday && $owed > 0.004)
 @include('admin.bookings._payment-modal', ['proofModule' => 'sheet', 'payAction' => route('admin.sheet.companies.payments.store', $company), 'payRef' => $company->name, 'payWhat' => 'everything due', 'balance' => $owed, 'currency' => $currency, 'payExtra' => 'admin.sheet._pay-spread', 'rows' => $owing, 'openInvoices' => $openInvoices, 'stayInvoice' => $stayInvoice])

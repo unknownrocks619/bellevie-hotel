@@ -10,9 +10,13 @@ use App\Models\Setting;
 use App\Models\Sheet\Building;
 use App\Models\Sheet\Payment;
 use App\Models\Sheet\Stay;
+use App\Models\Sheet\StatementPrint;
 use App\Services\PaymentProofs;
+use App\Services\HistoryRecorder;
 use App\Services\Sheet\CompanyStatements;
+use App\Services\Sheet\StatementPrints;
 use App\Support\Contact;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Models\User;
@@ -33,6 +37,8 @@ class CompanyStatementController extends Controller
 
     public const PER_PAGE = 25;
     public const STAY_PER_PAGE = 40;
+    /** Printed statements listed on the company page. */
+    public const PRINT_HISTORY = 30;
 
     /** Company list: sortable columns and the direction each starts in. */
     public const SORTS = ['company' => 'asc', 'open' => 'desc', 'stays' => 'desc', 'billed' => 'desc', 'paid' => 'desc', 'outstanding' => 'desc', 'oldest' => 'desc', 'last_paid' => 'desc'];
@@ -386,6 +392,7 @@ class CompanyStatementController extends Controller
             // carry the "so far" figures even when the page shows the whole planned stay.
             'owing'      => $all->map(fn ($r) => ['fig' => $r['sofar']] + $r)->filter(fn ($r) => $r['fig']['due'] > 0.004)->sortBy(fn ($r) => $r['stay']->arrival_date->timestamp)->values(),
             'tab'        => $tab,
+            'printsCount' => $request->user()->canRoute('admin.sheet.companies.print') ? StatementPrint::where('company_id', $company->id)->count() : 0,   // the Printed button's number
             'paymentsTab' => $paymentsTab,
             'collected'  => $this->statements->collectedByMonth($company, 12, $asOf),
             'buildings'  => Building::active()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'code']),
@@ -411,24 +418,57 @@ class CompanyStatementController extends Controller
             })->all());
     }
 
-    public function print(Request $request, Company $company)
+    /**
+     * Print: the statement exactly as the page shows it for the filters in the address (every row that matches, not only the page on screen).
+     * The rows and the totals come from statement() / shownTotals(), the page's own code. The print is recorded first (who, when, the filters in
+     * words, the stays and the billed / paid / due totals, and the page itself), then the browser is sent to the saved page, which opens the print
+     * dialog. Nothing is saved, and nothing is shown, when no stay matches.
+     */
+    public function print(Request $request, Company $company, StatementPrints $prints)
     {
-        [$f, $asOf, $all, $rows, , $win, $picked] = $this->statement($company, $request);
+        [$f, $asOf, , $rows, , $win, $picked] = $this->statement($company, $request);
+        if ($rows->isEmpty()) {
+            return redirect()->route('admin.sheet.companies.show', [$company] + $request->query())->with('error', 'There is nothing to print: no stay matches the filters.');
+        }
+
+        $print = $prints->record($request->user(), $company, $f, $asOf, $picked, $win, $rows, $this->shownTotals($rows, $win), self::STAY_STATUSES, self::PERIODS);
+        app(HistoryRecorder::class)->describeAs('Printed the statement of ' . $print->title . ' (' . $print->filters_label . ')');
+
+        return redirect()->route('admin.sheet.companies.prints.show', [$print, 'print' => 1], 303);
+    }
+
+    /** A saved print as a printable page: the statement as it was printed (standalone, so it prints even for staff whose admin pages cannot be printed). */
+    public function printShow(Request $request, StatementPrint $statementPrint)
+    {
+        $first = $statementPrint->source();
 
         return view('admin.sheet.company-print', [
-            'win'      => $win,
-            'company'  => $company,
-            'asOf'     => $asOf,
-            'picked'   => $picked,
-            'f'        => $f,
-            'rows'     => $rows,
-            'sum'      => $this->statements->summarise($rows),
-            'payments' => Payment::where('company_id', $company->id)->whereDate('paid_on', '<=', $asOf)->with('allocations.stay')->orderByDesc('paid_on')->limit(30)->get(),
-            'hotel'    => Setting::hotelProfile(),
-            'currency' => Setting::get('currency_symbol', '$'),
-            'buckets'  => CompanyStatements::BUCKETS,
-            'statuses' => self::STAY_STATUSES,
+            'print'     => $statementPrint,
+            'first'     => $first,
+            'snap'      => $first->snapshot,
+            'company'   => Company::find($first->company_id),
+            'hotel'     => Setting::hotelProfile(),
+            'autoprint' => $request->boolean('print'),
         ]);
+    }
+
+    /** The saved page was printed again (its Print button, or Ctrl+P): a row of its own for whoever did it, so every print is on the list. */
+    public function reprint(Request $request, StatementPrint $statementPrint, StatementPrints $prints): JsonResponse
+    {
+        $again = $prints->reprint($request->user(), $statementPrint);
+        app(HistoryRecorder::class)->describeAs('Printed again the statement of ' . $again->title . ' (' . $again->filters_label . ')');
+
+        return response()->json(['ok' => true, 'id' => $again->id]);
+    }
+
+    /** The "Printed statements" list of one company, newest first: who printed what and when (HTML for the dialog on the statement page). */
+    public function prints(Company $company)
+    {
+        return response()->view('admin.sheet._company-prints', [
+            'prints'   => StatementPrint::where('company_id', $company->id)->latest('id')->limit(self::PRINT_HISTORY)->get(),
+            'total'    => StatementPrint::where('company_id', $company->id)->count(),
+            'currency' => Setting::get('currency_symbol', '$'),
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     private function download(string $name, array $head, array $lines): StreamedResponse

@@ -71,7 +71,7 @@ class Permissions
             'payments'       => ['label' => 'Record company payments',   'hint' => 'Record one payment from a company and spread it over its stays, and open the proofs.'],
             'payment_delete' => ['label' => 'Delete company payments',   'hint' => 'Remove a company payment; it is taken off every stay it covered.'],
             'export'         => ['label' => 'Export to CSV',             'hint' => 'Download the company list or one company\'s statement as a spreadsheet.'],
-            'print'          => ['label' => 'Print statements',          'hint' => 'Open the printable statement of a company.'],
+            'print'          => ['label' => 'Print statements',          'hint' => 'The Print button on a company\'s statement: prints the stays the page shows for the filters picked (status, search, building, period, arrival dates, "As of"), with the staff member\'s name and the date. Every print is kept in the "Printed statements" list on that page (who, when, the filters, the totals) and in History. Without it the button and the list are not shown.'],
         ],
         'sheet_audit' => [
             'insights' => ['label' => 'See insights and trends',       'hint' => 'The Insights tab: occupancy, ADR, RevPAR, revenue, collections, outstanding and payment methods over a period.'],
@@ -399,7 +399,10 @@ class Permissions
         'admin.sheet.companies.payments.proof'   => 'payments',
         'admin.sheet.companies.export'           => 'export',
         'admin.sheet.companies.csv'              => 'export',
-        'admin.sheet.companies.print'            => 'print',
+        'admin.sheet.companies.print'            => 'print',   // Print (records it and opens the saved page), the saved page, its "printed again" note and the Printed statements list: one permission
+        'admin.sheet.companies.prints.index'     => 'print',
+        'admin.sheet.companies.prints.show'      => 'print',
+        'admin.sheet.companies.prints.reprint'   => 'print',
         'admin.invoices.export'            => 'export',
         'admin.transactions.csv'           => 'export',
         'admin.invoices.stay-store'        => 'stay_create',
