@@ -424,16 +424,35 @@ class PaymentsInvoicesTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.invoices.show', $inv))->assertOk()->assertSee($q2->booking_reference)->assertSee('COL-1');
 
-        // With payments recorded on its stays the invoice can't be deleted: they must be removed first.
-        $this->actingAs($admin)->delete(route('admin.invoices.destroy', $inv))->assertSessionHas('error');
+        // With payments recorded on its stays the invoice can't be deleted by staff: the payments must be removed first.
+        $staff = $this->user('staff', ['invoices.view', 'invoices.delete']);
+        $this->actingAs($staff)->delete(route('admin.invoices.destroy', $inv))->assertSessionHas('error');
         $this->assertTrue($q1->fresh()->isInvoiced());
-        \App\Models\BookingPayment::whereIn('booking_id', [$q1->id, $q2->id])->get()->each->delete();
 
-        // Undo: unlocked, back in the queue, "last collated" reset.
+        // A super admin may: a booking's payment is not recorded against the invoice, so it stays as it was.
         $this->actingAs($admin)->delete(route('admin.invoices.destroy', $inv))->assertSessionHas('success');
+        $this->assertSame(1, \App\Models\BookingPayment::whereIn('booking_id', [$q1->id, $q2->id])->count());
         $this->assertFalse($q1->fresh()->isInvoiced());
         $this->assertNotNull($q1->fresh()->collate_queued_at);
         $this->assertNull($co->fresh()->last_collated_until);
+    }
+
+    public function test_super_admin_deletes_a_collated_invoice_and_booking_payments_before_and_after_it_are_left_as_they_were(): void
+    {
+        $admin = $this->admin();
+        $co = $this->company('collate');
+        $month = today()->subMonthNoOverflow();
+        $q1 = $this->paid($this->booking(['company_id' => $co->id, 'check_in' => $month->copy()->day(3), 'check_out' => $month->copy()->day(5), 'collate_queued_at' => now()]));
+        $params = ['company_id' => $co->id, 'from' => $month->format('Y-m'), 'to' => $month->format('Y-m'), 'mode' => 'B'];
+        $this->actingAs($admin)->post(route('admin.invoices.collate'), $params + ['booking_ids' => [$q1->id], 'issue_date' => today()->toDateString()])->assertSessionHas('success');
+        $inv = Invoice::where('type', 'collated')->where('company_id', $co->id)->firstOrFail();
+        $this->paid($q1, 25);   // a second payment, received after the invoice: a booking's money cannot be booked against an invoice
+        $this->assertTrue($inv->fresh()->hasPayments());
+
+        $this->actingAs($admin)->delete(route('admin.invoices.destroy', $inv))->assertSessionHas('success', fn ($m) => str_contains($m, 'stays on the guests as it was'));
+        $this->assertSoftDeleted('invoices', ['id' => $inv->id]);
+        $this->assertFalse($q1->fresh()->isInvoiced());
+        $this->assertSame(2, BookingPayment::where('booking_id', $q1->id)->count(), 'both payments are untouched');
     }
 
     public function test_collate_mode_a_includes_individually_invoiced_stays(): void

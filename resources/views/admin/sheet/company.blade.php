@@ -114,7 +114,7 @@
                         @if($canInvPdf)<a href="{{ route('admin.invoices.pdf', $iv) }}" class="cs-btn sm icon" title="Download PDF" aria-label="Download PDF of {{ $iv->number }}"><i class="bi bi-file-earmark-pdf"></i></a>@endif
                         @if($canInvEmail)<button type="button" class="cs-btn sm icon" @if($why) disabled title="{{ $why }}" @else title="Email invoice" data-invoice-email="{{ route('admin.invoices.email-composer', $iv) }}" @endif aria-label="Email {{ $iv->number }}"><i class="bi bi-envelope-paper"></i></button>@endif
                         @if($canInvDel)
-                            @if($ps['paid'] > 0.004)<button type="button" class="cs-btn sm icon danger" style="opacity:.55" data-inv-del-blocked="{{ $iv->displayNumber() }}" title="Has payments: delete them first" aria-label="Delete {{ $iv->number }}"><i class="bi bi-trash"></i></button>
+                            @if($iv->deleteBlockedByPayments($me))<button type="button" class="cs-btn sm icon danger" style="opacity:.55" data-inv-del-blocked="{{ $iv->displayNumber() }}" title="Has payments: delete them first" aria-label="Delete {{ $iv->number }}"><i class="bi bi-trash"></i></button>
                             @else<form method="POST" action="{{ route('admin.invoices.destroy', $iv) }}" class="d-inline" data-confirm="Delete {{ $iv->displayNumber() }}? Its {{ $iv->stays_count + $iv->bookings_count }} stays are unlocked and can be invoiced again. The number is never reused."><button class="cs-btn sm icon danger" title="Delete invoice" aria-label="Delete {{ $iv->number }}"><i class="bi bi-trash"></i></button>@csrf @method('DELETE')</form>@endif
                         @endif
                     </td>

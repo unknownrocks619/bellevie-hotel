@@ -200,6 +200,47 @@ class Invoice extends Model
         return $this->paidSummary()['paid'] > 0.004;
     }
 
+    /**
+     * The money booked against this invoice itself (a sheet payment recorded with "Against invoice" set to it), one row
+     * per guest it was spread over: who, amount, day paid. Every other receipt, before or after the invoice was made, and
+     * every website-booking payment (those cannot be booked against an invoice) is only money on the guest: deleting the
+     * invoice leaves it where it was, so it is not listed here.
+     *
+     * @return \Illuminate\Support\Collection<int, array{who: string, amount: float, on: \Illuminate\Support\Carbon}>
+     */
+    public function paymentsAgainstInvoice(): \Illuminate\Support\Collection
+    {
+        if (!$this->coversStays()) {
+            return collect();
+        }
+
+        return \App\Models\Sheet\Payment::with('allocations.stay')->where('invoice_id', $this->id)->get()
+            ->flatMap(fn ($p) => $p->allocations->isEmpty()
+                ? [['who' => 'Company payment', 'amount' => (float) $p->amount, 'on' => $p->paid_on]]
+                : $p->allocations->map(fn ($a) => ['who' => $a->stay?->displayName() ?? 'Guest', 'amount' => (float) $a->amount, 'on' => $p->paid_on]))
+            ->values();
+    }
+
+    /**
+     * Would deleting this invoice be refused to this user because of money on it? The delete action and the statement's
+     * trash icon ask the same: a super admin is stopped only by money booked against the invoice itself, anyone else by
+     * any money counted on it (what the Paid column shows).
+     */
+    public function deleteBlockedByPayments(User $user): bool
+    {
+        if (!$this->coversStays()) {
+            return false;
+        }
+
+        return $user->isSuperAdmin() ? $this->hasPaymentsAgainstInvoice() : $this->hasPayments();
+    }
+
+    /** Is money booked against this invoice itself? (a refund of such money cancels it out). */
+    public function hasPaymentsAgainstInvoice(): bool
+    {
+        return round((float) $this->paymentsAgainstInvoice()->sum('amount'), 2) > 0.004;
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);

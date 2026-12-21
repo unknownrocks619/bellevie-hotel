@@ -364,10 +364,20 @@ class InvoiceController extends Controller
         $stay = $invoice->type === 'stay' && $request->filled('_back') ? $invoice->stays()->first() : null;
         $back = fn () => $stay ? $this->backToSheet($request, $stay, 'invoice') : back();
 
+        $kept = 0.0;   // money that was already there when the invoice was made and stays where it was
         if ($invoice->coversStays()) {
-            if ($invoice->hasPayments()) {
-                $where = $invoice->type === 'stay' ? 'the Payments of the guest' : 'Company Statement → Payments';
+            $where = $invoice->type === 'stay' ? 'the Payments of the guest' : 'Company Statement → Payments';
+            $money = fn (float $v) => Setting::get('currency_symbol', '$') . number_format($v, 2);
+            if ($request->user()->isSuperAdmin()) {
+                // A super admin may delete an invoice: the money on the guests stays as it was. Only money booked against the
+                // invoice itself ("Against invoice" on the payment) is its own: remove that first.
+                if ($invoice->hasPaymentsAgainstInvoice()) {
+                    $list = $invoice->paymentsAgainstInvoice()->map(fn ($p) => "{$p['who']} {$money($p['amount'])} ({$p['on']->format('d/m')})")->implode(', ');
 
+                    return $back()->with('error', "Invoice {$invoice->displayNumber()} has payments recorded against it: {$list}. Delete those payments first ({$where}), then delete the invoice. Other money received from the guests is left as it is.");
+                }
+                $kept = $invoice->paidSummary()['paid'];
+            } elseif ($invoice->hasPayments()) {
                 return $back()->with('error', "Invoice {$invoice->displayNumber()} has payments recorded against it. Delete those payments first ({$where}), then delete the invoice.");
             }
             if ($invoice->type === 'collated') {
@@ -390,6 +400,10 @@ class InvoiceController extends Controller
             (bool) $invoice->booking_id   => ' The booking is unlocked.',
             default                       => ' The lead is unlocked.',
         };
+
+        if ($kept > 0.004) {
+            $freed .= ' The ' . Setting::get('currency_symbol', '$') . number_format($kept, 2) . ' already paid on those stays stays on the guests as it was.';
+        }
 
         return $back()->with('success', $invoice->displayNumber() . ' deleted.' . $freed);
     }

@@ -178,8 +178,14 @@ class SheetStayInvoiceTest extends TestCase
         $again = $this->issue($admin, $s);
         $this->assertNotSame($inv->number, $again->number);
         $this->received($s, 10);
-        $this->act($admin)->delete(route('admin.invoices.destroy', $again))->assertSessionHas('error');
+        $staff = User::create(['name' => 'Staff ' . uniqid(), 'email' => uniqid('st') . '@example.test', 'password' => bcrypt('x'), 'role' => 'staff', 'permissions' => ['invoices.view', 'invoices.delete'], 'is_active' => true]);
+        $this->act($staff)->delete(route('admin.invoices.destroy', $again))->assertSessionHas('error');
         $this->assertNotSoftDeleted($again);
+
+        // a super admin may: the receipt is only money on the guest (not booked against the invoice), so it stays as it was
+        $this->act($admin)->delete(route('admin.invoices.destroy', $again))->assertSessionHas('success', fn ($m) => str_contains($m, 'stays on the guests as it was'));
+        $this->assertSoftDeleted($again);
+        $this->assertEquals(10, $s->fresh()->load('allocations.payment')->paidTotal(today()));
     }
 
     public function test_an_invoiced_stay_cannot_be_removed(): void
