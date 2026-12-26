@@ -21,7 +21,7 @@
                             @canroute('admin.inventory.setup.categories.store')<option value="__new">+ Add a new category…</option>@endcanroute
                         </select>@error('category_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         @canroute('admin.inventory.setup.index')<div class="hint"><a href="{{ route('admin.inventory.setup.index', ['tab' => 'categories']) }}" target="_blank">Manage categories</a></div>@endcanroute</div>
-                    <div><label class="l" for="sku">SKU / code</label><input class="form-control @error('sku') is-invalid @enderror" id="sku" name="sku" value="{{ $v('sku') }}">@error('sku')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
+                    <div><label class="l" for="sku">SKU / code</label><input class="form-control @error('sku') is-invalid @enderror" id="sku" name="sku" value="{{ $v('sku') }}"@unless($item->exists) placeholder="Leave blank to fill automatically"@endunless>@error('sku')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
                     <div><label class="l" for="default_supplier_id">Usual supplier</label>
                         <select class="form-select" id="default_supplier_id" name="default_supplier_id"><option value="">—</option>
                             @foreach($suppliers as $s)<option value="{{ $s->id }}" @selected($v('default_supplier_id') == $s->id)>{{ $s->name }}</option>@endforeach</select></div>

@@ -199,6 +199,14 @@ class BulkItemUpload
         return str_pad(substr($letters, 0, 3), 3, 'X');
     }
 
+    /** The next free SKU for a category (also used when an item is added by hand without one). */
+    public function newSku(string $category): string
+    {
+        $counters = $this->skuCounters();
+
+        return $this->nextSku($category, $counters);
+    }
+
     /** prefix => highest number in use. */
     private function skuCounters(): array
     {
@@ -256,7 +264,7 @@ class BulkItemUpload
         $bySku = $existing->filter(fn ($i) => $i->sku)->keyBy(fn ($i) => CsvReader::norm($i->sku));
         $byName = $existing->keyBy(fn ($i) => CsvReader::norm($i->name));
         $categories = InvCategory::get()->keyBy(fn ($c) => CsvReader::norm($c->name));
-        $suppliers = InvSupplier::get()->keyBy(fn ($s) => CsvReader::norm($s->name));
+        $suppliers = InvSupplier::byName(fn ($name) => CsvReader::norm($name));
         $locations = InvLocation::get()->keyBy(fn ($l) => CsvReader::norm($l->name));
 
         $newCats = [];

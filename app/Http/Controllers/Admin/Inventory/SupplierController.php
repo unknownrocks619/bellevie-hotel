@@ -29,7 +29,7 @@ class SupplierController extends InventoryController
 
     public function index(Request $request)
     {
-        $suppliers = InvSupplier::query()
+        $suppliers = InvSupplier::query()->notMerged()
             ->when($request->filled('q'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%' . $request->q . '%')->orWhere('contact_person', 'like', '%' . $request->q . '%')->orWhere('phone', 'like', '%' . $request->q . '%')))
             ->when($request->query('status') === 'inactive', fn ($q) => $q->where('is_active', false), fn ($q) => $q->where('is_active', true))
             ->withCount(['items', 'purchaseOrders as open_orders_count' => fn ($q) => $q->whereIn('status', InvPurchaseOrder::OPEN)])
@@ -38,7 +38,23 @@ class SupplierController extends InventoryController
         $spend = InvDocument::where('type', 'purchase')->where('status', 'posted')->where('doc_date', '>=', now()->subDays(90)->toDateString())
             ->selectRaw('supplier_id, sum(total_value) as v, max(doc_date) as last')->groupBy('supplier_id')->get()->keyBy('supplier_id');
 
-        return view('admin.inventory.suppliers.index', ['suppliers' => $suppliers, 'spend' => $spend, 'seeCosts' => $this->seeCosts()]);
+        return view('admin.inventory.suppliers.index', ['suppliers' => $suppliers, 'spend' => $spend, 'seeCosts' => $this->seeCosts(),
+            'mergeable' => InvSupplier::notMerged()->orderBy('name')->get(['id', 'name', 'is_active'])]);
+    }
+
+    /** One supplier entered twice: move everything to the one that is kept. */
+    public function merge(Request $request, \App\Services\Inventory\SupplierMerge $merger)
+    {
+        $data = $request->validate(['from' => 'required|exists:inv_suppliers,id', 'into' => 'required|exists:inv_suppliers,id'],
+            [], ['from' => 'supplier to remove', 'into' => 'supplier to keep']);
+        $from = InvSupplier::findOrFail($data['from']);
+        $into = InvSupplier::findOrFail($data['into']);
+        $moved = $merger->merge($from, $into);
+
+        $said = "Merged {$from->name} into {$into->name}: {$moved['orders']} purchase orders, {$moved['entries']} stock entries and {$moved['items']} items moved";
+        app(\App\Services\HistoryRecorder::class)->describeAs(\Illuminate\Support\Str::limit($said, 240));
+
+        return redirect()->route('admin.inventory.suppliers.index')->with('success', "{$said}.");
     }
 
     public function create()
@@ -63,6 +79,7 @@ class SupplierController extends InventoryController
     {
         $name = trim(preg_replace('/\s+/u', ' ', (string) $request->validate(['name' => 'required|string|max:255'])['name']));
         $supplier = InvSupplier::whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->first();
+        $supplier = $supplier?->mergedInto ?? $supplier;
         $added = !$supplier;
         if ($added) {
             $supplier = InvSupplier::create(['name' => $name, 'is_active' => true]);

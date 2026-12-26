@@ -43,6 +43,7 @@ class AdminNav
             ['admin.analytics.sessions', ['admin.analytics.sessions*'], 'bi-person-lines-fill', 'Visitor sessions', 'Every visit', true],
             ['admin.analytics.leads', ['admin.analytics.leads'], 'bi-pie-chart', 'Lead report', 'Lead pipeline report', true],
             ['admin.analytics.daily-sheet', ['admin.analytics.daily-sheet'], 'bi-clipboard-data', 'Daily sheet report', 'Report on Daily Sheet guests by date, company and status', false],
+            ['admin.inventory.reports.index', ['admin.inventory.reports.*'], 'bi-file-bar-graph', 'Inventory reports', 'Purchase history, price changes, use, wastage and stock value', true],
             ['admin.bulk-upload.index', ['admin.bulk-upload.*'], 'bi-cloud-upload', 'Bulk upload', 'Upload many records at once from a spreadsheet', false],
         ],
         'CRM' => [
@@ -79,7 +80,7 @@ class AdminNav
     private const MENU_LABELS = [
         'admin.room-types.index' => 'Room Types', 'admin.reviews.index' => 'Guest Reviews', 'admin.pricing.index' => 'Pricing Optimizer',
         'admin.bookings.open' => 'All Bookings', 'admin.amount-alerts.index' => 'Amount Changes', 'admin.analytics.index' => 'Traffic Overview',
-        'admin.analytics.sessions' => 'Visitor Sessions', 'admin.analytics.leads' => 'Lead Report', 'admin.analytics.daily-sheet' => 'Daily Sheet Report', 'admin.bulk-upload.index' => 'Bulk Upload', 'admin.leads.index' => 'Leads & Enquiries',
+        'admin.analytics.sessions' => 'Visitor Sessions', 'admin.analytics.leads' => 'Lead Report', 'admin.analytics.daily-sheet' => 'Daily Sheet Report', 'admin.inventory.reports.index' => 'Inventory Reports', 'admin.bulk-upload.index' => 'Bulk Upload', 'admin.leads.index' => 'Leads & Enquiries',
         'admin.blog-categories.index' => 'Blog Categories', 'admin.events.index' => 'Events & Conferences', 'admin.conference.edit' => 'Conference Hall',
         'admin.builder.editHome' => 'Page Builder', 'admin.builder.editContact' => 'Contact Page', 'admin.email-templates.index' => 'Email Templates',
         'admin.email-design.index' => 'Email Design',
@@ -98,7 +99,6 @@ class AdminNav
         'admin.inventory.bar-sheet.index' => 'What each bar sold today, bottle by bottle',
         'admin.inventory.items.index' => 'What you stock, its units and reorder levels',
         'admin.inventory.suppliers.index' => 'Who you buy from',
-        'admin.inventory.reports.index' => 'Use, wastage, value and variances',
         'admin.inventory.setup.index' => 'Locations, categories, rules and currencies',
         'admin.restaurant.edit' => 'Restaurant page and menu',
         'admin.settings.index' => 'Hotel details and how the system behaves',
@@ -220,7 +220,8 @@ class AdminNav
         $history = request()->routeIs('admin.history.index');
         $module = (string) request('module');
 
-        if (request()->routeIs('admin.inventory.*') || ($history && str_starts_with($module, 'inventory_'))) {
+        // Inventory reports are a page of Report and Analytics, not of the Inventory section.
+        if ((request()->routeIs('admin.inventory.*') && !request()->routeIs('admin.inventory.reports.*')) || ($history && str_starts_with($module, 'inventory_'))) {
             $section = 'Inventory';
             $links = array_map(fn ($l) => [$l['url'], $l['active'], $l['icon'], $l['short'], $l['label'], $l['badge'], $l['badge_title'], $l['badge_color']], InventoryNav::linksFor($user));
         } elseif (SheetNav::isSheetPage()) {

@@ -38,6 +38,7 @@ Route::prefix('inventory')->name('inventory.')->group(function () {
         Route::get("/{$what}/import/template", [$ctl, 'importTemplate'])->name("{$what}.import-template");
         Route::post("/{$what}/import", [$ctl, 'importStore'])->name("{$what}.import-store");
     }
+    Route::post('/suppliers/merge', [SupplierController::class, 'merge'])->name('suppliers.merge');
     Route::post('/items/units', [ItemController::class, 'saveUnits'])->name('items.units');
     Route::resource('/items', ItemController::class)->parameters(['items' => 'item']);
     Route::resource('/suppliers', SupplierController::class)->except('show')->parameters(['suppliers' => 'supplier']);

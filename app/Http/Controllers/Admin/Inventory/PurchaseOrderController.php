@@ -52,7 +52,7 @@ class PurchaseOrderController extends InventoryController
 
         return view('admin.inventory.purchase-orders.index', [
             'orders' => $orders, 'tab' => $tab, 'counts' => $counts, 'kpi' => $kpi,
-            'suppliers' => InvSupplier::orderBy('name')->get(), 'seeCosts' => $this->seeCosts(),
+            'suppliers' => InvSupplier::notMerged()->orderBy('name')->get(), 'seeCosts' => $this->seeCosts(),
         ]);
     }
 

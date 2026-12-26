@@ -3,7 +3,7 @@
 <script>
 /* Unit inputs in the items lists (the confirm dialog comes from data-confirm, see partials/swal). Listens on the document: the list is redrawn when it is searched. */
 (function () {
-    var same = { g: ['g'], kg: ['kg'], ml: ['ml'], l: ['l', 'litre'], pcs: ['pcs', 'piece'], pkt: ['pkt', 'packet'], box: ['box'], ctn: ['ctn', 'carton'],
+    var same = { g: ['g'], kg: ['kg'], ml: ['ml'], l: ['l', 'litre'], pcs: ['pcs', 'piece'], packet: ['packet', 'pkt'], box: ['box'], ctn: ['ctn', 'carton'],
         btl: ['btl', 'bottle'], can: ['can'], bag: ['bag'], tray: ['tray'], bunch: ['bunch'], roll: ['roll'] };
     var edits = {}, saving = false; // item id => {input name: value}; kept while the list is searched or paged
 

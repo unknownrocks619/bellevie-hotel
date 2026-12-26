@@ -174,6 +174,7 @@ class Permissions
             'po_approve'      => ['label' => 'Approve purchase orders', 'hint' => 'Approve or reject purchase orders above the approval limit (Inventory › Setup).'],
             'receive'         => ['label' => 'Receive goods', 'hint' => 'Post goods received against a purchase order, and post purchase returns.'],
             'direct_purchase' => ['label' => 'Direct purchase', 'hint' => 'Receive goods without a purchase order (market or cash buys).'],
+            'supplier_merge'  => ['label' => 'Merge suppliers', 'hint' => 'Turn two records of one supplier into one. It cannot be undone.'],
             'supplier_spend'    => ['label' => 'Supplier insight: spend', 'hint' => 'On the supplier page: spend this month and over 12 months, open orders and the monthly chart.'],
             'supplier_delivery' => ['label' => 'Supplier insight: delivery', 'hint' => 'On the supplier page: average lead time, on-time deliveries, fill rate and rejected goods.'],
             'supplier_prices'   => ['label' => 'Supplier insight: price changes', 'hint' => 'On the supplier page: the items bought most, with the last and previous price.'],
@@ -274,6 +275,7 @@ class Permissions
             'analytics_sessions' => ['label' => 'Visitor Sessions', 'actions' => ['view'], 'routes' => ['admin.analytics.sessions', 'admin.analytics.sessions.']],
             'analytics_leads'    => ['label' => 'Lead Report',      'actions' => ['view'], 'routes' => ['admin.analytics.leads']],
             'analytics_sheet'    => ['label' => 'Daily Sheet report', 'hint' => 'A report on Daily Sheet guests, by dates, company and status, with what was billed, paid and is still due. Not given to anyone until ticked (the super admin always can)', 'actions' => ['view'], 'routes' => ['admin.analytics.daily-sheet', 'admin.analytics.daily-sheet.csv'], 'no_history' => true],
+            'inventory_reports'  => ['label' => 'Inventory reports', 'hint' => 'Purchase history, price changes, use, wastage and stock value', 'actions' => ['view'], 'routes' => ['admin.inventory.reports.']],
             'bulk_upload'        => ['label' => 'Bulk upload', 'hint' => 'Upload many records at once from a spreadsheet (inventory items). Importing also needs the rights to add what is in the file (items, suppliers, goods received…)', 'actions' => ['view', 'create'], 'routes' => ['admin.bulk-upload.']],
         ],
         'CRM' => [
@@ -301,7 +303,6 @@ class Permissions
             'inventory_issues'    => ['label' => 'Issues & transfers',       'actions' => self::CRUD, 'routes' => ['admin.inventory.issues.']],
             'inventory_wastage'   => ['label' => 'Wastage & complimentary',  'actions' => self::CRUD, 'routes' => ['admin.inventory.wastage.']],
             'inventory_counts'    => ['label' => 'Counts & bar sheets',      'actions' => self::CRUD, 'routes' => ['admin.inventory.counts.', 'admin.inventory.bar-sheet.']],
-            'inventory_reports'   => ['label' => 'Inventory reports',        'actions' => ['view'], 'routes' => ['admin.inventory.reports.']],
             'inventory_setup'     => ['label' => 'Inventory setup',          'hint' => 'Locations, categories, outlet sales, rules, currencies and exchange rates, opening stock', 'actions' => ['view', 'edit'], 'routes' => ['admin.inventory.setup.', 'admin.inventory.opening.']],
         ],
         'System' => [
@@ -548,6 +549,7 @@ class Permissions
         'admin.inventory.stock.export'                  => 'view',
         'admin.inventory.items.search'                  => 'view',
         'admin.inventory.items.units'                   => 'edit_units',
+        'admin.inventory.suppliers.merge'               => 'supplier_merge',
         'admin.inventory.items.import'                  => 'create',
         'admin.inventory.items.import-template'         => 'create',
         'admin.inventory.items.import-store'            => 'create',

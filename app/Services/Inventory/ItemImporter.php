@@ -36,7 +36,7 @@ class ItemImporter
         'sku' => 'Your code for the item; used to spot items already in the system',
         'category' => 'Category name (required); created if new',
         'category_group' => 'For a new category: food, liquor, beverage, minibar, housekeeping or other',
-        'base_unit' => 'g, kg, ml, l, pcs, pkt, box, ctn, btl, can, bag, tray, bunch or roll (blank = pcs)',
+        'base_unit' => 'g, kg, ml, l, pcs, packet, box, ctn, btl, can, bag, tray, bunch or roll (blank = pcs)',
         'count_unit' => 'Unit you count in, e.g. kg, Bottle',
         'count_unit_size' => 'How many base units in one count unit, e.g. 1000',
         'purchase_unit' => 'Unit you buy in, e.g. Bag 50 kg, Case of 12',
@@ -63,7 +63,7 @@ class ItemImporter
         'pcs' => 'pcs', 'pc' => 'pcs', 'piece' => 'pcs', 'pieces' => 'pcs', 'each' => 'pcs', 'nos' => 'pcs', 'no' => 'pcs', 'unit' => 'pcs', 'units' => 'pcs',
         'kg' => 'kg', 'kgs' => 'kg', 'kilo' => 'kg', 'kilos' => 'kg', 'kilogram' => 'kg', 'kilograms' => 'kg',
         'l' => 'l', 'ltr' => 'l', 'litre' => 'l', 'litres' => 'l', 'liter' => 'l', 'liters' => 'l',
-        'pkt' => 'pkt', 'pkts' => 'pkt', 'packet' => 'pkt', 'packets' => 'pkt', 'pack' => 'pkt', 'packs' => 'pkt',
+        'pkt' => 'packet', 'pkts' => 'packet', 'packet' => 'packet', 'packets' => 'packet', 'pack' => 'packet', 'packs' => 'packet',
         'box' => 'box', 'boxes' => 'box', 'ctn' => 'ctn', 'carton' => 'ctn', 'cartons' => 'ctn',
         'btl' => 'btl', 'bottle' => 'btl', 'bottles' => 'btl', 'can' => 'can', 'cans' => 'can',
         'bag' => 'bag', 'bags' => 'bag', 'tray' => 'tray', 'trays' => 'tray',
@@ -97,7 +97,7 @@ class ItemImporter
         $bySku = $existingItems->filter(fn ($i) => $i->sku)->keyBy(fn ($i) => CsvReader::norm($i->sku));
         $byName = $existingItems->keyBy(fn ($i) => CsvReader::norm($i->name));
         $categories = InvCategory::get()->keyBy(fn ($c) => CsvReader::norm($c->name));
-        $suppliers = InvSupplier::get()->keyBy(fn ($s) => CsvReader::norm($s->name));
+        $suppliers = InvSupplier::byName(fn ($name) => CsvReader::norm($name));
         $locations = InvLocation::get()->keyBy(fn ($l) => CsvReader::norm($l->name));
 
         $items = [];       // key => item plan
@@ -139,7 +139,7 @@ class ItemImporter
 
                 $base = CsvReader::norm($r['base_unit'] ?? '') ?: 'pcs';
                 if (!isset(self::BASE_ALIASES[$base])) {
-                    $err("base_unit \"{$r['base_unit']}\" is not a unit we know. Use g, kg, ml, l, pcs, pkt, box, ctn, btl, can, bag, tray, bunch or roll.");
+                    $err("base_unit \"{$r['base_unit']}\" is not a unit we know. Use g, kg, ml, l, pcs, packet, box, ctn, btl, can, bag, tray, bunch or roll.");
                     continue;
                 }
                 $item['data']['base_unit'] = self::BASE_ALIASES[$base];

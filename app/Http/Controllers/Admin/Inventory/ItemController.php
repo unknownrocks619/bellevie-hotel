@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Inventory;
 
+use App\Models\InvCategory;
 use App\Models\InvItem;
 use App\Models\InvItemLocation;
 use App\Models\InvLocation;
@@ -156,7 +157,11 @@ class ItemController extends InventoryController
     public function store(Request $request)
     {
         $item = DB::transaction(function () use ($request) {
-            $item = InvItem::create($this->validated($request, null));
+            $data = $this->validated($request, null);
+            if (($data['sku'] ?? '') === '') {
+                $data['sku'] = app(\App\Services\Inventory\BulkItemUpload::class)->newSku((string) InvCategory::find($data['category_id'])?->name);
+            }
+            $item = InvItem::create($data);
             $this->saveLevels($item, $request);
             return $item;
         });
