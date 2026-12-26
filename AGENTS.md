@@ -1504,6 +1504,7 @@ Asked for by the owner (with a screenshot of the statement page and an empty red
 ## Item units and category box (2026-12-26)
 
 - `InvItem::BASE_UNITS` has g, kg, ml, l, pcs, packet, box, ctn, btl, can, bag, tray, bunch, roll (column width 10; migration `2026_12_26_000003` renamed `pkt`, run it with the code). The CSV importer accepts them and their spellings.
+- A new item added without a SKU gets one (`BulkItemUpload::newSku`: 3 letters of the category + 4 digits).
 - The item form's Category is a Select2; "+ Add … as a new category" (with `inventory_setup.edit`) asks for the report group.
 - Items with a blank "bought in" or "counted in" (`InvItem::scopeMissingUnit`) show a warning on the Items list. It opens `?units=missing` (`items/units.blade.php`), where units are typed for many items and saved together (`admin.inventory.items.units`, edit permission). **Edit units** beside Import opens `?units=all`: every item, with a find box; changes are posted as one `items_json` field. The main Items list has the same inputs (`_unit-cells`, `_units-js`: unsaved changes survive a search and are saved together). Once stock has moved, the base unit can only change to one of the same size (`InvItem::baseUnitChoices`): a rename, no quantities converted. In the lists a super admin can also convert g ↔ kg and ml ↔ l (`Services\Inventory\UnitConverter`): the one code path that rewrites posted stock records (quantities and per-unit costs; money values unchanged); refused while an entry or order with the item is open.
 

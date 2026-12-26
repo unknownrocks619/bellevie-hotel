@@ -151,6 +151,23 @@ class ItemUnitsTest extends InventoryTestCase
         $this->assertSame(5000.0, $item->fresh()->totalQty());
     }
 
+    public function test_a_new_item_without_a_sku_gets_one(): void
+    {
+        $this->actingAs($this->superAdmin());
+        $category = \App\Models\InvCategory::create(['name' => 'Qzx test', 'group' => 'food', 'is_active' => true]);
+        $add = function (string $name, string $sku = '') use ($category) {
+            $this->post(route('admin.inventory.items.store'), ['name' => $name, 'sku' => $sku, 'category_id' => $category->id, 'base_unit' => 'pcs',
+                'purchase_unit_name' => 'pcs', 'purchase_unit_factor' => 1, 'count_unit_name' => 'pcs', 'count_unit_factor' => 1,
+                'reorder_level' => 0, 'par_level' => 0])->assertSessionHasNoErrors();
+
+            return InvItem::where('name', $name)->value('sku');
+        };
+
+        $this->assertSame('QZX-0001', $add('Zz auto one'));
+        $this->assertSame('QZX-0002', $add('Zz auto two'));
+        $this->assertSame('MINE-7', $add('Zz own code', 'MINE-7'));
+    }
+
     public function test_the_edit_units_button_lists_every_item_and_saves_one_packed_field(): void
     {
         $this->actingAs($this->superAdmin());

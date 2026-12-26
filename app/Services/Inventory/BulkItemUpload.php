@@ -199,6 +199,14 @@ class BulkItemUpload
         return str_pad(substr($letters, 0, 3), 3, 'X');
     }
 
+    /** The next free SKU for a category (also used when an item is added by hand without one). */
+    public function newSku(string $category): string
+    {
+        $counters = $this->skuCounters();
+
+        return $this->nextSku($category, $counters);
+    }
+
     /** prefix => highest number in use. */
     private function skuCounters(): array
     {
