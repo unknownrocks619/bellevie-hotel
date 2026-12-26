@@ -11,7 +11,7 @@
 @endsection
 <div class="card">
     <div class="card-header">
-        <form method="GET" class="row g-2">
+        <form data-ajax-list method="GET" class="row g-2">
             <div class="col-md-4">
                 <input type="text" name="search" class="form-control form-control-sm" placeholder="Search...">
             </div>

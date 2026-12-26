@@ -67,7 +67,7 @@
                 <a href="{{ $statusUrl($key) }}" class="cp-tab {{ $f['status'] === $key ? 'on' : '' }}">{{ $label }} <b>{{ $counts[$key] }}</b></a>
             @endforeach
         </div>
-        <form method="GET" action="{{ route('admin.sheet.companies.index') }}" class="cp-fil" id="cpFilters">
+        <form data-ajax-list method="GET" action="{{ route('admin.sheet.companies.index') }}" class="cp-fil" id="cpFilters">
             <input type="hidden" name="status" value="{{ $f['status'] }}"><input type="hidden" name="sort" value="{{ $f['sort'] }}"><input type="hidden" name="dir" value="{{ $f['dir'] }}">
             <div style="flex:1 1 220px"><label for="cpQ">Search</label><input id="cpQ" name="q" value="{{ $f['q'] }}" class="form-control" placeholder="Company or contact name"></div>
             <div><label>Invoicing</label><select name="type" class="form-select" onchange="this.form.submit()"><option value="">All types</option>@foreach($types as $key => $t)<option value="{{ $key }}" @selected($f['type'] === $key)>{{ $t['short'] }}</option>@endforeach</select></div>

@@ -88,7 +88,7 @@ class ImportTest extends InventoryTestCase
         $path = $this->csv(self::HEAD
             . "Good item,,Food,g,,,,,,,,,,\n"
             . ",,Food,g,,,,,,,,,,\n"
-            . "Bad unit,,Food,litre,,,,,,,,,,\n"
+            . "Bad unit,,Food,gallon,,,,,,,,,,\n"
             . "No cost,,Food,g,,,,,,,,5,,Main Store\n");
         try {
             app(ItemImporter::class)->import($path, $this->superAdmin(), now()->toDateString());

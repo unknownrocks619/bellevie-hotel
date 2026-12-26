@@ -21,7 +21,7 @@
         @csrf @if($po->exists) @method('PUT') @endif
         <div class="iv-card"><div class="iv-card-b iv-grid">
             <div><label class="l" for="supplier_id">Supplier</label>
-                <select class="form-select" id="supplier_id" name="supplier_id" required><option value="">Choose…</option>
+                <select class="form-select" id="supplier_id" name="supplier_id" required data-supplier-picker @if(auth()->user()->canRoute('admin.inventory.suppliers.store')) data-add-url="{{ route('admin.inventory.suppliers.store') }}"@endif><option value="">Choose…</option>
                     @foreach($suppliers as $s)<option value="{{ $s->id }}" data-currency="{{ strtoupper($s->currency ?: $home) }}" @selected(old('supplier_id', $po->supplier_id) == $s->id)>{{ $s->name }}</option>@endforeach</select>
                 <div class="muted mt-1">Prices in <strong data-currency-label>{{ $po->currency ?: $home }}</strong>, the supplier's currency.</div></div>
             <div><label class="l" for="location_id">Deliver to</label>

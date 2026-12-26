@@ -27,7 +27,7 @@
     @endif
 
     <div class="dx-card">
-        <form method="GET" class="dx-filters">
+        <form data-ajax-list method="GET" class="dx-filters">
             @if($showDeleted)<input type="hidden" name="deleted" value="1">@endif
             <input type="text" name="search" class="form-control form-control-sm" placeholder="Search title…" value="{{ request('search') }}">
             <select name="category" class="form-select form-select-sm" onchange="this.form.submit()">

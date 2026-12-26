@@ -285,3 +285,8 @@ a.iv-kpi .h::after { content: ' →'; color: var(--iv-gold-ink); }
 /* "Add item" sits under the last line, so long lists don't need scrolling back up. */
 .iv-add-row { padding: 10px 18px; border-top: 1px solid var(--iv-line-2); }
 .iv-add-row .iv-btn { border-style: dashed; }
+
+/* Supplier picker (Select2 on a form field: same height as the inputs beside it) */
+.iv .iv-grid .select2-container--default .select2-selection--single.iv-s2 { height: 38px; }
+.iv .iv-grid .select2-container--default .iv-s2 .select2-selection__rendered,
+.iv .iv-grid .select2-container--default .iv-s2 .select2-selection__arrow { line-height: 36px; height: 36px; }

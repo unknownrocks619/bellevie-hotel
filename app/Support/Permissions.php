@@ -155,6 +155,21 @@ class Permissions
             'see_costs' => ['label' => 'See costs', 'hint' => 'Average cost, stock value and cost % everywhere in Inventory, including exports.'],
             'negative'  => ['label' => 'Post below zero', 'hint' => 'Post entries even when a location doesn\'t have enough stock. Ticked explicitly, even for a super admin.'],
         ],
+        'inventory_entries' => [
+            'new_issue'         => ['label' => 'New: Issue to a department', 'hint' => 'Also needs Create under Issues & transfers.'],
+            'new_transfer'      => ['label' => 'New: Transfer between locations', 'hint' => 'Also needs Create under Issues & transfers.'],
+            'new_wastage'       => ['label' => 'New: Wastage', 'hint' => 'Also needs Create under Wastage & complimentary.'],
+            'new_complimentary' => ['label' => 'New: Complimentary / staff meal', 'hint' => 'Also needs Create under Wastage & complimentary.'],
+            'new_po'            => ['label' => 'New: Purchase order', 'hint' => 'Also needs Create under Purchase orders & suppliers.'],
+            'new_direct'        => ['label' => 'New: Direct purchase (no PO)', 'hint' => 'Also needs "Direct purchase" under Purchase orders & suppliers.'],
+            'new_return'        => ['label' => 'New: Return to supplier', 'hint' => 'Also needs "Direct purchase" under Purchase orders & suppliers.'],
+            'new_count'         => ['label' => 'New: Stock count', 'hint' => 'Also needs Create under Counts & bar sheets.'],
+            'new_bar_sheet'     => ['label' => 'New: Bar closing sheet', 'hint' => 'Fill in and save the bar sheet. Also needs Edit under Counts & bar sheets.'],
+            'new_opening'       => ['label' => 'New: Opening stock', 'hint' => 'Also needs Edit under Inventory setup.'],
+        ],
+        'inventory_items' => [
+            'edit_units' => ['label' => 'Edit units', 'hint' => 'The "Edit units" button and changing units straight in the Items list. Converting g/kg or ml/l stays super admin only.'],
+        ],
         'inventory_purchases' => [
             'po_approve'      => ['label' => 'Approve purchase orders', 'hint' => 'Approve or reject purchase orders above the approval limit (Inventory › Setup).'],
             'receive'         => ['label' => 'Receive goods', 'hint' => 'Post goods received against a purchase order, and post purchase returns.'],
@@ -179,6 +194,49 @@ class Permissions
             'export' => ['label' => 'Export reports', 'hint' => 'Download inventory reports as CSV.'],
         ],
     ];
+
+    /** Extras that only count together with a permission of another row: "module.extra" => [module, action]. */
+    public const EXTRA_NEEDS = [
+        'inventory_entries.new_issue'         => ['inventory_issues', 'create'],
+        'inventory_entries.new_transfer'      => ['inventory_issues', 'create'],
+        'inventory_entries.new_wastage'       => ['inventory_wastage', 'create'],
+        'inventory_entries.new_complimentary' => ['inventory_wastage', 'create'],
+        'inventory_entries.new_po'            => ['inventory_purchases', 'create'],
+        'inventory_entries.new_direct'        => ['inventory_purchases', 'direct_purchase'],
+        'inventory_entries.new_return'        => ['inventory_purchases', 'direct_purchase'],
+        'inventory_entries.new_count'         => ['inventory_counts', 'create'],
+        'inventory_entries.new_bar_sheet'     => ['inventory_counts', 'edit'],
+        'inventory_entries.new_opening'       => ['inventory_setup', 'edit'],
+    ];
+
+    /** Routes that start a new stock entry => the "New: …" ticks of which at least one is needed. */
+    private const ENTRY_ROUTES = [
+        'admin.inventory.issues.create'          => ['new_issue', 'new_transfer'],
+        'admin.inventory.issues.store'           => ['new_issue', 'new_transfer'],
+        'admin.inventory.wastage.create'         => ['new_wastage', 'new_complimentary'],
+        'admin.inventory.wastage.store'          => ['new_wastage', 'new_complimentary'],
+        'admin.inventory.purchases.create'       => ['new_direct', 'new_return'],
+        'admin.inventory.purchases.store'        => ['new_direct', 'new_return'],
+        'admin.inventory.purchase-orders.create' => ['new_po'],
+        'admin.inventory.purchase-orders.store'  => ['new_po'],
+        'admin.inventory.reorder.store'          => ['new_po'],
+        'admin.inventory.counts.create'          => ['new_count'],
+        'admin.inventory.counts.store'           => ['new_count'],
+        'admin.inventory.bar-sheet.update'       => ['new_bar_sheet'],
+        'admin.inventory.opening.create'         => ['new_opening'],
+        'admin.inventory.opening.store'          => ['new_opening'],
+    ];
+
+    /** Stock entry type => its "New: …" tick. */
+    public const ENTRY_TICKS = [
+        'issue' => 'new_issue', 'transfer' => 'new_transfer', 'wastage' => 'new_wastage', 'complimentary' => 'new_complimentary',
+        'purchase' => 'new_direct', 'purchase_return' => 'new_return', 'opening' => 'new_opening',
+    ];
+
+    public static function entryTicksFor(string $route): array
+    {
+        return self::ENTRY_ROUTES[$route] ?? [];
+    }
 
     /** Read-only "History" permission every module gets in addition to its own actions. */
     public const HISTORY = 'history';
@@ -216,6 +274,7 @@ class Permissions
             'analytics_sessions' => ['label' => 'Visitor Sessions', 'actions' => ['view'], 'routes' => ['admin.analytics.sessions', 'admin.analytics.sessions.']],
             'analytics_leads'    => ['label' => 'Lead Report',      'actions' => ['view'], 'routes' => ['admin.analytics.leads']],
             'analytics_sheet'    => ['label' => 'Daily Sheet report', 'hint' => 'A report on Daily Sheet guests, by dates, company and status, with what was billed, paid and is still due. Not given to anyone until ticked (the super admin always can)', 'actions' => ['view'], 'routes' => ['admin.analytics.daily-sheet', 'admin.analytics.daily-sheet.csv'], 'no_history' => true],
+            'bulk_upload'        => ['label' => 'Bulk upload', 'hint' => 'Upload many records at once from a spreadsheet (inventory items). Importing also needs the rights to add what is in the file (items, suppliers, goods received…)', 'actions' => ['view', 'create'], 'routes' => ['admin.bulk-upload.']],
         ],
         'CRM' => [
             'leads'      => ['label' => 'Leads & Enquiries', 'actions' => self::CRUD, 'routes' => ['admin.leads.']],
@@ -235,7 +294,8 @@ class Permissions
             'menus'           => ['label' => 'Menus',           'actions' => self::CRUD, 'routes' => ['admin.menus.']],
         ],
         'Inventory' => [
-            'inventory_stock'     => ['label' => 'Stock on hand & entries', 'hint' => 'Balances, item cards, the list of stock entries', 'actions' => ['view'], 'routes' => ['admin.inventory.stock.', 'admin.inventory.entries.']],
+            'inventory_stock'     => ['label' => 'Stock on hand & entries', 'hint' => 'Balances and item cards', 'actions' => ['view'], 'routes' => ['admin.inventory.stock.']],
+            'inventory_entries'   => ['label' => 'Stock entries',            'hint' => 'View = the list of stock entries. The ticks below choose what "New entry" offers.', 'actions' => ['view'], 'routes' => ['admin.inventory.entries.'], 'no_history' => true],
             'inventory_items'     => ['label' => 'Items',                    'actions' => self::CRUD, 'routes' => ['admin.inventory.items.']],
             'inventory_purchases' => ['label' => 'Purchase orders & suppliers', 'hint' => 'Purchase orders, goods received, returns, suppliers, reorder list', 'actions' => self::CRUD, 'routes' => ['admin.inventory.purchase-orders.', 'admin.inventory.suppliers.', 'admin.inventory.purchases.', 'admin.inventory.reorder.']],
             'inventory_issues'    => ['label' => 'Issues & transfers',       'actions' => self::CRUD, 'routes' => ['admin.inventory.issues.']],
@@ -267,6 +327,7 @@ class Permissions
         'admin.inventory.item-search', // ItemSearchController checks the user can open a form with a line editor
         'admin.history.', // the controller limits it to the modules the user has History permission for
         'admin.companies.search', // CompanyController::search checks the user can pick a company somewhere
+        'admin.section', // the grid lists only the pages the user may open
     ];
 
     /** Routes only a super admin may use. */
@@ -485,12 +546,17 @@ class Permissions
         'admin.inventory.reports.export'                => 'export',
         'admin.inventory.stock.export'                  => 'view',
         'admin.inventory.items.search'                  => 'view',
+        'admin.inventory.items.units'                   => 'edit_units',
         'admin.inventory.items.import'                  => 'create',
         'admin.inventory.items.import-template'         => 'create',
         'admin.inventory.items.import-store'            => 'create',
         'admin.inventory.suppliers.import'              => 'create',
         'admin.inventory.suppliers.import-template'     => 'create',
         'admin.inventory.suppliers.import-store'        => 'create',
+        'admin.bulk-upload.inventory'                   => 'view',
+        'admin.bulk-upload.template'                    => 'view',
+        'admin.bulk-upload.read'                        => 'create',
+        'admin.bulk-upload.preview'                     => 'create',
     ];
 
     private const SUFFIX_ACTIONS = [
@@ -530,6 +596,9 @@ class Permissions
      */
     public static function requirements(string $module, string $action): array
     {
+        if ($needs = self::EXTRA_NEEDS["$module.$action"] ?? null) {
+            return [$needs, ...self::requirements(...$needs)];
+        }
         $def = self::modules()[$module] ?? null;
         $parent = $def['parent'] ?? null;
         if (!$parent) {

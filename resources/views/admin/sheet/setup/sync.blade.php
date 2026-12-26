@@ -43,7 +43,7 @@
     </div>
 
     <div class="cs-card">
-        <form method="GET" action="{{ route('admin.sheet-setup.data.sync.index') }}" class="cp-fil">
+        <form data-ajax-list method="GET" action="{{ route('admin.sheet-setup.data.sync.index') }}" class="cp-fil">
             @if($f['run'])<input type="hidden" name="run" value="{{ $f['run'] }}">@endif
             <div style="flex:1 1 200px;"><label>Search</label><input name="q" value="{{ $f['q'] }}" class="form-control" placeholder="Guest, room or note"></div>
             <div><label>Direction</label><select name="direction" class="form-select"><option value="">Both</option><option value="pull" @selected($f['direction'] === 'pull')>Pulled from the sheet</option><option value="push" @selected($f['direction'] === 'push')>Sent to the sheet</option></select></div>

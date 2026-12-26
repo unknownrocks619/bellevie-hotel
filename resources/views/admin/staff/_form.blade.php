@@ -186,7 +186,7 @@
                                     <div class="pm-extras">
                                         @foreach($full['extras'] as $a => $x)
                                             <label class="pm-extra">
-                                                <input type="checkbox" class="form-check-input perm" name="permissions[]" value="{{ $key }}.{{ $a }}" data-action="{{ $a }}" data-extra @if($key === 'settings_sections') data-viewish @endif @checked($granted->contains("$key.$a"))>
+                                                <input type="checkbox" class="form-check-input perm" name="permissions[]" value="{{ $key }}.{{ $a }}" data-action="{{ $a }}" data-extra @if($key === 'settings_sections') data-viewish @endif @if($need = \App\Support\Permissions::EXTRA_NEEDS["$key.$a"] ?? null) data-needs="{{ implode('.', $need) }}" @endif @checked($granted->contains("$key.$a"))>
                                                 <span><strong>{{ $x['label'] }}</strong><br><span class="pm-hint">{{ $x['hint'] }}</span></span>
                                             </label>
                                         @endforeach
@@ -264,7 +264,17 @@
         if (pview) pview.checked = true;
         ensureAbove(parent);
     }
+    // A box with data-needs only counts with another row's permission (a "New: …" stock entry needs that section's Create).
+    function box(value) { return perms().find(b => b.value === value); }
+    function ensureNeeds() {
+        document.querySelectorAll('.perm[data-needs]:checked').forEach(b => {
+            const need = box(b.dataset.needs); if (!need) return;
+            need.checked = true;
+            const view = need.closest('.pm-row').querySelector('.perm[data-action=view]'); if (view) view.checked = true;
+        });
+    }
     function enforce() {
+        perms().filter(b => b.dataset.needs && b.checked).forEach(b => { const need = box(b.dataset.needs); if (need && !need.checked) b.checked = false; });
         rows.forEach(r => {
             const p = r.dataset.parent && rowOf(r.dataset.parent); if (!p) return;
             const pv = own(p, 'view'), pe = own(p, 'edit');
@@ -278,18 +288,18 @@
         if (t.classList.contains('perm')) {
             const row = t.closest('.pm-row');
             const view = row.querySelector('.perm[data-action=view]');
-            if (t.checked && !['view', 'history'].includes(t.dataset.action) && view) view.checked = true;        // anything else includes View
-            if (!t.checked && t.dataset.action === 'view') row.querySelectorAll('.perm:not([data-action=history])').forEach(b => b.checked = false); // no View = no access (History stays independent)
-            if (t.checked) ensureAbove(row); else enforce();
+            if (t.checked && !t.dataset.needs && !['view', 'history'].includes(t.dataset.action) && view) view.checked = true;        // anything else includes View
+            if (!t.checked && t.dataset.action === 'view') row.querySelectorAll('.perm:not([data-action=history])').forEach(b => { if (!b.dataset.needs) b.checked = false; }); // no View = no access (History stays independent)
+            if (t.checked) { ensureAbove(row); ensureNeeds(); } else enforce();
         }
-        if (t.classList.contains('row-toggle')) { const r = t.closest('.pm-row'); setRow(r, t.checked); if (t.checked) ensureAbove(r); else enforce(); }
+        if (t.classList.contains('row-toggle')) { const r = t.closest('.pm-row'); setRow(r, t.checked); if (t.checked) { ensureAbove(r); ensureNeeds(); } else enforce(); }
         if (t.name === 'role') roleChanged();
         sync();
     });
     document.querySelectorAll('[data-group-all]').forEach(b => b.addEventListener('click', () => {
         const rs = [...b.closest('[data-group]').querySelectorAll('.pm-row')];
         const on = !rs.every(r => [...r.querySelectorAll('.perm')].every(x => x.checked));
-        rs.forEach(r => setRow(r, on)); if (on) rs.forEach(ensureAbove); else enforce(); sync();
+        rs.forEach(r => setRow(r, on)); if (on) { rs.forEach(ensureAbove); ensureNeeds(); } else enforce(); sync();
     }));
 
     document.querySelectorAll('[data-preset]').forEach(btn => btn.addEventListener('click', () => {

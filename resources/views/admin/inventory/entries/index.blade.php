@@ -23,7 +23,7 @@
         @endforeach
     </nav>
 
-    <form method="GET" class="iv-filters">
+    <form data-ajax-list method="GET" class="iv-filters">
         @if($tab !== 'all')<input type="hidden" name="tab" value="{{ $tab }}">@endif
         <input class="iv-in" style="width:200px" type="search" name="q" value="{{ request('q') }}" placeholder="Entry or bill number" aria-label="Search">
         <select class="iv-in" name="type" aria-label="Type" data-autosubmit>

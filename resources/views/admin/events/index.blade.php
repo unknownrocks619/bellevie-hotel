@@ -34,7 +34,7 @@
     </div>
 
     <div class="d-flex gap-2">
-        <form class="d-flex gap-2" method="GET" action="{{ route('admin.events.index') }}">
+        <form data-ajax-list class="d-flex gap-2" method="GET" action="{{ route('admin.events.index') }}">
             @if(request('type'))
             <input type="hidden" name="type" value="{{ request('type') }}">
             @endif

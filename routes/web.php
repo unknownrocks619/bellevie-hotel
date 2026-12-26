@@ -104,6 +104,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware(['admin.auth', 'admin.permission', 'admin.history', 'admin.prefs'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         // My account
+        Route::get('/section/{section}', \App\Http\Controllers\Admin\SectionController::class)->name('section');
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
         Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
         Route::put('/profile/password', [ProfileController::class, 'password'])->name('profile.password');
@@ -182,6 +183,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/analytics/leads', [AnalyticsController::class, 'leads'])->name('analytics.leads');
         Route::get('/analytics/daily-sheet', \App\Http\Controllers\Admin\DailySheetReportController::class)->name('analytics.daily-sheet');
         Route::get('/analytics/daily-sheet/csv', [\App\Http\Controllers\Admin\DailySheetReportController::class, 'csv'])->name('analytics.daily-sheet.csv');
+
+        // Report and Analytics → Bulk upload
+        Route::get('/bulk-upload', [\App\Http\Controllers\Admin\BulkUploadController::class, 'index'])->name('bulk-upload.index');
+        Route::get('/bulk-upload/inventory', [\App\Http\Controllers\Admin\BulkUploadController::class, 'inventory'])->name('bulk-upload.inventory');
+        Route::get('/bulk-upload/inventory/template', [\App\Http\Controllers\Admin\BulkUploadController::class, 'template'])->name('bulk-upload.template');
+        Route::post('/bulk-upload/inventory', [\App\Http\Controllers\Admin\BulkUploadController::class, 'read'])->name('bulk-upload.read');
+        Route::get('/bulk-upload/inventory/{token}', [\App\Http\Controllers\Admin\BulkUploadController::class, 'preview'])->name('bulk-upload.preview')->where('token', '[A-Za-z0-9]{40}');
+        Route::post('/bulk-upload/inventory/{token}', [\App\Http\Controllers\Admin\BulkUploadController::class, 'store'])->name('bulk-upload.store')->where('token', '[A-Za-z0-9]{40}');
         // Leads / enquiry pipeline
         Route::patch('/leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
         Route::post('/leads/{lead}/activity', [LeadController::class, 'addActivity'])->name('leads.activity');

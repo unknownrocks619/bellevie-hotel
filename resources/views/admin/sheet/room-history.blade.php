@@ -64,7 +64,7 @@
     </div>
 
     <div class="cs-card">
-        <form method="GET" action="{{ route('admin.sheet.rooms.history', $room) }}" class="cp-fil" id="rhFilters">
+        <form data-ajax-list method="GET" action="{{ route('admin.sheet.rooms.history', $room) }}" class="cp-fil" id="rhFilters">
             <input type="hidden" name="sort" value="{{ $f['sort'] }}"><input type="hidden" name="dir" value="{{ $f['dir'] }}">
             <div style="flex:1 1 220px;"><label>Search</label><input name="q" value="{{ $f['q'] }}" class="form-control" placeholder="Guest, company or facture no."></div>
             <div><label>Company</label><select name="company" class="form-select"><option value="">Any</option><option value="none" @selected($f['company'] === 'none')>Individual</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected($f['company'] === (string) $c->id)>{{ $c->name }}</option>@endforeach</select></div>

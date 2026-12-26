@@ -117,7 +117,9 @@ class HistoryRecorder
         'admin.profile.two-factor.forget', 'admin.profile.two-factor.codes', 'admin.profile.two-factor.reset', 'admin.staff.two-factor-reset',
         // username sign-in actions write their own entry (App\Services\UsernameLogin::log)
         'admin.staff.login-code.show', 'admin.staff.login-code.regenerate', 'admin.staff.unblock', 'admin.staff.devices.revoke', 'admin.staff.devices.revoke-all',
-        'admin.device-approvals.approve', 'admin.device-approvals.reject'];
+        'admin.device-approvals.approve', 'admin.device-approvals.reject',
+        // reading a file for the bulk upload preview changes nothing
+        'admin.bulk-upload.read'];
 
     /** GET routes that still count as an action worth recording. */
     public const RECORDED_GET_ROUTES = ['admin.bookings.export'];

@@ -44,7 +44,7 @@
         @endforeach
     </nav>
 
-    <form method="GET" class="iv-filters">
+    <form data-ajax-list method="GET" class="iv-filters">
         @if($location)<input type="hidden" name="location" value="{{ $location->id }}">@endif
         <input class="iv-in" style="width:240px" type="search" name="q" value="{{ request('q') }}" placeholder="Search item or SKU" aria-label="Search items">
         <select class="iv-in" name="category" aria-label="Category" data-autosubmit>

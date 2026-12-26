@@ -12,7 +12,14 @@
         ['admin.inventory.counts.create', [], 'bi-clipboard-check', 'Stock count'],
         ['admin.inventory.bar-sheet.show', ['location' => \App\Models\InvLocation::where('type', 'bar')->value('id') ?? 0, 'date' => now()->toDateString()], 'bi-cup-straw', 'Bar closing sheet'],
         ['admin.inventory.opening.create', [], 'bi-box2', 'Opening stock'],
-    ])->filter(fn ($k) => $__u->canRoute($k[0]));
+    ])->filter(function ($k) use ($__u) {
+        // One tick per option under Stock entries (the typed routes serve two options each).
+        $type = $k[1]['type'] ?? null;
+        $tick = $type ? App\Support\Permissions::ENTRY_TICKS[$type] : ['admin.inventory.purchase-orders.create' => 'new_po',
+            'admin.inventory.counts.create' => 'new_count', 'admin.inventory.bar-sheet.show' => 'new_bar_sheet', 'admin.inventory.opening.create' => 'new_opening'][$k[0]];
+
+        return $__u->canRoute($k[0]) && $__u->hasPermission('inventory_entries', $tick);
+    });
 @endphp
 @if($__kinds->isNotEmpty())
 <div class="dropdown">

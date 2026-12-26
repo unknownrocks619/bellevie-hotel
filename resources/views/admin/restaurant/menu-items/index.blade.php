@@ -12,7 +12,7 @@
 
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <form class="d-flex gap-2" method="GET" action="{{ route('admin.restaurant.menu-items.index') }}">
+        <form data-ajax-list class="d-flex gap-2" method="GET" action="{{ route('admin.restaurant.menu-items.index') }}">
             <select name="category_id" class="form-select form-select-sm" onchange="this.form.submit()">
                 <option value="">All Categories</option>
                 @foreach($categories as $id => $name)
@@ -105,7 +105,8 @@
 const CSRF = document.querySelector('meta[name="csrf-token"]').content;
 const REORDER_URL = '{{ route('admin.restaurant.menu-items.reorder') }}';
 
-document.querySelectorAll('.sortable-list').forEach(function (el) {
+function initSortable(el) {
+    if (Sortable.get(el)) return;
     Sortable.create(el, {
         disabled: @json(!auth()->user()->canRoute('admin.restaurant.menu-items.reorder')),
         animation: 180,
@@ -127,7 +128,10 @@ document.querySelectorAll('.sortable-list').forEach(function (el) {
             }).catch(function () { appAlert('Failed to save order — please try again.'); });
         },
     });
-});
+}
+function initSortables() { document.querySelectorAll('.sortable-list').forEach(initSortable); }
+initSortables();
+document.addEventListener('lists:updated', initSortables);
 </script>
 <style>
 .sortable-ghost { opacity: .45; background: #fdf8ea !important; }

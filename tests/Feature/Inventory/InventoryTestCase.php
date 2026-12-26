@@ -34,7 +34,11 @@ abstract class InventoryTestCase extends TestCase
 
     protected function staff(array $permissions = []): User
     {
-        return $this->user('staff', $permissions);
+        // As the migration does for real staff: the "New: …" ticks and "Edit units" go with what the role could already do.
+        static $convert = null;
+        $convert ??= require database_path('migrations/2026_12_26_000002_add_stock_entry_and_unit_permissions.php');
+
+        return $this->user('staff', $convert::convert($permissions));
     }
 
     private function user(string $role, array $permissions = []): User

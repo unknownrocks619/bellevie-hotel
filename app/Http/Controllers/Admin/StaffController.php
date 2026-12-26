@@ -241,7 +241,7 @@ class StaffController extends Controller
         $perms = collect($data['permissions'] ?? []);
         foreach ($perms as $p) {
             [$module, $action] = explode('.', $p);
-            if ($action !== Permissions::HISTORY && in_array('view', Permissions::modules()[$module]['actions'] ?? [], true)) {
+            if ($action !== Permissions::HISTORY && !isset(Permissions::EXTRA_NEEDS[$p]) && in_array('view', Permissions::modules()[$module]['actions'] ?? [], true)) {
                 $perms->push("$module.view");
             }
         }

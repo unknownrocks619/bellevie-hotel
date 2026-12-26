@@ -141,7 +141,7 @@
     @endif
 
     {{-- Stays | Payments --}}
-    <div class="d-flex gap-2 mb-3 flex-wrap" id="cpMainTabs">
+    <div data-full-load class="d-flex gap-2 mb-3 flex-wrap" id="cpMainTabs">
         <a href="{{ route('admin.sheet.companies.show', $company) }}" class="cp-tab {{ $tab === 'stays' ? 'on' : '' }}"><i class="bi bi-people"></i>Stays <b>{{ $counts['all'] }}</b></a>
         <a href="{{ route('admin.sheet.companies.show', [$company, 'view' => 'payments']) }}" class="cp-tab {{ $tab === 'payments' ? 'on' : '' }}"><i class="bi bi-cash-coin"></i>Payments <b>{{ $paymentsTab['count'] }}</b></a>
     </div>

@@ -36,7 +36,7 @@ class ItemImporter
         'sku' => 'Your code for the item; used to spot items already in the system',
         'category' => 'Category name (required); created if new',
         'category_group' => 'For a new category: food, liquor, beverage, minibar, housekeeping or other',
-        'base_unit' => 'g, ml or pcs (blank = pcs)',
+        'base_unit' => 'g, kg, ml, l, pcs, pkt, box, ctn, btl, can, bag, tray, bunch or roll (blank = pcs)',
         'count_unit' => 'Unit you count in, e.g. kg, Bottle',
         'count_unit_size' => 'How many base units in one count unit, e.g. 1000',
         'purchase_unit' => 'Unit you buy in, e.g. Bag 50 kg, Case of 12',
@@ -61,6 +61,13 @@ class ItemImporter
         'g' => 'g', 'gm' => 'g', 'gr' => 'g', 'gram' => 'g', 'grams' => 'g', 'gramme' => 'g', 'grammes' => 'g',
         'ml' => 'ml', 'millilitre' => 'ml', 'millilitres' => 'ml', 'milliliter' => 'ml', 'milliliters' => 'ml',
         'pcs' => 'pcs', 'pc' => 'pcs', 'piece' => 'pcs', 'pieces' => 'pcs', 'each' => 'pcs', 'nos' => 'pcs', 'no' => 'pcs', 'unit' => 'pcs', 'units' => 'pcs',
+        'kg' => 'kg', 'kgs' => 'kg', 'kilo' => 'kg', 'kilos' => 'kg', 'kilogram' => 'kg', 'kilograms' => 'kg',
+        'l' => 'l', 'ltr' => 'l', 'litre' => 'l', 'litres' => 'l', 'liter' => 'l', 'liters' => 'l',
+        'pkt' => 'pkt', 'pkts' => 'pkt', 'packet' => 'pkt', 'packets' => 'pkt', 'pack' => 'pkt', 'packs' => 'pkt',
+        'box' => 'box', 'boxes' => 'box', 'ctn' => 'ctn', 'carton' => 'ctn', 'cartons' => 'ctn',
+        'btl' => 'btl', 'bottle' => 'btl', 'bottles' => 'btl', 'can' => 'can', 'cans' => 'can',
+        'bag' => 'bag', 'bags' => 'bag', 'tray' => 'tray', 'trays' => 'tray',
+        'bunch' => 'bunch', 'bunches' => 'bunch', 'roll' => 'roll', 'rolls' => 'roll',
     ];
 
     public function __construct(private StockPoster $poster) {}
@@ -132,7 +139,7 @@ class ItemImporter
 
                 $base = CsvReader::norm($r['base_unit'] ?? '') ?: 'pcs';
                 if (!isset(self::BASE_ALIASES[$base])) {
-                    $err("base_unit \"{$r['base_unit']}\" must be g, ml or pcs (stock is kept in grams, millilitres or pieces; use count_unit for kg or litre).");
+                    $err("base_unit \"{$r['base_unit']}\" is not a unit we know. Use g, kg, ml, l, pcs, pkt, box, ctn, btl, can, bag, tray, bunch or roll.");
                     continue;
                 }
                 $item['data']['base_unit'] = self::BASE_ALIASES[$base];

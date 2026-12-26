@@ -62,7 +62,7 @@
             @if($csvUrl ?? null)<a href="{{ $csvUrl }}" class="cs-btn sm" style="height:30px"><i class="bi bi-filetype-csv"></i>CSV</a>@endif
         </span>
     </div>
-    <form method="GET" action="{{ route($route, $routeArgs) }}" class="cp-fil">
+    <form data-ajax-list method="GET" action="{{ route($route, $routeArgs) }}" class="cp-fil">
         @foreach($hidden ?? [] as $hk => $hv)<input type="hidden" name="{{ $hk }}" value="{{ $hv }}">@endforeach
         <input type="hidden" name="source" value="{{ $f['source'] }}"><input type="hidden" name="sort" value="{{ $f['sort'] }}"><input type="hidden" name="dir" value="{{ $f['dir'] }}">
         <div style="flex:1 1 220px"><label for="txQ">Search</label><input id="txQ" name="q" value="{{ $f['q'] }}" class="form-control" placeholder="Reference, name, booking, company, invoice…"></div>

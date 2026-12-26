@@ -8,7 +8,7 @@
         </div>
     </div>
     <div class="col-md-6">
-        <form method="GET" class="d-flex gap-2">
+        <form data-ajax-list method="GET" class="d-flex gap-2">
             <input type="text" name="search" class="form-control form-control-sm" placeholder="Search name or email..." value="{{ request('search') }}">
             <select name="source" class="form-select form-select-sm" style="max-width:190px;" onchange="this.form.submit()" aria-label="Source">
                 <option value="">All sources</option>

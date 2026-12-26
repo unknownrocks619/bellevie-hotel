@@ -36,7 +36,7 @@ class InventoryRoutesTest extends InventoryTestCase
         $this->assertSame(['inventory_issues', 'post'], Permissions::forRoute('admin.inventory.issues.post'));
         $this->assertSame(['inventory_wastage', 'approve'], Permissions::forRoute('admin.inventory.wastage.approve'));
         $this->assertSame(['inventory_counts', 'post'], Permissions::forRoute('admin.inventory.bar-sheet.post'));
-        $this->assertSame(['inventory_stock', 'view'], Permissions::forRoute('admin.inventory.entries.show'));
+        $this->assertSame(['inventory_entries', 'view'], Permissions::forRoute('admin.inventory.entries.show'));
         $this->assertTrue(Permissions::isSuperAdminOnly('admin.inventory.entries.reverse'));
     }
 

@@ -192,6 +192,11 @@ class User extends Authenticatable
         if (!$resolved || !$this->hasPermission(...$resolved)) {
             return false;
         }
+        // Starting a stock entry also needs its "New: …" tick (Stock entries).
+        $ticks = Permissions::entryTicksFor($routeName);
+        if ($ticks && !collect($ticks)->contains(fn ($t) => $this->hasPermission('inventory_entries', $t))) {
+            return false;
+        }
         // Saving Settings, mail accounts and rate types also need the section they belong to (a View tick of Settings sections).
         $section = Permissions::settingsSectionFor($routeName);
 

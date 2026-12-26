@@ -90,7 +90,7 @@
 
     @if($waiting)
         {{-- Checked-out stays not invoiced (or queued) --}}
-        <form method="GET" class="fx-filters">
+        <form data-ajax-list method="GET" class="fx-filters">
             <input type="hidden" name="view" value="{{ $view }}">
             <div style="width:280px;"><select name="company" class="form-select form-select-sm" data-dx-picker data-url="{{ route('admin.companies.search') }}" data-placeholder="All companies" data-submit>@if($company)<option value="{{ $company->id }}" selected>{{ $company->name }}</option>@endif</select></div>
             @if($company)<a href="{{ route('admin.invoices.index', ['view' => $view]) }}" class="fx-btn sm">Clear</a>@endif
@@ -127,7 +127,7 @@
             @if($waiting->hasPages())<div class="fx-foot">{{ $waiting->links() }}</div>@endif
         </div>
     @else
-        <form method="GET" class="fx-filters" id="ivFilters">
+        <form data-ajax-list method="GET" class="fx-filters" id="ivFilters">
             @if($view)<input type="hidden" name="view" value="{{ $view }}">@endif
             <div class="fx-search"><i class="bi bi-search"></i><input type="search" name="search" value="{{ request('search') }}" class="form-control" placeholder="INV / Normalisée number, booking, guest, company"></div>
             <select name="type" class="form-select {{ request('type') ? 'on' : '' }}" aria-label="Type" data-auto>
@@ -279,19 +279,25 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.fx-table tr[data-href]').forEach(tr => tr.addEventListener('click', e => {
-        if (!e.target.closest('a,button,form,.dropdown-menu')) location.href = tr.dataset.href;
-    }));
+    document.addEventListener('click', e => {
+        const tr = e.target.closest('.fx-table tr[data-href]');
+        if (tr && !e.target.closest('a,button,form,.dropdown-menu')) location.href = tr.dataset.href;
+    });
     // Filters apply as soon as they change.
     document.querySelectorAll('#ivFilters [data-auto]').forEach(el => el.addEventListener('change', () => el.form.requestSubmit()));
 
-    document.querySelectorAll('[data-renumber]').forEach(b => b.addEventListener('click', () => {
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-renumber]');
+        if (!b) return;
         const m = document.getElementById('renumberModal');
         m.querySelector('form').action = b.dataset.action;
         m.querySelector('[name=number]').value = b.dataset.number;
         bootstrap.Modal.getOrCreateInstance(m).show();
-    }));
-    document.querySelectorAll('[data-invoice-email]').forEach(b => b.addEventListener('click', () => bmOpenComposer(b.dataset.invoiceEmail, b)));
+    });
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-invoice-email]');
+        if (b) bmOpenComposer(b.dataset.invoiceEmail, b);
+    });
     @if(session('open_invoice_email'))
     bmOpenComposer(@json(route('admin.invoices.email-composer', session('open_invoice_email'))));
     @endif

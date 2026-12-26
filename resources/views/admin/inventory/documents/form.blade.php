@@ -67,7 +67,7 @@
             @endif
             @if(in_array($type, ['purchase', 'purchase_return'], true))
             <div><label class="l" for="supplier_id">Supplier</label>
-                <select class="form-select" id="supplier_id" name="supplier_id" required><option value="">Choose…</option>
+                <select class="form-select" id="supplier_id" name="supplier_id" required data-supplier-picker @if(auth()->user()->canRoute('admin.inventory.suppliers.store')) data-add-url="{{ route('admin.inventory.suppliers.store') }}"@endif><option value="">Choose…</option>
                     @foreach($suppliers as $s)<option value="{{ $s->id }}" data-currency="{{ strtoupper($s->currency ?: $home) }}" @selected(old('supplier_id', $doc->supplier_id) == $s->id)>{{ $s->name }}</option>@endforeach</select>
                 <div class="muted mt-1">Prices in <strong data-currency-label>{{ $home }}</strong>, the supplier's currency.</div></div>
             <div><label class="l" for="bill_number">{{ $type === 'purchase' ? 'Bill number' : 'Debit note number' }}</label><input class="form-control" id="bill_number" name="bill_number" value="{{ old('bill_number', $doc->bill_number) }}"></div>

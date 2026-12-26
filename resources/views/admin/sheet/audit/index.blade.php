@@ -79,7 +79,7 @@
 
     {{-- the closes --}}
     <div class="cs-card">
-        <form method="GET" class="au-filters" id="auFilter">
+        <form data-ajax-list method="GET" class="au-filters" id="auFilter">
             <div><label class="cs-l">From</label><input type="date" name="from" value="{{ $f['from']?->toDateString() }}" class="form-control form-control-sm" onchange="this.form.submit()"></div>
             <div><label class="cs-l">To</label><input type="date" name="to" value="{{ $f['to']?->toDateString() }}" class="form-control form-control-sm" onchange="this.form.submit()"></div>
             <div><label class="cs-l">Status</label><select name="status" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">All</option><option value="closed" @selected($f['status'] === 'closed')>Closed</option><option value="reopened" @selected($f['status'] === 'reopened')>Reopened</option></select></div>

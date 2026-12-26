@@ -17,7 +17,7 @@
 </div>
 @endsection
     @if($bars->isEmpty())<div class="iv-notice iv-notice-warn">Add a location of type Bar in Inventory Setup first.</div>@endif
-    <form method="GET" class="iv-filters">
+    <form data-ajax-list method="GET" class="iv-filters">
         <select class="iv-in" name="location" aria-label="Bar" data-autosubmit><option value="">All bars</option>
             @foreach($bars as $b)<option value="{{ $b->id }}" @selected(request('location') == $b->id)>{{ $b->name }}</option>@endforeach</select>
     </form>

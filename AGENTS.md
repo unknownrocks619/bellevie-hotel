@@ -1492,3 +1492,28 @@ Asked for by the owner (with a screenshot of the statement page and an empty red
 - Staff form: group "Report and Analytics" → "Daily Sheet report" (View, plus the "Download CSV" extra).
 - Not built: print.
 - Tests: `tests/Feature/Sheet/DailySheetReportTest.php`.
+
+## Bulk upload: inventory items (2026-12-26)
+
+- **Report and Analytics → Bulk upload** (`admin.bulk-upload.*`, `Admin\BulkUploadController`, views `admin/bulk-upload/*`): a grid of upload options; today only **Upload Inventory Items**. Upload (.xlsx, or items-only .csv) → preview where missing fields are filled in and rows unticked → Run import. The file is parsed once and cached 4 hours; the edited rows are posted as one JSON field (`items`) so PHP's `max_input_vars` can't cut them off.
+- **Workbook (`App\Services\Inventory\BulkItemUpload`):** item sheets = any sheet with `name` and `base_unit` headings (columns `ITEM_COLUMNS`); a purchases sheet has `item, date, qty` (+ `supplier, location, price_fc, rate, price_usd`), joined by item name; a suppliers sheet has `name, pays_in` and every name on it is saved as a supplier. New items get a unique SKU (first 3 letters of the category + 4 digits); an existing item (SKU, else name) is never changed. Purchases become posted goods-received entries (one per supplier, date, location) in the hotel currency; the same purchase (supplier, date, item, quantity) is never recorded twice. All or nothing, one History line.
+- **Permissions:** module `bulk_upload` (view, create), not granted to existing staff. The import also needs the rights of what it creates (items, setup for new categories / locations, suppliers, receive + direct purchase).
+- **Purchase order / entry supplier box** is a searchable Select2 (`data-supplier-picker`); with `data-add-url` (may create suppliers) a new name can be added there: `SupplierController@store` answers JSON.
+- Tests: `tests/Feature/Inventory/BulkUploadTest.php`.
+
+## Item units and category box (2026-12-26)
+
+- `InvItem::BASE_UNITS` has g, kg, ml, l, pcs, pkt, box, ctn, btl, can, bag, tray, bunch, roll (keys ≤ 5 characters, the column width). The CSV importer accepts them and their spellings.
+- The item form's Category is a Select2; "+ Add … as a new category" (with `inventory_setup.edit`) asks for the report group.
+- Items with a blank "bought in" or "counted in" (`InvItem::scopeMissingUnit`) show a warning on the Items list. It opens `?units=missing` (`items/units.blade.php`), where units are typed for many items and saved together (`admin.inventory.items.units`, edit permission). **Edit units** beside Import opens `?units=all`: every item, with a find box; changes are posted as one `items_json` field. The main Items list has the same inputs (`_unit-cells`, `_units-js`: unsaved changes survive a search and are saved together). Once stock has moved, the base unit can only change to one of the same size (`InvItem::baseUnitChoices`): a rename, no quantities converted. In the lists a super admin can also convert g ↔ kg and ml ↔ l (`Services\Inventory\UnitConverter`): the one code path that rewrites posted stock records (quantities and per-unit costs; money values unchanged); refused while an entry or order with the item is open.
+
+## Stock entry and unit permissions (2026-12-26)
+
+- **Stock entries** is its own row (`inventory_entries`): View = the list and entry pages (was part of `inventory_stock`); one `new_*` extra per "New entry" option. An extra counts only with the base permission in `Permissions::EXTRA_NEEDS` (the Staff form ticks it along). `User::canRoute` also checks them for the create routes, and `DocumentController` checks the type.
+- **Edit units** is `inventory_items.edit_units` (route `items.units`); conversion g/kg, ml/l stays super admin.
+- Migration `2026_12_26_000002` gave existing staff the ticks matching what they could already do. **Run it with the code.**
+
+## Section grids, Back, and in-place list search (2026-12-26)
+
+- `admin.section` (`/admin/section/{slug}`, `Admin\SectionController`) shows a sidebar section's pages as cards (only what the user may open, built from `AdminNav::menu()`). Back on a sidebar page, and the section name in its breadcrumb, lead there instead of the Dashboard (`PageHeader`, `AdminNav::isMenuPage`). Card descriptions: `AdminNav::ABOUT`.
+- List pages update in place: put `data-ajax-list` on the GET filter form (`public/js/ajax-lists.js`, loaded by the admin layout). Search-as-you-type, filters and same-page links patch `.main-content` without a reload. Page scripts must use delegated listeners (or re-run on `lists:updated`); a link to a view with its own scripts gets `data-full-load`. Chart reports, the booking calendar and the pages that already load in place (Daily Sheet, company stays) don't use it.

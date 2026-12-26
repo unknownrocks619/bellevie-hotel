@@ -16,7 +16,7 @@
     @include('admin.analytics._range')
 </div>
 @endsection
-<form method="GET" class="ax-card mb-3"><div class="d-flex flex-wrap gap-2 align-items-center p-3">
+<form data-ajax-list method="GET" class="ax-card mb-3"><div class="d-flex flex-wrap gap-2 align-items-center p-3">
     @foreach(request()->only('range','from','to','path') as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
     <div class="position-relative flex-fill" style="min-width:220px;max-width:340px;">
         <i class="bi bi-search position-absolute" style="left:.7rem;top:50%;transform:translateY(-50%);color:var(--faint);font-size:.85rem;"></i>

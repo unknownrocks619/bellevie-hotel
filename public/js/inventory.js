@@ -112,6 +112,74 @@
         return true;
     };
 
+    // With jQuery 3.6+ Select2 opens without focusing its search box, so typing goes nowhere.
+    if (window.jQuery) {
+        window.jQuery(document).on('select2:open', function () {
+            setTimeout(function () {
+                var box = document.querySelector('.select2-container--open .select2-search__field');
+                if (box) { box.focus(); }
+            }, 0);
+        });
+    }
+
+    /** Searchable supplier box; with data-add-url, a name that isn't in the list can be added on the spot. */
+    function supplierPicker(sel) {
+        var $ = window.jQuery, url = sel.getAttribute('data-add-url');
+        if (!$ || !$.fn || !$.fn.select2) { return; }
+        function norm(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+        var last = sel.value;
+        $(sel).select2({
+            width: '100%',
+            placeholder: 'Search supplier…',
+            dropdownCssClass: 'iv-s2-drop',
+            selectionCssClass: 'iv-s2',
+            tags: !!url,
+            createTag: function (p) {
+                var term = String(p.term || '').trim().replace(/\s+/g, ' ');
+                var taken = Array.prototype.some.call(sel.options, function (o) { return norm(o.text) === norm(term); });
+                return term && !taken ? { id: '__new__', text: term, isNew: true } : null;
+            },
+            insertTag: function (data, tag) { data.push(tag); },
+            templateResult: function (r) {
+                if (!r.isNew) { return r.text; }
+                var el = document.createElement('div');
+                el.textContent = '+ Add “' + r.text + '” as a new supplier';
+                el.style.fontWeight = '600';
+                return el;
+            }
+        });
+        function pick(value) {
+            sel.value = value;
+            $(sel).trigger('change.select2');
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        $(sel).on('select2:select', function (e) {
+            var data = e.params.data;
+            if (data.id !== '__new__') { last = sel.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return; }
+            $(sel).find('option[value="__new__"]').remove();
+            pick(last);
+            var token = document.querySelector('meta[name="csrf-token"]');
+            fetch(url, {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token ? token.content : '' },
+                body: JSON.stringify({ name: data.text })
+            }).then(function (res) {
+                return res.json().then(function (j) { if (!res.ok) { throw new Error(j.message || 'Could not add the supplier.'); } return j; });
+            }).then(function (s) {
+                if (!sel.querySelector('option[value="' + s.id + '"]')) {
+                    var o = new Option(s.name, s.id);
+                    o.setAttribute('data-currency', s.currency);
+                    sel.appendChild(o);
+                }
+                last = String(s.id);
+                pick(last);
+            }).catch(function (err) {
+                var msg = err.message || 'Could not add the supplier.';
+                if (window.appAlert) { window.appAlert(msg); } else { window.alert(msg); }
+            });
+        });
+    }
+
     /** Fill the unit <select> for the chosen item; keep the current choice when it still exists. */
     Lines.prototype.refreshUnits = function (row, keep) {
         var item = this.items[(row.querySelector('[data-item]') || {}).value];
@@ -368,6 +436,8 @@
             });
         });
 
+        document.querySelectorAll('select[data-supplier-picker]').forEach(supplierPicker);
+
         // Supplier pickers: prices follow the supplier's currency
         document.querySelectorAll('select[name="supplier_id"]').forEach(function (sel) {
             function apply() {
@@ -382,7 +452,9 @@
         });
         // Selects / checkboxes with data-autosubmit submit their filter form
         document.querySelectorAll('[data-autosubmit]').forEach(function (el) {
-            el.addEventListener('change', function () { el.form && el.form.submit(); });
+            el.addEventListener('change', function () {
+                if (el.form) { el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); }
+            });
         });
     });
 })();

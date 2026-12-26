@@ -25,7 +25,7 @@
     <i class="bi bi-shield-lock me-1"></i>@if(request('subject_type'))Every change made to this record only: who did it, when, and what changed.@else Read-only record of every change made in the admin panel: who did it, when, and what changed.@endif
 @endsection
 <div class="card mb-3"><div class="card-body py-3">
-    <form method="GET" class="row g-2 align-items-end">
+    <form data-ajax-list method="GET" class="row g-2 align-items-end">
         @if(request('subject_type'))
             <input type="hidden" name="subject_type" value="{{ request('subject_type') }}">
             <input type="hidden" name="subject_id" value="{{ request('subject_id') }}">

@@ -43,7 +43,7 @@
 </div>
 
 <div class="card mb-3"><div class="card-body py-3">
-    <form method="GET" class="row g-2 align-items-end">
+    <form data-ajax-list method="GET" class="row g-2 align-items-end">
         <div class="col-md-3"><input type="text" name="search" value="{{ request('search') }}" class="form-control form-control-sm" placeholder="Guest, email, booking ref or text…" aria-label="Search reviews"></div>
         <div class="col-md-2">
             <select name="status" class="form-select form-select-sm" aria-label="Status">

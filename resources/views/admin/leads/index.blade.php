@@ -187,7 +187,7 @@
     </div>
 @endif
 
-<form method="GET" id="lxFilters" class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+<form data-ajax-list method="GET" id="lxFilters" class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <input type="hidden" name="view" value="{{ $view }}">
     @if($status !== '')<input type="hidden" name="status" value="{{ $status }}">@endif
     <div class="d-flex align-items-center flex-wrap gap-2" style="flex:1;min-width:0;">
@@ -251,7 +251,7 @@
             <a href="{{ route('admin.leads.index', array_filter(['view' => $view, 'status' => $status ?: null])) }}" class="btn btn-sm btn-link text-decoration-none" style="color:#8A6D12;">Clear all</a>
         @endif
     </div>
-    <div class="lx-seg align-self-start" role="group" aria-label="Layout">
+    <div data-full-load class="lx-seg align-self-start" role="group" aria-label="Layout">
         <a href="{{ route('admin.leads.index', array_merge(request()->except('view', 'page'), ['view' => 'list'])) }}" class="{{ $view === 'list' ? 'on' : '' }}"><i class="bi bi-list-ul"></i>List</a>
         <a href="{{ route('admin.leads.index', array_merge(request()->except('view', 'page'), ['view' => 'board'])) }}" class="{{ $view === 'board' ? 'on' : '' }}"><i class="bi bi-kanban"></i>Board</a>
     </div>
@@ -489,10 +489,11 @@
     const modal = new bootstrap.Modal(document.getElementById('lostModal'));
     let pending = null;
 
-    document.querySelectorAll('.lead-card').forEach(c => {
-        c.addEventListener('dragstart', () => { dragged = c; origin = c.parentElement; c.classList.add('dragging'); });
-        c.addEventListener('dragend', () => { c.classList.remove('dragging'); });
+    document.addEventListener('dragstart', e => {
+        const c = e.target.closest && e.target.closest('.lead-card');
+        if (c) { dragged = c; origin = c.parentElement; c.classList.add('dragging'); }
     });
+    document.addEventListener('dragend', e => { e.target.closest && e.target.closest('.lead-card')?.classList.remove('dragging'); });
 
     // Confirmed asks about the booking first; the card goes back if it is cancelled or the room isn't free.
     async function win(card, from) {

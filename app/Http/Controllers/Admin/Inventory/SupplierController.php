@@ -51,8 +51,29 @@ class SupplierController extends InventoryController
 
     public function store(Request $request)
     {
+        if ($request->expectsJson()) {
+            return $this->quickStore($request);
+        }
         $supplier = InvSupplier::create($this->validated($request));
         return redirect()->route('admin.inventory.suppliers.index')->with('success', "{$supplier->name} added.");
+    }
+
+    /** "Add new supplier" inside a supplier picker: a name only; an existing one of that name is picked instead. */
+    private function quickStore(Request $request)
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', (string) $request->validate(['name' => 'required|string|max:255'])['name']));
+        $supplier = InvSupplier::whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->first();
+        $added = !$supplier;
+        if ($added) {
+            $supplier = InvSupplier::create(['name' => $name, 'is_active' => true]);
+        } elseif (!$supplier->is_active) {
+            return response()->json(['message' => "{$supplier->name} is switched off. Switch it on under Suppliers to use it."], 422);
+        }
+
+        return response()->json([
+            'id' => $supplier->id, 'name' => $supplier->name,
+            'currency' => strtoupper($supplier->currency ?: app(ExchangeRates::class)->home()),
+        ], $added ? 201 : 200);
     }
 
     public function edit(InvSupplier $supplier)

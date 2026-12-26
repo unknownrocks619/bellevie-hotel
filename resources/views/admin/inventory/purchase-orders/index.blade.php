@@ -30,7 +30,7 @@
         @endforeach
     </nav>
 
-    <form method="GET" class="iv-filters">
+    <form data-ajax-list method="GET" class="iv-filters">
         @if($tab !== 'open')<input type="hidden" name="tab" value="{{ $tab }}">@endif
         <input class="iv-in" type="search" name="q" value="{{ request('q') }}" placeholder="PO number" aria-label="Search">
         <select class="iv-in" name="supplier" aria-label="Supplier" data-autosubmit><option value="">All suppliers</option>

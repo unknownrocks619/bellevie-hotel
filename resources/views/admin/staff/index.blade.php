@@ -12,7 +12,7 @@
 @error('staff')<div class="alert alert-danger">{{ $message }}</div>@enderror
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-    <form class="d-flex gap-2" method="GET">
+    <form data-ajax-list class="d-flex gap-2" method="GET">
         <input type="text" name="search" class="form-control form-control-sm" placeholder="Search name, email or username…" value="{{ request('search') }}" style="width:240px;">
         <select name="status" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
             <option value="">All</option>

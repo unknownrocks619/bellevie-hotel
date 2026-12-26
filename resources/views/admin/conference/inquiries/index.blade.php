@@ -15,7 +15,7 @@
         @endforeach
     </div>
     <div class="d-flex gap-2">
-        <form class="d-flex gap-2" method="GET" action="{{ route('admin.conference-inquiries.index') }}">
+        <form data-ajax-list class="d-flex gap-2" method="GET" action="{{ route('admin.conference-inquiries.index') }}">
             @if(request('status'))<input type="hidden" name="status" value="{{ request('status') }}">@endif
             <input type="text" name="search" class="form-control form-control-sm" placeholder="Search…" value="{{ request('search') }}">
             <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>

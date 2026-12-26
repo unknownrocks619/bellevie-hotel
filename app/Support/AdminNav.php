@@ -10,6 +10,7 @@ use App\Models\Lead;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\UsernameLogin;
+use Illuminate\Support\Str;
 
 /**
  * The links of each sidebar section, shown again in the header bar of every page of that section
@@ -42,6 +43,7 @@ class AdminNav
             ['admin.analytics.sessions', ['admin.analytics.sessions*'], 'bi-person-lines-fill', 'Visitor sessions', 'Every visit', true],
             ['admin.analytics.leads', ['admin.analytics.leads'], 'bi-pie-chart', 'Lead report', 'Lead pipeline report', true],
             ['admin.analytics.daily-sheet', ['admin.analytics.daily-sheet'], 'bi-clipboard-data', 'Daily sheet report', 'Report on Daily Sheet guests by date, company and status', false],
+            ['admin.bulk-upload.index', ['admin.bulk-upload.*'], 'bi-cloud-upload', 'Bulk upload', 'Upload many records at once from a spreadsheet', false],
         ],
         'CRM' => [
             ['admin.leads.index', ['admin.leads.*'], 'bi-funnel', 'Leads & enquiries', 'Enquiries moving through the sales pipeline', true],
@@ -77,7 +79,7 @@ class AdminNav
     private const MENU_LABELS = [
         'admin.room-types.index' => 'Room Types', 'admin.reviews.index' => 'Guest Reviews', 'admin.pricing.index' => 'Pricing Optimizer',
         'admin.bookings.open' => 'All Bookings', 'admin.amount-alerts.index' => 'Amount Changes', 'admin.analytics.index' => 'Traffic Overview',
-        'admin.analytics.sessions' => 'Visitor Sessions', 'admin.analytics.leads' => 'Lead Report', 'admin.analytics.daily-sheet' => 'Daily Sheet Report', 'admin.leads.index' => 'Leads & Enquiries',
+        'admin.analytics.sessions' => 'Visitor Sessions', 'admin.analytics.leads' => 'Lead Report', 'admin.analytics.daily-sheet' => 'Daily Sheet Report', 'admin.bulk-upload.index' => 'Bulk Upload', 'admin.leads.index' => 'Leads & Enquiries',
         'admin.blog-categories.index' => 'Blog Categories', 'admin.events.index' => 'Events & Conferences', 'admin.conference.edit' => 'Conference Hall',
         'admin.builder.editHome' => 'Page Builder', 'admin.builder.editContact' => 'Contact Page', 'admin.email-templates.index' => 'Email Templates',
         'admin.email-design.index' => 'Email Design',
@@ -85,6 +87,52 @@ class AdminNav
 
     /** Sidebar groups in order. */
     private const MENU_ORDER = ['Rooms', 'Reservations', 'Client Sheet', 'Report and Analytics', 'CRM', 'Content', 'Inventory', 'System'];
+
+    /** Line under each card of a section page, for the links whose tooltip says no more than their name. */
+    public const ABOUT = [
+        'admin.inventory.stock.index' => 'What is in each location now',
+        'admin.inventory.purchase-orders.index' => 'Orders to suppliers and goods received',
+        'admin.inventory.reorder.index' => 'Items at or below their reorder level',
+        'admin.inventory.entries.index' => 'Purchases, issues, transfers and wastage',
+        'admin.inventory.counts.index' => 'Count the shelves and settle differences',
+        'admin.inventory.bar-sheet.index' => 'What each bar sold today, bottle by bottle',
+        'admin.inventory.items.index' => 'What you stock, its units and reorder levels',
+        'admin.inventory.suppliers.index' => 'Who you buy from',
+        'admin.inventory.reports.index' => 'Use, wastage, value and variances',
+        'admin.inventory.setup.index' => 'Locations, categories, rules and currencies',
+        'admin.restaurant.edit' => 'Restaurant page and menu',
+        'admin.settings.index' => 'Hotel details and how the system behaves',
+    ];
+
+    /** The sidebar group a section page's address names ("inventory", "client-sheet"), or null. */
+    public static function groupFromSlug(string $slug): ?string
+    {
+        foreach (self::MENU_ORDER as $group) {
+            if (Str::slug($group) === $slug) {
+                return $group;
+            }
+        }
+
+        return null;
+    }
+
+    public static function sectionUrl(string $group): string
+    {
+        return route('admin.section', Str::slug($group));
+    }
+
+    /** Is this one of the pages the sidebar itself links to (or another face of one)? */
+    public static function isMenuPage(string $route): bool
+    {
+        $routes = array_merge(
+            array_column(array_merge(...array_values(self::SECTIONS)), 0),
+            array_column(InventoryNav::LINKS, 0),
+            array_column(SheetNav::LINKS, 0),
+            ['admin.bookings.index', 'admin.bookings.calendar'],
+        );
+
+        return in_array($route, $routes, true);
+    }
 
     /**
      * The whole sidebar for one user: only links they may open, empty groups left out. Built from the same lists as the header

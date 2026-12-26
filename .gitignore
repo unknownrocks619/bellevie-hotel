@@ -1,5 +1,6 @@
 /public/js/*
 !/public/js/inventory.js
+!/public/js/ajax-lists.js
 /public/css/*
 !/public/css/inventory.css
 /node_modules

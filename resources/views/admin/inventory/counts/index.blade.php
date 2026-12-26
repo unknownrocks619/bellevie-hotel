@@ -15,7 +15,7 @@
     @canroute('admin.inventory.counts.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.counts.create') }}"><i class="bi bi-plus-lg"></i> Start a count</a>@endcanroute
 </div>
 @endsection
-    <form method="GET" class="iv-filters">
+    <form data-ajax-list method="GET" class="iv-filters">
         <select class="iv-in" name="location" aria-label="Location" data-autosubmit><option value="">All locations</option>
             @foreach($locations as $l)<option value="{{ $l->id }}" @selected(request('location') == $l->id)>{{ $l->name }}</option>@endforeach</select>
         <select class="iv-in" name="status" aria-label="Status" data-autosubmit><option value="">Any status</option>

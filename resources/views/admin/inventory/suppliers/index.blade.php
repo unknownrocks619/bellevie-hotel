@@ -9,7 +9,7 @@
 </div>
 @endsection
     @include('admin.inventory._import-result')
-    <form method="GET" class="iv-filters">
+    <form data-ajax-list method="GET" class="iv-filters">
         <input class="iv-in" style="width:240px" type="search" name="q" value="{{ request('q') }}" placeholder="Name, contact or phone" aria-label="Search suppliers">
         <select class="iv-in" name="status" aria-label="Status" data-autosubmit><option value="">Active</option><option value="inactive" @selected(request('status') === 'inactive')>Inactive</option></select>
         <button class="iv-btn" type="submit">Filter</button>

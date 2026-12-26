@@ -130,7 +130,7 @@
         @endforeach
     </nav>
 
-    <form method="GET" class="bx-filters" id="bxFilters">
+    <form data-ajax-list method="GET" class="bx-filters" id="bxFilters">
         @if($tab !== '')<input type="hidden" name="view_tab" value="{{ $tab }}">@endif
         <div class="bx-search"><i class="bi bi-search"></i><input type="search" name="search" value="{{ request('search') }}" class="form-control" placeholder="Search guest, email, phone, reference…" aria-label="Search bookings"></div>
         <select name="status" class="form-select {{ request('status') ? 'on' : '' }}" aria-label="Status" data-auto>

@@ -74,8 +74,8 @@ class PageHeaderTest extends TestCase
                 continue;
             }
             $response = $this->act($admin)->get(route($name));
-            if ($response->status() !== 200) {
-                continue;   // redirectors (bookings.open, statuses) and pages that need a choice first
+            if ($response->getStatusCode() !== 200) {
+                continue;   // redirectors, downloads (bookings.open, statuses) and pages that need a choice first
             }
             $html = $response->getContent();
             if (!str_contains($html, 'class="main-content"')) {
@@ -140,16 +140,28 @@ class PageHeaderTest extends TestCase
         $this->assertSame(['CRM', 'Leads & enquiries'], array_column($h['crumbs'], 0));
 
         $sheet = PageHeader::for($this->admin(), 'admin.sheet-shifts.index');
-        $this->assertSame(route('admin.sheet.index', ['restore' => 1]), $sheet['back']['url']);
+        $this->assertSame(route('admin.section', 'client-sheet'), $sheet['back']['url']);   // a sidebar page: back to its section's grid
     }
 
     public function test_back_skips_a_parent_the_user_may_not_open(): void
     {
         $staff = $this->admin(['role' => 'staff', 'permissions' => ['dashboard.view', 'sheet_audit.view']]);
         $h = PageHeader::for($staff, 'admin.sheet-audit.index');
-        $this->assertSame(route('admin.dashboard'), $h['back']['url']);   // no Daily Sheet for them
+        $this->assertSame(route('admin.section', 'client-sheet'), $h['back']['url']);
         $this->assertNull(collect($h['crumbs'])->firstWhere(0, 'Daily Sheet')[1] ?? null);
 
         $this->assertNull(PageHeader::for($this->admin(), 'admin.dashboard')['back']);
+    }
+
+    public function test_back_from_a_section_page_leads_to_a_grid_of_only_what_the_user_may_open(): void
+    {
+        $staff = $this->admin(['role' => 'staff', 'permissions' => ['inventory_items.view']]);
+        $this->act($staff)->get(route('admin.inventory.items.index'))->assertOk()
+            ->assertSee('class="ph-back" title="Back to Inventory"', false);
+        $this->act($staff)->get(route('admin.section', 'inventory'))->assertOk()
+            ->assertSee(route('admin.inventory.items.index', ['restore' => 1]), false)
+            ->assertDontSee(route('admin.inventory.suppliers.index', ['restore' => 1]), false);
+        $this->act($staff)->get(route('admin.section', 'crm'))->assertRedirect();
+        $this->act($staff)->get(route('admin.section', 'nothing'))->assertNotFound();
     }
 }

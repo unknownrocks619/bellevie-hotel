@@ -8,7 +8,7 @@
     AI-powered rate recommendations based on occupancy, demand &amp; competition.
 @endsection
 @section('page-actions')
-    <form method="GET" class="d-flex gap-2 align-items-center">
+    <form data-ajax-list method="GET" class="d-flex gap-2 align-items-center">
         <small class="text-muted">Last refreshed: {{ now()->format('M d, g:i A') }}</small>
         <button type="submit" class="btn btn-sm btn-outline-secondary">
             <i class="bi bi-arrow-clockwise me-1"></i>Refresh

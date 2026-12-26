@@ -37,11 +37,21 @@ class DocumentController extends InventoryController
     private const NEEDS_TO = ['purchase', 'opening', 'issue', 'transfer'];
     private const PRICED = ['purchase', 'purchase_return', 'opening'];
 
+    private function mayStart(string $type): bool
+    {
+        return $this->user()->hasPermission('inventory_entries', \App\Support\Permissions::ENTRY_TICKS[$type]);
+    }
+
     public function create(Request $request)
     {
         $group = $this->group();
         $types = self::GROUPS[$group]['types'];
-        $type = in_array($request->query('type'), $types, true) ? $request->query('type') : $types[0];
+        $allowed = array_values(array_filter($types, fn ($t) => $this->mayStart($t)));
+        $type = $request->query('type');
+        if (!in_array($type, $types, true)) {
+            $type = $allowed[0] ?? $types[0];
+        }
+        abort_unless($this->mayStart($type), 403, 'You do not have permission to make this kind of entry.');
         $doc = new InvDocument([
             'type' => $type, 'doc_date' => now(), 'status' => 'draft',
             'from_location_id' => $request->query('from') ?? $this->defaultFrom($type),
@@ -55,6 +65,7 @@ class DocumentController extends InventoryController
         $group = $this->group();
         $request->validate(ReceiptStore::rules(), ReceiptStore::messages());
         $data = $this->validated($request, $group);
+        abort_unless($this->mayStart($data['header']['type']), 403, 'You do not have permission to make this kind of entry.');
         $doc = DB::transaction(function () use ($data) {
             $doc = InvDocument::create($data['header'] + [
                 'number' => InvDocument::nextNumber($data['header']['type']), 'status' => 'draft', 'created_by' => $this->user()->id,

@@ -14,7 +14,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class InvItem extends Model
 {
-    public const BASE_UNITS = ['g' => 'Grams (g)', 'ml' => 'Millilitres (ml)', 'pcs' => 'Pieces (pcs)'];
+    /** The unit stock is kept in. Keys are stored in `base_unit` (5 characters at most). */
+    public const BASE_UNITS = [
+        'g' => 'Grams (g)', 'kg' => 'Kilograms (kg)', 'ml' => 'Millilitres (ml)', 'l' => 'Litres (l)',
+        'pcs' => 'Pieces (pcs)', 'pkt' => 'Packets (pkt)', 'box' => 'Boxes (box)', 'ctn' => 'Cartons (ctn)',
+        'btl' => 'Bottles (btl)', 'can' => 'Cans (can)', 'bag' => 'Bags (bag)', 'tray' => 'Trays (tray)',
+        'bunch' => 'Bunches (bunch)', 'roll' => 'Rolls (roll)',
+    ];
 
     protected $fillable = [
         'category_id', 'name', 'sku', 'base_unit', 'purchase_unit_name', 'purchase_unit_factor',
@@ -67,12 +73,36 @@ class InvItem extends Model
         return $q->where('is_active', true);
     }
 
+    /** Items with no "bought in" or no "counted in" unit filled in. */
+    public function scopeMissingUnit(Builder $q): Builder
+    {
+        return $q->where(fn ($w) => $w->whereNull('purchase_unit_name')->orWhere('purchase_unit_name', '')
+            ->orWhereNull('count_unit_name')->orWhere('count_unit_name', ''));
+    }
+
     public function historyLink(): ?string
     {
         return route('admin.inventory.items.show', $this);
     }
 
     /* ---------- units ---------- */
+
+    /**
+     * Base units of the same size: swapping inside a group only renames what is already counted, so it is safe
+     * even after stock has moved. g to kg is not: every stored quantity would have to be converted.
+     */
+    private const SAME_SIZE_UNITS = [['g', 'ml'], ['kg', 'l'], ['pcs', 'pkt', 'box', 'ctn', 'btl', 'can', 'bag', 'tray', 'bunch', 'roll']];
+
+    /** The base units this item may be given, depending on whether its stock has moved. */
+    public function baseUnitChoices(bool $hasMovements): array
+    {
+        if (!$hasMovements) {
+            return self::BASE_UNITS;
+        }
+        $group = collect(self::SAME_SIZE_UNITS)->first(fn ($g) => in_array($this->base_unit, $g, true), [$this->base_unit]);
+
+        return array_intersect_key(self::BASE_UNITS, array_flip($group));
+    }
 
     /** Units a quantity can be typed in: key => [label, factor to base]. */
     public function unitChoices(): array

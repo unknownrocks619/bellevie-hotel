@@ -29,7 +29,7 @@
     </div>
 
     <div class="d-flex gap-2">
-        <form class="d-flex gap-2" method="GET" action="{{ route('admin.faqs.index') }}">
+        <form data-ajax-list class="d-flex gap-2" method="GET" action="{{ route('admin.faqs.index') }}">
             @if(request('category'))
             <input type="hidden" name="category" value="{{ request('category') }}">
             @endif

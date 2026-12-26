@@ -36,13 +36,111 @@ class ItemController extends InventoryController
 
     public function index(Request $request)
     {
-        $items = InvItem::query()->with(['category', 'supplier'])
+        $missingCount = InvItem::active()->missingUnit()->count();
+        // "missing": only items without a unit. "all": every item, to edit units in one go.
+        if (in_array($mode = $request->query('units'), ['missing', 'all'], true)) {
+            abort_unless($mode === 'missing' || $request->user()->canRoute('admin.inventory.items.units'), 403);
+            return view('admin.inventory.items.units', [
+                'items' => InvItem::active()->when($mode === 'missing', fn ($q) => $q->missingUnit())->with('category')->withExists('movements')->orderBy('name')->get(),
+                'missingCount' => $missingCount,
+                'all' => $mode === 'all',
+            ]);
+        }
+
+        $items = InvItem::query()->with(['category', 'supplier'])->withExists('movements')
             ->when($request->filled('q'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%' . $request->q . '%')->orWhere('sku', 'like', '%' . $request->q . '%')))
             ->when($request->filled('category'), fn ($q) => $q->where('category_id', $request->category))
             ->when($request->query('status') === 'inactive', fn ($q) => $q->where('is_active', false), fn ($q) => $q->where('is_active', true))
             ->orderBy('name')->paginate(50)->withQueryString();
 
-        return view('admin.inventory.items.index', ['items' => $items, 'categories' => $this->categories(), 'seeCosts' => $this->seeCosts()]);
+        return view('admin.inventory.items.index', ['items' => $items, 'missingCount' => $missingCount, 'categories' => $this->categories(), 'seeCosts' => $this->seeCosts()]);
+    }
+
+    /** Units edited in the items lists, several items at once. All rows are saved, or none. */
+    public function saveUnits(Request $request)
+    {
+        // The long list posts its changes as one field, so PHP's max_input_vars can't cut them off.
+        if (is_string($json = $request->input('items_json'))) {
+            $request->merge(['items' => json_decode($json, true)]);
+        }
+        $rows = $request->validate([
+            'items' => 'required|array',
+            'items.*.base_unit' => 'nullable|in:' . implode(',', array_keys(InvItem::BASE_UNITS)),
+            'items.*.purchase_unit_name' => 'nullable|string|max:60',
+            'items.*.purchase_unit_factor' => 'nullable|numeric|min:0.001',
+            'items.*.count_unit_name' => 'nullable|string|max:60',
+            'items.*.count_unit_factor' => 'nullable|numeric|min:0.001',
+        ], [], [
+            'items.*.purchase_unit_factor' => '"bought in" size', 'items.*.count_unit_factor' => '"counted in" size',
+        ])['items'];
+
+        $converter = app(\App\Services\Inventory\UnitConverter::class);
+        $mayConvert = $request->user()->isSuperAdmin();
+        $converted = [];
+        $saved = DB::transaction(function () use ($rows, $converter, $mayConvert, &$converted) {
+            $saved = 0;
+            foreach (InvItem::withExists('movements')->findMany(array_keys($rows)) as $item) {
+                $row = $rows[$item->id];
+                $hasMovements = (bool) $item->movements_exists;
+                unset($item->movements_exists);
+                $base = (string) ($row['base_unit'] ?? '');
+                $before = $item->only(['purchase_unit_name', 'purchase_unit_factor', 'count_unit_name', 'count_unit_factor']);
+                $data = [];
+                $changed = false;
+
+                if ($base !== '' && $base !== $item->base_unit && !$item->is_liquor) {
+                    if (isset($item->baseUnitChoices($hasMovements)[$base])) {
+                        $data['base_unit'] = $base;
+                    } elseif ($mayConvert && $converter::scale($item, $base)) {
+                        $from = $item->base_unit;
+                        $converter->convert($item, $base);
+                        $converted[] = "{$item->name} ({$from} to {$base})";
+                        $changed = true;
+                        // The row still shows the old units: only what was typed over them counts.
+                        foreach ($before as $field => $old) {
+                            $sent = $row[$field] ?? null;
+                            $same = str_ends_with($field, '_factor') ? (float) $sent === (float) $old : trim((string) $sent) === (string) $old;
+                            if ($same) {
+                                unset($row[$field]);
+                            }
+                        }
+                    }
+                }
+
+                foreach (['purchase', 'count'] as $u) {
+                    $name = trim((string) ($row["{$u}_unit_name"] ?? ''));
+                    $size = $row["{$u}_unit_factor"] ?? null;
+                    if ($name !== '') {
+                        $data["{$u}_unit_name"] = $name;
+                        $data["{$u}_unit_factor"] = $size ?? 1;
+                    } elseif (array_key_exists("{$u}_unit_name", $row) && (string) $item->{"{$u}_unit_name"} !== '') {
+                        $data["{$u}_unit_name"] = null; // cleared in the list
+                        $data["{$u}_unit_factor"] = 1;
+                    } elseif ($changed && $size !== null) {
+                        $data["{$u}_unit_factor"] = $size;
+                    }
+                }
+                // A bottle of liquor is counted by its size.
+                if ($item->is_liquor) {
+                    unset($data['count_unit_factor']);
+                }
+                $item->fill($data);
+                if ($item->isDirty()) {
+                    $item->save();
+                    $changed = true;
+                }
+                $saved += (int) $changed;
+            }
+            return $saved;
+        });
+
+        if ($converted) {
+            app(\App\Services\HistoryRecorder::class)->describeAs(\Illuminate\Support\Str::limit('Converted the base unit of ' . implode(', ', $converted)
+                . "; {$saved} item(s) updated", 240));
+        }
+
+        return redirect()->back(302, [], route('admin.inventory.items.index'))
+            ->with('success', $saved ? $saved . ' ' . \Illuminate\Support\Str::plural('item', $saved) . ' updated.' : 'Nothing was changed.');
     }
 
     public function create()
@@ -122,7 +220,7 @@ class ItemController extends InventoryController
             'name' => 'required|string|max:255',
             'sku' => ['nullable', 'string', 'max:60', Rule::unique('inv_items', 'sku')->ignore($item?->id)],
             'category_id' => 'required|exists:inv_categories,id',
-            'base_unit' => 'required|in:g,ml,pcs',
+            'base_unit' => 'required|in:' . implode(',', array_keys(InvItem::BASE_UNITS)),
             'purchase_unit_name' => 'nullable|string|max:60',
             'purchase_unit_factor' => 'required|numeric|min:0.001',
             'count_unit_name' => 'nullable|string|max:60',
@@ -157,9 +255,9 @@ class ItemController extends InventoryController
             $data['count_unit_name'] = $data['count_unit_name'] ?: 'Bottle';
             $data['count_unit_factor'] = $data['bottle_ml'];
         }
-        // Quantities are stored in the base unit: it can't change once stock has moved.
-        if ($item && $item->base_unit !== $data['base_unit'] && $item->movements()->exists()) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['base_unit' => "The base unit can't change once {$item->name} has stock movements."]);
+        // Quantities are stored in the base unit: after stock has moved only a unit of the same size may replace it.
+        if ($item && $item->base_unit !== $data['base_unit'] && !isset($item->baseUnitChoices($item->movements()->exists())[$data['base_unit']])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['base_unit' => "{$item->name} has stock movements, so its base unit can only change to a unit of the same size."]);
         }
         return $data;
     }

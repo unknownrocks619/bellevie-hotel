@@ -43,7 +43,7 @@
         @endforeach
     </nav>
 
-    <form method="GET" class="fx-filters">
+    <form data-ajax-list method="GET" class="fx-filters">
         @if($type)<input type="hidden" name="type" value="{{ $type }}">@endif
         <div class="fx-search"><i class="bi bi-search"></i><input type="search" name="search" value="{{ request('search') }}" class="form-control" placeholder="Name, legal name or tax number"></div>
         <select name="status" class="form-select {{ $status ? 'on' : '' }}" onchange="this.form.submit()" aria-label="Status">
@@ -91,6 +91,6 @@
     </div>
 </div>
 <script>
-document.querySelectorAll('.fx-table tr[data-href]').forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('a,button,form')) location.href = tr.dataset.href; }));
+document.addEventListener('click', e => { const tr = e.target.closest('.fx-table tr[data-href]'); if (tr && !e.target.closest('a,button,form')) location.href = tr.dataset.href; });
 </script>
 @endsection

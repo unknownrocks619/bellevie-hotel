@@ -278,6 +278,7 @@
     </script>
     @endif
     @stack('page_script')
+<script src="{{ asset('js/ajax-lists.js') }}?v={{ @filemtime(public_path('js/ajax-lists.js')) }}"></script>
 @include('partials.no-wheel-number')
 </body>
 

@@ -199,6 +199,13 @@ class PageHeader
         $crumbs = [];
         $section = self::section($route);
         $back = null;
+        // A page of the sidebar, or one that would otherwise fall back to the Dashboard, sits under its section's grid.
+        $grid = $section && (AdminNav::isMenuPage($route) || ($chain[0][0] ?? 'admin.dashboard') === 'admin.dashboard')
+            ? AdminNav::sectionUrl($section) : null;
+        if ($grid) {
+            $chain = [];
+            $back = ['url' => $grid, 'label' => $section];
+        }
         foreach ($chain as [$name, $label, $noun, $url]) {
             if ($url && !$back) {
                 $back = ['url' => $url, 'label' => $noun];
@@ -215,7 +222,7 @@ class PageHeader
             $back = self::path($home) === request()->path() ? null : ['url' => $home, 'label' => 'your start page'];
         }
         if ($section && ($crumbs[0][0] ?? null) !== $section) {
-            array_unshift($crumbs, [$section, null]);
+            array_unshift($crumbs, [$section, AdminNav::sectionUrl($section)]);
         }
 
         return ['crumbs' => $crumbs, 'back' => $back, 'icon' => self::icon($route), 'sub' => self::SUBS[$route] ?? null];

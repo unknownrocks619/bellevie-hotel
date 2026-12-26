@@ -15,7 +15,7 @@
                     <div style="grid-column:1/-1"><label class="l" for="name">Name</label>
                         <input class="form-control @error('name') is-invalid @enderror" id="name" name="name" value="{{ $v('name') }}" required>@error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
                     <div><label class="l" for="category_id">Category</label>
-                        <select class="form-select @error('category_id') is-invalid @enderror" id="category_id" name="category_id" required>
+                        <select class="form-select @error('category_id') is-invalid @enderror" id="category_id" name="category_id" data-category-picker required @canroute('admin.inventory.setup.categories.store') data-add-label="Add a new category" @endcanroute>
                             <option value="">Choose…</option>
                             @foreach($categories as $c)<option value="{{ $c->id }}" data-group="{{ $c->group }}" @selected($v('category_id') == $c->id)>{{ $c->name }}</option>@endforeach
                             @canroute('admin.inventory.setup.categories.store')<option value="__new">+ Add a new category…</option>@endcanroute
@@ -33,10 +33,10 @@
 
                 <div class="iv-card"><div class="iv-card-h">Units <span class="muted">stock is kept in the base unit; the others convert to it</span></div><div class="iv-card-b iv-grid">
                     <div><label class="l" for="base_unit">Base unit</label>
-                        <select class="form-select @error('base_unit') is-invalid @enderror" id="base_unit" name="base_unit" @disabled($hasMovements)>
-                            @foreach(App\Models\InvItem::BASE_UNITS as $k => $l)<option value="{{ $k }}" @selected($v('base_unit') === $k)>{{ $l }}</option>@endforeach
+                        <select class="form-select @error('base_unit') is-invalid @enderror" id="base_unit" name="base_unit">
+                            @foreach($item->baseUnitChoices($hasMovements) as $k => $l)<option value="{{ $k }}" @selected($v('base_unit') === $k)>{{ $l }}</option>@endforeach
                         </select>
-                        @if($hasMovements)<input type="hidden" name="base_unit" value="{{ $item->base_unit }}"><div class="hint">Locked: stock has moved.</div>@endif
+                        @if($hasMovements)<div class="hint">Stock has moved, so only units of the same size are offered.</div>@endif
                         @error('base_unit')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror</div>
                     <div><label class="l" for="purchase_unit_name">Bought in</label><input class="form-control" id="purchase_unit_name" name="purchase_unit_name" value="{{ $v('purchase_unit_name') }}" placeholder="e.g. Case of 12, Bag 25 kg"></div>
                     <div><label class="l" for="purchase_unit_factor">= how many base units</label><input class="form-control" type="number" step="0.001" min="0.001" id="purchase_unit_factor" name="purchase_unit_factor" value="{{ $v('purchase_unit_factor', 1) }}" required></div>
@@ -109,16 +109,42 @@
     box.addEventListener('change', sync); sync();
 })();
 </script>
-@canroute('admin.inventory.setup.categories.store')
 <script>
-/* Category dropdown: "+ Add a new category…" asks for a name and report group, creates it (JSON) and selects it. */
+/* Searchable category box. For those allowed, the last option asks for a name and report group, creates it (JSON) and selects it. */
 (function () {
     var sel = document.getElementById('category_id');
-    var last = sel.value;
+    var $ = window.jQuery, s2 = !!($ && $.fn && $.fn.select2);
+    var last = sel.value, typed = '';
     var groups = @json(App\Models\InvCategory::GROUPS);
-    sel.addEventListener('change', async function () {
+    function clean(v) { return String(v || '').trim().replace(/\s+/g, ' '); }
+    function show(value) { sel.value = value; if (s2) { $(sel).trigger('change.select2'); } }
+    if (s2) {
+        $(sel).select2({
+            width: '100%',
+            placeholder: 'Choose…',
+            dropdownCssClass: 'iv-s2-drop',
+            selectionCssClass: 'iv-s2',
+            // The add option stays in the list whatever is typed.
+            matcher: function (params, data) {
+                typed = clean(params.term);
+                if (data.id === '__new' || !typed) { return data; }
+                return data.text.toLowerCase().indexOf(typed.toLowerCase()) > -1 ? data : null;
+            },
+            templateResult: function (r) {
+                if (r.id !== '__new') { return r.text; }
+                var el = document.createElement('div');
+                var exact = typed && Array.prototype.some.call(sel.options, function (o) { return o.text.toLowerCase() === typed.toLowerCase(); });
+                el.textContent = typed && !exact ? '+ Add “' + typed + '” as a new category' : '+ ' + sel.dataset.addLabel + '…';
+                el.style.fontWeight = '600';
+                return el;
+            }
+        });
+        $(sel).on('select2:open', function () { typed = ''; });
+    }
+    async function changed() {
         if (sel.value !== '__new') { last = sel.value; return; }
-        sel.value = last;
+        var suggested = Array.prototype.some.call(sel.options, function (o) { return o.text.toLowerCase() === typed.toLowerCase(); }) ? '' : typed;
+        show(last);
         var opts = Object.keys(groups).map(function (k) { return '<option value="' + k + '">' + groups[k] + '</option>'; }).join('');
         var res = await Swal.fire({
             title: 'New category', confirmButtonText: 'Add category', showCancelButton: true,
@@ -127,7 +153,7 @@
                   '<label for="ncGroup" style="display:block;margin-top:12px;font-size:13px;color:#4B5563">Counts as</label>' +
                   '<select id="ncGroup" class="swal2-select" style="display:flex;margin:6px auto 0">' + opts + '</select>',
             focusConfirm: false,
-            didOpen: function () { document.getElementById('ncName').focus(); },
+            didOpen: function () { var n = document.getElementById('ncName'); n.value = suggested; n.focus(); },
             preConfirm: async function () {
                 var name = document.getElementById('ncName').value.trim();
                 if (!name) { Swal.showValidationMessage('Enter a name'); return false; }
@@ -150,10 +176,11 @@
         o.dataset.group = res.value.group;
         sel.insertBefore(o, sel.querySelector('option[value="__new"]'));
         last = sel.value;
+        show(last);
         if (window.appToast) { appToast(res.value.name + ' added'); }
-    });
+    }
+    if (s2) { $(sel).on('change', changed); } else { sel.addEventListener('change', changed); }
 })();
 </script>
-@endcanroute
 @endpush
 @endsection
