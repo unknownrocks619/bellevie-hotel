@@ -9,7 +9,6 @@ use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -109,15 +108,8 @@ class StaffController extends Controller
             'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
         ]);
 
-        $staff->forceFill([
-            'password'       => Hash::make($request->password),
-            'remember_token' => Str::random(60), // invalidate "remember me" logins
-        ])->save();
-
-        // End their active sessions (database session driver); file sessions expire naturally
-        if (config('session.driver') === 'database') {
-            DB::table(config('session.table', 'sessions'))->where('user_id', $staff->id)->delete();
-        }
+        $staff->forceFill(['password' => Hash::make($request->password)])->save();
+        $staff->endSignIns();
 
         return back()->with('success', "Password for {$staff->name} has been reset. Share it with them securely.");
     }

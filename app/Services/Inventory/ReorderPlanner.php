@@ -10,7 +10,7 @@ use App\Models\InvPurchaseOrderLine;
 
 /**
  * Items at or below their reorder level in the default store, with a suggested order in whole
- * purchase units up to par: ceil((par − balance − already on order) / purchase unit factor).
+ * order units (InvItem::orderUnit()) up to par: ceil((par − balance − already on order) / order unit size).
  */
 class ReorderPlanner
 {
@@ -31,7 +31,7 @@ class ReorderPlanner
             if ($balance > $item->reorderBase($store->id) + 0.0005) {
                 continue;
             }
-            $factor = (float) ($item->purchase_unit_factor ?: 1);
+            [, $unitName, $factor] = $item->orderUnit();
             $incoming = (float) ($onOrder[$item->id] ?? 0);
             $need = $item->parBase($store->id) - $balance - $incoming;
             $suggested = $need > 0 ? (int) ceil(round($need / $factor, 6)) : 0;
@@ -40,7 +40,7 @@ class ReorderPlanner
             $sid = (int) $item->default_supplier_id;
             $groups[$sid] ??= ['supplier' => $item->supplier, 'lines' => [], 'total' => 0.0];
             $groups[$sid]['lines'][] = [
-                'item' => $item, 'balance' => $balance, 'on_order' => $incoming, 'suggested' => $suggested,
+                'item' => $item, 'balance' => $balance, 'on_order' => $incoming, 'suggested' => $suggested, 'unit_name' => $unitName,
                 'unit_price' => round($price * $factor, 2), 'amount' => round($suggested * $price * $factor, 2),
             ];
             $groups[$sid]['total'] += round($suggested * $price * $factor, 2);

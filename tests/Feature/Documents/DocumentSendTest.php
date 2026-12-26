@@ -61,6 +61,40 @@ class DocumentSendTest extends DocumentTestCase
         $this->assertSame(2, $doc->emails()->count());
     }
 
+    public function test_signing_link_and_code_are_not_copied_to_the_cc_all_addresses(): void
+    {
+        Setting::set('mail_cc_all', 'records@example.test, accounts@example.test');
+        $doc = $this->readyDocument();
+        $admin = $this->user();
+        $this->sendLink($doc, $admin)->assertSessionHas('success');
+
+        $mails = $this->sent();
+        $this->assertCount(2, $mails);
+        foreach ($mails as $m) {
+            $recipients = array_map(fn ($a) => $a->getAddress(), $m->getEnvelope()->getRecipients());
+            $this->assertSame(['client@example.test'], array_values($recipients));
+        }
+        foreach (DocumentEmail::where('document_id', $doc->id)->get() as $e) {
+            $this->assertNull($e->cc, $e->kind . ' must not record a copy list');
+        }
+        // The composer says so instead of listing the addresses as copied.
+        $composer = $this->actingAs($admin)->get(route('admin.documents.composer', [$doc, 'method' => 'link']))->assertOk()->getContent();
+        $this->assertStringNotContainsString('records@example.test', $composer);
+    }
+
+    public function test_emails_without_the_link_or_code_are_still_copied_to_the_cc_all_addresses(): void
+    {
+        Setting::set('mail_cc_all', 'records@example.test');
+        $doc = $this->readyDocument();
+        $this->actingAs($this->user())->post(route('admin.documents.send', $doc), [
+            'method' => 'attachment', 'to' => 'client@example.test', 'subject' => 'Contract to sign', 'body' => 'Please sign and return.',
+        ])->assertSessionHas('success');
+
+        $recipients = array_map(fn ($a) => $a->getAddress(), $this->sent()[0]->getEnvelope()->getRecipients());
+        $this->assertEqualsCanonicalizing(['client@example.test', 'records@example.test'], $recipients);
+        $this->assertSame('records@example.test', DocumentEmail::where('document_id', $doc->id)->value('cc'));
+    }
+
     public function test_code_email_stored_masked_and_staff_page_has_no_code(): void
     {
         $doc = $this->readyDocument();

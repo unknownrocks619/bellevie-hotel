@@ -7,7 +7,7 @@
     Reorder list
 @endsection
 @section('page-sub')
-    Items at or below their reorder level in {{ $store?->name ?? 'the main store' }}. Suggested quantities top up to par in whole purchase units, after what is already on order.
+    Items at or below their reorder level in {{ $store?->name ?? 'the main store' }}. Suggested quantities top up to par in whole units (the bought-in unit, else the counted-in unit), after what is already on order.
 @endsection
     @forelse($groups as $sid => $g)
         <form method="POST" action="{{ route('admin.inventory.reorder.store') }}" class="iv-card">@csrf
@@ -32,7 +32,7 @@
                         <td class="n muted">{{ $item->formatQty($item->reorderBase($store?->id)) }}</td>
                         <td class="n muted">{{ $item->formatQty($item->parBase($store?->id)) }}</td>
                         <td class="n">{{ $l['on_order'] ? $item->formatQty($l['on_order']) : '—' }}</td>
-                        <td class="text-nowrap"><input class="form-control form-control-sm d-inline-block" style="width:80px;text-align:right" type="number" step="1" min="0" name="items[{{ $item->id }}]" value="{{ $l['suggested'] }}" aria-label="Order quantity of {{ $item->name }}"> {{ $item->purchase_unit_name ?: ($item->count_unit_name ?: $item->base_unit) }}</td>
+                        <td class="text-nowrap"><input class="form-control form-control-sm d-inline-block" style="width:80px;text-align:right" type="number" step="1" min="0" name="items[{{ $item->id }}]" value="{{ $l['suggested'] }}" aria-label="Order quantity of {{ $item->name }}"> {{ $l['unit_name'] }}</td>
                         @if($seeCosts)<td class="n">{{ $l['unit_price'] ? number_format($l['unit_price'], 2) : '—' }}</td><td class="n">{{ $l['amount'] ? number_format($l['amount'], 2) : '—' }}</td>@endif
                     </tr>
                 @endforeach

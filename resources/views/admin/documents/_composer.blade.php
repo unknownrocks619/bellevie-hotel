@@ -45,7 +45,7 @@
                                     @if(\App\Support\Contact::canRequire($document->signer_email)) required @endif>
                             </div>
                             <div class="mb-3"><label class="form-label small mb-1">Cc</label>
-                                <input type="text" class="form-control form-control-sm" value="{{ implode(', ', $cc) }}" placeholder="None — set “CC every outgoing email” in Settings → Email / SMTP" readonly disabled>
+                                <input type="text" class="form-control form-control-sm" value="{{ implode(', ', $cc) }}" placeholder="{{ $isLink ? 'None: the link and code go to the signer only' : 'None — set “CC every outgoing email” in Settings → Email / SMTP' }}" readonly disabled>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Subject</label>

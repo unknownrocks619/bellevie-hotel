@@ -82,15 +82,15 @@ class DocumentMailer
                 'sent_by' => $by->id, 'token_hash' => hash('sha256', $token), 'code' => $code, 'expires_at' => $expires, 'status' => 'active',
             ]);
 
-            // 1. The link.
+            // 1. The link. The link and the code together are enough to sign, so both go to the signer only.
             $linkHtml = $this->render($doc, 'sign_link', $data['subject'], $data['body'], $url);
-            $meta = $this->deliver($account, $data['to'], $data['subject'], $linkHtml);
+            $meta = $this->deliver($account, $data['to'], $data['subject'], $linkHtml, signerOnly: true);
             $this->store($doc, $req, 'sign_link', $data['to'], $meta, $data['subject'], $data['body'], $this->render($doc, 'sign_link', $data['subject'], $data['body']), $by);
 
             // 2. The code, in its own email. The Sent-folder copy shows "••••••".
             $c = $this->draft($doc, 'sign_code', $by, $expires);
             $codeHtml = $this->render($doc, 'sign_code', $c['subject'], $c['body'], null, $code);
-            $meta = $this->deliver($account, $data['to'], $c['subject'], $codeHtml, [], [$code => self::MASK]);
+            $meta = $this->deliver($account, $data['to'], $c['subject'], $codeHtml, [], [$code => self::MASK], signerOnly: true);
             $this->store($doc, $req, 'sign_code', $data['to'], $meta, $c['subject'], $c['body'], $this->render($doc, 'sign_code', $c['subject'], $c['body']), $by);
 
             $doc->update(['status' => 'sent', 'signer_email' => $data['to']]);
@@ -145,31 +145,33 @@ class DocumentMailer
 
     /**
      * Send one email; returns [fromAddress, fromName, cc]. $attachments: [[bytes, filename], …].
-     * $mask: values hidden in the Sent-folder copy.
+     * $mask: values hidden in the Sent-folder copy. $signerOnly: no "CC every outgoing email" copy.
      */
-    private function deliver(?MailAccount $account, string $to, string $subject, string $html, array $attachments = [], ?array $mask = null): array
+    private function deliver(?MailAccount $account, string $to, string $subject, string $html, array $attachments = [], ?array $mask = null, bool $signerOnly = false): array
     {
         $fromAddress = $account?->from_address ?: config('mail.from.address');
         $fromName = $account?->from_name ?: config('mail.from.name');
-        $cc = MailCc::current($to);
+        $cc = $signerOnly ? [] : MailCc::current($to);
         $mailer = $account ? $account->mailer() : Mail::mailer();
 
         if ($mask) {
             SentFolderCopy::maskNext($mask);
         }
+        $send = fn () => $mailer->html($html, function ($m) use ($to, $subject, $fromAddress, $fromName, $cc, $account, $attachments) {
+            $m->to($to)->from($fromAddress, $fromName)->subject($subject);
+            if ($cc) {
+                $m->cc($cc);
+            }
+            if ($account?->reply_to) {
+                $m->replyTo($account->reply_to, $fromName);
+            }
+            foreach ($attachments as [$bytes, $name]) {
+                $m->attachData($bytes, $name, ['mime' => 'application/pdf']);
+            }
+        });
         try {
-            $mailer->html($html, function ($m) use ($to, $subject, $fromAddress, $fromName, $cc, $account, $attachments) {
-                $m->to($to)->from($fromAddress, $fromName)->subject($subject);
-                if ($cc) {
-                    $m->cc($cc);
-                }
-                if ($account?->reply_to) {
-                    $m->replyTo($account->reply_to, $fromName);
-                }
-                foreach ($attachments as [$bytes, $name]) {
-                    $m->attachData($bytes, $name, ['mime' => 'application/pdf']);
-                }
-            });
+            // Without sendingOwn() the system list is added to every message as it leaves (MailCc::apply).
+            $signerOnly ? MailCc::sendingOwn($send) : $send();
         } finally {
             SentFolderCopy::clearMask();
         }

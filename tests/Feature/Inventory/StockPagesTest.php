@@ -49,4 +49,45 @@ class StockPagesTest extends InventoryTestCase
         $this->assertSame('draft', $po->status);
         $this->assertEquals(18000, $po->lines()->first()->qty);
     }
+
+    public function test_reorder_without_a_bought_in_unit_suggests_in_the_counted_in_unit(): void
+    {
+        $supplier = InvSupplier::create(['name' => 'Kivu Grains ' . uniqid()]);
+        // Rice kept in grams and counted in kg, with no "Bought in" unit: 6.5 kg in store, par 150 kg.
+        $rice = $this->food(['name' => 'Loose rice zz', 'purchase_unit_name' => null, 'purchase_unit_factor' => 1, 'default_supplier_id' => $supplier->id]);
+        $this->stock($rice, 6500, 0.002); // 2 per kg
+
+        $groups = app(ReorderPlanner::class)->suggestions();
+        $line = collect($groups[$supplier->id]['lines'])->firstWhere('item.id', $rice->id);
+        $this->assertEquals(144, $line['suggested']); // kilos, not 143,500 grams
+        $this->assertEquals(2, $line['unit_price']);
+        $this->assertEquals(288, $line['amount']);
+
+        $this->actingAs($this->superAdmin())->post(route('admin.inventory.reorder.store'), [
+            'supplier_id' => $supplier->id, 'items' => [$rice->id => $line['suggested']],
+        ])->assertRedirect();
+        $ordered = InvPurchaseOrder::where('supplier_id', $supplier->id)->latest('id')->firstOrFail()->lines()->first();
+        $this->assertEquals(144000, $ordered->qty);
+        $this->assertSame('kg', $ordered->unit_name);
+        $this->assertEquals(288, $ordered->amount);
+    }
+
+    public function test_reorder_with_no_named_units_orders_in_the_base_unit(): void
+    {
+        $supplier = InvSupplier::create(['name' => 'Plain Goods ' . uniqid()]);
+        // A leftover size with no unit name must not scale the order either way.
+        $salt = $this->food(['name' => 'Salt zz', 'purchase_unit_name' => null, 'purchase_unit_factor' => 25000,
+            'count_unit_name' => null, 'count_unit_factor' => 1, 'reorder_level' => 500, 'par_level' => 2000, 'default_supplier_id' => $supplier->id]);
+        $this->stock($salt, 100, 0.01);
+
+        $line = collect(app(ReorderPlanner::class)->suggestions()[$supplier->id]['lines'])->firstWhere('item.id', $salt->id);
+        $this->assertEquals(1900, $line['suggested']);
+
+        $this->actingAs($this->superAdmin())->post(route('admin.inventory.reorder.store'), [
+            'supplier_id' => $supplier->id, 'items' => [$salt->id => 1900],
+        ])->assertRedirect();
+        $ordered = InvPurchaseOrder::where('supplier_id', $supplier->id)->latest('id')->firstOrFail()->lines()->first();
+        $this->assertEquals(1900, $ordered->qty);
+        $this->assertSame('g', $ordered->unit_name);
+    }
 }

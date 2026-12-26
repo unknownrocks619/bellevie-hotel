@@ -87,7 +87,9 @@ class ProfileController extends Controller
         $user = $request->user();
         $user->forceFill(['password' => Hash::make($request->password)])->save();
 
-        // Sign out other devices that were using the old password
+        // Sign out every other browser. Laravel's logoutOtherDevices() alone ends nothing here (it relies on the
+        // AuthenticateSession middleware); it is called to give this browser a fresh "Remember me" cookie.
+        $user->endSignIns($request->session()->getId());
         Auth::logoutOtherDevices($request->password);
 
         return back()->with('success', 'Your password has been changed.');

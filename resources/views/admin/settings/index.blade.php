@@ -663,7 +663,7 @@
                                         <input type="text" name="mail_cc_all" id="mailCcAll" class="form-control @error('mail_cc_all') is-invalid @enderror"
                                             value="{{ old('mail_cc_all', $settings['mail_cc_all'] ?? '') }}" placeholder="e.g. records@yourhotel.com">
                                         @error('mail_cc_all')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                                        <div class="form-text">Every email the system sends (booking confirmations, lead replies, alerts, review requests…) is copied to this address. Separate several with commas. Leave empty to turn it off.</div>
+                                        <div class="form-text">Every email the system sends (booking confirmations, lead replies, alerts, review requests…) is copied to this address, except a document's signing link and code, which go to the signer only. Separate several with commas. Leave empty to turn it off.</div>
                                     </div>
                                 </div></div>
                             </div>

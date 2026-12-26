@@ -66,6 +66,21 @@ class User extends Authenticatable
         return $this->blocked_at !== null;
     }
 
+    /**
+     * After a password change: end this account's sign-ins elsewhere. Stored sessions are deleted (database
+     * session driver; other drivers expire on their own) and the "Remember me" token is replaced.
+     * $keepSession = the session id to leave signed in.
+     */
+    public function endSignIns(?string $keepSession = null): void
+    {
+        $this->forceFill(['remember_token' => \Illuminate\Support\Str::random(60)])->save();
+
+        if (config('session.driver') === 'database') {
+            \Illuminate\Support\Facades\DB::table(config('session.table', 'sessions'))->where('user_id', $this->getKey())
+                ->when($keepSession, fn ($q) => $q->where('id', '!=', $keepSession))->delete();
+        }
+    }
+
     /** What the person types to sign in: the username, else the email. */
     public function signInName(): string
     {

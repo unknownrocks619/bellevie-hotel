@@ -131,6 +131,23 @@ class InvItem extends Model
         return $this->unitChoices()[$unit]['label'] ?? $this->base_unit;
     }
 
+    /**
+     * The unit an order is typed in: "Bought in", else "Counted in", else the base unit. Only a unit with a name
+     * is used, so the number, the label beside it and the purchase order line always agree.
+     *
+     * @return array{0: string, 1: string, 2: float} unit key, label, size in base units
+     */
+    public function orderUnit(): array
+    {
+        foreach (['purchase', 'count'] as $unit) {
+            if ($name = $this->{"{$unit}_unit_name"}) {
+                return [$unit, $name, $this->unitFactor($unit)];
+            }
+        }
+
+        return ['base', $this->base_unit, 1.0];
+    }
+
     public function toBase(float $qty, string $unit): float
     {
         return round($qty * $this->unitFactor($unit), 3);

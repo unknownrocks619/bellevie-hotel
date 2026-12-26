@@ -41,11 +41,11 @@ class ReorderController extends InventoryController
             ]);
             foreach (InvItem::whereIn('id', array_keys($qtys))->get() as $item) {
                 $qty = (float) $qtys[$item->id];
-                $unit = $item->purchase_unit_name ? 'purchase' : 'count';
-                $price = round(($item->last_cost ?: $item->avg_cost) * $item->unitFactor($unit), 2);
+                [$unit, $unitName, $factor] = $item->orderUnit();
+                $price = round(($item->last_cost ?: $item->avg_cost) * $factor, 2);
                 $po->lines()->create([
-                    'item_id' => $item->id, 'qty_entered' => $qty, 'unit' => $unit, 'unit_name' => $item->unitLabel($unit),
-                    'unit_factor' => $item->unitFactor($unit), 'qty' => $item->toBase($qty, $unit),
+                    'item_id' => $item->id, 'qty_entered' => $qty, 'unit' => $unit, 'unit_name' => $unitName,
+                    'unit_factor' => $factor, 'qty' => $item->toBase($qty, $unit),
                     'unit_price' => $price, 'amount' => round($qty * $price, 2),
                 ]);
             }

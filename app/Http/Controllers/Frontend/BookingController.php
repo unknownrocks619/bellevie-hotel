@@ -95,7 +95,8 @@ class BookingController extends Controller
         $nights = (int) \Carbon\Carbon::parse($request->check_in)->diffInDays(\Carbon\Carbon::parse($request->check_out));
         $pricePerNight = $room->price_per_night;
         $subtotal = $nights * $pricePerNight;
-        $taxRate = (float) Setting::get('tax_rate', 10) / 100;
+        // A room price that already includes the tax is the total: nothing is added here, the invoice takes the tax out.
+        $taxRate = $room->price_includes_vat ? 0 : (float) Setting::get('tax_rate', 10) / 100;
         $taxAmount = $subtotal * $taxRate;
         $totalAmount = $subtotal + $taxAmount;
 

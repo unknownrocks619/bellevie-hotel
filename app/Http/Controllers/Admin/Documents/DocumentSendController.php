@@ -36,7 +36,8 @@ class DocumentSendController extends Controller
             'draft'    => $draft,
             'accounts' => MailAccount::choicesFor($request->user()),
             'account'  => MailAccount::resolveFor($request->user()),
-            'cc'       => \App\Support\MailCc::current($document->signer_email),
+            // The signing link and code are never copied (DocumentMailer::sendLink).
+            'cc'       => $method === 'link' ? [] : \App\Support\MailCc::current($document->signer_email),
         ];
     }
 

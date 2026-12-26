@@ -222,9 +222,17 @@ class StayService
         ]);
     }
 
+    /**
+     * Undo a check-out. The guest is in the room again today, so the room must have stayed theirs up to today: the
+     * planned dates alone miss someone who took it on the departure day, which counts as a normal turnover.
+     */
     public function reopen(Stay $stay): void
     {
-        $this->assertRoomFree($stay->room, $stay->arrival_date, $stay->planned_departure, $stay->id);
+        if ($other = $stay->room->stays()->where('status', 'in_house')->where('id', '!=', $stay->id)->first()) {
+            throw ValidationException::withMessages(['room_id' => "Room {$stay->room->number} has {$other->guest_name} in the house, so this check-out cannot be undone. Move {$other->guest_name} to another room first."]);
+        }
+        // Past the planned departure the guest is overdue: they hold the room until today (null = open ended).
+        $this->assertRoomFree($stay->room, $stay->arrival_date, $stay->planned_departure?->max(today()), $stay->id);
         $stay->update(['status' => 'in_house', 'status_id' => null, 'checked_out_on' => null, 'checked_out_at' => null, 'late_checkout' => false]);
     }
 }
