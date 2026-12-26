@@ -47,9 +47,9 @@ class ItemUnitsTest extends InventoryTestCase
         $this->actingAs($this->superAdmin());
         $category = InvCategory::create(['name' => 'Zz units', 'group' => 'food', 'is_active' => true]);
         $this->get(route('admin.inventory.items.create'))->assertOk()
-            ->assertSee('Kilograms (kg)')->assertSee('Packets (pkt)')->assertSee('data-category-picker', false);
+            ->assertSee('Kilograms (kg)')->assertSee('Packets (packet)')->assertSee('data-category-picker', false);
 
-        foreach (['kg', 'l', 'pkt', 'bunch'] as $unit) {
+        foreach (['kg', 'l', 'packet', 'bunch'] as $unit) {
             $this->post(route('admin.inventory.items.store'), ['name' => "Zz item {$unit}", 'category_id' => $category->id, 'base_unit' => $unit,
                 'purchase_unit_factor' => 1, 'count_unit_factor' => 1])->assertSessionHasNoErrors();
             $this->assertSame($unit, InvItem::where('name', "Zz item {$unit}")->value('base_unit'));

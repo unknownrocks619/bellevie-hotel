@@ -14,10 +14,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class InvItem extends Model
 {
-    /** The unit stock is kept in. Keys are stored in `base_unit` (5 characters at most). */
+    /** The unit stock is kept in. Keys are stored in `base_unit` (10 characters at most). */
     public const BASE_UNITS = [
         'g' => 'Grams (g)', 'kg' => 'Kilograms (kg)', 'ml' => 'Millilitres (ml)', 'l' => 'Litres (l)',
-        'pcs' => 'Pieces (pcs)', 'pkt' => 'Packets (pkt)', 'box' => 'Boxes (box)', 'ctn' => 'Cartons (ctn)',
+        'pcs' => 'Pieces (pcs)', 'packet' => 'Packets (packet)', 'box' => 'Boxes (box)', 'ctn' => 'Cartons (ctn)',
         'btl' => 'Bottles (btl)', 'can' => 'Cans (can)', 'bag' => 'Bags (bag)', 'tray' => 'Trays (tray)',
         'bunch' => 'Bunches (bunch)', 'roll' => 'Rolls (roll)',
     ];
@@ -91,7 +91,7 @@ class InvItem extends Model
      * Base units of the same size: swapping inside a group only renames what is already counted, so it is safe
      * even after stock has moved. g to kg is not: every stored quantity would have to be converted.
      */
-    private const SAME_SIZE_UNITS = [['g', 'ml'], ['kg', 'l'], ['pcs', 'pkt', 'box', 'ctn', 'btl', 'can', 'bag', 'tray', 'bunch', 'roll']];
+    private const SAME_SIZE_UNITS = [['g', 'ml'], ['kg', 'l'], ['pcs', 'packet', 'box', 'ctn', 'btl', 'can', 'bag', 'tray', 'bunch', 'roll']];
 
     /** The base units this item may be given, depending on whether its stock has moved. */
     public function baseUnitChoices(bool $hasMovements): array
