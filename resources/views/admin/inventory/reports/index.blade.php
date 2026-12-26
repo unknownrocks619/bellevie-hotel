@@ -9,7 +9,7 @@
     $dated = in_array($report, ReportController::DATED, true);
     // Later values win, so a tab link really changes the report.
     $q = fn (array $extra = []) => array_filter(array_merge(['report' => $report, 'month' => $dated ? null : $m, 'location' => $location?->id],
-        $dated ? request()->only(['from', 'to', 'supplier', 'q', 'show', 'item']) : [], $extra));
+        $dated ? request()->only(['from', 'to', 'supplier', 'q', 'show', 'item', 'status']) : [], $extra));
     $isPoint = $location && in_array($location->type, App\Services\Inventory\UsageForecast::CONSUMPTION_TYPES, true);
     $money = fn ($n) => number_format((float) $n, 2);
 @endphp
@@ -36,7 +36,7 @@
     </nav>
 
     @if($dated)
-        @include('admin.inventory.reports._purchases')
+        @include($report === 'orders' ? 'admin.inventory.reports._orders' : 'admin.inventory.reports._purchases')
 
     @elseif($report === 'consumption')
         <div class="iv-kpis">

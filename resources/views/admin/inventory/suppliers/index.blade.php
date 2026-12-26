@@ -5,6 +5,7 @@
 <div class="iv">
 @section('page-actions')
 <div class="ph-scope iv">
+    @canroute('admin.inventory.suppliers.merge')<button class="iv-btn" type="button" data-bs-toggle="modal" data-bs-target="#mergeSuppliers"><i class="bi bi-union"></i> Merge</button>@endcanroute
     @canroute('admin.inventory.suppliers.import')<a class="iv-btn" href="{{ route('admin.inventory.suppliers.import') }}"><i class="bi bi-upload"></i> Import</a>@endcanroute @canroute('admin.inventory.suppliers.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.suppliers.create') }}"><i class="bi bi-plus-lg"></i> Add supplier</a>@endcanroute
 </div>
 @endsection
@@ -41,5 +42,27 @@
         </table>
     </div>
     {{ $suppliers->links() }}
+    @canroute('admin.inventory.suppliers.merge')
+    @error('merge')<div class="alert alert-danger">{{ $message }}</div>@enderror
+    <div class="modal fade" id="mergeSuppliers" tabindex="-1" aria-labelledby="mergeTitle" aria-hidden="true">
+        <div class="modal-dialog">
+            <form class="modal-content" method="POST" action="{{ route('admin.inventory.suppliers.merge') }}" data-confirm="Merge these two suppliers? This cannot be undone.">
+                @csrf
+                <div class="modal-header"><h2 class="modal-title h6" id="mergeTitle">Merge two suppliers</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                <div class="modal-body">
+                    @foreach(['from' => 'Remove this supplier', 'into' => 'Keep this supplier'] as $field => $label)
+                        <label class="form-label fw-semibold" for="merge_{{ $field }}">{{ $label }}</label>
+                        <select class="form-select mb-3" id="merge_{{ $field }}" name="{{ $field }}" required>
+                            <option value="">Choose…</option>
+                            @foreach($mergeable as $m)<option value="{{ $m->id }}" @selected(old($field) == $m->id)>{{ $m->name }}{{ $m->is_active ? '' : ' (inactive)' }}</option>@endforeach
+                        </select>
+                    @endforeach
+                    <p class="muted small mb-0">Purchase orders, stock entries and items of the first move to the second. Contact details the kept one is missing are copied over.</p>
+                </div>
+                <div class="modal-footer"><button class="iv-btn" type="button" data-bs-dismiss="modal">Cancel</button><button class="iv-btn iv-btn-gold" type="submit">Merge</button></div>
+            </form>
+        </div>
+    </div>
+    @endcanroute
 </div>
 @endsection

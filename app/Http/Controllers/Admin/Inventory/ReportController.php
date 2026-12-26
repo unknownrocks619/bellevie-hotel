@@ -11,6 +11,7 @@ use App\Models\InvSupplier;
 use App\Models\InvLocation;
 use App\Models\InvMovement;
 use App\Models\InvOutletSale;
+use App\Models\InvPurchaseOrder;
 use App\Services\Inventory\DepartmentReport;
 use App\Services\Inventory\LossWatch;
 use App\Services\Inventory\PurchaseReport;
@@ -32,13 +33,13 @@ use Illuminate\Support\Facades\DB;
 class ReportController extends InventoryController
 {
     public const REPORTS = [
-        'purchases' => 'Purchase history', 'purchased' => 'Items purchased', 'prices' => 'Price changes',
+        'purchases' => 'Purchase history', 'orders' => 'Purchase orders', 'purchased' => 'Items purchased', 'prices' => 'Price changes',
         'consumption' => 'Consumption & cost %', 'wastage' => 'Wastage & variance', 'bar_yield' => 'Bar yield', 'valuation' => 'Stock valuation',
         'forecast' => 'Usage forecast', 'loss' => 'Loss watch', 'departments' => 'Departments',
     ];
 
     /** Reports over a date range (?from=&to=) instead of one month. */
-    public const DATED = ['purchases', 'purchased', 'prices'];
+    public const DATED = ['purchases', 'orders', 'purchased', 'prices'];
 
     /** Reports that look at today rather than a chosen month. */
     public const CURRENT_ONLY = ['valuation', 'forecast'];
@@ -110,6 +111,41 @@ class ReportController extends InventoryController
             'csv' => $csv] + $data;
     }
 
+    /** Every purchase order dated in the range, with what has arrived against it (hotel currency). */
+    private function orders(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        [$filters, $suppliers] = $this->dateFilters();
+        $status = (string) request()->query('status');
+        $filters['status'] = array_key_exists($status, InvPurchaseOrder::STATUSES) ? $status : '';
+
+        $orders = InvPurchaseOrder::with(['supplier', 'location'])->withCount('lines')
+            // A number that is searched for is found whatever its date.
+            ->when($filters['q'] === '', fn ($q) => $q->whereBetween('order_date', [$filters['from'], $filters['to'] . ' 23:59:59']))
+            ->when($filters['supplier'], fn ($q) => $q->where('supplier_id', $filters['supplier']))
+            ->when($filters['status'], fn ($q) => $q->where('status', $filters['status']))
+            ->when($location, fn ($q) => $q->where('location_id', $location->id))
+            ->when($filters['q'] !== '', fn ($q) => $q->where(fn ($w) => $w->where('number', 'like', "%{$filters['q']}%")
+                ->orWhereIn('id', InvDocument::where('type', 'purchase')->where('status', 'posted')->whereNotNull('purchase_order_id')
+                    ->where('bill_number', 'like', "%{$filters['q']}%")->select('purchase_order_id'))))
+            ->orderByDesc('order_date')->orderByDesc('id')->get();
+        $received = InvDocument::where('type', 'purchase')->where('status', 'posted')->whereIn('purchase_order_id', $orders->pluck('id'))
+            ->orderBy('id')->get(['purchase_order_id', 'total_value', 'bill_number'])->groupBy('purchase_order_id');
+
+        $rows = $orders->map(fn (InvPurchaseOrder $po) => [
+            'po' => $po, 'total' => $po->homeTotal() ?? ($po->isForeign() ? null : (float) $po->total), 'received' => (float) ($received[$po->id] ?? collect())->sum('total_value'),
+            'bills' => ($received[$po->id] ?? collect())->pluck('bill_number')->filter()->unique()->implode(', '),
+        ]);
+        $live = $rows->where('po.status', '!=', 'cancelled');
+
+        return [
+            'rows' => $rows, 'filters' => $filters, 'suppliers' => $suppliers, 'item' => null,
+            'ordered' => round($live->sum('total'), 2), 'arrived' => round($rows->sum('received'), 2),
+            'columns' => ['PO', 'Order date', 'Supplier', 'Deliver to', 'Status', 'Lines', 'Currency', 'Total', 'Total (hotel currency)', 'Received value', 'Bill numbers'],
+            'csv' => $rows->map(fn ($r) => [$r['po']->number, $r['po']->order_date->toDateString(), $r['po']->supplier?->name, $r['po']->location?->name,
+                $r['po']->status_label, $r['po']->lines_count, $r['po']->currency, $r['po']->total, $r['total'], $r['received'], $r['bills']])->all(),
+        ];
+    }
+
     private function purchased(Carbon $start, Carbon $end, ?InvLocation $location = null): array
     {
         $data = $this->bought($location);
@@ -148,17 +184,25 @@ class ReportController extends InventoryController
     private function bought(?InvLocation $location): array
     {
         $request = request();
-        $date = fn (string $key, string $default) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query($key)) ? $request->query($key) : $default;
-        $filters = [
-            'from' => $date('from', now()->subMonths(2)->startOfMonth()->toDateString()), 'to' => $date('to', now()->toDateString()),
-            'supplier' => (int) $request->query('supplier') ?: null, 'q' => trim((string) $request->query('q')), 'show' => (string) $request->query('show'),
-        ];
+        [$filters, $suppliers] = $this->dateFilters();
         $item = $request->filled('item') ? InvItem::find((int) $request->query('item')) : null;
 
         return [
             'lines' => app(PurchaseReport::class)->lines($filters['from'], $filters['to'], $location?->id, $filters['supplier'], $item ? '' : $filters['q'], $item?->id),
-            'filters' => $filters, 'item' => $item, 'suppliers' => InvSupplier::orderBy('name')->pluck('name', 'id'),
+            'filters' => $filters, 'item' => $item, 'suppliers' => $suppliers,
         ];
+    }
+
+    /** [the filters every dated report shares, suppliers to choose from] */
+    private function dateFilters(): array
+    {
+        $request = request();
+        $date = fn (string $key, string $default) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query($key)) ? $request->query($key) : $default;
+
+        return [[
+            'from' => $date('from', now()->subMonths(2)->startOfMonth()->toDateString()), 'to' => $date('to', now()->toDateString()),
+            'supplier' => (int) $request->query('supplier') ?: null, 'q' => trim((string) $request->query('q')), 'show' => (string) $request->query('show'),
+        ], InvSupplier::notMerged()->orderBy('name')->pluck('name', 'id')];
     }
 
     /** Signed movement value per category group, optionally filtered. */

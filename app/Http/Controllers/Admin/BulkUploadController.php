@@ -79,7 +79,7 @@ class BulkUploadController extends Controller
         return view('admin.bulk-upload.preview', [
             'token' => $token, 'source' => $data['source'], 'items' => $items, 'purchaseCount' => count($data['purchases']),
             'categories' => InvCategory::orderBy('name')->pluck('name'),
-            'suppliers' => InvSupplier::orderBy('name')->pluck('name'),
+            'suppliers' => InvSupplier::notMerged()->orderBy('name')->pluck('name'),
             'locations' => InvLocation::active()->ordered()->pluck('name'),
             'baseUnits' => InvItem::BASE_UNITS,
             'errorsList' => session('bulk_errors', []),

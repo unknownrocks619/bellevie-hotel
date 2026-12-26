@@ -1508,10 +1508,14 @@ Asked for by the owner (with a screenshot of the statement page and an empty red
 - The item form's Category is a Select2; "+ Add … as a new category" (with `inventory_setup.edit`) asks for the report group.
 - Items with a blank "bought in" or "counted in" (`InvItem::scopeMissingUnit`) show a warning on the Items list. It opens `?units=missing` (`items/units.blade.php`), where units are typed for many items and saved together (`admin.inventory.items.units`, edit permission). **Edit units** beside Import opens `?units=all`: every item, with a find box; changes are posted as one `items_json` field. The main Items list has the same inputs (`_unit-cells`, `_units-js`: unsaved changes survive a search and are saved together). Once stock has moved, the base unit can only change to one of the same size (`InvItem::baseUnitChoices`): a rename, no quantities converted. In the lists a super admin can also convert g ↔ kg and ml ↔ l (`Services\Inventory\UnitConverter`): the one code path that rewrites posted stock records (quantities and per-unit costs; money values unchanged); refused while an entry or order with the item is open.
 
+## Merging suppliers (2026-12-26)
+
+- Suppliers → **Merge** (`suppliers.merge`, `Services\Inventory\SupplierMerge`, opt-in extra `inventory_purchases.supplier_merge`): orders, entries (posted ones too) and items move to the kept supplier. The other row stays hidden with `merged_into_id` (migration `2026_12_26_000004`, run it with the code) so importers that meet its old name use the kept one (`InvSupplier::byName`, `notMerged()`).
+
 ## Inventory reports: purchases and prices (2026-12-26)
 
 - The reports page is listed under **Report and Analytics** (route names and permission `inventory_reports` unchanged); it is left out of the Inventory menu.
-- `?report=purchases|purchased|prices` (`Services\Inventory\PurchaseReport`, view `reports/_purchases`): posted goods-received lines between `?from=&to=` (default: last 3 months), filters supplier / location / item text; a rate = cost per "bought in" unit in the hotel currency. `?item=ID` shows one item's price history.
+- `?report=purchases|purchased|prices` (`Services\Inventory\PurchaseReport`, view `reports/_purchases`): posted goods-received lines between `?from=&to=` (default: last 3 months), filters supplier / location / item text; a rate = cost per "bought in" unit in the hotel currency. `?item=ID` shows one item's price history. `?report=orders` lists purchase orders (filters supplier / status / location / number; view `reports/_orders`).
 
 ## Stock entry and unit permissions (2026-12-26)
 

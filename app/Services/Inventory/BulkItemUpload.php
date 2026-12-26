@@ -264,7 +264,7 @@ class BulkItemUpload
         $bySku = $existing->filter(fn ($i) => $i->sku)->keyBy(fn ($i) => CsvReader::norm($i->sku));
         $byName = $existing->keyBy(fn ($i) => CsvReader::norm($i->name));
         $categories = InvCategory::get()->keyBy(fn ($c) => CsvReader::norm($c->name));
-        $suppliers = InvSupplier::get()->keyBy(fn ($s) => CsvReader::norm($s->name));
+        $suppliers = InvSupplier::byName(fn ($name) => CsvReader::norm($name));
         $locations = InvLocation::get()->keyBy(fn ($l) => CsvReader::norm($l->name));
 
         $newCats = [];
