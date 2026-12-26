@@ -30,7 +30,8 @@ use Illuminate\Validation\ValidationException;
  *    the new room stays as the guest's record (it is the one the sheet's row feeds), the record in the old room ends, the old room is free;
  *  - the occupant is somebody else: refused, except for somebody with permission sheet.move_keep (a super admin always) who ticks "Force": the same merge, and it says so.
  *
- * Nothing is lost and nothing is counted twice. The surviving stay keeps its own arrival date, rate and company, so the nights are counted
+ * Nothing is lost. Amounts staff typed in the app are always added up, even when both records hold the same money: only the sheet's money
+ * is recognised as the same. The surviving stay keeps its own arrival date, rate and company, so the nights are counted
  * once (room days are worked out from dates, they are not stored). Charges, payments, factures, notes, people and moves of the ending
  * record are carried over, except the amounts of its sheet-owned lines when the surviving record's sheet row already shows that money
  * (the same money the sheet moved with the guest). Where both show an amount and they differ, the person says whether it is the same money

@@ -22,12 +22,30 @@ class BookingPeople
         if (in_array($booking->status, ['cancelled', 'no_show'], true)) {
             return;
         }
+        $this->refuseClash($booking, $roomId, $checkIn, $checkOut, $field);
+    }
+
+    /**
+     * A cancelled or no-show booking has let its rooms go, and they may have been booked since: before it comes back, every
+     * person's room must still be free for their nights. Call inside the transaction that changes the status.
+     */
+    public function assertStillFree(Booking $booking, string $field): void
+    {
+        foreach ($booking->people()->get() as $p) {
+            if ($p->room_id) {
+                $this->refuseClash($booking, $p->room_id, $p->check_in, $p->check_out, $field, ' Change the room or dates of this booking first, then set the status again.');
+            }
+        }
+    }
+
+    private function refuseClash(Booking $booking, int $roomId, $checkIn, $checkOut, string $field, string $then = ''): void
+    {
         // Locked so the room can't be booked for these nights at the same moment.
         Room::whereKey($roomId)->lockForUpdate()->first();
         $clash = BookingPerson::clashing($checkIn, $checkOut, [$roomId], $booking->id ?: null)->with('booking')->first();
         if ($clash) {
             throw ValidationException::withMessages([
-                $field => "The room is not available: booking {$clash->booking->booking_reference} has it {$clash->check_in->format('d M Y')} – {$clash->check_out->format('d M Y')}.",
+                $field => "The room is not available: booking {$clash->booking->booking_reference} has it {$clash->check_in->format('d M Y')} – {$clash->check_out->format('d M Y')}.{$then}",
             ]);
         }
     }

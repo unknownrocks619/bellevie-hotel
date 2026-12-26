@@ -88,7 +88,7 @@ A no-show frees the room for other bookings.
 
 Click **Change status**, then **Cancelled** under **If it fell through**. The room is free again. The booking stays in the list on the **Cancelled** tab.
 
-To bring a cancelled booking or a no-show back, change its status to **Pending** or **Confirmed**. Look at the calendar first: the system does not check again that the room is still free.
+To bring a cancelled booking or a no-show back, change its status to **Pending** or **Confirmed**. The system first checks that every person's room is still free for their nights. If another booking has taken one since, the status does not change and a message names that booking: change the room or the dates on this booking first, then set the status again.
 :::
 
 ## Stay and guests
@@ -322,7 +322,7 @@ After check-out the same tab has the review tools: **Show review QR to guest** p
 ::: if route:admin.bookings.destroy "Delete a booking"
 ## How to delete a booking
 
-Click **More**, then **Delete booking**, and confirm. The booking is removed for good, together with the payments recorded on it, and the super admin is told. A booking with an invoice cannot be deleted: delete the invoice first.
+Click **More**, then **Delete booking**, and confirm. The booking is removed for good and the super admin is told. A booking with an invoice cannot be deleted: delete the invoice first. Nor can a booking with a payment recorded on it: you get a message with the amount. Remove the payments first (that needs **Delete payments**), or cancel the booking instead.
 
 Delete only bookings made by mistake. For everything else use **Cancelled** or **No-show**, so the booking stays in the records.
 :::

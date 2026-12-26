@@ -162,7 +162,10 @@ class Booking extends Model
                 $b->assertNotInvoiced();
             }
         });
-        static::deleting(fn (Booking $b) => $b->assertNotInvoiced());
+        static::deleting(function (Booking $b) {
+            $b->assertNotInvoiced();
+            $b->assertNoPayments();
+        });
 
         static::updated(function (Booking $b) {
             $changes = [];
@@ -590,6 +593,17 @@ class Booking extends Model
             $label = $inv->displayNumber();
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'invoice' => "Booking {$this->booking_reference} is locked by invoice {$label}. Delete the invoice first to change anything.",
+            ]);
+        }
+    }
+
+    /** The database removes a booking's payments with it, so it is not deleted while any is recorded. */
+    public function assertNoPayments(): void
+    {
+        if ($this->payments()->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'payments' => "Booking {$this->booking_reference} has " . Setting::get('currency_symbol', '$') . ' ' . number_format($this->amountPaid(), 2)
+                    . ' in payments recorded, so it cannot be deleted. Remove the payments first, or cancel the booking instead.',
             ]);
         }
     }

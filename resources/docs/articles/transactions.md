@@ -105,7 +105,7 @@ The names are the ticks under **Transactions** on the Staffs form.
 - A filter or a quick button is still on (the screen reopens with the filters you used last). Click **Clear**.
 - The dates: the list goes by the day the money was received, not the day it was typed in.
 - The payment was removed. Removed payments are not listed here. For a booking, its History tab still shows that the payment was removed.
-- Its booking was deleted: the payments of a deleted booking go with it.
+- Its booking was deleted before deleting a paid booking was blocked: the payments went with it. A booking with a payment can no longer be deleted.
 
 ### Why can't I click the name in Who?
 

@@ -822,4 +822,16 @@ class StayMergeTest extends TestCase
         $this->act($this->keeper())->get(route('admin.sheet.index', ['building' => 'all']))->assertOk()->assertDontSee('in more than one room');
         $this->assertTrue(Permissions::isSuperAdminOnly('admin.sheet.duplicates.merge'));
     }
+
+    /** Only Google Sheet amounts are recognised as the same money: what staff typed is added up, so the screen must not promise otherwise. */
+    public function test_the_merge_screens_say_that_money_typed_by_staff_is_added_up(): void
+    {
+        $this->armand($this->r216);
+        $this->armand($this->r222);
+
+        $this->act($this->admin())->get(route('admin.sheet.index', ['building' => 'all']))->assertOk()
+            ->assertSee('1 guest is in more than one room')
+            ->assertDontSee('nothing is counted twice')
+            ->assertSee('added up, even when it is the same money on both records', false);
+    }
 }

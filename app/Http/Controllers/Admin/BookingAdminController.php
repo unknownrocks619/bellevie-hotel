@@ -381,7 +381,13 @@ class BookingAdminController extends Controller
             }
         }
 
-        $booking->update(['status' => $request->status]);
+        $released = ['cancelled', 'no_show'];
+        DB::transaction(function () use ($booking, $request, $oldStatus, $released) {
+            if (in_array($oldStatus, $released, true) && !in_array($request->status, $released, true)) {
+                app(BookingPeople::class)->assertStillFree($booking, 'status');
+            }
+            $booking->update(['status' => $request->status]);
+        });
         if ($request->status === 'cancelled' && $oldStatus !== 'cancelled') {
             $booking->update(['cancelled_at' => now()]);
         }
@@ -840,6 +846,7 @@ class BookingAdminController extends Controller
     public function destroy(Booking $booking)
     {
         $booking->assertNotInvoiced();
+        $booking->assertNoPayments();
         $booking->delete();
         return redirect()->route('admin.bookings.index')->with('success', 'Booking deleted');
     }

@@ -5,7 +5,7 @@
 <div class="cs-card" style="border-color:#C7D2FE;background:#F5F7FF;" id="sxDuplicates">
     <div class="cs-h" style="border-color:#C7D2FE;"><h2 style="color:#3730A3;"><i class="bi bi-people"></i>{{ $duplicates->count() }} {{ $duplicates->count() === 1 ? 'guest is' : 'guests are' }} in more than one room</h2></div>
     <div class="cs-b">
-        <div class="cs-small cs-muted mb-2">Same name, company and arrival date. Click the room that is the <b>final</b> one: the other rooms become empty and their charges, payments, factures, notes and people are carried over to it (nothing is counted twice, nothing is written to the Google Sheet).</div>
+        <div class="cs-small cs-muted mb-2">Same name, company and arrival date. Click the room that is the <b>final</b> one: the other rooms become empty and their charges, payments, factures, notes and people are carried over to it. Money typed in by staff is added up, even when it is the same money on both records, so check the bill afterwards. Nothing is written to the Google Sheet.</div>
         @foreach($duplicates as $g)
             <form method="POST" action="{{ route('admin.sheet.duplicates.merge') }}" class="d-flex align-items-center flex-wrap gap-2 py-1" style="border-top:1px dashed #D5DAF5;">
                 @csrf

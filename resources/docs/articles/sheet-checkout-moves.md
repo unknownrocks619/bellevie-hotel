@@ -167,7 +167,7 @@ When you pick such a room, a green notice says that the guest **is already in ro
 
 - The record in the room you picked stays as the guest's record.
 - The record you started from ends, and its room becomes empty.
-- Its charges, payments, factures, notes and people are carried over. Whatever staff recorded here is all added together, so if the same charge or payment was typed on both records, remove the extra one afterwards.
+- Its charges, payments, factures, notes and people are carried over. Whatever staff recorded here is all added together, so if the same charge or payment was typed on both records, remove the extra one afterwards. The same happens when the record you keep holds that money as an older amount read from the Google Sheet. Check the bill after every merge.
 
 If both records have amounts that came from the Google Sheet and they differ, the notice lists them side by side and you must choose:
 

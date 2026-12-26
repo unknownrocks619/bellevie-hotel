@@ -101,7 +101,7 @@ The three dots at the end of a row open:
 :::
 
 ::: if route:admin.bookings.destroy "Delete a booking"
-**Delete** removes the booking for good, together with the payments recorded on it, after you confirm. It is not offered when the booking has its own invoice: delete the invoice first on the booking page. For a booking on a company's collated invoice the deletion is refused with a message that names the invoice. The super admin is told about every deleted booking.
+**Delete** removes the booking for good, after you confirm. It is not offered when the booking has its own invoice: delete the invoice first on the booking page. For a booking on a company's collated invoice the deletion is refused with a message that names the invoice. It is also refused while a payment is recorded on the booking: remove the payments first on the [booking page](doc:booking-page), or cancel the booking instead. The super admin is told about every deleted booking.
 
 Delete only bookings made by mistake. For a guest who cancels or does not come, change the status instead, so the booking stays in the records.
 :::
@@ -192,7 +192,7 @@ Another booking has the room for at least one of the nights. The message names t
 
 ### Why is there no Delete in the row menu?
 
-Either you do not have the **Delete** permission, or the booking has an invoice. A booking with an invoice is locked; the invoice has to be deleted first.
+Either you do not have the **Delete** permission, or the booking has an invoice. A booking with an invoice is locked; the invoice has to be deleted first. If **Delete** is there but answers that payments are recorded, remove them first or cancel the booking.
 
 ### Why is a room missing from the Room list on the form?
 

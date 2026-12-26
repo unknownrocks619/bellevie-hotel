@@ -559,7 +559,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!info) { box.hidden = true; box.innerHTML = ''; return; }
         var html;
         if (info.kind === 'same') {
-            html = '<b>' + esc(info.name) + ' is already in room ' + esc(info.room) + '</b> (same name, company and arrival date). The two records become one: the record in room ' + esc(info.room) + ' stays as the guest\'s record and this one (room ' + esc(was) + ') ends, so room ' + esc(was) + ' is empty. Its charges, payments, factures, notes and people are carried over and nothing is counted twice. Nothing is written to the Google Sheet.';
+            html = '<b>' + esc(info.name) + ' is already in room ' + esc(info.room) + '</b> (same name, company and arrival date). The two records become one: the record in room ' + esc(info.room) + ' stays as the guest\'s record and this one (room ' + esc(was) + ') ends, so room ' + esc(was) + ' is empty. Its charges, payments, factures, notes and people are carried over. Money typed in by staff is added up, even when it is the same money on both records, so check the bill afterwards. Nothing is written to the Google Sheet.';
             btn.dataset.confirm = 'Merge ' + guest + ' into the record in room ' + info.room + '? Room ' + was + ' becomes empty.';
             if (info.invoiced) {
                 html += '<div style="color:#B91C1C;margin-top:8px;"><b>This record is on an invoice.</b> Delete that invoice first, then merge.</div>';
