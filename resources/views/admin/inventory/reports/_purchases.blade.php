@@ -31,7 +31,9 @@
 @if($data['item'])
     <p><a href="{{ route('admin.inventory.reports.index', $q(['report' => $report, 'item' => null])) }}"><i class="bi bi-arrow-left"></i> All items</a></p>
     <h2 class="h5">{{ $data['item']->name }} <span class="muted small">price per {{ $data['item']->purchase_unit_name ?: $data['item']->base_unit }}</span></h2>
-    @include('admin.inventory.reports._chart', ['chart' => $data['charts']['rate'], 'title' => 'Price paid', 'sub' => 'each purchase', 'emptyText' => 'Not bought in this period.'])
+    @isset($data['charts']['rate'])
+        @include('admin.inventory.reports._chart', ['chart' => $data['charts']['rate'], 'title' => 'Price paid', 'sub' => 'each purchase', 'emptyText' => 'Not bought in this period.'])
+    @endisset
 @endif
 
 @if($report === 'purchased')

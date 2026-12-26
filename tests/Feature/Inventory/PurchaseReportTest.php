@@ -21,6 +21,10 @@ class PurchaseReportTest extends InventoryTestCase
         $this->get($url(['report' => 'purchased']))->assertOk()->assertSee('7.00');
         $this->get($url(['report' => 'prices']))->assertOk()->assertSee('+50%')->assertSee('2.00')->assertSee('3.00');
         $this->get($url(['report' => 'prices', 'item' => $item->id]))->assertOk()->assertSee('Price paid')->assertSee('All items');
+        // The tabs keep the chosen item: every report must open with it.
+        foreach (\App\Http\Controllers\Admin\Inventory\ReportController::REPORTS as $report => $label) {
+            $this->get($url(['report' => $report, 'item' => $item->id]))->assertOk();
+        }
         $csv = $this->get(route('admin.inventory.reports.export', ['report' => 'prices', 'q' => 'Zz report']))->assertOk()->streamedContent();
         $this->assertStringContainsString('"Zz report rice",kg,2,', $csv);
     }
