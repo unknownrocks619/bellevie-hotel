@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\Sheet\FloorController;
 use App\Http\Controllers\Admin\Sheet\HandoverController;
 use App\Http\Controllers\Admin\Sheet\RoomController;
 use App\Http\Controllers\Admin\Sheet\RoomHistoryController;
+use App\Http\Controllers\Admin\Sheet\ShiftCloseController;
 use App\Http\Controllers\Admin\Sheet\CompanyStatementController;
 use App\Http\Controllers\Admin\Sheet\DataController;
 use App\Http\Controllers\Admin\Sheet\LedgerController;
@@ -153,6 +154,13 @@ Route::get('/sheet/companies/prints/{statementPrint}', [CompanyStatementControll
 Route::post('/sheet/companies/prints/{statementPrint}/reprint', [CompanyStatementController::class, 'reprint'])->whereNumber('statementPrint')->name('sheet.companies.prints.reprint');
 Route::delete('/sheet/companies/{company}/payments/{payment}', [CompanyStatementController::class, 'destroyPayment'])->name('sheet.companies.payments.destroy');
 Route::get('/sheet/companies/{company}/payments/{payment}/proof', [CompanyStatementController::class, 'proof'])->name('sheet.companies.payments.proof');
+
+// Shift close (handover): each shift freezes the money it recorded (permission module sheet_shifts)
+Route::get('/sheet/shifts', [ShiftCloseController::class, 'index'])->name('sheet-shifts.index');
+Route::post('/sheet/shifts', [ShiftCloseController::class, 'store'])->name('sheet-shifts.store');
+Route::post('/sheet/shifts/setup', [ShiftCloseController::class, 'setup'])->name('sheet-shifts.setup');
+Route::get('/sheet/shifts/{close}', [ShiftCloseController::class, 'show'])->name('sheet-shifts.show');
+Route::delete('/sheet/shifts/{close}', [ShiftCloseController::class, 'destroy'])->name('sheet-shifts.destroy');
 
 // Day Close (night audit): freeze each business day, compare it with the day before (permission module sheet_audit)
 Route::get('/sheet/day-close', [DayCloseController::class, 'index'])->name('sheet-audit.index');

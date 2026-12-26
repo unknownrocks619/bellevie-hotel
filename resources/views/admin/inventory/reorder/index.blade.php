@@ -3,10 +3,12 @@
 @section('content')
 @include('admin.inventory._assets')
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb">Inventory</div><h1 class="iv-title">Reorder list</h1>
-            <div class="iv-sub">Items at or below their reorder level in {{ $store?->name ?? 'the main store' }}. Suggested quantities top up to par in whole purchase units, after what is already on order.</div></div>
-    </div>
+@section('page-heading')
+    Reorder list
+@endsection
+@section('page-sub')
+    Items at or below their reorder level in {{ $store?->name ?? 'the main store' }}. Suggested quantities top up to par in whole purchase units, after what is already on order.
+@endsection
     @forelse($groups as $sid => $g)
         <form method="POST" action="{{ route('admin.inventory.reorder.store') }}" class="iv-card">@csrf
             <div class="iv-card-h">

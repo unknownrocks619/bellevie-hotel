@@ -1,11 +1,6 @@
 @extends('layouts.admin')
 @section('page-title', 'Edit Category')
 @section('content')
-<div class="mb-3">
-    <a href="{{ route('admin.blog-categories.index') }}" class="btn btn-sm btn-outline-secondary">
-        <i class="bi bi-arrow-left me-1"></i>Back
-    </a>
-</div>
 <div class="card" style="max-width:600px;">
     <div class="card-header">Edit: {{ $blogCategory->name }}</div>
     <div class="card-body">

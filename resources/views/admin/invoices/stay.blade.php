@@ -34,10 +34,10 @@
 @unless($pdf)@include('partials.protect', ['printable' => true])@endunless
 @unless($pdf)
 <div class="toolbar">
+    @if($me?->canRoute('admin.sheet.index'))<a class="grey" href="{{ route('admin.sheet.index', array_filter(['open' => $stayId])) }}">&larr; Back to the Daily Sheet</a>
+    @else<a class="grey" href="{{ route('admin.invoices.index', ['restore' => 1]) }}">&larr; Back to Invoices</a>@endif
     @if($me?->canRoute('admin.invoices.pdf'))<a class="navy" href="{{ route('admin.invoices.pdf', $invoice) }}">Download PDF</a>@endif
     <button onclick="window.print()">Print</button>
-    @if($me?->canRoute('admin.sheet.index'))<a class="grey" href="{{ route('admin.sheet.index', array_filter(['open' => $stayId])) }}">Back to the Daily Sheet</a>
-    @else<a class="grey" href="{{ route('admin.invoices.index', ['restore' => 1]) }}">Back to Invoices</a>@endif
 </div>
 @endunless
 

@@ -3,15 +3,14 @@
 @section('content')
 
 
-<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-    <a href="{{ route('admin.conference-inquiries.index') }}" class="btn btn-sm btn-outline-secondary">
+@section('page-actions')
+    <a href="{{ route('admin.conference-inquiries.index') }}" class="btn btn-outline-secondary">
         <i class="bi bi-inbox me-1"></i>View Inquiries
     </a>
-    <a href="{{ route('conference.index') }}" target="_blank" class="btn btn-sm btn-outline-secondary">
+    <a href="{{ route('conference.index') }}" target="_blank" class="btn btn-outline-secondary">
         <i class="bi bi-box-arrow-up-right me-1"></i>View Page
     </a>
-</div>
-
+@endsection
 <div class="card">
     <div class="card-header">Conference Page Content</div>
     <div class="card-body">

@@ -66,8 +66,8 @@
 @unless($pdf)
 @include('partials.protect', ['printable' => true])
 <div class="toolbar">
+    <a href="{{ route('admin.bookings.show', $booking) }}">&larr; Back to Booking</a>
     <button onclick="window.print()">Print / Save as PDF</button>
-    <a href="{{ route('admin.bookings.show', $booking) }}">Back to Booking</a>
 </div>
 @endunless
 

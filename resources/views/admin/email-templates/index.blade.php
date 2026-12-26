@@ -1,11 +1,13 @@
 @extends('layouts.admin')
 @section('page-title', 'Email Templates')
+@section('page-actions')
+    @canroute('admin.email-design.index')<a href="{{ route('admin.email-design.index') }}" class="btn btn-outline-secondary"><i class="bi bi-palette me-1"></i>Email design &amp; previews</a>@endcanroute
+@endsection
 @section('content')
 
 
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-envelope-paper me-2"></i>Email Templates</span>
-        @canroute('admin.email-design.index')<a href="{{ route('admin.email-design.index') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-palette me-1"></i>Email design &amp; previews</a>@endcanroute
     </div>
     <div class="card-body p-0">
         <table class="table table-hover mb-0">

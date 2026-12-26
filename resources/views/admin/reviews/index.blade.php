@@ -18,10 +18,9 @@
     .rv-comment { white-space:pre-line; font-size:.88rem; }
 </style>
 
-<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <p class="text-muted mb-0 small">Reviews guests leave from the thank-you email or the QR code at checkout. Only <strong>published</strong> reviews appear on the room page.</p>
-</div>
-
+@section('page-sub')
+    Reviews guests leave from the thank-you email or the QR code at checkout. Only <strong>published</strong> reviews appear on the room page.
+@endsection
 <div class="row g-3 mb-4">
     <div class="col-6 col-lg-3"><div class="rv-stat">
         <div class="lbl">Average rating</div>

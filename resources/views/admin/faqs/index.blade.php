@@ -1,5 +1,12 @@
 @extends('layouts.admin')
 @section('page-title', 'FAQ Management')
+@section('page-actions')
+    @canroute('admin.faqs.create')
+    <a href="{{ route('admin.faqs.create') }}" class="btn text-white" style="background:#C9A227;border:none;">
+        <i class="bi bi-plus-circle me-1"></i>New FAQ
+    </a>
+    @endcanroute
+@endsection
 @section('content')
 
 
@@ -29,11 +36,6 @@
             <input type="text" name="search" class="form-control form-control-sm" placeholder="Search…" value="{{ request('search') }}">
             <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>
         </form>
-        @canroute('admin.faqs.create')
-        <a href="{{ route('admin.faqs.create') }}" class="btn btn-sm text-white" style="background:#C9A227;border:none;">
-            <i class="bi bi-plus-circle me-1"></i>New FAQ
-        </a>
-        @endcanroute
     </div>
 </div>
 

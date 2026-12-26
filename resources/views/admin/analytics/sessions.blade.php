@@ -5,14 +5,17 @@
 <div class="ax">
 @include('admin.analytics._tabs')
 
-<div class="ax-head">
-    <div>
-        <h1 class="ax-h1">Visitor sessions</h1>
-        <div class="ax-h1-sub">{{ number_format($sessions->total()) }} visits · click a row to see the page journey</div>
-    </div>
+@section('page-heading')
+    Visitor sessions
+@endsection
+@section('page-sub')
+    {{ number_format($sessions->total()) }} visits · click a row to see the page journey
+@endsection
+@section('page-actions')
+<div class="ph-scope ax">
     @include('admin.analytics._range')
 </div>
-
+@endsection
 <form method="GET" class="ax-card mb-3"><div class="d-flex flex-wrap gap-2 align-items-center p-3">
     @foreach(request()->only('range','from','to','path') as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
     <div class="position-relative flex-fill" style="min-width:220px;max-width:340px;">

@@ -96,8 +96,8 @@ class DayClose extends Model
     }
 
     /** History tab: the close page. */
-    public function historyLink(): ?array
+    public function historyLink(): ?string
     {
-        return ['label' => 'View', 'url' => route('admin.sheet-audit.show', $this->id)];
+        return route('admin.sheet-audit.show', $this->id);
     }
 }

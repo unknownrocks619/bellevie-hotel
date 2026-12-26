@@ -4,11 +4,17 @@
 @include('admin.inventory._assets')
 @php use App\Models\InvCategory; use App\Models\InvLocation; @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb">Inventory</div><h1 class="iv-title">Setup</h1>
-            <div class="iv-sub">Where stock is kept, how items are grouped, the rules, and monthly outlet sales for cost %.</div></div>
-        <div class="iv-actions">@canroute('admin.inventory.opening.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.opening.create') }}"><i class="bi bi-box2"></i> Enter opening stock</a>@endcanroute</div>
-    </div>
+@section('page-heading')
+    Setup
+@endsection
+@section('page-sub')
+    Where stock is kept, how items are grouped, the rules, and monthly outlet sales for cost %.
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    @canroute('admin.inventory.opening.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.opening.create') }}"><i class="bi bi-box2"></i> Enter opening stock</a>@endcanroute
+</div>
+@endsection
     <nav class="iv-tabs">
         @foreach(['locations' => 'Locations', 'categories' => 'Categories', 'rules' => 'Rules', 'sales' => 'Outlet sales', 'currencies' => 'Currencies'] as $k => $l)
             <a href="{{ route('admin.inventory.setup.index', ['tab' => $k]) }}" class="{{ $tab === $k ? 'on' : '' }}">{{ $l }}</a>

@@ -1,14 +1,6 @@
 @extends('layouts.admin')
 @section('page-title', 'Add Room Type')
 @section('content')
-<div class="row mb-3">
-    <div class="col">
-        <a href="{{ route('admin.room-types.index') }}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left me-1"></i>Back to Room Types
-        </a>
-    </div>
-</div>
-
 <div class="card">
     <div class="card-header">New Room Type</div>
     <div class="card-body">

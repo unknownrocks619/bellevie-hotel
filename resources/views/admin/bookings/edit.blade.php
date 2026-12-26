@@ -10,9 +10,6 @@
         <a href="{{ route('admin.bookings.show', $booking) }}" class="btn text-white me-2" style="background:#C9A227;">
             <i class="bi bi-eye me-1"></i>View Booking #{{ $booking->booking_reference }}
         </a>
-        <a href="{{ route('admin.bookings.index') }}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left me-1"></i>Back
-        </a>
     </div>
 </div>
 @endsection

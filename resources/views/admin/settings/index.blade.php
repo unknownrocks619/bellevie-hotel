@@ -8,13 +8,10 @@
 @push('page_styles')
 <style>
     .st{--line:#ECEEF1;--line2:#E3E6EA;--ink:#111827;--ink2:#4B5563;--ink3:#9CA3AF;--gold:var(--admin-gold,#C9A227);--gold7:#8A6D12;--navy:#0D1B2A;color:var(--ink);font-size:.875rem}
-    .st-head{margin-bottom:20px}
-    .st-head h1{font-size:1.5rem;font-weight:700;margin:0}
-    .st-head p{margin:4px 0 0;color:var(--ink2)}
 
     /* Menu */
     .st-layout{display:grid;grid-template-columns:232px minmax(0,1fr);gap:28px;align-items:start}
-    .st-nav{position:sticky;top:88px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;max-height:calc(100vh - 104px);overflow-y:auto}
+    .st-nav{position:sticky;top:calc(var(--topbar-h) + var(--ph-nav-h) + 12px);background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;max-height:calc(100vh - var(--topbar-h) - var(--ph-nav-h) - 28px);overflow-y:auto}
     .st-nav .grp{font-size:.66rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3);padding:14px 10px 5px}
     .st-nav .grp:first-child{padding-top:6px}
     .st-link{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--ink2);text-decoration:none;font-weight:500;line-height:1.3;cursor:pointer}
@@ -128,7 +125,7 @@
     /* Narrow windows: the menu becomes a row of chips under the top bar */
     @media (max-width:1099.98px){
         .st-layout{display:block}
-        .st-nav{top:64px;z-index:30;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;max-height:none;margin:0 -2rem 16px;padding:10px 2rem;background:#f5f5f5;border:0;border-bottom:1px solid var(--line2);border-radius:0;scrollbar-width:none}
+        .st-nav{top:calc(var(--topbar-h) + var(--ph-nav-h));z-index:30;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;max-height:none;margin:0 -2rem 16px;padding:10px 2rem;background:#f5f5f5;border:0;border-bottom:1px solid var(--line2);border-radius:0;scrollbar-width:none}
         .st-nav::-webkit-scrollbar{display:none}
         .st-nav .grp{display:none}
         .st-link{flex:none;white-space:nowrap;background:#fff;border:1px solid var(--line2);border-radius:999px;padding:6px 13px}
@@ -146,6 +143,7 @@
     }
     @media (max-width:575.98px){
         .main-content{padding:1rem}
+        .main-content .ph-nav{margin:-1rem -1rem 0}
         .st-nav{margin:0 -1rem 14px;padding:10px 1rem}
         .st-cb{padding:14px}
         .st-ch{padding:11px 14px}
@@ -167,11 +165,10 @@
         $formSections = array_values(array_diff($sections, ['statuses']));   // the sections saved by the Save button
     @endphp
     <div class="st">
-        <div class="st-head">
-            <h1>Hotel settings</h1>
-            <p>Profile, pricing, payments, emails and security in one place. Every section is saved together with the Save button.</p>
-        </div>
-
+@section('page-heading', 'Hotel settings')
+@section('page-sub')
+    Profile, pricing, payments, emails and security in one place. Every section is saved together with the Save button.
+@endsection
         @if($sections)
         <div class="st-layout" id="stLayout">
             <nav class="st-nav" id="stNav" role="tablist" aria-orientation="vertical" aria-label="Settings sections">

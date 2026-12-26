@@ -18,17 +18,16 @@
     $maxCollected = max(1, collect($collected)->max('amount'));
 @endphp
 <div class="cs">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Daily Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Company statements</span></div>
-            <h1 class="cs-title"><i class="bi bi-buildings" style="color:var(--gold)"></i>Company statements</h1>
-            <div class="cs-sub mt-1">What each company owes across all its guests, as of {{ $asOf->format('d F Y') }}.@if($picked === null) <span class="cs-muted">Guests still in the house are counted to their planned departure.</span>@endif</div>
-        </div>
-        <div class="d-flex gap-2 flex-wrap">
-            <a href="{{ route('admin.sheet.index') }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back to sheet</a>
-            @if($canExport)<a href="{{ route('admin.sheet.companies.export', $keep) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>Export CSV</a>@endif
-        </div>
-    </div>
+@section('page-sub')
+<div class="ph-scope cs">
+    What each company owes across all its guests, as of {{ $asOf->format('d F Y') }}.@if($picked === null) <span class="cs-muted">Guests still in the house are counted to their planned departure.</span>@endif
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs">
+    @if($canExport)<a href="{{ route('admin.sheet.companies.export', $keep) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>Export CSV</a>@endif
+</div>
+@endsection
 
     <div class="cs-card"><div class="cs-kpis k6">
         <div class="cs-kpi"><div class="l"><i class="bi bi-buildings"></i>Companies</div><div class="v">{{ $totals['companies'] }}</div><div class="t">{{ $totals['owing'] }} owe money</div></div>

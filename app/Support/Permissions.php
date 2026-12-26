@@ -79,6 +79,13 @@ class Permissions
             'schedule' => ['label' => 'Change the automatic close',    'hint' => 'Switch the automatic close on or off and choose its time and time zone.'],
             'export'   => ['label' => 'Export to CSV',                 'hint' => 'Download a closed day or the list of closes as a spreadsheet.'],
         ],
+        'sheet_shifts' => [
+            'all'   => ['label' => 'See every shift and day totals', 'hint' => 'Every shift close, what each shift collected per day, and the shifts on a closed day. Without it a person sees only their own closes.'],
+            'setup' => ['label' => 'Change the shifts',              'hint' => 'Name the shifts (for example Day, Night), in the order they happen.'],
+        ],
+        'analytics_sheet' => [
+            'export' => ['label' => 'Download CSV', 'hint' => 'Download the filtered Daily Sheet report as a spreadsheet.'],
+        ],
         'sheet_data' => [
             'import'         => ['label' => 'Load the Excel sheet',      'hint' => 'Upload the client\'s Excel workbook and load its buildings, floors, rooms and guests into the sheet.'],
             'remove_seeded'  => ['label' => 'Remove loaded Excel data',  'hint' => 'Delete everything that was loaded from the Excel workbook (anything staff added afterwards is kept).'],
@@ -200,13 +207,15 @@ class Permissions
             'sheet_companies' => ['label' => 'Company Statements',   'hint' => 'What each company owes, its statement, and settling it', 'actions' => ['view'], 'routes' => ['admin.sheet.companies.']],
             'sheet_setup'     => ['label' => 'Buildings & Rooms',    'hint' => 'Buildings, floors, rooms and room tags used by the Daily Sheet', 'actions' => self::CRUD, 'routes' => ['admin.sheet-setup.buildings.index', 'admin.sheet-setup.']],
             'sheet_audit'     => ['label' => 'Day Close',            'hint' => 'The night audit: each day is frozen and compared with the day before. Create = close a day by hand; Edit = note, re-take or reopen a day; Delete = delete a close', 'actions' => self::CRUD, 'routes' => ['admin.sheet-audit.']],
+            'sheet_shifts'    => ['label' => 'Shift Close',          'hint' => 'Each shift freezes the money it recorded. View = what is waiting and your own closes; Create = close your shift; Delete = undo the latest close', 'actions' => ['view', 'create', 'delete'], 'routes' => ['admin.sheet-shifts.']],
             'sheet_statuses'  => ['label' => 'Sheet Statuses',       'hint' => 'The Daily Sheet\'s room and payment statuses are now managed under Settings → Statuses (see the rows under Settings). This row only decides who can read the History of changes made to them', 'actions' => [], 'routes' => []],
             'sheet_data'      => ['label' => 'Excel Data',           'hint' => 'Load the client\'s Excel workbook and follow their Google Sheet', 'history_hint' => 'also opens the Google Sheet history: what every sync changed or sent, and who changed it', 'actions' => ['view'], 'routes' => ['admin.sheet-setup.data.']],
         ],
-        'Analytics' => [
+        'Report and Analytics' => [
             'analytics_traffic'  => ['label' => 'Traffic Overview', 'actions' => ['view'], 'routes' => ['admin.analytics.index']],
             'analytics_sessions' => ['label' => 'Visitor Sessions', 'actions' => ['view'], 'routes' => ['admin.analytics.sessions', 'admin.analytics.sessions.']],
             'analytics_leads'    => ['label' => 'Lead Report',      'actions' => ['view'], 'routes' => ['admin.analytics.leads']],
+            'analytics_sheet'    => ['label' => 'Daily Sheet report', 'hint' => 'A report on Daily Sheet guests, by dates, company and status, with what was billed, paid and is still due. Not given to anyone until ticked (the super admin always can)', 'actions' => ['view'], 'routes' => ['admin.analytics.daily-sheet', 'admin.analytics.daily-sheet.csv'], 'no_history' => true],
         ],
         'CRM' => [
             'leads'      => ['label' => 'Leads & Enquiries', 'actions' => self::CRUD, 'routes' => ['admin.leads.']],
@@ -394,6 +403,7 @@ class Permissions
         'admin.sheet-audit.schedule'             => 'schedule',
         'admin.sheet-audit.export'               => 'export',
         'admin.sheet-audit.compare'              => 'view',      // "compare with live data" only reads
+        'admin.sheet-shifts.setup'               => 'setup',
         'admin.sheet.companies.payments.store'   => 'payments',
         'admin.sheet.companies.payments.destroy' => 'payment_delete',
         'admin.sheet.companies.payments.proof'   => 'payments',
@@ -405,6 +415,7 @@ class Permissions
         'admin.sheet.companies.prints.reprint'   => 'print',
         'admin.invoices.export'            => 'export',
         'admin.transactions.csv'           => 'export',
+        'admin.analytics.daily-sheet.csv'  => 'export',
         'admin.invoices.stay-store'        => 'stay_create',
         'admin.invoices.collate'           => 'collate',
         'admin.invoices.collate-preview'   => 'collate',

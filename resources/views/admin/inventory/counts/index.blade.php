@@ -3,14 +3,18 @@
 @section('content')
 @include('admin.inventory._assets')
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb">Inventory</div><h1 class="iv-title">Stock counts</h1>
-            <div class="iv-sub">Count what is on the shelf; posting sets the balance to the count and records the difference as a variance.</div></div>
-        <div class="iv-actions">
-            @canroute('admin.inventory.bar-sheet.index')<a class="iv-btn" href="{{ route('admin.inventory.bar-sheet.index') }}"><i class="bi bi-cup-straw"></i> Bar closing sheets</a>@endcanroute
-            @canroute('admin.inventory.counts.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.counts.create') }}"><i class="bi bi-plus-lg"></i> Start a count</a>@endcanroute
-        </div>
-    </div>
+@section('page-heading')
+    Stock counts
+@endsection
+@section('page-sub')
+    Count what is on the shelf; posting sets the balance to the count and records the difference as a variance.
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    @canroute('admin.inventory.bar-sheet.index')<a class="iv-btn" href="{{ route('admin.inventory.bar-sheet.index') }}"><i class="bi bi-cup-straw"></i> Bar closing sheets</a>@endcanroute
+    @canroute('admin.inventory.counts.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.counts.create') }}"><i class="bi bi-plus-lg"></i> Start a count</a>@endcanroute
+</div>
+@endsection
     <form method="GET" class="iv-filters">
         <select class="iv-in" name="location" aria-label="Location" data-autosubmit><option value="">All locations</option>
             @foreach($locations as $l)<option value="{{ $l->id }}" @selected(request('location') == $l->id)>{{ $l->name }}</option>@endforeach</select>

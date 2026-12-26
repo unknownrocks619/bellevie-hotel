@@ -7,11 +7,12 @@
     if (!$lines) { $lines = [[]]; }
 @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route('admin.inventory.purchase-orders.index') }}">Purchase orders</a></div>
-            <h1 class="iv-title">{{ $po->exists ? $po->number : 'New purchase order' }}</h1>
-            <div class="iv-sub">Saved as a draft. Submit it to order: totals above {{ $cur }}{{ number_format($limit) }} (converted at the official rate) wait for approval first.</div></div>
-    </div>
+@section('page-heading')
+    {{ $po->exists ? $po->number : 'New purchase order' }}
+@endsection
+@section('page-sub')
+    Saved as a draft. Submit it to order: totals above {{ $cur }}{{ number_format($limit) }} (converted at the official rate) wait for approval first.
+@endsection
     @if($po->exists && $po->status !== 'draft')<div class="iv-notice iv-notice-warn">{{ $po->number }} is {{ $po->status_label }}. If you save changes it goes back to draft and must be submitted again{{ $po->status === 'ordered' ? ' (and approved if over the limit). Send the supplier the updated order.' : ' and approved.' }}</div>@endif
     @if($po->rejected_note)<div class="iv-notice iv-notice-red"><strong>Sent back:</strong> {{ $po->rejected_note }}</div>@endif
     @if($errors->any())<div class="iv-notice iv-notice-red">{{ $errors->first() }}</div>@endif

@@ -1,23 +1,21 @@
 @extends('layouts.admin')
 @section('page-title', $roomType->name)
+@section('page-actions')
+    @canroute('admin.room-types.edit')
+    <a href="{{ route('admin.room-types.edit',$roomType) }}" class="btn btn-outline-primary">Edit</a>
+    @endcanroute
+    @canroute('admin.room-types.destroy')
+    <form action="{{ route('admin.room-types.destroy',$roomType) }}" method="POST" class="d-inline" data-confirm="Delete this room type?">
+        @csrf @method('DELETE')
+        <button class="btn btn-outline-danger">Delete</button>
+    </form>
+    @endcanroute
+@endsection
 @section('content')
 <div class="row">
     <div class="col-lg-8">
         <div class="card mb-4">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span>{{ $roomType->name }}</span>
-                <div>
-                    @canroute('admin.room-types.edit')
-                    <a href="{{ route('admin.room-types.edit',$roomType) }}" class="btn btn-sm btn-outline-primary">Edit</a>
-                    @endcanroute
-                    @canroute('admin.room-types.destroy')
-                    <form action="{{ route('admin.room-types.destroy',$roomType) }}" method="POST" class="d-inline" data-confirm="Delete this room type?">
-                        @csrf @method('DELETE')
-                        <button class="btn btn-sm btn-outline-danger">Delete</button>
-                    </form>
-                    @endcanroute
-                </div>
-            </div>
+            <div class="card-header">Details</div>
             <div class="card-body">
                 <table class="table table-sm">
                     <tr><td><strong>Name:</strong></td><td>{{ $roomType->name }}</td></tr>
@@ -63,5 +61,4 @@
         @endif
     </div>
 </div>
-<a href="{{ route('admin.room-types.index') }}" class="btn btn-secondary mt-3">← Back to Room Types</a>
 @endsection

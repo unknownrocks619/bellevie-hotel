@@ -2,16 +2,13 @@
 @section('page-title', 'Room Management')
 
 @section('content')
-<div class="row mb-4">
-    <div class="col">
-        @canroute('admin.rooms.create')
-        <a href="{{ route('admin.rooms.create') }}" class="btn btn-primary">
-            <i class="bi bi-plus-lg"></i> Add Room
-        </a>
-        @endcanroute
-    </div>
-</div>
-
+@section('page-actions')
+    @canroute('admin.rooms.create')
+    <a href="{{ route('admin.rooms.create') }}" class="btn btn-primary">
+        <i class="bi bi-plus-lg"></i> Add Room
+    </a>
+    @endcanroute
+@endsection
 <div class="card">
     <div class="card-header">
         <form method="GET" class="row g-2">

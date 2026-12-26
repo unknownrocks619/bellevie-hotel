@@ -6,16 +6,16 @@
 @php $__tn = App\Support\AdminNav::current(auth()->user()); @endphp
 @if($__tn)
 <style>
-    .tn-nav{display:flex;gap:2px;margin-left:auto;padding-left:1.5rem;overflow-x:auto;scrollbar-width:none;min-width:0;align-self:stretch;align-items:stretch}
+    .tn-nav{display:flex;gap:2px;margin-left:.25rem;padding-left:.25rem;overflow-x:auto;scrollbar-width:none;min-width:0;align-self:stretch;align-items:stretch}
     .tn-nav::-webkit-scrollbar{display:none}
-    .tn-nav a{display:flex;align-items:center;gap:.4rem;padding:0 .7rem;white-space:nowrap;color:#475569;text-decoration:none;font-size:.875rem;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
+    .tn-nav a{display:flex;align-items:center;gap:.35rem;padding:0 .55rem;white-space:nowrap;color:#475569;text-decoration:none;font-size:.8125rem;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
     .tn-nav a:hover{color:#0D1B2A;background:#f8fafc}
     .tn-nav a.on{color:#0D1B2A;border-bottom-color:#C9A227;font-weight:600}
     .tn-nav a:focus-visible{outline:2px solid #C9A227;outline-offset:-2px}
-    .tn-nav i{font-size:1rem;color:#94a3b8}
+    .tn-nav i{font-size:.875rem;color:#94a3b8}
     .tn-nav a.on i{color:#C9A227}
-    .tn-nav .b{font-size:.7rem;line-height:1;padding:.2rem .4rem;border-radius:999px;color:#fff;font-weight:600}
-    @media (max-width:1400px){.tn-nav a{padding:0 .5rem}.tn-nav i{display:none}}
+    .tn-nav .b{font-size:.65rem;line-height:1;padding:.15rem .35rem;border-radius:999px;color:#fff;font-weight:600}
+    @media (max-width:1400px){.tn-nav a{padding:0 .45rem}.tn-nav i{display:none}}
 </style>
 <nav class="tn-nav" aria-label="{{ $__tn['section'] }}">
     @foreach($__tn['links'] as [$url, $active, $icon, $label, $title, $badge, $badgeTitle, $badgeColor])

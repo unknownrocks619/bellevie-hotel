@@ -6,42 +6,47 @@
     $u = auth()->user();
 @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route('admin.inventory.purchase-orders.index') }}">Purchase orders</a></div>
-            <h1 class="iv-title">{{ $po->number }} @include('admin.inventory._status', ['label' => $po->status_label, 'style' => $po->status_style])</h1>
-            <div class="iv-sub">{{ $po->supplier?->name }} → {{ $po->location?->name }} · ordered {{ $po->order_date->format('j M Y') }}@if($po->expected_date) · expected {{ $po->expected_date->format('j M Y') }}@endif
-                @if($po->isOverdue())<span class="iv-pill iv-pill-low">Overdue</span>@endif</div></div>
-        <div class="iv-actions">
-            <a class="iv-btn" href="{{ route('admin.inventory.purchase-orders.print', $po) }}" target="_blank"><i class="bi bi-printer"></i> Print</a>
-            @if($po->status !== 'draft' && $po->isEditable())
-                @canroute('admin.inventory.purchase-orders.edit')<a class="iv-btn" href="{{ route('admin.inventory.purchase-orders.edit', $po) }}" title="Saving changes puts the order back to draft"><i class="bi bi-pencil"></i> Edit</a>@endcanroute
-            @endif
-            @if($po->status === 'draft')
-                @canroute('admin.inventory.purchase-orders.edit')<a class="iv-btn" href="{{ route('admin.inventory.purchase-orders.edit', $po) }}"><i class="bi bi-pencil"></i> Edit</a>@endcanroute
-                @canroute('admin.inventory.purchase-orders.submit')
-                <form method="POST" action="{{ route('admin.inventory.purchase-orders.submit', $po) }}">@csrf<button class="iv-btn iv-btn-gold"><i class="bi bi-send"></i> Submit order</button></form>
-                @endcanroute
-            @endif
-            @if($po->status === 'pending_approval')
-                @canroute('admin.inventory.purchase-orders.approve')
-                <button class="iv-btn" type="button" data-bs-toggle="modal" data-bs-target="#rejectModal">Send back</button>
-                <form method="POST" action="{{ route('admin.inventory.purchase-orders.approve', $po) }}" data-confirm="Approve {{ $po->number }} for {{ $po->currency }} {{ number_format($po->total, 2) }}{{ $po->isForeign() && $po->homeTotal() !== null ? ' (about ' . $cur . number_format($po->homeTotal(), 2) . ')' : '' }}?">@csrf<button class="iv-btn iv-btn-gold"><i class="bi bi-check2"></i> Approve</button></form>
-                @endcanroute
-            @endif
-            @if($po->isReceivable())
-                @if(!$po->sent_at)@canroute('admin.inventory.purchase-orders.send')
-                <form method="POST" action="{{ route('admin.inventory.purchase-orders.send', $po) }}">@csrf<button class="iv-btn">Mark as sent</button></form>
-                @endcanroute @endif
-                @canroute('admin.inventory.purchase-orders.close')<button class="iv-btn" type="button" data-bs-toggle="modal" data-bs-target="#closeModal">Close short</button>@endcanroute
-                @canroute('admin.inventory.purchase-orders.receive')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.purchase-orders.receive', $po) }}"><i class="bi bi-box-arrow-in-down"></i> Receive goods</a>@endcanroute
-            @endif
-            @if(in_array($po->status, ['draft', 'pending_approval', 'ordered'], true) && $po->receivedPercent() === 0)
-                @canroute('admin.inventory.purchase-orders.cancel')
-                <form method="POST" action="{{ route('admin.inventory.purchase-orders.cancel', $po) }}" data-confirm="Cancel {{ $po->number }}?">@csrf<button class="iv-btn iv-btn-danger">Cancel order</button></form>
-                @endcanroute
-            @endif
-        </div>
-    </div>
+@section('page-badges')
+<div class="ph-scope iv">
+    @include('admin.inventory._status', ['label' => $po->status_label, 'style' => $po->status_style])
+</div>
+@endsection
+@section('page-sub')
+    {{ $po->supplier?->name }} → {{ $po->location?->name }} · ordered {{ $po->order_date->format('j M Y') }}@if($po->expected_date) · expected {{ $po->expected_date->format('j M Y') }}@endif
+    @if($po->isOverdue())<span class="iv-pill iv-pill-low">Overdue</span>@endif
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    <a class="iv-btn" href="{{ route('admin.inventory.purchase-orders.print', $po) }}" target="_blank"><i class="bi bi-printer"></i> Print</a>
+    @if($po->status !== 'draft' && $po->isEditable())
+        @canroute('admin.inventory.purchase-orders.edit')<a class="iv-btn" href="{{ route('admin.inventory.purchase-orders.edit', $po) }}" title="Saving changes puts the order back to draft"><i class="bi bi-pencil"></i> Edit</a>@endcanroute
+    @endif
+    @if($po->status === 'draft')
+        @canroute('admin.inventory.purchase-orders.edit')<a class="iv-btn" href="{{ route('admin.inventory.purchase-orders.edit', $po) }}"><i class="bi bi-pencil"></i> Edit</a>@endcanroute
+        @canroute('admin.inventory.purchase-orders.submit')
+        <form method="POST" action="{{ route('admin.inventory.purchase-orders.submit', $po) }}">@csrf<button class="iv-btn iv-btn-gold"><i class="bi bi-send"></i> Submit order</button></form>
+        @endcanroute
+    @endif
+    @if($po->status === 'pending_approval')
+        @canroute('admin.inventory.purchase-orders.approve')
+        <button class="iv-btn" type="button" data-bs-toggle="modal" data-bs-target="#rejectModal">Send back</button>
+        <form method="POST" action="{{ route('admin.inventory.purchase-orders.approve', $po) }}" data-confirm="Approve {{ $po->number }} for {{ $po->currency }} {{ number_format($po->total, 2) }}{{ $po->isForeign() && $po->homeTotal() !== null ? ' (about ' . $cur . number_format($po->homeTotal(), 2) . ')' : '' }}?">@csrf<button class="iv-btn iv-btn-gold"><i class="bi bi-check2"></i> Approve</button></form>
+        @endcanroute
+    @endif
+    @if($po->isReceivable())
+        @if(!$po->sent_at)@canroute('admin.inventory.purchase-orders.send')
+        <form method="POST" action="{{ route('admin.inventory.purchase-orders.send', $po) }}">@csrf<button class="iv-btn">Mark as sent</button></form>
+        @endcanroute @endif
+        @canroute('admin.inventory.purchase-orders.close')<button class="iv-btn" type="button" data-bs-toggle="modal" data-bs-target="#closeModal">Close short</button>@endcanroute
+        @canroute('admin.inventory.purchase-orders.receive')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.purchase-orders.receive', $po) }}"><i class="bi bi-box-arrow-in-down"></i> Receive goods</a>@endcanroute
+    @endif
+    @if(in_array($po->status, ['draft', 'pending_approval', 'ordered'], true) && $po->receivedPercent() === 0)
+        @canroute('admin.inventory.purchase-orders.cancel')
+        <form method="POST" action="{{ route('admin.inventory.purchase-orders.cancel', $po) }}" data-confirm="Cancel {{ $po->number }}?">@csrf<button class="iv-btn iv-btn-danger">Cancel order</button></form>
+        @endcanroute
+    @endif
+</div>
+@endsection
 
     {{-- What actually happened, in order: no fixed list of steps (see InvPurchaseOrder::timeline()). --}}
     <ol class="iv-timeline" aria-label="Order history">

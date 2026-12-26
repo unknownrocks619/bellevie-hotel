@@ -4,16 +4,21 @@
 @include('admin.sheet._ui')
 
 <div class="cs">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Client Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Buildings &amp; rooms</span></div>
-            <h1 class="cs-title"><i class="bi bi-building" style="color:var(--gold)"></i>{{ $hotel }}</h1>
-            <div class="cs-sub mt-1">The buildings of the hotel. Each building has floors, and each floor has rooms you can tag (double bed, balcony…).</div>
-        </div>
-        @canroute('admin.sheet-setup.buildings.store')
-        <button type="button" class="cs-btn gold" data-bs-toggle="modal" data-bs-target="#csBuildingNew"><i class="bi bi-plus-lg"></i>Add building</button>
-        @endcanroute
-    </div>
+@section('page-heading')
+    {{ $hotel }}
+@endsection
+@section('page-sub')
+<div class="ph-scope cs">
+    The buildings of the hotel. Each building has floors, and each floor has rooms you can tag (double bed, balcony…).
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs">
+    @canroute('admin.sheet-setup.buildings.store')
+    <button type="button" class="cs-btn gold" data-bs-toggle="modal" data-bs-target="#csBuildingNew"><i class="bi bi-plus-lg"></i>Add building</button>
+    @endcanroute
+</div>
+@endsection
 
     @if($buildings->isEmpty())
         <div class="cs-card"><div class="cs-empty">

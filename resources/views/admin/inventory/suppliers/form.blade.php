@@ -7,8 +7,9 @@
     $hasInsight = collect($insight)->filter(fn ($x) => $x !== null)->isNotEmpty();
 @endphp
 <div class="iv" @unless($hasInsight) style="max-width:820px" @endunless>
-    <div class="iv-head has-ic"><div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route('admin.inventory.suppliers.index') }}">Suppliers</a></div>
-        <h1 class="iv-title">{{ $supplier->exists ? $supplier->name : 'Add supplier' }}</h1></div></div>
+@section('page-heading')
+    {{ $supplier->exists ? $supplier->name : 'Add supplier' }}
+@endsection
     <div class="{{ $hasInsight ? 'iv-split' : '' }}">
     <form method="POST" action="{{ $supplier->exists ? route('admin.inventory.suppliers.update', $supplier) : route('admin.inventory.suppliers.store') }}">
         @csrf @if($supplier->exists) @method('PUT') @endif

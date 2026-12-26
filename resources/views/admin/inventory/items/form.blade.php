@@ -4,10 +4,9 @@
 @include('admin.inventory._assets')
 @php $v = fn ($f, $d = null) => old($f, $item->{$f} ?? $d); @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route('admin.inventory.items.index') }}">Items</a></div>
-            <h1 class="iv-title">{{ $item->exists ? $item->name : 'Add item' }}</h1></div>
-    </div>
+@section('page-heading')
+    {{ $item->exists ? $item->name : 'Add item' }}
+@endsection
     <form method="POST" action="{{ $item->exists ? route('admin.inventory.items.update', $item) : route('admin.inventory.items.store') }}" id="itemForm">
         @csrf @if($item->exists) @method('PUT') @endif
         <div class="row g-3">

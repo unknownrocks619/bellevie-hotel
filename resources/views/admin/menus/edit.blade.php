@@ -2,14 +2,6 @@
 @section('page-title', 'Edit Menu Item')
 @section('content')
 
-    <div class="row mb-3">
-        <div class="col">
-            <a href="{{ route('admin.menus.index') }}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-arrow-left me-1"></i>Back to Menus
-            </a>
-        </div>
-    </div>
-
     <form action="{{ route('admin.menus.update', $item) }}" method="POST" enctype="multipart/form-data">
         @csrf @method('PUT')
 

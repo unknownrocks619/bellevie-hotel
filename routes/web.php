@@ -180,6 +180,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/analytics/sessions', [AnalyticsController::class, 'sessions'])->name('analytics.sessions');
         Route::get('/analytics/sessions/{session}', [AnalyticsController::class, 'showSession'])->name('analytics.sessions.show');
         Route::get('/analytics/leads', [AnalyticsController::class, 'leads'])->name('analytics.leads');
+        Route::get('/analytics/daily-sheet', \App\Http\Controllers\Admin\DailySheetReportController::class)->name('analytics.daily-sheet');
+        Route::get('/analytics/daily-sheet/csv', [\App\Http\Controllers\Admin\DailySheetReportController::class, 'csv'])->name('analytics.daily-sheet.csv');
         // Leads / enquiry pipeline
         Route::patch('/leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
         Route::post('/leads/{lead}/activity', [LeadController::class, 'addActivity'])->name('leads.activity');

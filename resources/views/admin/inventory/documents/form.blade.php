@@ -14,26 +14,31 @@
 @section('content')
 @include('admin.inventory._assets')
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route('admin.inventory.entries.index') }}">Stock entries</a></div>
-            <h1 class="iv-title">{{ $title }} @if($doc->exists)@include('admin.inventory._status', ['label' => $doc->status_label, 'style' => $doc->status_style])@endif</h1>
-            <div class="iv-sub">
-                @switch($type)
-                    @case('issue') Stock handed from the store to a department (kitchen, bar…). @break
-                    @case('transfer') Stock moved between two locations. @break
-                    @case('wastage') Stock thrown away: spoiled, broken, expired. Worth more than {{ $cur }}{{ number_format($approvalValue) }} needs approval. @break
-                    @case('complimentary') Stock given away or used without a sale: staff meals, guest complimentary, owner use. @break
-                    @case('purchase') Goods bought without a purchase order. Use a purchase order when you can. @break
-                    @case('purchase_return') Goods sent back to the supplier. @break
-                    @case('opening') Stock already on the shelves when you start using inventory. @break
-                @endswitch
-            </div></div>
-        @if(!$doc->exists && count($def['types']) > 1)
-        <div class="iv-tabs mb-0" style="border:0">
-            @foreach($def['types'] as $t)<a href="{{ route("admin.inventory.{$group}.create", ['type' => $t]) }}" class="{{ $type === $t ? 'on' : '' }}">{{ InvDocument::TYPES[$t][1] }}</a>@endforeach
-        </div>
-        @endif
+@section('page-badges')
+<div class="ph-scope iv">
+    @if($doc->exists)@include('admin.inventory._status', ['label' => $doc->status_label, 'style' => $doc->status_style])@endif
+</div>
+@endsection
+@section('page-sub')
+    @switch($type)
+        @case('issue') Stock handed from the store to a department (kitchen, bar…). @break
+        @case('transfer') Stock moved between two locations. @break
+        @case('wastage') Stock thrown away: spoiled, broken, expired. Worth more than {{ $cur }}{{ number_format($approvalValue) }} needs approval. @break
+        @case('complimentary') Stock given away or used without a sale: staff meals, guest complimentary, owner use. @break
+        @case('purchase') Goods bought without a purchase order. Use a purchase order when you can. @break
+        @case('purchase_return') Goods sent back to the supplier. @break
+        @case('opening') Stock already on the shelves when you start using inventory. @break
+    @endswitch
+@endsection
+@section('page-actions')
+@if(!$doc->exists && count($def['types']) > 1)
+<div class="ph-scope iv">
+    <div class="iv-tabs mb-0" style="border:0">
+        @foreach($def['types'] as $t)<a href="{{ route("admin.inventory.{$group}.create", ['type' => $t]) }}" class="{{ $type === $t ? 'on' : '' }}">{{ InvDocument::TYPES[$t][1] }}</a>@endforeach
     </div>
+</div>
+@endif
+@endsection
     @if($doc->status === 'pending_approval')
         <div class="iv-notice iv-notice-red">Waiting for approval. Nothing has moved yet.
             @canroute('admin.inventory.wastage.approve')
@@ -106,7 +111,6 @@
             @if($doc->exists && $doc->status === 'draft')
                 <button class="iv-btn iv-btn-danger me-auto" type="submit" form="deleteDoc">Delete draft</button>
             @endif
-            <a class="iv-btn" href="{{ route('admin.inventory.entries.index') }}">Back</a>
             @if($doc->status !== 'pending_approval')
                 <button class="iv-btn" type="submit" name="action" value="save">Save draft</button>
                 @if($canPost)<button class="iv-btn iv-btn-gold" type="submit" name="action" value="post" data-confirm="Post this entry? Stock moves at once and the entry is locked.">Save &amp; post</button>

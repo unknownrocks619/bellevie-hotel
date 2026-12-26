@@ -20,8 +20,6 @@
     .cs-btn.danger { color:#B91C1C; }
     .cs-btn:disabled { opacity:.5; cursor:not-allowed; }
     .cs-muted { color:var(--ink3); } .cs-sub { color:var(--ink2); } .cs-small { font-size:.76rem; }
-    .cs-crumb { font-size:.78rem; color:var(--ink3); margin-bottom:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; } .cs-crumb a { color:var(--ink2); text-decoration:none; } .cs-crumb a:hover { color:var(--ink); }
-    .cs-title { font-size:1.35rem; font-weight:700; margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .cs-pill { display:inline-flex; align-items:center; gap:5px; height:22px; padding:0 9px; border-radius:999px; font-size:.72rem; font-weight:600; background:#F3F4F6; color:var(--ink2); white-space:nowrap; }
     .cs-pill.gold { background:#FBF6E6; color:var(--gold7); } .cs-pill.red { background:#FEF2F2; color:#B91C1C; } .cs-pill.green { background:#ECFDF3; color:#15803D; }
     .cs-pill.amber { background:#FEF5E7; color:#B45309; } .cs-pill.blue { background:#EFF6FF; color:#1D4ED8; } .cs-pill.navy { background:#E8EDF3; color:var(--navy); }

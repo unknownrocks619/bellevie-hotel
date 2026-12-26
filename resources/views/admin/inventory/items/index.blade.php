@@ -3,11 +3,17 @@
 @section('content')
 @include('admin.inventory._assets')
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb">Inventory</div><h1 class="iv-title">Items</h1>
-            <div class="iv-sub">What you stock, the units it's bought and counted in, and when to reorder.</div></div>
-        <div class="iv-actions">@canroute('admin.inventory.items.import')<a class="iv-btn" href="{{ route('admin.inventory.items.import') }}"><i class="bi bi-upload"></i> Import</a>@endcanroute @canroute('admin.inventory.items.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.items.create') }}"><i class="bi bi-plus-lg"></i> Add item</a>@endcanroute</div>
-    </div>
+@section('page-heading')
+    Items
+@endsection
+@section('page-sub')
+    What you stock, the units it's bought and counted in, and when to reorder.
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    @canroute('admin.inventory.items.import')<a class="iv-btn" href="{{ route('admin.inventory.items.import') }}"><i class="bi bi-upload"></i> Import</a>@endcanroute @canroute('admin.inventory.items.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.items.create') }}"><i class="bi bi-plus-lg"></i> Add item</a>@endcanroute
+</div>
+@endsection
     @include('admin.inventory._import-result')
     <form method="GET" class="iv-filters">
         <input class="iv-in" style="width:240px" type="search" name="q" value="{{ request('q') }}" placeholder="Search item or SKU" aria-label="Search items">

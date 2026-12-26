@@ -52,39 +52,43 @@
 @endphp
 
 <div class="cs sx {{ $ui['density'] === 'compact' ? 'sx-compact' : '' }} " id="sxPage" data-date="{{ $day->toDateString() }}" data-pinned="{{ $isToday ? '' : $day->toDateString() }}" data-sync-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::pulseToken() }}" data-clock-token="{{ \App\Http\Controllers\Admin\Sheet\SheetController::clockToken() }}">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div id="sxTitle">
-            <h1 class="cs-title"><i class="bi bi-grid-3x3-gap" style="color:var(--gold)"></i>Daily Sheet
-                @if($isToday)<span class="cs-pill green">Today</span>@else<span class="cs-pill amber"><i class="bi bi-clock-history"></i>Looking back</span>@endif
-                @include('admin.sheet._sync-icon')
-            </h1>
-            <div class="cs-sub mt-1">{{ $hotel }} · {{ $day->format('l, d F Y') }}@if($syncInfo['on'] && $syncInfo['editor'] !== '' && $syncInfo['edited_at'] !== '') @php $edAt = \Illuminate\Support\Carbon::parse($syncInfo['edited_at']); @endphp · <span title="Who Google says last edited the Google Sheet. The name is the last editor at that moment, not necessarily who changed a given row."><i class="bi bi-person-check"></i> Google Sheet last edited by <b>{{ $syncInfo['editor'] }}</b>, {{ $edAt->isToday() ? $edAt->format('H:i') : $edAt->format('d/m H:i') }}</span>@endif</div>
-        </div>
-        <div class="d-flex gap-2 flex-wrap align-items-center">
-            <span id="sxNewStayBtn" class="d-inline-flex align-items-center gap-2">@if($canCreate && $isToday)<button type="button" class="cs-btn gold" data-new-stay-any title="Check in a guest into any free room"><i class="bi bi-person-plus"></i>New check-in</button>@elseif($canCreate)<span class="cs-small cs-muted" title="Check-ins are entered on today's sheet">Check-ins: open today</span>@endif @if($canPay && $isToday)<button type="button" class="cs-btn" data-quickpay-open title="Record a payment: pick the room that is paying"><i class="bi bi-cash-coin"></i>Quick Pay</button>@endif @if($canHandover && $isToday)<button type="button" class="cs-btn" data-handover-open title="Print the guests in the house for the next shift, with your name and a signature line"><i class="bi bi-clipboard-check"></i>Hand over</button>@endif @if($canDoorCards)<a href="{{ route('admin.sheet.door-cards.index') }}" class="cs-btn" title="The key cards BTLock says are live, compared with the guests on the sheet"><i class="bi bi-key"></i>Door cards @if($doorWarn)<span class="cs-pill amber" style="height:18px;padding:0 7px">{{ $doorWarn }}</span>@endif <span class="sx-conn {{ $doorConn['tone'] ?? '' }}" data-door-conn title="{{ $doorConn['title'] ?? '' }}" @if(!$doorConn) hidden @endif><i></i><b>{{ $doorConn['label'] ?? '' }}</b></span></a>@endif
-                    @if($canDownloadReader)<a href="{{ route('admin.sheet.door-cards.download') }}" class="cs-btn" aria-label="Download the Door cards reader" title="Download the Door cards reader: a zip to extract and install on the front-desk PC (the PC that runs BTLock)"><i class="bi bi-download"></i>@if(!$doorConn) Download reader @endif</a>@endif</span>
-            <form method="GET" action="{{ route('admin.sheet.index') }}" class="d-flex gap-1 align-items-center" id="sxDateNav">
-                @foreach($viewQ + array_filter($filters) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
-                <a href="{{ $u(['date' => $prevDay]) }}" class="cs-btn icon" title="Previous day" aria-label="Previous day"><i class="bi bi-chevron-left"></i></a>
-                <input type="date" name="date" value="{{ $day->toDateString() }}" class="form-control" style="height:34px;width:150px;" aria-label="Date">
-                <a href="{{ $u(['date' => $nextDay]) }}" class="cs-btn icon" title="Next day" aria-label="Next day"><i class="bi bi-chevron-right"></i></a>
-                @unless($isToday)<a href="{{ $u(['date' => '']) }}" class="cs-btn">Today</a>@endunless
-            </form>
-            <div class="dropdown">
-                <button class="cs-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="How the sheet looks. Saved for you."><i class="bi bi-sliders"></i>Display</button>
-                <div class="dropdown-menu dropdown-menu-end p-3" style="min-width:260px;font-size:.85rem;">
-                    <div class="cs-small cs-muted mb-2">Saved for you, on every device.</div>
-                    <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefMap" @checked($ui['map'])><label class="form-check-label" for="sxPrefMap">Floor map</label></div>
-                    <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefCompact" @checked($ui['density'] === 'compact')><label class="form-check-label" for="sxPrefCompact">Compact rows</label></div>
-                    <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefSplit" @checked($ui['extras'] === 'split')><label class="form-check-label" for="sxPrefSplit">Show resto, laundry and other separately</label></div>
-                    <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefEmpty" @checked($ui['empty'])><label class="form-check-label" for="sxPrefEmpty">Show empty rooms</label></div>
-                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="sxPrefMerge" @checked($ui['merge'])><label class="form-check-label" for="sxPrefMerge">Merge floors when sorting<div class="cs-small cs-muted">Off: each floor is sorted on its own</div></label></div>
-                    <hr class="my-2">
-                    <div class="d-flex gap-2"><button type="button" class="cs-btn sm" data-floors="open"><i class="bi bi-arrows-expand"></i>Expand floors</button><button type="button" class="cs-btn sm" data-floors="close"><i class="bi bi-arrows-collapse"></i>Collapse floors</button></div>
-                </div>
-            </div>
+@section('page-badges')
+<div class="ph-scope cs sx" id="sxTitle">
+    @if($isToday)<span class="cs-pill green">Today</span>@else<span class="cs-pill amber"><i class="bi bi-clock-history"></i>Looking back</span>@endif
+    @include('admin.sheet._sync-icon')
+</div>
+@endsection
+@section('page-sub')
+<div class="ph-scope cs sx" id="sxSub">
+    {{ $hotel }} · {{ $day->format('l, d F Y') }}@if($syncInfo['on'] && $syncInfo['editor'] !== '' && $syncInfo['edited_at'] !== '') @php $edAt = \Illuminate\Support\Carbon::parse($syncInfo['edited_at']); @endphp · <span title="Who Google says last edited the Google Sheet. The name is the last editor at that moment, not necessarily who changed a given row."><i class="bi bi-person-check"></i> Google Sheet last edited by <b>{{ $syncInfo['editor'] }}</b>, {{ $edAt->isToday() ? $edAt->format('H:i') : $edAt->format('d/m H:i') }}</span>@endif
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs sx">
+    <span id="sxNewStayBtn" class="d-inline-flex align-items-center gap-2">@if($canCreate && $isToday)<button type="button" class="cs-btn gold" data-new-stay-any title="Check in a guest into any free room"><i class="bi bi-person-plus"></i>New check-in</button>@elseif($canCreate)<span class="cs-small cs-muted" title="Check-ins are entered on today's sheet">Check-ins: open today</span>@endif @if($canPay && $isToday)<button type="button" class="cs-btn" data-quickpay-open title="Record a payment: pick the room that is paying"><i class="bi bi-cash-coin"></i>Quick Pay</button>@endif @if($canHandover && $isToday)<button type="button" class="cs-btn" data-handover-open title="Print the guests in the house for the next shift, with your name and a signature line"><i class="bi bi-clipboard-check"></i>Hand over</button>@endif @if($canDoorCards)<a href="{{ route('admin.sheet.door-cards.index') }}" class="cs-btn" title="The key cards BTLock says are live, compared with the guests on the sheet"><i class="bi bi-key"></i>Door cards @if($doorWarn)<span class="cs-pill amber" style="height:18px;padding:0 7px">{{ $doorWarn }}</span>@endif <span class="sx-conn {{ $doorConn['tone'] ?? '' }}" data-door-conn title="{{ $doorConn['title'] ?? '' }}" @if(!$doorConn) hidden @endif><i></i><b>{{ $doorConn['label'] ?? '' }}</b></span></a>@endif
+            @if($canDownloadReader)<a href="{{ route('admin.sheet.door-cards.download') }}" class="cs-btn" aria-label="Download the Door cards reader" title="Download the Door cards reader: a zip to extract and install on the front-desk PC (the PC that runs BTLock)"><i class="bi bi-download"></i>@if(!$doorConn) Download reader @endif</a>@endif</span>
+    <form method="GET" action="{{ route('admin.sheet.index') }}" class="d-flex gap-1 align-items-center" id="sxDateNav">
+        @foreach($viewQ + array_filter($filters) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
+        <a href="{{ $u(['date' => $prevDay]) }}" class="cs-btn icon" title="Previous day" aria-label="Previous day"><i class="bi bi-chevron-left"></i></a>
+        <input type="date" name="date" value="{{ $day->toDateString() }}" class="form-control" style="height:34px;width:150px;" aria-label="Date">
+        <a href="{{ $u(['date' => $nextDay]) }}" class="cs-btn icon" title="Next day" aria-label="Next day"><i class="bi bi-chevron-right"></i></a>
+        @unless($isToday)<a href="{{ $u(['date' => '']) }}" class="cs-btn">Today</a>@endunless
+    </form>
+    <div class="dropdown">
+        <button class="cs-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="How the sheet looks. Saved for you."><i class="bi bi-sliders"></i>Display</button>
+        <div class="dropdown-menu dropdown-menu-end p-3" style="min-width:260px;font-size:.85rem;">
+            <div class="cs-small cs-muted mb-2">Saved for you, on every device.</div>
+            <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefMap" @checked($ui['map'])><label class="form-check-label" for="sxPrefMap">Floor map</label></div>
+            <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefCompact" @checked($ui['density'] === 'compact')><label class="form-check-label" for="sxPrefCompact">Compact rows</label></div>
+            <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefSplit" @checked($ui['extras'] === 'split')><label class="form-check-label" for="sxPrefSplit">Show resto, laundry and other separately</label></div>
+            <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sxPrefEmpty" @checked($ui['empty'])><label class="form-check-label" for="sxPrefEmpty">Show empty rooms</label></div>
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="sxPrefMerge" @checked($ui['merge'])><label class="form-check-label" for="sxPrefMerge">Merge floors when sorting<div class="cs-small cs-muted">Off: each floor is sorted on its own</div></label></div>
+            <hr class="my-2">
+            <div class="d-flex gap-2"><button type="button" class="cs-btn sm" data-floors="open"><i class="bi bi-arrows-expand"></i>Expand floors</button><button type="button" class="cs-btn sm" data-floors="close"><i class="bi bi-arrows-collapse"></i>Collapse floors</button></div>
         </div>
     </div>
+</div>
+@endsection
 
     @if($buildings->isEmpty())
         <div class="cs-card"><div class="cs-empty">
@@ -723,7 +727,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 newF.replaceWith(oldF);
             }
             main.replaceChildren.apply(main, Array.prototype.slice.call(nm.childNodes));
-            ['#sxTitle', '#sxDateNav', '#sxNewStayBtn'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o) o.innerHTML = n.innerHTML; });
+            ['#sxTitle', '#sxSub', '#sxDateNav', '#sxNewStayBtn'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o) o.innerHTML = n.innerHTML; });
             var np = doc.querySelector('#sxPage'); if (np) { pageEl.dataset.date = np.dataset.date; pageEl.dataset.pinned = np.dataset.pinned || ''; pageEl.dataset.syncToken = np.dataset.syncToken || ''; pageEl.dataset.clockToken = np.dataset.clockToken || ''; }
             var nsv = doc.querySelector('#sxSaveView .modal-dialog'), osv = $('#sxSaveView .modal-dialog'); if (nsv && osv) osv.innerHTML = nsv.innerHTML;
             document.title = doc.title || document.title;
@@ -948,8 +952,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!nm || (force !== true && userBusy())) return false;     // not now: the token stays as it was, so the next tick tries again
                 var stats = { rows: 0, full: false };
                 patchMain(nm, stats);
-                var nt = doc.querySelector('#sxTitle'), ot = $('#sxTitle');
-                if (nt && ot && ot.innerHTML !== nt.innerHTML) ot.innerHTML = nt.innerHTML;
+                ['#sxTitle', '#sxSub'].forEach(function (id) { var n = doc.querySelector(id), o = $(id); if (n && o && o.innerHTML !== n.innerHTML) o.innerHTML = n.innerHTML; });
                 var np = doc.querySelector('#sxPage');
                 if (np) {
                     if (np.dataset.date !== pageEl.dataset.date) {   // midnight passed on a page left open: the date box and the New check-in / Hand over buttons were still drawn for yesterday

@@ -1,23 +1,21 @@
 @extends('layouts.admin')
 @section('page-title', $page->title)
+@section('page-actions')
+    @canroute('admin.pages.edit')
+    <a href="{{ route('admin.pages.edit',$page) }}" class="btn btn-outline-primary">Edit</a>
+    @endcanroute
+    @canroute('admin.pages.destroy')
+    <form action="{{ route('admin.pages.destroy',$page) }}" method="POST" class="d-inline" data-confirm="Delete this page?">
+        @csrf @method('DELETE')
+        <button class="btn btn-outline-danger">Delete</button>
+    </form>
+    @endcanroute
+@endsection
 @section('content')
 <div class="row">
     <div class="col-lg-8">
         <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span>{{ $page->title }}</span>
-                <div>
-                    @canroute('admin.pages.edit')
-                    <a href="{{ route('admin.pages.edit',$page) }}" class="btn btn-sm btn-outline-primary">Edit</a>
-                    @endcanroute
-                    @canroute('admin.pages.destroy')
-                    <form action="{{ route('admin.pages.destroy',$page) }}" method="POST" class="d-inline" data-confirm="Delete this page?">
-                        @csrf @method('DELETE')
-                        <button class="btn btn-sm btn-outline-danger">Delete</button>
-                    </form>
-                    @endcanroute
-                </div>
-            </div>
+            <div class="card-header">Details</div>
             <div class="card-body">
                 <p><strong>Status:</strong> <span class="badge bg-{{ $page->status=='published'?'success':'secondary' }}">{{ ucfirst($page->status) }}</span></p>
                 <p><strong>Active:</strong> {{ $page->is_active ? 'Yes' : 'No' }}</p>
@@ -43,5 +41,4 @@
         </div>
     </div>
 </div>
-<a href="{{ route('admin.pages.index') }}" class="btn btn-secondary mt-3">← Back to Pages</a>
 @endsection

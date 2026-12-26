@@ -141,13 +141,14 @@
 </style>
 
 <div class="lx">
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-    <div class="lx-sub">Group stays, conferences and events moving through the sales pipeline.</div>
+@section('page-sub', 'Group stays, conferences and events moving through the sales pipeline.')
+@section('page-actions')
+<div class="ph-scope lx">
     @canroute('admin.leads.create')
     <a href="{{ route('admin.leads.create') }}" class="lx-btn gold"><i class="bi bi-plus-lg"></i>New lead</a>
     @endcanroute
 </div>
-
+@endsection
 <div class="lx-card lx-kpis">
     <div class="lx-kpi"><div class="l">Open leads</div><div class="v">{{ $stats['open'] }}</div>
         <div class="t">@if($stats['new_week'])<span class="text-success"><i class="bi bi-arrow-up-short"></i>{{ $stats['new_week'] }}</span> new this week @else no new leads this week @endif</div></div>

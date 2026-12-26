@@ -4,14 +4,18 @@
 @include('admin.inventory._assets')
 @php $qs = request()->except(['tab', 'page']); @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb">Inventory</div><h1 class="iv-title">Purchase orders</h1>
-            <div class="iv-sub">Order → approve (above {{ $cur }}{{ number_format(App\Models\InvPurchaseOrder::approvalLimit()) }}) → awaiting supplier → receive goods. The order closes itself once everything has arrived.</div></div>
-        <div class="iv-actions">
-            @canroute('admin.inventory.reorder.index')<a class="iv-btn" href="{{ route('admin.inventory.reorder.index') }}"><i class="bi bi-arrow-repeat"></i> Reorder list</a>@endcanroute
-            @canroute('admin.inventory.purchase-orders.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.purchase-orders.create') }}"><i class="bi bi-plus-lg"></i> New purchase order</a>@endcanroute
-        </div>
-    </div>
+@section('page-heading')
+    Purchase orders
+@endsection
+@section('page-sub')
+    Order → approve (above {{ $cur }}{{ number_format(App\Models\InvPurchaseOrder::approvalLimit()) }}) → awaiting supplier → receive goods. The order closes itself once everything has arrived.
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    @canroute('admin.inventory.reorder.index')<a class="iv-btn" href="{{ route('admin.inventory.reorder.index') }}"><i class="bi bi-arrow-repeat"></i> Reorder list</a>@endcanroute
+    @canroute('admin.inventory.purchase-orders.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.purchase-orders.create') }}"><i class="bi bi-plus-lg"></i> New purchase order</a>@endcanroute
+</div>
+@endsection
 
     <div class="iv-kpis">
         <a class="iv-kpi" href="{{ route('admin.inventory.purchase-orders.index', ['tab' => 'pending_approval']) }}"><span class="iv-kpi-i" aria-hidden="true"><i class="bi bi-hourglass-split"></i></span><div class="l">Awaiting approval</div><div class="v {{ $kpi['approval'] ? 'iv-neg' : '' }}">{{ $kpi['approval'] }}</div></a>

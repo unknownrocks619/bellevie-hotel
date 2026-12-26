@@ -27,17 +27,19 @@
     foreach ($vals as $i => $v) { $pts[] = round(($n > 1 ? $i / ($n - 1) : 0.5) * 600, 1) . ',' . round(110 - (($v - $lo) / $span) * 100, 1); }
 @endphp
 <div class="cs au">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Daily Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><a href="{{ route('admin.sheet-audit.index') }}">Day close</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Insights</span></div>
-            <h1 class="cs-title"><i class="bi bi-graph-up-arrow" style="color:var(--gold)"></i>Insights</h1>
-            <div class="cs-sub mt-1">{{ $from->format('d M Y') }} to {{ $to->format('d M Y') }} · {{ $n }} closed {{ $n === 1 ? 'day' : 'days' }}. Built from the frozen figures of each day, so they do not move when old data is edited.</div>
-        </div>
-        <div class="d-flex gap-2 flex-wrap">
-            <a href="{{ route('admin.sheet-audit.index') }}" class="cs-btn"><i class="bi bi-arrow-left"></i>All days</a>
-            @if($canExport)<a href="{{ route('admin.sheet-audit.export', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>Export CSV</a>@endif
-        </div>
-    </div>
+@section('page-heading')
+    Insights
+@endsection
+@section('page-sub')
+<div class="ph-scope cs au">
+    {{ $from->format('d M Y') }} to {{ $to->format('d M Y') }} · {{ $n }} closed {{ $n === 1 ? 'day' : 'days' }}. Built from the frozen figures of each day, so they do not move when old data is edited.
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs au">
+    @if($canExport)<a href="{{ route('admin.sheet-audit.export', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>Export CSV</a>@endif
+</div>
+@endsection
 
     <div class="cs-card"><div class="au-filters" style="border:0">
         <div class="au-seg">@foreach($presets as $key => $label)<a href="{{ route('admin.sheet-audit.insights', ['range' => $key]) }}" class="{{ $range === $key ? 'on' : '' }}">{{ $label }}</a>@endforeach</div>

@@ -1,14 +1,16 @@
 @extends('layouts.admin')
 @section('page-title', $guest->first_name . ' ' . $guest->last_name)
+@section('page-actions')
+    @canroute('admin.guests.edit')
+    <a href="{{ route('admin.guests.edit',$guest) }}" class="btn btn-outline-primary">Edit</a>
+    @endcanroute
+@endsection
 @section('content')
 <div class="row">
     <div class="col-lg-8">
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>Guest Information</span>
-                @canroute('admin.guests.edit')
-                <a href="{{ route('admin.guests.edit',$guest) }}" class="btn btn-sm btn-outline-primary">Edit</a>
-                @endcanroute
             </div>
             <div class="card-body">
                 <div class="row">
@@ -136,5 +138,4 @@
         </div>
     </div>
 </div>
-<a href="{{ route('admin.guests.index') }}" class="btn btn-secondary mt-3">← Back to Guests</a>
 @endsection

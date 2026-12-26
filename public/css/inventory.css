@@ -21,20 +21,8 @@
 .iv a:hover { color: var(--iv-navy); }
 .iv :focus-visible { outline: none; box-shadow: var(--iv-ring); border-radius: 6px; }
 
-/* ---------- page head ---------- */
-.iv-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 22px; }
-.iv-head > div:first-child { display: flex; flex-direction: column; min-width: 0; }
-.iv-head.has-ic > div:first-child { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; }
-.iv-head.has-ic > div:first-child > :not(.iv-head-ic) { grid-column: 2; }
-.iv-head-ic { grid-row: 1 / span 3; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
-    background: linear-gradient(145deg, #13263A, var(--iv-navy)); color: var(--iv-gold); font-size: 21px; box-shadow: var(--iv-shadow-lg); }
-.iv-crumb { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--iv-faint); margin-bottom: 3px; }
-.iv-crumb a { color: var(--iv-muted); text-decoration: none; }
-.iv-crumb a:hover { color: var(--iv-gold-ink); }
-.iv-title { margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 28px; line-height: 1.15; font-weight: 700; color: var(--iv-navy);
-    display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.iv-title .iv-pill { font-family: Inter, system-ui, sans-serif; font-size: 12px; }
-.iv-sub { font-size: 13px; color: var(--iv-muted); margin-top: 4px; max-width: 760px; }
+/* ---------- page head (title and description come from admin/_page-header) ---------- */
+.ph-title .iv-pill { font-family: Inter, system-ui, sans-serif; font-size: 12px; }
 .iv-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* ---------- buttons ---------- */
@@ -253,8 +241,6 @@ a.iv-kpi .h::after { content: ' →'; color: var(--iv-gold-ink); }
 .iv-rate-chip button:hover { color: var(--iv-red); }
 
 @media (max-width: 767px) {
-    .iv-title { font-size: 23px; }
-    .iv-head-ic { width: 40px; height: 40px; font-size: 18px; border-radius: 12px; }
     .iv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .iv-kpi .v { font-size: 20px; }
     .iv-dl { grid-template-columns: 110px 1fr; }

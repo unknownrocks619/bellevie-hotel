@@ -4,19 +4,27 @@
 @include('admin.inventory._assets')
 @php $editable = $doc->isEditable(); $counted = $doc->lines->whereNotNull('counted_qty')->count(); @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route('admin.inventory.counts.index') }}">Stock counts</a></div>
-            <h1 class="iv-title">{{ $doc->number }} @include('admin.inventory._status', ['label' => $editable ? 'In progress' : $doc->status_label, 'style' => $doc->status_style])</h1>
-            <div class="iv-sub">{{ $doc->fromLocation?->name }} · {{ $doc->doc_date->format('l j M Y') }} · {{ $counted }} of {{ $doc->lines->count() }} counted
-                @unless($seeExpected) · blind count: system quantities are hidden @endunless</div></div>
-        <div class="iv-actions">
-            <button class="iv-btn" type="button" onclick="window.print()"><i class="bi bi-printer"></i> Print sheet</button>
-            @if($editable && $doc->status === 'draft')
-                @canroute('admin.inventory.counts.destroy')<form method="POST" action="{{ route('admin.inventory.counts.destroy', $doc) }}" data-confirm="Delete this count sheet?">@csrf @method('DELETE')<button class="iv-btn iv-btn-danger">Delete</button></form>@endcanroute
-            @endif
-            @if(!$editable)<a class="iv-btn" href="{{ route('admin.inventory.entries.show', $doc) }}">View entry</a>@endif
-        </div>
-    </div>
+@section('page-heading')
+    {{ $doc->number }}
+@endsection
+@section('page-badges')
+<div class="ph-scope iv">
+    @include('admin.inventory._status', ['label' => $editable ? 'In progress' : $doc->status_label, 'style' => $doc->status_style])
+</div>
+@endsection
+@section('page-sub')
+    {{ $doc->fromLocation?->name }} · {{ $doc->doc_date->format('l j M Y') }} · {{ $counted }} of {{ $doc->lines->count() }} counted
+    @unless($seeExpected) · blind count: system quantities are hidden @endunless
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    <button class="iv-btn" type="button" onclick="window.print()"><i class="bi bi-printer"></i> Print sheet</button>
+    @if($editable && $doc->status === 'draft')
+        @canroute('admin.inventory.counts.destroy')<form method="POST" action="{{ route('admin.inventory.counts.destroy', $doc) }}" data-confirm="Delete this count sheet?">@csrf @method('DELETE')<button class="iv-btn iv-btn-danger">Delete</button></form>@endcanroute
+    @endif
+    @if(!$editable)<a class="iv-btn" href="{{ route('admin.inventory.entries.show', $doc) }}">View entry</a>@endif
+</div>
+@endsection
     <form method="POST" action="{{ route('admin.inventory.counts.update', $doc) }}" id="countForm">@csrf @method('PUT')
         <div class="iv-card iv-scroll">
             <table class="iv-t">

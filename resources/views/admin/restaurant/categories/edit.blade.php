@@ -29,7 +29,7 @@
                 @csrf @method('PUT')
                 @include('admin.restaurant.categories._form')
                 <button class="btn text-white" style="background:#C9A227;border:none;">Save Changes</button>
-                <a href="{{ route('admin.restaurant.categories.index') }}" class="btn btn-secondary">Back to List</a>
+                <a href="{{ route('admin.restaurant.categories.index') }}" class="btn btn-secondary">Cancel</a>
             </form>
         </div>
 

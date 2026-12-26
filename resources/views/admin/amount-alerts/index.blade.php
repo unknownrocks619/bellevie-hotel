@@ -1,5 +1,8 @@
 @extends('layouts.admin')
 @section('page-title', 'Amount changes')
+@section('page-sub')
+    Money changes made on bookings. Only super admins see this.
+@endsection
 @section('content')
 <style>
     .aa { font-size:.86rem; }
@@ -13,7 +16,6 @@
 <div class="aa">
     <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
         <div>
-            <div class="text-muted mb-2">Money changes made on bookings. Only super admins see this.</div>
             <nav class="aa-tabs d-flex">
                 <a href="{{ route('admin.amount-alerts.index', ['show' => 'new']) }}" class="{{ $show === 'new' ? 'on' : '' }}">To review ({{ $unread }})</a>
                 <a href="{{ route('admin.amount-alerts.index', ['show' => 'all']) }}" class="{{ $show === 'all' ? 'on' : '' }}">All</a>

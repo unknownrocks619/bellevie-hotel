@@ -10,11 +10,9 @@
     $seededTotal = array_sum($seeded);
 @endphp
 <div class="cs">
-    <div class="mb-3">
-        <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Client Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Excel data</span></div>
-        <h1 class="cs-title"><i class="bi bi-file-earmark-spreadsheet" style="color:var(--gold)"></i>Excel data</h1>
-        <div class="cs-sub mt-1">Load the client's Excel workbook into the sheet: every tab becomes a building, with its floors, rooms, guests, charges, payments and factures. You can remove exactly what was loaded later.</div>
-    </div>
+@section('page-sub')
+    Load the client's Excel workbook into the sheet: every tab becomes a building, with its floors, rooms, guests, charges, payments and factures. You can remove exactly what was loaded later.
+@endsection
 
 
     @php

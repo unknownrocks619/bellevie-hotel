@@ -1,23 +1,21 @@
 @extends('layouts.admin')
 @section('page-title', 'FAQ')
+@section('page-actions')
+    @canroute('admin.faqs.edit')
+    <a href="{{ route('admin.faqs.edit', $faq) }}" class="btn btn-outline-primary">Edit</a>
+    @endcanroute
+    @canroute('admin.faqs.destroy')
+    <form action="{{ route('admin.faqs.destroy', $faq) }}" method="POST" class="d-inline" data-confirm="Delete this FAQ?">
+        @csrf @method('DELETE')
+        <button class="btn btn-outline-danger">Delete</button>
+    </form>
+    @endcanroute
+@endsection
 @section('content')
 <div class="row">
     <div class="col-lg-8 offset-lg-2">
         <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center gap-3">
-                <span>{{ $faq->title }}</span>
-                <div class="text-nowrap">
-                    @canroute('admin.faqs.edit')
-                    <a href="{{ route('admin.faqs.edit', $faq) }}" class="btn btn-sm btn-outline-primary">Edit</a>
-                    @endcanroute
-                    @canroute('admin.faqs.destroy')
-                    <form action="{{ route('admin.faqs.destroy', $faq) }}" method="POST" class="d-inline" data-confirm="Delete this FAQ?">
-                        @csrf @method('DELETE')
-                        <button class="btn btn-sm btn-outline-danger">Delete</button>
-                    </form>
-                    @endcanroute
-                </div>
-            </div>
+            <div class="card-header">Details</div>
             <div class="card-body">
                 <p style="white-space:pre-line;">{{ $faq->description }}</p>
                 <table class="table table-sm mb-0">
@@ -29,5 +27,4 @@
         </div>
     </div>
 </div>
-<a href="{{ route('admin.faqs.index') }}" class="btn btn-secondary mt-3">← Back to FAQs</a>
 @endsection

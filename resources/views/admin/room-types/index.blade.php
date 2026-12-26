@@ -1,13 +1,11 @@
 @extends('layouts.admin')
 @section('page-title', 'Room Types')
 @section('content')
-<div class="row mb-3">
-    <div class="col-md-12">
-        @canroute('admin.room-types.create')
-        <a href="{{ route('admin.room-types.create') }}" class="btn btn-primary" style="background:#C9A227;border:none;"><i class="bi bi-plus-circle"></i> Add Room Type</a>
-        @endcanroute
-    </div>
-</div>
+@section('page-actions')
+    @canroute('admin.room-types.create')
+    <a href="{{ route('admin.room-types.create') }}" class="btn btn-primary" style="background:#C9A227;border:none;"><i class="bi bi-plus-circle"></i> Add Room Type</a>
+    @endcanroute
+@endsection
 <div class="card">
     <div class="card-body">
         <div class="table-responsive">

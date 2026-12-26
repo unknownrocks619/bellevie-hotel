@@ -178,6 +178,7 @@ class DayCloseController extends Controller
                 ->groupBy(fn ($c) => mb_strtolower($c->name))->filter(fn ($g) => $g->count() === 1)->map(fn ($g) => $g->first()->id);
 
         return view('admin.sheet.audit.show', [
+            'shiftDay' => $user->hasPermission('sheet_shifts', 'all') ? (app(\App\Services\Sheet\ShiftCloser::class)->days(1, $close->business_date)[0] ?? null) : null,
             'close' => $close, 'lines' => $close->lines, 'floors' => $floors, 'buildings' => $buildings, 'companyIds' => $companyIds, 'revisions' => $close->revisions()->get(),
             'prev' => DayClose::whereDate('business_date', '<', $close->business_date)->orderByDesc('business_date')->first(),
             'next' => DayClose::whereDate('business_date', '>', $close->business_date)->orderBy('business_date')->first(),

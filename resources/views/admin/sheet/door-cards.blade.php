@@ -78,18 +78,17 @@
 </style>
 @if($tab === 'cards' && $live)@include('admin.sheet._door-grid-css')@endif
 <div class="cs">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Daily Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Door cards</span></div>
-            <h1 class="cs-title"><i class="bi bi-key" style="color:var(--gold)"></i>Door cards</h1>
-            <div class="cs-sub mt-1">The key cards BTLock says are live, compared with the guests on the sheet. This page only looks: it never opens, closes or changes a card.</div>
-        </div>
-        <div class="d-flex gap-2 flex-wrap">
-            <a href="{{ route('admin.sheet.index') }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back to sheet</a>
-            <a href="{{ request()->fullUrl() }}" class="cs-btn" data-dc-refresh><i class="bi bi-arrow-clockwise"></i>Refresh</a>
-            @if($isBoss)<a href="{{ route('admin.sheet.door-cards.mockup') }}" class="cs-btn dark" title="Room by room preview of which card belongs to which room. Super admin only, changes nothing."><i class="bi bi-grid-3x3-gap"></i>Mockup</a>@endif
-        </div>
-    </div>
+@section('page-sub')
+<div class="ph-scope cs">
+    The key cards BTLock says are live, compared with the guests on the sheet. This page only looks: it never opens, closes or changes a card.
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs">
+    <a href="{{ request()->fullUrl() }}" class="cs-btn" data-dc-refresh><i class="bi bi-arrow-clockwise"></i>Refresh</a>
+    @if($isBoss)<a href="{{ route('admin.sheet.door-cards.mockup') }}" class="cs-btn dark" title="Room by room preview of which card belongs to which room. Super admin only, changes nothing."><i class="bi bi-grid-3x3-gap"></i>Mockup</a>@endif
+</div>
+@endsection
 
     @if(!$enabled)
         <div class="alert alert-warning py-2"><i class="bi bi-shield-lock me-1"></i>Door cards are <strong>switched off on this computer</strong>: a local copy never accepts data from the hotel's reader. What is shown here is whatever this copy's database holds.</div>

@@ -15,7 +15,7 @@
             @csrf @method('PUT')
             @include('admin.events._form')
             <button class="btn text-white" style="background:#C9A227;border:none;">Save Changes</button>
-            <a href="{{ route('admin.events.index') }}" class="btn btn-secondary">Back to List</a>
+            <a href="{{ route('admin.events.index') }}" class="btn btn-secondary">Cancel</a>
         </form>
     </div>
 </div>

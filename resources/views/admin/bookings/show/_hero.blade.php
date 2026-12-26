@@ -62,64 +62,60 @@
     ];
     $curIdx = collect($strip)->search(fn ($s) => !$s[3]);   // the first step that isn't done yet
 @endphp
-<div class="bk-crumb"><a href="{{ route('admin.bookings.open') }}">Bookings</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i> {{ $booking->booking_reference }}</div>
-
-<div class="bk-hero">
-    <div class="bk-hero-top">
-        <div style="min-width:0;">
-            <div class="d-flex align-items-center gap-3 flex-wrap">
-                <h1 class="bk-title">{{ $title }}</h1>
-                <span class="bk-pill" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"@if($locked) title="Locked by an invoice: delete the invoice to change the status" @endif><i class="d"></i>{{ \App\Models\Booking::STATUSES[$booking->status] ?? ucfirst($booking->status) }}@if($locked) <i class="bi bi-lock-fill" style="font-size:.65rem;"></i>@endif</span>
-            </div>
-        </div>
-        <div class="bk-actions">
-            <a href="{{ route('admin.bookings.open') }}" class="bk-btn" title="Back to the bookings list"><i class="bi bi-arrow-left"></i>Back</a>
-            @if($canEmail)
-                <button type="button" class="bk-btn icon" data-bs-toggle="modal" data-bs-target="#emailConfirmationModal" title="Email the guest" aria-label="Email the guest"><i class="bi bi-envelope"></i></button>
-            @elseif($booking->guest_email && $seeContacts)
-                <a href="mailto:{{ $booking->guest_email }}" class="bk-btn icon" title="Email {{ $booking->guest_email }}" aria-label="Email the guest"><i class="bi bi-envelope"></i></a>
-            @endif
-            @if($hasMore)
-            <div class="dropdown">
-                <button type="button" class="bk-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots"></i>More</button>
-                <ul class="dropdown-menu dropdown-menu-end" style="border-radius:10px;font-size:.85rem;min-width:230px;">
-                    @if($booking->guest_phone && $seeContacts)<li><a class="dropdown-item" href="tel:{{ $booking->guest_phone }}"><i class="bi bi-telephone me-2"></i>Call {{ $booking->guest_phone }}</a></li>@endif
-                    @if(strlen($wa) >= 8)<li><a class="dropdown-item" href="https://wa.me/{{ $wa }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-2"></i>WhatsApp</a></li>@endif
-                    @if($showDelete)
-                        @if($booking->guest_phone && $seeContacts)<li><hr class="dropdown-divider"></li>@endif
-                        <li><form action="{{ route('admin.bookings.destroy', $booking) }}" method="POST" data-confirm="Permanently delete booking {{ $booking->booking_reference }}? This cannot be undone.">@csrf @method('DELETE')
-                            <button class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete booking</button></form></li>
-                    @endif
-                </ul>
-            </div>
-            @endif
-            @if($primary && $primary[0] === 'invoice')
-                @include('admin.bookings.show._primary-btn', ['btnClass' => ''])
-            @endif
-            @if($canStatus)
-            <div class="dropdown">
-                <button type="button" class="bk-btn main" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-arrow-left-right"></i>Change status<i class="bi bi-chevron-down" style="font-size:.7rem;"></i></button>
-                    <div class="dropdown-menu dropdown-menu-end bk-st-menu">
-                        <div class="bk-st-h">Booking status</div>
-                        @foreach($statusChoices as $i => [$key, $label, $icon, $hint])
-                            @php $isNow = $booking->status === $key; $sc = \App\Models\Booking::STATUS_STYLES[$key]; @endphp
-                            @if($key === 'no_show' || ($key === 'cancelled' && !collect($statusChoices)->contains(fn ($c) => $c[0] === 'no_show')))<div class="bk-st-sep">If it fell through</div>@endif
-                            @if($isNow)
-                                <div class="bk-st-opt is-now"><span class="ic" style="background:{{ $sc['bg'] }};color:{{ $sc['fg'] }};"><i class="bi {{ $icon }}"></i></span><span class="tx"><b>{{ $label }}</b><small>{{ $hint }}</small></span><i class="bi bi-check-lg ok"></i></div>
-                            @elseif($key === 'no_show')
-                                <button type="button" class="bk-st-opt" data-bs-toggle="modal" data-bs-target="#noShowModal"><span class="ic" style="background:{{ $sc['bg'] }};color:{{ $sc['fg'] }};"><i class="bi {{ $icon }}"></i></span><span class="tx"><b>{{ $label }}</b><small>{{ $hint }}</small></span></button>
-                            @else
-                                <form action="{{ route('admin.bookings.status', $booking) }}" method="POST" class="m-0" @if($ask($key)) data-confirm="{{ $ask($key) }}" @endif>@csrf @method('PATCH')<input type="hidden" name="status" value="{{ $key }}">
-                                    <button class="bk-st-opt"><span class="ic" style="background:{{ $sc['bg'] }};color:{{ $sc['fg'] }};"><i class="bi {{ $icon }}"></i></span><span class="tx"><b>{{ $label }}</b><small>{{ $hint }}</small></span></button></form>
-                            @endif
-                        @endforeach
-                        <div class="bk-st-f"><i class="bi bi-info-circle"></i><span>Invoiced and Paid follow by themselves: when an invoice is issued and when payments are recorded.@if($multi) Checking in or out here moves everyone; for one guest use their own button on the Stay card.@endif</span></div>
-                    </div>
-            </div>
-            @endif
-        </div>
-    </div>
+@section('page-heading', $title)
+@section('page-here', $booking->booking_reference)
+@section('page-badges')
+<div class="ph-scope bk">
+    <span class="bk-pill" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"@if($locked) title="Locked by an invoice: delete the invoice to change the status" @endif><i class="d"></i>{{ \App\Models\Booking::STATUSES[$booking->status] ?? ucfirst($booking->status) }}@if($locked) <i class="bi bi-lock-fill" style="font-size:.65rem;"></i>@endif</span>
 </div>
+@endsection
+@section('page-actions')
+<div class="bk bk-actions">
+    @if($canEmail)
+        <button type="button" class="bk-btn icon" data-bs-toggle="modal" data-bs-target="#emailConfirmationModal" title="Email the guest" aria-label="Email the guest"><i class="bi bi-envelope"></i></button>
+    @elseif($booking->guest_email && $seeContacts)
+        <a href="mailto:{{ $booking->guest_email }}" class="bk-btn icon" title="Email {{ $booking->guest_email }}" aria-label="Email the guest"><i class="bi bi-envelope"></i></a>
+    @endif
+    @if($hasMore)
+    <div class="dropdown">
+        <button type="button" class="bk-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots"></i>More</button>
+        <ul class="dropdown-menu dropdown-menu-end" style="border-radius:10px;font-size:.85rem;min-width:230px;">
+            @if($booking->guest_phone && $seeContacts)<li><a class="dropdown-item" href="tel:{{ $booking->guest_phone }}"><i class="bi bi-telephone me-2"></i>Call {{ $booking->guest_phone }}</a></li>@endif
+            @if(strlen($wa) >= 8)<li><a class="dropdown-item" href="https://wa.me/{{ $wa }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-2"></i>WhatsApp</a></li>@endif
+            @if($showDelete)
+                @if($booking->guest_phone && $seeContacts)<li><hr class="dropdown-divider"></li>@endif
+                <li><form action="{{ route('admin.bookings.destroy', $booking) }}" method="POST" data-confirm="Permanently delete booking {{ $booking->booking_reference }}? This cannot be undone.">@csrf @method('DELETE')
+                    <button class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete booking</button></form></li>
+            @endif
+        </ul>
+    </div>
+    @endif
+    @if($primary && $primary[0] === 'invoice')
+        @include('admin.bookings.show._primary-btn', ['btnClass' => ''])
+    @endif
+    @if($canStatus)
+    <div class="dropdown">
+        <button type="button" class="bk-btn main" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-arrow-left-right"></i>Change status<i class="bi bi-chevron-down" style="font-size:.7rem;"></i></button>
+            <div class="dropdown-menu dropdown-menu-end bk-st-menu">
+                <div class="bk-st-h">Booking status</div>
+                @foreach($statusChoices as $i => [$key, $label, $icon, $hint])
+                    @php $isNow = $booking->status === $key; $sc = \App\Models\Booking::STATUS_STYLES[$key]; @endphp
+                    @if($key === 'no_show' || ($key === 'cancelled' && !collect($statusChoices)->contains(fn ($c) => $c[0] === 'no_show')))<div class="bk-st-sep">If it fell through</div>@endif
+                    @if($isNow)
+                        <div class="bk-st-opt is-now"><span class="ic" style="background:{{ $sc['bg'] }};color:{{ $sc['fg'] }};"><i class="bi {{ $icon }}"></i></span><span class="tx"><b>{{ $label }}</b><small>{{ $hint }}</small></span><i class="bi bi-check-lg ok"></i></div>
+                    @elseif($key === 'no_show')
+                        <button type="button" class="bk-st-opt" data-bs-toggle="modal" data-bs-target="#noShowModal"><span class="ic" style="background:{{ $sc['bg'] }};color:{{ $sc['fg'] }};"><i class="bi {{ $icon }}"></i></span><span class="tx"><b>{{ $label }}</b><small>{{ $hint }}</small></span></button>
+                    @else
+                        <form action="{{ route('admin.bookings.status', $booking) }}" method="POST" class="m-0" @if($ask($key)) data-confirm="{{ $ask($key) }}" @endif>@csrf @method('PATCH')<input type="hidden" name="status" value="{{ $key }}">
+                            <button class="bk-st-opt"><span class="ic" style="background:{{ $sc['bg'] }};color:{{ $sc['fg'] }};"><i class="bi {{ $icon }}"></i></span><span class="tx"><b>{{ $label }}</b><small>{{ $hint }}</small></span></button></form>
+                    @endif
+                @endforeach
+                <div class="bk-st-f"><i class="bi bi-info-circle"></i><span>Invoiced and Paid follow by themselves: when an invoice is issued and when payments are recorded.@if($multi) Checking in or out here moves everyone; for one guest use their own button on the Stay card.@endif</span></div>
+            </div>
+    </div>
+    @endif
+</div>
+@endsection
 
 <div class="bk-sum">
     <div class="bk-metas">

@@ -8,21 +8,28 @@
     $soldTotal = $rows->sum(fn ($r) => $r['calc']['sold']);
 @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route('admin.inventory.bar-sheet.index') }}">Bar closing sheets</a></div>
-            <h1 class="iv-title">{{ $location->name }} · {{ $day->format('D j M Y') }}
-                @if($doc)@include('admin.inventory._status', ['label' => $doc->status_label, 'style' => $doc->status_style])@endif</h1>
-            <div class="iv-sub">Sold = pegs × peg size. Expected = balance − sold − complimentary. Variance = counted − expected. Red rows are short by more than twice the spillage allowance and need a note.</div></div>
-        <div class="iv-actions">
-            <a class="iv-btn" href="{{ route('admin.inventory.bar-sheet.show', [$location->id, $prev]) }}" aria-label="Previous day"><i class="bi bi-chevron-left"></i></a>
-            @if($next <= now()->toDateString())<a class="iv-btn" href="{{ route('admin.inventory.bar-sheet.show', [$location->id, $next]) }}" aria-label="Next day"><i class="bi bi-chevron-right"></i></a>@endif
-            @if($bars->count() > 1)
-                <select class="iv-in" aria-label="Bar" onchange="location.href=this.value">
-                    @foreach($bars as $b)<option value="{{ route('admin.inventory.bar-sheet.show', [$b->id, $day->toDateString()]) }}" @selected($b->id === $location->id)>{{ $b->name }}</option>@endforeach</select>
-            @endif
-            @if($posted)<a class="iv-btn" href="{{ route('admin.inventory.entries.show', $doc) }}">View entry</a>@endif
-        </div>
-    </div>
+@section('page-heading')
+    {{ $location->name }} · {{ $day->format('D j M Y') }}
+@endsection
+@section('page-badges')
+<div class="ph-scope iv">
+    @if($doc)@include('admin.inventory._status', ['label' => $doc->status_label, 'style' => $doc->status_style])@endif
+</div>
+@endsection
+@section('page-sub')
+    Sold = pegs × peg size. Expected = balance − sold − complimentary. Variance = counted − expected. Red rows are short by more than twice the spillage allowance and need a note.
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    <a class="iv-btn" href="{{ route('admin.inventory.bar-sheet.show', [$location->id, $prev]) }}" aria-label="Previous day"><i class="bi bi-chevron-left"></i></a>
+    @if($next <= now()->toDateString())<a class="iv-btn" href="{{ route('admin.inventory.bar-sheet.show', [$location->id, $next]) }}" aria-label="Next day"><i class="bi bi-chevron-right"></i></a>@endif
+    @if($bars->count() > 1)
+        <select class="iv-in" aria-label="Bar" onchange="location.href=this.value">
+            @foreach($bars as $b)<option value="{{ route('admin.inventory.bar-sheet.show', [$b->id, $day->toDateString()]) }}" @selected($b->id === $location->id)>{{ $b->name }}</option>@endforeach</select>
+    @endif
+    @if($posted)<a class="iv-btn" href="{{ route('admin.inventory.entries.show', $doc) }}">View entry</a>@endif
+</div>
+@endsection
 
     @if($rows->isEmpty())
         <div class="iv-card"><div class="iv-empty">No liquor or beverage items at {{ $location->name }} yet. Issue stock to the bar first.</div></div>

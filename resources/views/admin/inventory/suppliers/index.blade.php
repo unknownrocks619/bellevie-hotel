@@ -3,10 +3,11 @@
 @section('content')
 @include('admin.inventory._assets')
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb">Inventory</div><h1 class="iv-title">Suppliers</h1></div>
-        <div class="iv-actions">@canroute('admin.inventory.suppliers.import')<a class="iv-btn" href="{{ route('admin.inventory.suppliers.import') }}"><i class="bi bi-upload"></i> Import</a>@endcanroute @canroute('admin.inventory.suppliers.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.suppliers.create') }}"><i class="bi bi-plus-lg"></i> Add supplier</a>@endcanroute</div>
-    </div>
+@section('page-actions')
+<div class="ph-scope iv">
+    @canroute('admin.inventory.suppliers.import')<a class="iv-btn" href="{{ route('admin.inventory.suppliers.import') }}"><i class="bi bi-upload"></i> Import</a>@endcanroute @canroute('admin.inventory.suppliers.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.suppliers.create') }}"><i class="bi bi-plus-lg"></i> Add supplier</a>@endcanroute
+</div>
+@endsection
     @include('admin.inventory._import-result')
     <form method="GET" class="iv-filters">
         <input class="iv-in" style="width:240px" type="search" name="q" value="{{ request('q') }}" placeholder="Name, contact or phone" aria-label="Search suppliers">

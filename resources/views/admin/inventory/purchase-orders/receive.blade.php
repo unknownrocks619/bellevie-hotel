@@ -3,11 +3,13 @@
 @section('content')
 @include('admin.inventory._assets')
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route('admin.inventory.purchase-orders.show', $po) }}">{{ $po->number }}</a></div>
-            <h1 class="iv-title">Receive goods</h1>
-            <div class="iv-sub">{{ $po->supplier?->name }} → {{ $po->location?->name }}. Enter everything that arrived. If some of it is refused (broken, spoiled…), put that in Rejected with a reason: the rest goes into stock. Anything still missing stays pending on the order.</div></div>
-    </div>
+@section('page-heading')
+    Receive goods
+@endsection
+@section('page-sub')
+    {{ $po->supplier?->name }} → {{ $po->location?->name }}. Enter everything that arrived. If some of it is refused (broken, spoiled…), put that in Rejected with a reason: the rest goes into stock. Anything still missing stays pending on the order.
+@endsection
+@section('page-here', 'Receive goods')
     @if($errors->any())<div class="iv-notice iv-notice-red">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 
     <form method="POST" action="{{ route('admin.inventory.purchase-orders.receive-store', $po) }}" id="receiveForm" enctype="multipart/form-data">@csrf

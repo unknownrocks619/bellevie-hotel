@@ -3,14 +3,8 @@
 @section('content')
 @include('admin.documents._ui')
 <div class="dx">
-    <div class="dx-head">
-        <div>
-            <div class="dx-sub mb-1"><a href="{{ route('admin.documents.index') }}" class="text-decoration-none">Documents</a> ›
-                <a href="{{ route('admin.documents.show', $document) }}" class="text-decoration-none">{{ $document->title }}</a> › {{ $email->kindLabel() }}</div>
-            <h1>{{ $email->subject }}</h1>
-        </div>
-        <a href="{{ route('admin.documents.show', $document) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Back</a>
-    </div>
+@section('page-heading', $email->subject)
+@section('page-here', $email->kindLabel())
     <div class="dx-card">
         <div class="dx-card-b">
             <dl class="dx-dl mb-3">

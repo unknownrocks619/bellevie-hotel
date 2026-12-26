@@ -22,8 +22,6 @@
 <style>
 .db{--s1:#9a7b12;--s2:#2a78d6;--s3:#008300;--db-ink2:#5d6876;--db-line:#e6e8ec;font-size:13.5px}
 .db [hidden]{display:none!important}
-.db-head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:14px}
-.db-head h4{margin:0;font-weight:700}
 .db-sub{color:var(--db-ink2,#5d6876);font-size:12.5px}
 .db-seg{display:inline-flex;background:#fff;border:1px solid var(--db-line);border-radius:8px;padding:2px}
 .db-seg a{padding:5px 11px;border-radius:6px;color:var(--db-ink2);text-decoration:none}
@@ -81,20 +79,24 @@ a.db-kpi{display:block;color:inherit;text-decoration:none}
 </style>
 
 <div class="db">
-    <div class="db-head">
-        <div>
-            <h4>{{ $greeting }}, {{ \Illuminate\Support\Str::before(auth()->user()->name . ' ', ' ') }}</h4>
-            <div class="db-sub">{{ $now->format('l j F Y') }} · figures as of {{ $now->format('H:i') }}</div>
+@section('page-heading')
+    {{ $greeting }}, {{ \Illuminate\Support\Str::before(auth()->user()->name . ' ', ' ') }}
+@endsection
+@section('page-here', 'Dashboard')
+@section('page-sub')
+    {{ $now->format('l j F Y') }} · figures as of {{ $now->format('H:i') }}
+@endsection
+@section('page-actions')
+<div class="ph-scope db">
+    @if($money || $sales)
+        <div class="db-seg" role="group" aria-label="Period for money, sales and traffic">
+            @foreach(\App\Services\DashboardInsights::PERIODS as $k => $label)
+                <a href="{{ route('admin.dashboard', ['period' => $k]) }}" class="{{ $period['key'] === (string) $k ? 'on' : '' }}" @if($period['key'] === (string) $k) aria-current="true" @endif>{{ $label }}</a>
+            @endforeach
         </div>
-        @if($money || $sales)
-            <div class="db-seg" role="group" aria-label="Period for money, sales and traffic">
-                @foreach(\App\Services\DashboardInsights::PERIODS as $k => $label)
-                    <a href="{{ route('admin.dashboard', ['period' => $k]) }}" class="{{ $period['key'] === (string) $k ? 'on' : '' }}" @if($period['key'] === (string) $k) aria-current="true" @endif>{{ $label }}</a>
-                @endforeach
-            </div>
-        @endif
-    </div>
-
+    @endif
+</div>
+@endsection
     {{-- Needs attention --}}
     <div class="db-card db-att">
         <div class="db-att-head">

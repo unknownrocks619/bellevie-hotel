@@ -197,14 +197,15 @@
 </style>
 
 <div class="bc">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div class="bc-sub">Who is staying where, night by night.</div>
-        <div class="d-flex gap-2 align-items-center">
-            @include('admin.bookings._view-switch', ['current' => 'calendar'])
-            @if($canCreate)<a href="{{ route('admin.bookings.create') }}" class="bc-btn gold"><i class="bi bi-plus-lg"></i>New booking</a>@endif
-        </div>
-    </div>
-
+@section('page-sub')
+    Who is staying where, night by night.
+@endsection
+@section('page-actions')
+<div class="ph-scope bc">
+    @include('admin.bookings._view-switch', ['current' => 'calendar'])
+    @if($canCreate)<a href="{{ route('admin.bookings.create') }}" class="bc-btn gold"><i class="bi bi-plus-lg"></i>New booking</a>@endif
+</div>
+@endsection
     {{-- Month figures --}}
     <div class="bc-card bc-kpis mb-3" style="--k: {{ $stats ? 5 : 4 }};">
         <div class="bc-kpi">

@@ -4,15 +4,20 @@
 @include('admin.inventory._assets')
 @php $total = $item->totalQty(); $unit = $item->count_unit_name ?: $item->base_unit; @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route('admin.inventory.items.index') }}">Items</a></div>
-            <h1 class="iv-title">{{ $item->name }} @unless($item->is_active)<span class="iv-pill iv-pill-mute">Inactive</span>@endunless</h1>
-            <div class="iv-sub">{{ $item->category?->name }}@if($item->sku) · {{ $item->sku }}@endif · counted in {{ $unit }}@if($item->purchase_unit_name) · bought in {{ $item->purchase_unit_name }}@endif</div></div>
-        <div class="iv-actions">
-            @canroute('admin.inventory.items.edit')<a class="iv-btn" href="{{ route('admin.inventory.items.edit', $item) }}"><i class="bi bi-pencil"></i> Edit</a>@endcanroute
-            @canroute('admin.inventory.purchase-orders.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.purchase-orders.create', ['supplier' => $item->default_supplier_id]) }}"><i class="bi bi-cart3"></i> Order</a>@endcanroute
-        </div>
-    </div>
+@section('page-badges')
+<div class="ph-scope iv">
+    @unless($item->is_active)<span class="iv-pill iv-pill-mute">Inactive</span>@endunless
+</div>
+@endsection
+@section('page-sub')
+    {{ $item->category?->name }}@if($item->sku) · {{ $item->sku }}@endif · counted in {{ $unit }}@if($item->purchase_unit_name) · bought in {{ $item->purchase_unit_name }}@endif
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    @canroute('admin.inventory.items.edit')<a class="iv-btn" href="{{ route('admin.inventory.items.edit', $item) }}"><i class="bi bi-pencil"></i> Edit</a>@endcanroute
+    @canroute('admin.inventory.purchase-orders.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.purchase-orders.create', ['supplier' => $item->default_supplier_id]) }}"><i class="bi bi-cart3"></i> Order</a>@endcanroute
+</div>
+@endsection
 
     <div class="iv-kpis">
         <div class="iv-kpi"><span class="iv-kpi-i " aria-hidden="true"><i class="bi bi-box-seam"></i></span><div class="l">On hand (all locations)</div><div class="v">{{ $item->formatQty($total) }}</div></div>

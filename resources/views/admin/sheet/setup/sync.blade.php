@@ -10,14 +10,16 @@
     $fmt = fn ($v) => $v === null || $v === '' ? '–' : $v;
 @endphp
 <div class="cs">
-    <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Client Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><a href="{{ route('admin.sheet-setup.data.index') }}">Excel data</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Google Sheet history</span></div>
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <h1 class="cs-title"><i class="bi bi-clock-history" style="color:var(--gold)"></i>Google Sheet sync history</h1>
-            <div class="cs-sub mt-1">Everything the sync has done in both directions, kept for good. <b>Pulled</b> = what the Google Sheet changed here; <b>Sent</b> = what staff changed here and was written to the sheet (with who changed it, and the cell). {{ number_format($total) }} {{ $total === 1 ? 'entry' : 'entries' }} so far.</div>
-        </div>
-        <div class="d-flex gap-2"><a href="{{ route('admin.sheet-setup.data.index') }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back</a><a href="{{ route('admin.sheet-setup.data.sync.csv', $keep) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a></div>
-    </div>
+@section('page-sub')
+<div class="ph-scope cs">
+    Everything the sync has done in both directions, kept for good. <b>Pulled</b> = what the Google Sheet changed here; <b>Sent</b> = what staff changed here and was written to the sheet (with who changed it, and the cell). {{ number_format($total) }} {{ $total === 1 ? 'entry' : 'entries' }} so far.
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs">
+    <a href="{{ route('admin.sheet-setup.data.sync.csv', $keep) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>
+</div>
+@endsection
 
     <div class="cs-card">
         <div class="cs-h"><h2><i class="bi bi-arrow-repeat"></i>Recent runs</h2><span class="cs-small cs-muted">The last 20 runs. Checks where the sheet had not changed are grouped into one row</span></div>

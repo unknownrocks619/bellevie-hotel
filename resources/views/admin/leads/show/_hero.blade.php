@@ -1,4 +1,4 @@
-{{-- Top line, hero (name, status, actions), the facts card with its clickable progress strip, and the invoice / booking chips. --}}
+{{-- The page header (name, status, actions), the facts card with its progress strip, and the invoice / booking chips. --}}
 @php
     use App\Models\Lead;
 @endphp
@@ -71,98 +71,91 @@
         ? ['Lost', 'done lost', $lead->lost_reason ? (Lead::LOST_REASONS[$lead->lost_reason] ?? '') : ($lead->closed_at?->format('j M') ?? ''), 'lost']
         : ['Confirmed', $lead->status === 'won' ? 'done won' : '', $lead->status === 'won' ? ($lead->closed_at?->format('j M') ?? '') : '', 'won'];
 @endphp
-<div class="ld-top">
-    <span><a href="{{ route('admin.leads.index', ['restore' => 1]) }}">Leads</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i> {{ $lead->reference }}</span>
-    <span>Created {{ $lead->created_at->format('d M Y') }}@if($lead->creator) by <b class="fw-semibold" style="color:var(--lx-ink2);">{{ $lead->creator->name }}</b>@endif</span>
+{{-- Name, badges and actions sit in the shared page header (admin/_page-header); the facts card follows. --}}
+@section('page-heading', $lead->contact_name)
+@section('page-here', $lead->reference)
+@section('page-badges')
+<div class="ph-scope lx">
+    @if($stageMenu)
+    <div class="dropdown">
+        <button type="button" class="lx-pill ld-pill-btn" data-bs-toggle="dropdown" aria-expanded="false" title="Change status" aria-haspopup="true" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"><i class="d"></i>{{ $lead->status_label }}@if($lead->status === 'lost' && $lead->lost_reason) · {{ Lead::LOST_REASONS[$lead->lost_reason] ?? '' }}@endif<i class="bi bi-chevron-down caret"></i></button>
+        @include('admin.leads.show._status-menu')
+    </div>
+    @else
+        <span class="lx-pill" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"@if($invoiced) title="Invoiced: the status is locked. Delete the invoice to change it." @endif><i class="d"></i>{{ $lead->status_label }}@if($lead->status === 'lost' && $lead->lost_reason) · {{ Lead::LOST_REASONS[$lead->lost_reason] ?? '' }}@endif @if($invoiced)<i class="bi bi-lock-fill" style="font-size:.65rem;"></i>@endif</span>
+    @endif
+    @if($prio)<span class="lx-pill" style="background:{{ $prio['color'] }}1a;color:{{ $prio['color'] }};"><i class="bi bi-flag"></i>{{ $prio['label'] }}</span>@endif
+    @if($invoiced)<span class="ld-chip-inv" title="Invoiced: the status is locked{{ $lead->invoicedStatusChoices() ? ' (Confirmed or Lost can still be chosen)' : '' }}. Delete the invoice to change it."><i class="bi bi-lock-fill"></i>Invoiced · {{ $invoiceNumbers->join(', ') }}</span>@endif
+    @if($linkedCo && $me->canRoute('admin.companies.edit'))<a href="{{ route('admin.companies.edit', $linkedCo) }}" class="ld-tag" title="Open this company's account page"><i class="bi bi-building"></i>{{ $linkedCo->name }} · account</a>@endif
 </div>
+@endsection
+@section('page-sub')
+    @if($lead->position || $lead->organization){{ collect([$lead->position, $lead->organization])->filter()->join(' · ') }} · @endif
+    Created {{ $lead->created_at->format('d M Y') }}@if($lead->creator) by <b>{{ $lead->creator->name }}</b>@endif
+@endsection
+@section('page-actions')
+<div class="lx ld-actions">
+    @if($lead->phone && $seeContacts)<a href="tel:{{ $lead->phone }}" class="lx-btn icon" title="Call {{ $lead->phone }}" aria-label="Call"><i class="bi bi-telephone"></i></a>@endif
+    @if($canEmailLead)
+        @if($lead->email)
+            <button type="button" class="lx-btn icon" data-email-compose title="Write an email to @contactEmail($lead->email)" aria-label="Email {{ $firstName }}"><i class="bi bi-envelope"></i></button>
+        @else
+            <span class="d-inline-block" title="This lead has no email address. Add one under Contact to write to {{ $firstName }}."><button type="button" class="lx-btn icon is-off" disabled aria-label="No email address" style="pointer-events:none;"><i class="bi bi-envelope"></i></button></span>
+        @endif
+    @elseif($lead->email)
+        @contacts<a href="mailto:{{ $lead->email }}" class="lx-btn icon" title="Email {{ $lead->email }}" aria-label="Email"><i class="bi bi-envelope"></i></a>@endcontacts
+    @endif
+    @if(strlen($waNumber) >= 8 && $seeContacts)<a href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener" class="lx-btn icon" title="WhatsApp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>@endif
+    @if($hasMore)
+    <div class="dropdown">
+        <button type="button" class="lx-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots"></i>More</button>
+        <ul class="dropdown-menu dropdown-menu-end ld-menu" style="min-width:230px;">
+            @canroute('admin.leads.edit')<li><a class="dropdown-item" href="{{ route('admin.leads.edit', $lead) }}"><i class="bi bi-pencil me-2"></i>Edit full form</a></li>@endcanroute
+            @if($canProforma)<li><button type="button" class="dropdown-item" data-new-proforma><i class="bi bi-receipt me-2"></i>New proforma</button></li>@endif
+            @if($me->canRoute('admin.leads.spam') && !$lead->isSpam() && !$lead->spamBlocker())
+                <li><hr class="dropdown-divider"></li>
+                <li><form action="{{ route('admin.leads.spam', $lead) }}" method="POST" data-confirm="Move lead {{ $lead->reference }} to Spam? It leaves the pipeline, counts and reports.">@csrf
+                    <button class="dropdown-item"><i class="bi bi-shield-exclamation me-2"></i>Mark as spam</button></form></li>
+            @endif
+            @canroute('admin.leads.destroy')
+            <li><form action="{{ route('admin.leads.destroy', $lead) }}" method="POST" data-confirm="Delete lead {{ $lead->reference }}? This cannot be undone.">@csrf @method('DELETE')
+                <button class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete lead</button></form></li>
+            @endcanroute
+        </ul>
+    </div>
+    @endif
+    @foreach(array_merge($others, $primary ? [$primary] : []) as $a)
+        @php $cls = 'lx-btn'; @endphp
+        @switch($a[0])
+            @case('status')
+                <form action="{{ route('admin.leads.status', $lead) }}" method="POST" class="m-0">@csrf @method('PATCH')<input type="hidden" name="status" value="{{ $a[1] }}">
+                    <button class="{{ $cls }}"><i class="bi {{ $a[3] }}"></i>{{ $a[2] }}</button></form>
+                @break
+            @case('proforma')
+                <button type="button" class="{{ $cls }}" data-new-proforma><i class="bi {{ $a[3] }}"></i>{{ $a[2] }}</button>
+                @break
+            @case('won')
+                <button type="button" class="{{ $cls }}" data-won><i class="bi {{ $a[3] }}"></i>{{ $a[2] }}</button>
+                @break
+            @case('invoice')
+                <button type="button" class="{{ $cls }}" data-bs-toggle="modal" data-bs-target="#leadInvoiceModal"><i class="bi {{ $a[3] }}"></i>{{ $a[2] }}</button>
+                @break
+            @case('nrm')
+                <button type="button" class="{{ $cls }}" data-bs-toggle="modal" data-bs-target="#normaliseeModal" data-open-dgi="lead-{{ $lead->id }}"><i class="bi {{ $a[3] }}"></i><span>{{ $a[2] }}</span></button>
+                @break
+        @endswitch
+    @endforeach
+    @if($stageMenu && !$lead->isSpam())
+    <div class="dropdown">
+        <button type="button" class="lx-btn main" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-arrow-left-right"></i>Change status<i class="bi bi-chevron-down" style="font-size:.7rem;"></i></button>
+        @include('admin.leads.show._status-menu', ['menuClass' => 'dropdown-menu-end'])
+    </div>
+    @endif
+</div>
+@endsection
 
-{{-- One card, like the company account header: who (tile, name, line, badges) and the actions on top, the five facts under them, the progress strip last. --}}
+{{-- One card: the five facts, with the progress strip last. --}}
 <div class="ld-sum">
-<div class="ld-hero">
-    <div class="ld-who">
-        <div class="ld-logo" title="{{ $lead->contact_name }}">{{ $initials ?: '?' }}</div>
-        <div style="min-width:0;">
-            <h1 class="ld-name">{{ $lead->contact_name }}</h1>
-            @if($lead->position || $lead->organization)
-                <div class="ld-subline">{{ collect([$lead->position, $lead->organization])->filter()->join(' · ') }}</div>
-            @endif
-            <div class="ld-badges">
-                @if($stageMenu)
-                <div class="dropdown">
-                    <button type="button" class="lx-pill ld-pill-btn" data-bs-toggle="dropdown" aria-expanded="false" title="Change status" aria-haspopup="true" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"><i class="d"></i>{{ $lead->status_label }}@if($lead->status === 'lost' && $lead->lost_reason) · {{ Lead::LOST_REASONS[$lead->lost_reason] ?? '' }}@endif<i class="bi bi-chevron-down caret"></i></button>
-                    @include('admin.leads.show._status-menu')
-                </div>
-                @else
-                    <span class="lx-pill" style="background:{{ $st['bg'] }};color:{{ $st['fg'] }};"@if($invoiced) title="Invoiced: the status is locked. Delete the invoice to change it." @endif><i class="d"></i>{{ $lead->status_label }}@if($lead->status === 'lost' && $lead->lost_reason) · {{ Lead::LOST_REASONS[$lead->lost_reason] ?? '' }}@endif @if($invoiced)<i class="bi bi-lock-fill" style="font-size:.65rem;"></i>@endif</span>
-                @endif
-                @if($prio)<span class="lx-pill" style="background:{{ $prio['color'] }}1a;color:{{ $prio['color'] }};"><i class="bi bi-flag"></i>{{ $prio['label'] }}</span>@endif
-                @if($invoiced)<span class="ld-chip-inv" title="Invoiced: the status is locked{{ $lead->invoicedStatusChoices() ? ' (Confirmed or Lost can still be chosen)' : '' }}. Delete the invoice to change it."><i class="bi bi-lock-fill"></i>Invoiced · {{ $invoiceNumbers->join(', ') }}</span>@endif
-                @if($linkedCo && $me->canRoute('admin.companies.edit'))<a href="{{ route('admin.companies.edit', $linkedCo) }}" class="ld-tag" title="Open this company's account page"><i class="bi bi-building"></i>{{ $linkedCo->name }} · account</a>@endif
-            </div>
-        </div>
-    </div>
-
-    <div class="ld-actions">
-        <a href="{{ route('admin.leads.index', ['restore' => 1]) }}" class="lx-btn" title="Back to leads" aria-label="Back to leads"><i class="bi bi-arrow-left"></i>Back</a>
-        @if($lead->phone && $seeContacts)<a href="tel:{{ $lead->phone }}" class="lx-btn icon" title="Call {{ $lead->phone }}" aria-label="Call"><i class="bi bi-telephone"></i></a>@endif
-        @if($canEmailLead)
-            @if($lead->email)
-                <button type="button" class="lx-btn icon" data-email-compose title="Write an email to @contactEmail($lead->email)" aria-label="Email {{ $firstName }}"><i class="bi bi-envelope"></i></button>
-            @else
-                <span class="d-inline-block" title="This lead has no email address. Add one under Contact to write to {{ $firstName }}."><button type="button" class="lx-btn icon is-off" disabled aria-label="No email address" style="pointer-events:none;"><i class="bi bi-envelope"></i></button></span>
-            @endif
-        @elseif($lead->email)
-            @contacts<a href="mailto:{{ $lead->email }}" class="lx-btn icon" title="Email {{ $lead->email }}" aria-label="Email"><i class="bi bi-envelope"></i></a>@endcontacts
-        @endif
-        @if(strlen($waNumber) >= 8 && $seeContacts)<a href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener" class="lx-btn icon" title="WhatsApp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>@endif
-        @if($hasMore)
-        <div class="dropdown">
-            <button type="button" class="lx-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots"></i>More</button>
-            <ul class="dropdown-menu dropdown-menu-end ld-menu" style="min-width:230px;">
-                @canroute('admin.leads.edit')<li><a class="dropdown-item" href="{{ route('admin.leads.edit', $lead) }}"><i class="bi bi-pencil me-2"></i>Edit full form</a></li>@endcanroute
-                @if($canProforma)<li><button type="button" class="dropdown-item" data-new-proforma><i class="bi bi-receipt me-2"></i>New proforma</button></li>@endif
-                @if($me->canRoute('admin.leads.spam') && !$lead->isSpam() && !$lead->spamBlocker())
-                    <li><hr class="dropdown-divider"></li>
-                    <li><form action="{{ route('admin.leads.spam', $lead) }}" method="POST" data-confirm="Move lead {{ $lead->reference }} to Spam? It leaves the pipeline, counts and reports.">@csrf
-                        <button class="dropdown-item"><i class="bi bi-shield-exclamation me-2"></i>Mark as spam</button></form></li>
-                @endif
-                @canroute('admin.leads.destroy')
-                <li><form action="{{ route('admin.leads.destroy', $lead) }}" method="POST" data-confirm="Delete lead {{ $lead->reference }}? This cannot be undone.">@csrf @method('DELETE')
-                    <button class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete lead</button></form></li>
-                @endcanroute
-            </ul>
-        </div>
-        @endif
-        @foreach(array_merge($others, $primary ? [$primary] : []) as $a)
-            @php $cls = 'lx-btn'; @endphp
-            @switch($a[0])
-                @case('status')
-                    <form action="{{ route('admin.leads.status', $lead) }}" method="POST" class="m-0">@csrf @method('PATCH')<input type="hidden" name="status" value="{{ $a[1] }}">
-                        <button class="{{ $cls }}"><i class="bi {{ $a[3] }}"></i>{{ $a[2] }}</button></form>
-                    @break
-                @case('proforma')
-                    <button type="button" class="{{ $cls }}" data-new-proforma><i class="bi {{ $a[3] }}"></i>{{ $a[2] }}</button>
-                    @break
-                @case('won')
-                    <button type="button" class="{{ $cls }}" data-won><i class="bi {{ $a[3] }}"></i>{{ $a[2] }}</button>
-                    @break
-                @case('invoice')
-                    <button type="button" class="{{ $cls }}" data-bs-toggle="modal" data-bs-target="#leadInvoiceModal"><i class="bi {{ $a[3] }}"></i>{{ $a[2] }}</button>
-                    @break
-                @case('nrm')
-                    <button type="button" class="{{ $cls }}" data-bs-toggle="modal" data-bs-target="#normaliseeModal" data-open-dgi="lead-{{ $lead->id }}"><i class="bi {{ $a[3] }}"></i><span>{{ $a[2] }}</span></button>
-                    @break
-            @endswitch
-        @endforeach
-        @if($stageMenu && !$lead->isSpam())
-        <div class="dropdown">
-            <button type="button" class="lx-btn main" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-arrow-left-right"></i>Change status<i class="bi bi-chevron-down" style="font-size:.7rem;"></i></button>
-            @include('admin.leads.show._status-menu', ['menuClass' => 'dropdown-menu-end'])
-        </div>
-        @endif
-    </div>
-</div>
-
     <div class="ld-facts">
         <div class="ld-fact stay"><div class="k"><i class="bi bi-calendar3"></i>Stay / event</div><div class="v">{{ $stayMain }}</div><div class="s">{{ $stayParts ? implode(' · ', $stayParts) : 'No rooms or guests noted yet' }}</div></div>
         <div class="ld-fact"><div class="k"><i class="bi bi-signpost-split"></i>Enquiry</div><div class="v">{{ $lead->enquiryLabel() }}</div><div class="s">{{ $srcLabel }}</div></div>

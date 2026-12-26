@@ -3,12 +3,6 @@
 @section('content')
 @include('admin.documents._ui')
 <div class="dx">
-    <div class="dx-head">
-        <div>
-            <h1>New document</h1>
-            <div class="dx-sub"><a href="{{ route('admin.documents.index') }}" class="text-decoration-none">Documents</a> › New</div>
-        </div>
-    </div>
     <div class="dx-card" style="max-width:820px;">
         <div class="dx-card-b">
             <form method="POST" action="{{ route('admin.documents.store') }}">

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: one page header for the whole admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+    :root { --gold:#C9A227; --navy:#0D1B2A; --ink:#111827; --ink2:#4B5563; --ink3:#6B7280; --line:#DDE2E8; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:Inter, system-ui, sans-serif; }
+    body { background:#E9ECF0; color:var(--ink); padding:16px; }
+    .controls { display:flex; flex-wrap:wrap; gap:14px 24px; margin-bottom:12px; align-items:center; font-size:13px; }
+    .controls b { margin-right:6px; }
+    .seg { display:inline-flex; background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden; flex-wrap:wrap; }
+    .seg button { border:0; background:none; padding:7px 12px; font-size:13px; cursor:pointer; border-right:1px solid var(--line); }
+    .seg button:last-child { border-right:0; }
+    .seg button.on { background:var(--navy); color:#fff; }
+    .explain { font-size:13px; color:var(--ink2); margin-bottom:12px; min-height:20px; }
+
+    .frame { height:620px; border-radius:12px; overflow:hidden; border:1px solid #C3CAD3; background:#f5f5f5; display:flex; margin:0 auto; box-shadow:0 8px 28px rgba(13,27,42,.14); }
+    .frame.phone { width:390px; }
+    .side { width:200px; background:var(--navy); color:#c3ccd6; flex:none; padding:14px; font-size:13px; }
+    .side .brand { font-family:'Playfair Display', serif; font-size:20px; color:#fff; margin-bottom:16px; }
+    .side .brand span { color:var(--gold); }
+    .side div.l { padding:6px 8px; border-radius:6px; }
+    .side div.l.on { background:#1c314a; color:var(--gold); font-weight:600; }
+    .frame.phone .side { display:none; }
+    .main { flex:1; min-width:0; overflow-y:auto; container-type:inline-size; position:relative; }
+
+    .top { position:sticky; top:0; z-index:5; height:56px; background:#fff; border-bottom:1px solid #e0e0e0; display:flex; align-items:center; gap:12px; padding:0 20px; }
+    .toggle { width:36px; height:36px; border:1px solid #e0e0e0; border-radius:8px; display:grid; place-items:center; flex:none; }
+    .tabs { display:flex; align-self:stretch; overflow-x:auto; scrollbar-width:none; min-width:0; }
+    .tabs a { display:flex; align-items:center; gap:6px; padding:0 11px; font-size:13.5px; color:#475569; white-space:nowrap; border-bottom:2px solid transparent; font-weight:500; }
+    .tabs a.on { color:var(--navy); border-color:var(--gold); font-weight:600; }
+
+    /* ── the shared header ── */
+    .back { display:inline-flex; align-items:center; gap:8px; height:40px; padding:0 16px 0 13px; border-radius:9px; border:1.5px solid var(--navy); background:#fff; color:var(--navy); font-size:14px; font-weight:600; flex:none; cursor:pointer; white-space:nowrap; }
+    .bi { width:1em; height:1em; flex:none; display:inline-block; vertical-align:-.125em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+    .back .bi { font-size:18px; }
+    .back:hover { background:var(--navy); color:#fff; }
+    .crumbs { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:13.5px; color:var(--ink3); min-width:0; line-height:1.5; }
+    .crumbs a { color:var(--ink2); text-decoration:underline; text-decoration-color:#C9CFD8; text-underline-offset:3px; }
+    .crumbs .bi { font-size:12px; color:#9CA3AF; }
+    .crumbs .here { color:var(--ink); font-weight:600; }
+    .navrow { display:flex; align-items:center; gap:18px; padding:12px 28px; background:#fff; border-bottom:1px solid var(--line); }
+    .navrow .sep { width:1px; height:24px; background:var(--line); flex:none; }
+    .titlerow { display:flex; justify-content:space-between; align-items:flex-start; gap:16px 32px; flex-wrap:wrap; padding:24px 28px 4px; }
+    .titlerow .t { min-width:0; flex:1 1 360px; }
+    h1 { font-family:'Playfair Display', serif; font-size:30px; line-height:1.2; color:var(--navy); display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    h1 .bi { color:var(--gold); font-size:26px; }
+    .pill { font-size:12px; font-weight:600; padding:4px 10px; border-radius:99px; background:#FBF6E6; color:#7A5F0E; }
+    .sub { font-size:14.5px; color:var(--ink2); margin-top:8px; line-height:1.55; max-width:70ch; }
+    .acts { display:flex; gap:10px; flex-wrap:wrap; }
+    .btn { display:inline-flex; align-items:center; gap:7px; height:40px; padding:0 15px; border-radius:9px; border:1px solid #CBD2DA; background:#fff; font-size:13.5px; font-weight:500; white-space:nowrap; }
+    .btn.dark { background:var(--navy); border-color:var(--navy); color:#fff; }
+    .btn.gold { background:var(--gold); border-color:var(--gold); color:#fff; }
+
+    /* A: the Back row stays under the top bar while scrolling */
+    .vA .navrow { position:sticky; top:56px; z-index:4; box-shadow:0 2px 6px rgba(13,27,42,.05); }
+    /* B: Back sits in the left margin of the title block */
+    .vB .headB { display:flex; gap:20px; align-items:flex-start; padding:22px 28px 4px; }
+    .vB .headB .stack { flex:1; min-width:0; }
+    .vB .headB .crumbs { margin-bottom:8px; }
+    .vB .headB .titlerow { padding:0; }
+    .vB .headB .back { width:52px; height:52px; padding:0; justify-content:center; flex-direction:column; gap:0; font-size:11px; }
+    /* C: everything in the top bar */
+    .vC .top .crumbs { flex-wrap:nowrap; overflow:hidden; white-space:nowrap; }
+    .vC .top .back { height:36px; }
+    .vC .subtabs { background:#fff; border-bottom:1px solid var(--line); height:44px; display:flex; padding:0 18px; }
+
+    .body { padding:20px 28px 40px; }
+    .card { background:#fff; border:1px solid #CBD2DA; border-radius:12px; padding:18px; margin-bottom:16px; font-size:13.5px; color:var(--ink2); }
+    .card h3 { font-size:15px; color:var(--navy); border-left:3px solid var(--gold); padding-left:10px; margin-bottom:12px; }
+    .row { display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px solid #EEF0F3; }
+
+    /* today's header, as in your screenshot */
+    .old { padding:22px 28px 0; }
+    .old .c { font-size:12px; color:#9CA3AF; display:flex; gap:6px; align-items:center; margin-bottom:10px; }
+    .old h1 { font-size:21px; }
+    .old h1 .bi { font-size:20px; }
+    .old .s { font-size:13.5px; color:var(--ink2); margin-top:4px; }
+
+    @container (max-width: 560px) {
+        .navrow { padding:10px 14px; gap:12px; }
+        .navrow .sep { display:none; }
+        .back { padding:0 12px; }
+        .crumbs .mid { display:none; }
+        .titlerow { padding:18px 14px 2px; }
+        .titlerow .t { flex-basis:100%; }
+        h1 { font-size:24px; }
+        .acts { width:100%; } .acts .btn { flex:1 1 auto; justify-content:center; }
+        .body { padding:16px 14px 30px; }
+        .vB .headB { padding:16px 14px 2px; gap:12px; } .vB .headB .titlerow { padding:0; }
+        .old { padding:16px 14px 0; }
+        .top { padding:0 12px; }
+    }
+</style>
+</head>
+<body>
+
+<div class="controls">
+    <span><b>Header</b><span class="seg" data-k="v">
+        <button data-v="A" class="on">A · Back stays on screen (recommended)</button>
+        <button data-v="B">B · Back beside the title</button>
+        <button data-v="C">C · Back in the top bar</button>
+        <button data-v="old">Today</button>
+    </span></span>
+    <span><b>Page</b><span class="seg" data-k="p">
+        <button data-v="shift" class="on">Shift close</button>
+        <button data-v="lead">A lead</button>
+        <button data-v="form">New room form</button>
+    </span></span>
+    <span><b>Width</b><span class="seg" data-k="w">
+        <button data-v="desk" class="on">Desktop</button>
+        <button data-v="phone">Phone</button>
+    </span></span>
+</div>
+<div class="explain" id="explain"></div>
+
+<div class="frame" id="frame">
+    <div class="side">
+        <div class="brand">Belle<span>vie</span></div>
+        <div class="l">Rooms</div><div class="l">Reservations</div><div class="l on">Client Sheet</div><div class="l">CRM</div><div class="l">Content</div><div class="l">System</div>
+    </div>
+    <div class="main" id="main"></div>
+</div>
+
+<script>
+const ICONS = {
+    'bi-arrow-left': 'M19 12H5M11 6l-6 6 6 6',
+    'bi-chevron-right': 'M9 6l6 6-6 6',
+    'bi-layout-sidebar-inset': 'M3 5h18v14H3zM9 5v14',
+    'bi-people': 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.3c2.2.7 3.5 2.6 3.5 5.7',
+    'bi-funnel': 'M3 4h18l-7 8v6l-4 2v-8z',
+    'bi-door-closed': 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12h.01',
+    'bi-sliders': 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+    'bi-lock': 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+    'bi-telephone': 'M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z',
+    'bi-envelope': 'M3 5h18v14H3zM3 6l9 7 9-7',
+    'bi-three-dots': 'M5 12h.01M12 12h.01M19 12h.01',
+    'bi-arrow-left-right': 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4',
+    'bi-check-lg': 'M4 12.5l5.5 5.5L20 6.5'
+};
+function paintIcons() {
+    document.querySelectorAll('#main i.bi').forEach(i => {
+        const name = [...i.classList].find(c => ICONS[c]);
+        if (name) i.outerHTML = `<svg class="bi" style="${i.getAttribute('style') || ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+    });
+}
+const PAGES = {
+    shift: {
+        tabs: ['Daily sheet','Company statements','Shift close','Day close','Buildings & rooms'], on: 'Shift close',
+        crumbs: ['Client Sheet','Daily Sheet'], here: 'Shift close', back: 'Daily Sheet',
+        icon: 'bi-people', title: 'Shift close', pill: '',
+        sub: 'Close your shift when you hand over: every payment recorded since the last close is frozen under your shift.',
+        acts: [['bi-sliders','Shifts',''],['bi-lock','Close my shift','dark']],
+        card: 'Waiting to be closed'
+    },
+    lead: {
+        tabs: ['Leads & enquiries','Guests','Documents'], on: 'Leads & enquiries',
+        crumbs: ['CRM','Leads & Enquiries'], here: 'LD-2026-0042', back: 'Leads & Enquiries',
+        icon: 'bi-funnel', title: 'Marie Kabila', pill: 'Negotiation',
+        sub: 'Rooms + Conference · created 18 Dec 2026 by Rita.',
+        acts: [['bi-telephone','Call',''],['bi-envelope','Email',''],['bi-three-dots','More',''],['bi-arrow-left-right','Change status','dark']],
+        card: 'Their enquiry'
+    },
+    form: {
+        tabs: ['Rooms','Room types','Amenities','Guest reviews'], on: 'Rooms',
+        crumbs: ['Rooms','All rooms'], here: 'Add new room', back: 'All rooms',
+        icon: 'bi-door-closed', title: 'Add new room', pill: '',
+        sub: 'The room appears on the website once it is saved and switched on.',
+        acts: [['bi-check-lg','Create room','gold']],
+        card: 'Room details'
+    }
+};
+const NOTES = {
+    A: 'Back and the breadcrumb are on their own row, always top left, and stay visible when you scroll. The title and its description follow with room to breathe. Scroll inside the frame to try it.',
+    B: 'Back is a square button left of the title. Compact, but it scrolls away and the title starts further in on every page.',
+    C: 'Back and breadcrumb live in the white top bar, section links move to a second row. Always visible, but crowded: long names get cut off.',
+    old: 'Roughly what the Shift close page shows now: small grey breadcrumb, no Back button.'
+};
+const state = { v: 'A', p: 'shift', w: 'desk' };
+
+function render() {
+    const p = PAGES[state.p], v = state.v;
+    const tabs = '<div class="tabs">' + p.tabs.map(t => `<a class="${t === p.on ? 'on' : ''}">${t}</a>`).join('') + '</div>';
+    const sep = '<i class="bi bi-chevron-right"></i>';
+    const crumbs = '<div class="crumbs">' + p.crumbs.map((c, i) => `<span class="${i === 0 ? 'mid' : ''}"><a>${c}</a></span><span class="${i === 0 ? 'mid' : ''}">${sep}</span>`).join('') + `<span class="here">${p.here}</span></div>`;
+    const back = label => `<button class="back" title="Back to ${p.back}"><i class="bi bi-arrow-left"></i>${label}</button>`;
+    const titlerow = `<div class="titlerow"><div class="t"><h1><i class="bi ${p.icon}"></i>${p.title}${p.pill ? `<span class="pill">${p.pill}</span>` : ''}</h1><div class="sub">${p.sub}</div></div>
+        <div class="acts">${p.acts.map(a => `<button class="btn ${a[2]}"><i class="bi ${a[0]}"></i>${a[1]}</button>`).join('')}</div></div>`;
+    const rows = Array.from({length: 14}, (_, i) => `<div class="row"><span>Sample line ${i + 1}</span><span>—</span></div>`).join('');
+    const body = `<div class="body"><div class="card"><h3>${p.card}</h3>${rows}</div></div>`;
+    const toggle = '<div class="toggle"><i class="bi bi-layout-sidebar-inset"></i></div>';
+    let html;
+    if (v === 'A') html = `<div class="top">${toggle}${tabs}</div><div class="navrow">${back('Back')}<span class="sep"></span>${crumbs}</div>${titlerow}${body}`;
+    else if (v === 'B') html = `<div class="top">${toggle}${tabs}</div><div class="headB">${back('Back')}<div class="stack">${crumbs}${titlerow}</div></div>${body}`;
+    else if (v === 'C') html = `<div class="top">${toggle}${back('Back')}${crumbs}</div><div class="subtabs">${tabs}</div>${titlerow}${body}`;
+    else html = `<div class="top">${toggle}<b style="font-family:'Playfair Display',serif;white-space:nowrap">${p.title}</b><div class="tabs" style="margin-left:auto">${p.tabs.map(t => `<a class="${t === p.on ? 'on' : ''}">${t}</a>`).join('')}</div></div>
+        <div class="old"><div class="c">${p.back}<i class="bi bi-chevron-right" style="font-size:9px"></i>${p.here}</div><h1><i class="bi ${p.icon}"></i>${p.title}</h1><div class="s">${p.sub}</div></div>${body}`;
+    const main = document.getElementById('main');
+    main.className = 'main v' + v;
+    main.innerHTML = html;
+    paintIcons();
+    main.scrollTop = 0;
+    document.getElementById('frame').classList.toggle('phone', state.w === 'phone');
+    document.getElementById('explain').textContent = NOTES[v];
+}
+document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    state[seg.dataset.k] = b.dataset.v;
+    seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    render();
+}));
+render();
+</script>
+</body>
+</html>

@@ -8,18 +8,19 @@
     $qs = request()->except(['location', 'page']);
 @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')
-            <div class="iv-crumb">Inventory</div>
-            <h1 class="iv-title">Stock on hand</h1>
-            <div class="iv-sub">Live balances from posted entries · {{ now()->format('D j M Y, g:i A') }}</div>
-        </div>
-        <div class="iv-actions">
-            <a class="iv-btn" href="{{ route('admin.inventory.stock.export', request()->query()) }}"><i class="bi bi-download"></i> Export CSV</a>
-            @canroute('admin.inventory.counts.create')<a class="iv-btn" href="{{ route('admin.inventory.counts.create') }}"><i class="bi bi-clipboard-check"></i> Start a stock count</a>@endcanroute
-            @include('admin.inventory._new-entry')
-        </div>
-    </div>
+@section('page-heading')
+    Stock on hand
+@endsection
+@section('page-sub')
+    Live balances from posted entries · {{ now()->format('D j M Y, g:i A') }}
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    <a class="iv-btn" href="{{ route('admin.inventory.stock.export', request()->query()) }}"><i class="bi bi-download"></i> Export CSV</a>
+    @canroute('admin.inventory.counts.create')<a class="iv-btn" href="{{ route('admin.inventory.counts.create') }}"><i class="bi bi-clipboard-check"></i> Start a stock count</a>@endcanroute
+    @include('admin.inventory._new-entry')
+</div>
+@endsection
 
     <div class="iv-kpis">
         @if($seeCosts)

@@ -3,20 +3,17 @@
 @section('content')
 
 
-<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-    <div class="d-flex gap-2">
-        <a href="{{ route('admin.restaurant.categories.index') }}" class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-collection me-1"></i>Menu Categories
-        </a>
-        <a href="{{ route('admin.restaurant.menu-items.index') }}" class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-egg-fried me-1"></i>Menu Items
-        </a>
-    </div>
-    <a href="{{ route('restaurant.index') }}" target="_blank" class="btn btn-sm btn-outline-secondary">
+@section('page-actions')
+    <a href="{{ route('admin.restaurant.categories.index') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-collection me-1"></i>Menu Categories
+    </a>
+    <a href="{{ route('admin.restaurant.menu-items.index') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-egg-fried me-1"></i>Menu Items
+    </a>
+    <a href="{{ route('restaurant.index') }}" target="_blank" class="btn btn-outline-secondary">
         <i class="bi bi-box-arrow-up-right me-1"></i>View Page
     </a>
-</div>
-
+@endsection
 <div class="card">
     <div class="card-header">Restaurant Page Content</div>
     <div class="card-body">

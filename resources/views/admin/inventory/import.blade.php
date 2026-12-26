@@ -3,11 +3,14 @@
 @section('content')
 @include('admin.inventory._assets')
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route("admin.inventory.{$what}.index") }}">{{ ucfirst($what) }}</a></div><h1 class="iv-title">{{ $title }}</h1>
-            <div class="iv-sub">Bring in your existing {{ $what }} from a spreadsheet saved as CSV.</div></div>
-        <div class="iv-actions"><a class="iv-btn" href="{{ route("admin.inventory.{$what}.import-template") }}"><i class="bi bi-file-earmark-spreadsheet"></i> Download template</a></div>
-    </div>
+@section('page-sub')
+    Bring in your existing {{ $what }} from a spreadsheet saved as CSV.
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    <a class="iv-btn" href="{{ route("admin.inventory.{$what}.import-template") }}"><i class="bi bi-file-earmark-spreadsheet"></i> Download template</a>
+</div>
+@endsection
 
     @if($errors_list)
         <div class="iv-notice iv-notice-red" role="alert"><strong>Nothing was imported.</strong> Fix these rows and upload the file again:

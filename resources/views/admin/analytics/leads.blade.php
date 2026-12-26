@@ -22,14 +22,17 @@
 <div class="ax">
 @include('admin.analytics._tabs')
 
-<div class="ax-head">
-    <div>
-        <h1 class="ax-h1">Leads &amp; conversions</h1>
-        <div class="ax-h1-sub">{{ $range }} · leads received in this period</div>
-    </div>
+@section('page-heading')
+    Leads &amp; conversions
+@endsection
+@section('page-sub')
+    {{ $range }} · leads received in this period
+@endsection
+@section('page-actions')
+<div class="ph-scope ax">
     @include('admin.analytics._range')
 </div>
-
+@endsection
 <div class="row g-3 mb-4">
     @foreach([
         ['Leads received', 'bi-inbox', $stats['total'], $stats['open'] . ' still open', null],

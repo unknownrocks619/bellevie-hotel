@@ -17,31 +17,32 @@
 @endphp
 
 <div class="cs">
-    <div class="cs-crumb">
-        <a href="{{ route('admin.sheet.index') }}">Client Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i>
-        <a href="{{ route('admin.sheet-setup.buildings.index') }}">Buildings &amp; rooms</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i>
-        <span>{{ $building->name }}</span>
-    </div>
 
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <h1 class="cs-title">{{ $building->name }}
-                @if($building->code)<span class="cs-pill navy">{{ $building->code }}</span>@endif
-                @unless($building->is_active)<span class="cs-pill">Switched off</span>@endunless
-            </h1>
-            <div class="cs-sub mt-1"><i class="bi bi-building me-1"></i>{{ $hotel }}@if($building->address) · {{ $building->address }}@endif</div>
-        </div>
-        <div class="d-flex gap-2">
-            <a href="{{ route('admin.sheet-setup.buildings.index') }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back</a>
-            @if($canFloors)<button type="button" class="cs-btn gold" data-bs-toggle="modal" data-bs-target="#csFloorGen"><i class="bi bi-magic"></i>Generate floors</button>@endif
-            @canroute('admin.sheet-setup.buildings.update')<button type="button" class="cs-btn" data-bs-toggle="modal" data-bs-target="#csBuildingEdit"><i class="bi bi-pencil"></i>Edit</button>@endcanroute
-            @canroute('admin.sheet-setup.buildings.destroy')
-            <form method="POST" action="{{ route('admin.sheet-setup.buildings.destroy', $building) }}" data-confirm="Delete {{ $building->name }} with all its floors and rooms? This cannot be undone.">
-                @csrf @method('DELETE')<button class="cs-btn danger"><i class="bi bi-trash"></i>Delete</button>
-            </form>
-            @endcanroute
-        </div>
-    </div>
+@section('page-heading')
+    {{ $building->name }}
+@endsection
+@section('page-badges')
+<div class="ph-scope cs">
+    @if($building->code)<span class="cs-pill navy">{{ $building->code }}</span>@endif
+    @unless($building->is_active)<span class="cs-pill">Switched off</span>@endunless
+</div>
+@endsection
+@section('page-sub')
+<div class="ph-scope cs">
+    <i class="bi bi-building me-1"></i>{{ $hotel }}@if($building->address) · {{ $building->address }}@endif
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs">
+    @if($canFloors)<button type="button" class="cs-btn gold" data-bs-toggle="modal" data-bs-target="#csFloorGen"><i class="bi bi-magic"></i>Generate floors</button>@endif
+    @canroute('admin.sheet-setup.buildings.update')<button type="button" class="cs-btn" data-bs-toggle="modal" data-bs-target="#csBuildingEdit"><i class="bi bi-pencil"></i>Edit</button>@endcanroute
+    @canroute('admin.sheet-setup.buildings.destroy')
+    <form method="POST" action="{{ route('admin.sheet-setup.buildings.destroy', $building) }}" data-confirm="Delete {{ $building->name }} with all its floors and rooms? This cannot be undone.">
+        @csrf @method('DELETE')<button class="cs-btn danger"><i class="bi bi-trash"></i>Delete</button>
+    </form>
+    @endcanroute
+</div>
+@endsection
 
     <div class="cs-card"><div class="cs-kpis">
         <div class="cs-kpi"><div class="l"><i class="bi bi-layers"></i>Floors</div><div class="v">{{ $building->floors->count() }}</div></div>

@@ -3,15 +3,19 @@
 @section('content')
 @include('admin.inventory._assets')
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb">Inventory</div><h1 class="iv-title">Bar closing sheets</h1>
-            <div class="iv-sub">One sheet per bar per night: pegs sold, complimentary, and the closing count. The difference against what should be left is the variance.</div></div>
-        <div class="iv-actions">
-            @foreach($bars as $b)
-                <a class="iv-btn {{ $loop->first ? 'iv-btn-gold' : '' }}" href="{{ route('admin.inventory.bar-sheet.show', [$b->id, now()->toDateString()]) }}"><i class="bi bi-cup-straw"></i> Tonight · {{ $b->name }}</a>
-            @endforeach
-        </div>
-    </div>
+@section('page-heading')
+    Bar closing sheets
+@endsection
+@section('page-sub')
+    One sheet per bar per night: pegs sold, complimentary, and the closing count. The difference against what should be left is the variance.
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    @foreach($bars as $b)
+        <a class="iv-btn {{ $loop->first ? 'iv-btn-gold' : '' }}" href="{{ route('admin.inventory.bar-sheet.show', [$b->id, now()->toDateString()]) }}"><i class="bi bi-cup-straw"></i> Tonight · {{ $b->name }}</a>
+    @endforeach
+</div>
+@endsection
     @if($bars->isEmpty())<div class="iv-notice iv-notice-warn">Add a location of type Bar in Inventory Setup first.</div>@endif
     <form method="GET" class="iv-filters">
         <select class="iv-in" name="location" aria-label="Bar" data-autosubmit><option value="">All bars</option>

@@ -11,14 +11,15 @@
 @endphp
 
 <div class="fx">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div class="fx-sub">Client companies stays are billed to, and how each one is invoiced.</div>
-        <div class="d-flex gap-2">
-            @canroute('admin.invoices.index')<a href="{{ route('admin.invoices.index', ['restore' => 1]) }}" class="fx-btn"><i class="bi bi-receipt"></i>Invoices</a>@endcanroute
-            @canroute('admin.companies.create')<a href="{{ route('admin.companies.create') }}" class="fx-btn gold"><i class="bi bi-plus-lg"></i>New company</a>@endcanroute
-        </div>
-    </div>
-
+@section('page-sub')
+    Client companies stays are billed to, and how each one is invoiced.
+@endsection
+@section('page-actions')
+<div class="ph-scope fx">
+    @canroute('admin.invoices.index')<a href="{{ route('admin.invoices.index', ['restore' => 1]) }}" class="fx-btn"><i class="bi bi-receipt"></i>Invoices</a>@endcanroute
+    @canroute('admin.companies.create')<a href="{{ route('admin.companies.create') }}" class="fx-btn gold"><i class="bi bi-plus-lg"></i>New company</a>@endcanroute
+</div>
+@endsection
     @if($alerts->isNotEmpty())
         <div class="fx-alerts">
             @foreach($alerts as $a)

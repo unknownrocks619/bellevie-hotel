@@ -3,8 +3,12 @@
 @section('content')
 @include('admin.inventory._assets')
 <div class="iv" style="max-width:720px">
-    <div class="iv-head has-ic"><div>@include('admin.inventory._head-icon')<div class="iv-crumb"><a href="{{ route('admin.inventory.counts.index') }}">Stock counts</a></div><h1 class="iv-title">Start a count</h1>
-        <div class="iv-sub">A count sheet lists the items of one location. Type what you find; blank lines are left as they are.</div></div></div>
+@section('page-heading')
+    Start a count
+@endsection
+@section('page-sub')
+    A count sheet lists the items of one location. Type what you find; blank lines are left as they are.
+@endsection
     <form method="POST" action="{{ route('admin.inventory.counts.store') }}" class="iv-card">@csrf
         <div class="iv-card-b iv-grid">
             <div><label class="l" for="location_id">Location</label>

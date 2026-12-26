@@ -9,16 +9,16 @@
     $statusOptions = ['draft' => 'Draft', 'sent' => 'Awaiting signature', 'expired' => 'Link expired', 'signed' => 'Signed', 'completed' => 'Completed', 'cancelled' => 'Cancelled'];
 @endphp
 <div class="dx">
-    <div class="dx-head">
-        <div>
-            <h1>Documents</h1>
-            <div class="dx-sub">Contracts and agreements sent for signature: online, by email attachment, or signed at the office.</div>
-        </div>
-        @canroute('admin.documents.create')
-        <a href="{{ route('admin.documents.create') }}" class="btn dx-btn-gold"><i class="bi bi-plus-lg me-1"></i>New document</a>
-        @endcanroute
-    </div>
-
+@section('page-sub')
+    Contracts and agreements sent for signature: online, by email attachment, or signed at the office.
+@endsection
+@section('page-actions')
+<div class="ph-scope dx">
+    @canroute('admin.documents.create')
+    <a href="{{ route('admin.documents.create') }}" class="btn dx-btn-gold"><i class="bi bi-plus-lg me-1"></i>New document</a>
+    @endcanroute
+</div>
+@endsection
     @if($isAdmin && ($deletedCount || $showDeleted))
     <nav class="dx-tabs" aria-label="Documents or deleted">
         <a href="{{ route('admin.documents.index') }}" class="{{ $showDeleted ? '' : 'active' }}">Documents</a>

@@ -24,17 +24,18 @@
 <div class="ax">
 @include('admin.analytics._tabs')
 
-<div class="ax-head">
-    <div>
-        <h1 class="ax-h1">Website traffic</h1>
-        <div class="ax-h1-sub">{{ $range }} · compared with the previous period</div>
-    </div>
-    <div class="d-flex gap-2 align-items-center flex-wrap">
-        <span class="ax-live"><i></i><strong>{{ $live }}</strong> online now</span>
-        @include('admin.analytics._range')
-    </div>
+@section('page-heading')
+    Website traffic
+@endsection
+@section('page-sub')
+    {{ $range }} · compared with the previous period
+@endsection
+@section('page-actions')
+<div class="ph-scope ax">
+    <span class="ax-live"><i></i><strong>{{ $live }}</strong> online now</span>
+    @include('admin.analytics._range')
 </div>
-
+@endsection
 @if($current['sessions'] === 0)
     <div class="ax-tip"><i class="bi bi-lightbulb me-1"></i>No visits recorded in this period yet. Every public page view is tracked automatically (staff, bots and AJAX are excluded). Tag shared links like <code>?utm_source=facebook&amp;utm_campaign=winter-offer</code> to see campaigns.</div>
 @endif

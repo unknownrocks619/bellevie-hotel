@@ -13,18 +13,18 @@
     $dayLabels = ['closed' => 'Closed', 'issues' => 'Closed, checks to review', 'reopened' => 'Reopened', 'missing' => 'Not closed', 'open' => 'Still open'];
 @endphp
 <div class="cs au">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Daily Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Day close</span></div>
-            <h1 class="cs-title"><i class="bi bi-moon-stars" style="color:var(--gold)"></i>Day close</h1>
-            <div class="cs-sub mt-1">The night audit: each day is frozen when it ends, compared with the day before, and checked for exceptions.</div>
-        </div>
-        <div class="d-flex gap-2 flex-wrap">
-            @if($canInsights)<a href="{{ route('admin.sheet-audit.insights') }}" class="cs-btn"><i class="bi bi-graph-up-arrow"></i>Insights</a>@endif
-            @if($canExport)<a href="{{ route('admin.sheet-audit.export', array_filter(['from' => $f['from']?->toDateString(), 'to' => $f['to']?->toDateString()])) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>Export CSV</a>@endif
-            @if($canCreate)<button type="button" class="cs-btn dark" data-bs-toggle="modal" data-bs-target="#closeDayModal"><i class="bi bi-lock"></i>Close a day</button>@endif
-        </div>
-    </div>
+@section('page-sub')
+<div class="ph-scope cs au">
+    The night audit: each day is frozen when it ends, compared with the day before, and checked for exceptions.
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs au">
+    @if($canInsights)<a href="{{ route('admin.sheet-audit.insights') }}" class="cs-btn"><i class="bi bi-graph-up-arrow"></i>Insights</a>@endif
+    @if($canExport)<a href="{{ route('admin.sheet-audit.export', array_filter(['from' => $f['from']?->toDateString(), 'to' => $f['to']?->toDateString()])) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>Export CSV</a>@endif
+    @if($canCreate)<button type="button" class="cs-btn dark" data-bs-toggle="modal" data-bs-target="#closeDayModal"><i class="bi bi-lock"></i>Close a day</button>@endif
+</div>
+@endsection
 
     {{-- automatic close --}}
     <div class="cs-card">

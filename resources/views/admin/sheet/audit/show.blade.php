@@ -17,33 +17,38 @@
     $icons = ['ok' => 'bi-check-lg', 'warn' => 'bi-exclamation-lg', 'bad' => 'bi-x-lg'];
 @endphp
 <div class="cs au">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Daily Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><a href="{{ route('admin.sheet-audit.index') }}">Day close</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>{{ $close->business_date->format('d M Y') }}</span></div>
-            <h1 class="cs-title">{{ $close->business_date->format('l, d F Y') }}
-                @if($close->isReopened())<span class="cs-pill red"><i class="bi bi-unlock"></i>Reopened</span>@else<span class="cs-pill navy"><i class="bi bi-lock"></i>Closed</span>@endif
-                @if($close->reviewed_at && !$close->isReopened())<span class="cs-pill green"><i class="bi bi-patch-check"></i>Signed off</span>@endif
-            </h1>
-            <div class="cs-sub mt-1">Closed {{ $close->closed_at?->setTimezone($tz)->format('d M Y H:i') }} by {{ $close->closedByLabel() }} · {{ $close->methodLabel() }} · revision {{ $close->revision }}@if($close->reviewed_at) · signed off by {{ $close->reviewer?->name ?? 'someone' }}, {{ $close->reviewed_at->setTimezone($tz)->format('d M H:i') }}@endif</div>
-        </div>
-        <div class="d-flex gap-2 flex-wrap align-items-center">
-            @if($prev)<a href="{{ route('admin.sheet-audit.show', $prev) }}" class="cs-btn icon" title="Previous close: {{ $prev->business_date->format('d M') }}"><i class="bi bi-chevron-left"></i></a>@endif
-            @if($next)<a href="{{ route('admin.sheet-audit.show', $next) }}" class="cs-btn icon" title="Next close: {{ $next->business_date->format('d M') }}"><i class="bi bi-chevron-right"></i></a>@endif
-            <a href="{{ route('admin.sheet-audit.index') }}" class="cs-btn"><i class="bi bi-arrow-left"></i>All days</a>
-            @if($can['sheet'])<a href="{{ route('admin.sheet.index', ['date' => $close->business_date->toDateString()]) }}" class="cs-btn"><i class="bi bi-grid-3x3-gap"></i>Open sheet</a>@endif
-            @if($can['export'])<a href="{{ route('admin.sheet-audit.export', ['close' => $close->id]) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>Guests CSV</a>@endif
-            @if($can['review'] && !$close->reviewed_at && !$close->isReopened())<form method="POST" action="{{ route('admin.sheet-audit.review', $close) }}" class="d-inline">@csrf<button class="cs-btn"><i class="bi bi-patch-check"></i>Sign off</button></form>@endif
-            @if($can['edit'])
-                @if($close->isReopened())
-                    <button type="button" class="cs-btn dark" data-bs-toggle="modal" data-bs-target="#retakeModal"><i class="bi bi-lock"></i>Close again</button>
-                @else
-                    <button type="button" class="cs-btn" data-bs-toggle="modal" data-bs-target="#reopenModal"><i class="bi bi-unlock"></i>Reopen</button>
-                    <button type="button" class="cs-btn" data-bs-toggle="modal" data-bs-target="#retakeModal"><i class="bi bi-arrow-repeat"></i>Re-take</button>
-                @endif
-            @endif
-            @if($can['delete'])<form method="POST" action="{{ route('admin.sheet-audit.destroy', $close) }}" class="d-inline" data-confirm="Delete the close of {{ $close->business_date->format('d M Y') }}? The next day's opening balance will then be taken from live data.">@csrf @method('DELETE')<button class="cs-btn icon danger" title="Delete this close"><i class="bi bi-trash"></i></button></form>@endif
-        </div>
-    </div>
+@section('page-heading')
+    {{ $close->business_date->format('l, d F Y') }}
+@endsection
+@section('page-badges')
+<div class="ph-scope cs au">
+    @if($close->isReopened())<span class="cs-pill red"><i class="bi bi-unlock"></i>Reopened</span>@else<span class="cs-pill navy"><i class="bi bi-lock"></i>Closed</span>@endif
+    @if($close->reviewed_at && !$close->isReopened())<span class="cs-pill green"><i class="bi bi-patch-check"></i>Signed off</span>@endif
+</div>
+@endsection
+@section('page-sub')
+<div class="ph-scope cs au">
+    Closed {{ $close->closed_at?->setTimezone($tz)->format('d M Y H:i') }} by {{ $close->closedByLabel() }} · {{ $close->methodLabel() }} · revision {{ $close->revision }}@if($close->reviewed_at) · signed off by {{ $close->reviewer?->name ?? 'someone' }}, {{ $close->reviewed_at->setTimezone($tz)->format('d M H:i') }}@endif
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs au">
+    @if($prev)<a href="{{ route('admin.sheet-audit.show', $prev) }}" class="cs-btn icon" title="Previous close: {{ $prev->business_date->format('d M') }}"><i class="bi bi-chevron-left"></i></a>@endif
+    @if($next)<a href="{{ route('admin.sheet-audit.show', $next) }}" class="cs-btn icon" title="Next close: {{ $next->business_date->format('d M') }}"><i class="bi bi-chevron-right"></i></a>@endif
+    @if($can['sheet'])<a href="{{ route('admin.sheet.index', ['date' => $close->business_date->toDateString()]) }}" class="cs-btn"><i class="bi bi-grid-3x3-gap"></i>Open sheet</a>@endif
+    @if($can['export'])<a href="{{ route('admin.sheet-audit.export', ['close' => $close->id]) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>Guests CSV</a>@endif
+    @if($can['review'] && !$close->reviewed_at && !$close->isReopened())<form method="POST" action="{{ route('admin.sheet-audit.review', $close) }}" class="d-inline">@csrf<button class="cs-btn"><i class="bi bi-patch-check"></i>Sign off</button></form>@endif
+    @if($can['edit'])
+        @if($close->isReopened())
+            <button type="button" class="cs-btn dark" data-bs-toggle="modal" data-bs-target="#retakeModal"><i class="bi bi-lock"></i>Close again</button>
+        @else
+            <button type="button" class="cs-btn" data-bs-toggle="modal" data-bs-target="#reopenModal"><i class="bi bi-unlock"></i>Reopen</button>
+            <button type="button" class="cs-btn" data-bs-toggle="modal" data-bs-target="#retakeModal"><i class="bi bi-arrow-repeat"></i>Re-take</button>
+        @endif
+    @endif
+    @if($can['delete'])<form method="POST" action="{{ route('admin.sheet-audit.destroy', $close) }}" class="d-inline" data-confirm="Delete the close of {{ $close->business_date->format('d M Y') }}? The next day's opening balance will then be taken from live data.">@csrf @method('DELETE')<button class="cs-btn icon danger" title="Delete this close"><i class="bi bi-trash"></i></button></form>@endif
+</div>
+@endsection
 
     @if($close->isReopened())
         <div class="cs-card"><div class="au-sched off"><div class="ic"><i class="bi bi-unlock"></i></div><div class="grow"><div class="t">This day is open for correction</div><div class="s">Reopened {{ $close->reopened_at?->setTimezone($tz)->format('d M H:i') }} by {{ $close->reopener?->name ?? 'someone' }}: “{{ $close->reopen_reason }}”. The figures below are still the old snapshot. Fix the data, then close the day again to freeze it.</div></div></div></div>
@@ -150,6 +155,8 @@
             </div>
         </div>
     </div>
+
+    @if($shiftDay)@include('admin.sheet.audit._shifts')@endif
 
     {{-- every guest --}}
     @php

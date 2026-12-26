@@ -5,9 +5,6 @@
           --s-direct:#2a78d6; --s-organic:#eb6834; --s-social:#1baf7a; --s-referral:#eda100; --s-campaign:#e87ba4; --s-email:#008300; --s-paid:#6250d6;
           --good:#16a34a; --bad:#dc2626; --open:#2a78d6; }
     .ax, .ax * { font-family:'Inter',sans-serif; }
-    .ax-head { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:1rem; margin-bottom:1.25rem; }
-    .ax-h1 { font-size:1.5rem; font-weight:700; color:var(--ink); letter-spacing:-.02em; margin:0; }
-    .ax-h1-sub { color:var(--muted); font-size:.85rem; margin-top:.15rem; }
     .ax-nav { display:inline-flex; gap:.25rem; background:#fff; border:1px solid var(--line); border-radius:12px; padding:.25rem; margin-bottom:1.25rem; }
     .ax-nav a { padding:.45rem .9rem; border-radius:9px; font-size:.84rem; font-weight:500; color:var(--muted); text-decoration:none; display:flex; align-items:center; gap:.4rem; }
     .ax-nav a:hover { color:var(--ink); background:var(--bg); }
@@ -65,6 +62,7 @@
 </style>
 @endonce
 
+@if($axTabs ?? true) {{-- the Daily Sheet report takes the styles and chart helpers without the tab strip --}}
 <div class="ax">
     <div class="ax-nav">
         @php $q = request()->only('range','from','to'); @endphp
@@ -79,6 +77,7 @@
         @endcanroute
     </div>
 </div>
+@endif
 
 @once
 @push('page_script')

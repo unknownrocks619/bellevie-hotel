@@ -6,11 +6,12 @@
     .da-info th { width:170px; color:#6b7280; font-weight:600; white-space:nowrap; vertical-align:top; }
     .da-chip { display:inline-block; background:#f3f4f6; border-radius:999px; padding:.1rem .6rem; margin:0 .3rem .3rem 0; }
 </style>
-<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <p class="text-muted mb-0">Staff with a username sign in from a new computer or browser: approve it once and they can sign in from it from then on.</p>
+@section('page-sub')
+    Staff with a username sign in from a new computer or browser: approve it once and they can sign in from it from then on.
+@endsection
+@section('page-actions')
     <span class="small text-muted" id="daLive"><i class="bi bi-arrow-repeat me-1"></i>Checks for new requests every 10 seconds</span>
-</div>
-
+@endsection
 @forelse($waiting as $d)
     <div class="card da-card mb-3">
         <div class="card-header py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">

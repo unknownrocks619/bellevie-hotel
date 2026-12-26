@@ -16,7 +16,6 @@
     .fx-btn.danger { color:#B91C1C; }
     .fx-btn:disabled { opacity:.5; cursor:not-allowed; }
     .fx-muted { color:var(--ink3); } .fx-sub { color:var(--ink2); } .fx-small { font-size:.76rem; }
-    .fx-crumb { font-size:.78rem; color:var(--ink3); margin-bottom:10px; } .fx-crumb a { color:var(--ink2); text-decoration:none; }
 
     /* KPI tiles: a link applies the matching filter */
     .fx-kpis { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); }

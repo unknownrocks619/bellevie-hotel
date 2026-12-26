@@ -2,8 +2,6 @@
 @push('page_styles')
 <style>
 .dx { --dx-gold:#C9A227; --dx-navy:#0D1B2A; --dx-line:#e6e8ec; --dx-muted:#6b7280; --dx-soft:#f7f8fa; }
-.dx .dx-head { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; justify-content:space-between; margin-bottom:18px; }
-.dx .dx-head h1 { font-size:1.35rem; font-weight:700; color:var(--dx-navy); margin:0 0 4px; }
 .dx .dx-sub { color:var(--dx-muted); font-size:.85rem; }
 .dx .dx-card { background:#fff; border:1px solid var(--dx-line); border-radius:12px; box-shadow:0 1px 2px rgba(16,24,40,.04); margin-bottom:16px; }
 .dx .dx-card > .dx-card-h { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 16px; border-bottom:1px solid var(--dx-line); }

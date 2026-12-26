@@ -3,19 +3,13 @@
 @section('content')
 
 
-<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-    @canroute('admin.restaurant.edit')
-    <a href="{{ route('admin.restaurant.edit') }}" class="btn btn-sm btn-outline-secondary">
-        <i class="bi bi-arrow-left me-1"></i>Back to Restaurant Page
-    </a>
-    @endcanroute
+@section('page-actions')
     @canroute('admin.restaurant.categories.create')
-    <a href="{{ route('admin.restaurant.categories.create') }}" class="btn btn-sm text-white" style="background:#C9A227;border:none;">
+    <a href="{{ route('admin.restaurant.categories.create') }}" class="btn text-white" style="background:#C9A227;border:none;">
         <i class="bi bi-plus-circle me-1"></i>New Category
     </a>
     @endcanroute
-</div>
-
+@endsection
 <p class="text-muted small mb-2"><i class="bi bi-arrows-move me-1"></i>Drag by the handle to reorder categories.</p>
 
 <div class="card">

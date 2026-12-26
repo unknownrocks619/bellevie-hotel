@@ -1,5 +1,8 @@
 @extends('layouts.admin')
 @section('page-title', 'Staffs')
+@section('page-actions')
+    <a href="{{ route('admin.staff.create') }}" class="btn text-white" style="background:#C9A227;border:none;"><i class="bi bi-person-plus me-1"></i>Add Staff</a>
+@endsection
 @section('content')
 <style>
     .avatar { width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:.85rem; flex:0 0 40px; }
@@ -18,7 +21,6 @@
         </select>
         <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>
     </form>
-    <a href="{{ route('admin.staff.create') }}" class="btn btn-sm text-white" style="background:#C9A227;border:none;"><i class="bi bi-person-plus me-1"></i>Add Staff</a>
 </div>
 
 <div class="card">

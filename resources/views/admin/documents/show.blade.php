@@ -9,52 +9,60 @@
     $canEdit = $me->canRoute('admin.documents.update') && !$locked;
 @endphp
 <div class="dx">
-    <div class="dx-head">
-        <div>
-            <div class="dx-sub mb-1"><a href="{{ route('admin.documents.index', $document->trashed() ? ['deleted' => 1] : []) }}" class="text-decoration-none">{{ $document->trashed() ? 'Deleted documents' : 'Documents' }}</a> › {{ $document->category }}</div>
-            <h1>{{ $document->title }}</h1>
-            <div class="d-flex flex-wrap gap-2 align-items-center dx-small">
-                <span class="dx-pill" style="color:{{ $stFg }};background:{{ $stBg }};">{{ $stLabel }}</span>
-                <span class="dx-chip">{{ $document->category }}</span>
-                @if($document->company)
-                    <span class="dx-chip" title="Filed against this company">@if($me->canRoute('admin.companies.edit'))<a href="{{ route('admin.companies.edit', $document->company) }}" class="text-decoration-none"><i class="bi bi-buildings"></i> {{ $document->company->name }}</a>@else<i class="bi bi-buildings"></i> {{ $document->company->name }}@endif</span>
-                @endif
-                @if($document->isCopy())
-                    <span class="dx-chip" title="A copy of an original document, for this lead only">Copy @if($document->master && !$document->master->trashed())of <a href="{{ route('admin.documents.show', $document->master) }}" class="text-decoration-none">the original</a>@endif</span>
-                @endif
-                @if($document->lead)
-                    <a href="{{ route('admin.leads.show', $document->lead) }}" class="text-decoration-none"><i class="bi bi-funnel"></i> {{ $document->lead->reference }} · {{ $document->lead->contact_name }}</a>
-                @endif
-                <span class="dx-muted">Created {{ $document->created_at->format('d M Y') }}{{ $document->creator ? ' by ' . $document->creator->name : '' }}</span>
-            </div>
-            @if($document->description)<div class="dx-muted mt-2" style="max-width:760px;">{{ $document->description }}</div>@endif
-        </div>
-        <div class="d-flex gap-2 flex-wrap">
-            @if(!$locked)
-                @canroute('admin.documents.status')
-                @if($document->canBeCompleted())
-                    <form method="POST" action="{{ route('admin.documents.status', $document) }}" data-confirm="Mark “{{ $document->title }}” as completed? It is filed as done without a signature{{ $document->status === 'sent' ? ', and the signing link already sent stops working' : '' }}.">@csrf @method('PATCH')
-                        <input type="hidden" name="action" value="complete"><button class="btn btn-sm text-white" style="background:#0f766e;border:none;" title="For documents that only need to be on file: no sending, no signature"><i class="bi bi-check2-circle me-1"></i>Mark as completed</button></form>
-                @endif
-                @if(in_array($document->status, ['cancelled', 'completed'], true))
-                    <form method="POST" action="{{ route('admin.documents.status', $document) }}">@csrf @method('PATCH')
-                        <input type="hidden" name="action" value="reopen"><button class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-counterclockwise me-1"></i>Reopen</button></form>
-                @endif
-                @if($document->status !== 'cancelled')
-                    <form method="POST" action="{{ route('admin.documents.status', $document) }}" data-confirm="Cancel this document? Any signing link sent for it stops working.">@csrf @method('PATCH')
-                        <input type="hidden" name="action" value="cancel"><button class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle me-1"></i>Cancel document</button></form>
-                @endif
-                @endcanroute
+@section('page-here', $document->title)
+@if($document->trashed())
+    @section('page-back', route('admin.documents.index', ['deleted' => 1]))
+    @section('page-back-label', 'deleted documents')
+@endif
+@section('page-badges')
+<div class="ph-scope dx">
+    <span class="dx-pill" style="color:{{ $stFg }};background:{{ $stBg }};">{{ $stLabel }}</span>
+</div>
+@endsection
+@section('page-sub')
+<div class="ph-scope dx">
+    <div class="d-flex flex-wrap gap-2 align-items-center dx-small">
+            <span class="dx-chip">{{ $document->category }}</span>
+            @if($document->company)
+                <span class="dx-chip" title="Filed against this company">@if($me->canRoute('admin.companies.edit'))<a href="{{ route('admin.companies.edit', $document->company) }}" class="text-decoration-none"><i class="bi bi-buildings"></i> {{ $document->company->name }}</a>@else<i class="bi bi-buildings"></i> {{ $document->company->name }}@endif</span>
             @endif
-            @canroute('admin.documents.destroy')
-            @if((!$locked || $me->isSuperAdmin()) && !$document->trashed())
-                <form method="POST" action="{{ route('admin.documents.destroy', $document) }}" data-confirm="Delete “{{ $document->title }}”?">@csrf @method('DELETE')
-                    <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Delete</button></form>
+            @if($document->isCopy())
+                <span class="dx-chip" title="A copy of an original document, for this lead only">Copy @if($document->master && !$document->master->trashed())of <a href="{{ route('admin.documents.show', $document->master) }}" class="text-decoration-none">the original</a>@endif</span>
             @endif
-            @endcanroute
+            @if($document->lead)
+                <a href="{{ route('admin.leads.show', $document->lead) }}" class="text-decoration-none"><i class="bi bi-funnel"></i> {{ $document->lead->reference }} · {{ $document->lead->contact_name }}</a>
+            @endif
+            <span class="dx-muted">Created {{ $document->created_at->format('d M Y') }}{{ $document->creator ? ' by ' . $document->creator->name : '' }}</span>
         </div>
-    </div>
-
+    @if($document->description)<div class="dx-muted mt-2" style="max-width:760px;">{{ $document->description }}</div>@endif
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope dx">
+    @if(!$locked)
+        @canroute('admin.documents.status')
+        @if($document->canBeCompleted())
+            <form method="POST" action="{{ route('admin.documents.status', $document) }}" data-confirm="Mark “{{ $document->title }}” as completed? It is filed as done without a signature{{ $document->status === 'sent' ? ', and the signing link already sent stops working' : '' }}.">@csrf @method('PATCH')
+                <input type="hidden" name="action" value="complete"><button class="btn btn-sm text-white" style="background:#0f766e;border:none;" title="For documents that only need to be on file: no sending, no signature"><i class="bi bi-check2-circle me-1"></i>Mark as completed</button></form>
+        @endif
+        @if(in_array($document->status, ['cancelled', 'completed'], true))
+            <form method="POST" action="{{ route('admin.documents.status', $document) }}">@csrf @method('PATCH')
+                <input type="hidden" name="action" value="reopen"><button class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-counterclockwise me-1"></i>Reopen</button></form>
+        @endif
+        @if($document->status !== 'cancelled')
+            <form method="POST" action="{{ route('admin.documents.status', $document) }}" data-confirm="Cancel this document? Any signing link sent for it stops working.">@csrf @method('PATCH')
+                <input type="hidden" name="action" value="cancel"><button class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-circle me-1"></i>Cancel document</button></form>
+        @endif
+        @endcanroute
+    @endif
+    @canroute('admin.documents.destroy')
+    @if((!$locked || $me->isSuperAdmin()) && !$document->trashed())
+        <form method="POST" action="{{ route('admin.documents.destroy', $document) }}" data-confirm="Delete “{{ $document->title }}”?">@csrf @method('DELETE')
+            <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Delete</button></form>
+    @endif
+    @endcanroute
+</div>
+@endsection
     @if($document->trashed())
     <div class="dx-deleted-note">
         <div><i class="bi bi-trash3 me-1"></i><strong>This document was deleted</strong> on {{ $document->deleted_at->format('d M Y, H:i') }}{{ $document->deleter ? ' by ' . $document->deleter->name : '' }}. Only super admins can see it. Nothing can be changed until it is restored.</div>

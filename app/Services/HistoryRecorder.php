@@ -52,6 +52,8 @@ class HistoryRecorder
 
     /** Wording for specific routes (wins over VERBS). */
     private const ROUTE_VERBS = [
+        'admin.sheet-shifts.store'          => 'Closed',
+        'admin.sheet-shifts.destroy'        => 'Undid',
         'admin.leads.emails.store'          => 'Emailed',
         'admin.leads.proformas.store'       => 'Generated a proforma for',
         'admin.leads.proformas.destroy'     => 'Deleted a proforma of',

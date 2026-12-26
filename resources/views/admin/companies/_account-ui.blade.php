@@ -1,12 +1,6 @@
 {{-- Look of a company's account page (header, lifecycle strip, timeline). Scoped under .fx; include once per page, after admin.invoices._ui. --}}
 @once
 <style>
-    .ac-head { padding:18px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
-    .ac-logo { width:52px; height:52px; border-radius:12px; background:#FBF6E6; color:#8A6D12; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.05rem; flex:none; }
-    .ac-title { font-family:'Playfair Display',serif; font-size:1.4rem; margin:0; line-height:1.2; }
-    .ac-sub { color:var(--ink3); font-size:.8rem; margin-top:2px; }
-    .ac-badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-    .ac-actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
 
     /* lifecycle strip */
     .ac-life { display:flex; gap:18px; padding:14px 16px 16px; flex-wrap:wrap; }

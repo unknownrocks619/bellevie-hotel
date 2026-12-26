@@ -11,35 +11,37 @@
     $isCount = $doc->type === 'count';
 @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')
-            <div class="iv-crumb"><a href="{{ route('admin.inventory.entries.index') }}">Stock entries</a></div>
-            <h1 class="iv-title">{{ $doc->number }}
-                @include('admin.inventory._status', ['label' => $doc->type_label, 'style' => $doc->type_style])
-                @include('admin.inventory._status', ['label' => $doc->status_label, 'style' => $doc->status_style])</h1>
-            <div class="iv-sub">{{ $doc->doc_date->format('l j M Y') }} · {{ $doc->route_text }}@if($doc->supplier) · {{ $doc->supplier->name }}@endif</div>
-        </div>
-        <div class="iv-actions">
-            @if($doc->isEditable() && $doc->editUrl())
-                <a class="iv-btn" href="{{ $doc->editUrl() }}"><i class="bi bi-pencil"></i> {{ $isBar || $isCount ? 'Open sheet' : 'Edit' }}</a>
-            @endif
-            @if($doc->status === 'pending_approval' && $group === 'wastage')
-                @canroute('admin.inventory.wastage.approve')
-                <form method="POST" action="{{ route('admin.inventory.wastage.approve', $doc) }}" data-confirm="Approve and post {{ $doc->number }}?">@csrf
-                    <button class="iv-btn iv-btn-gold"><i class="bi bi-check2"></i> Approve &amp; post</button></form>
-                @endcanroute
-            @endif
-            @if($doc->status === 'draft' && $isDoc)
-                @canroute("admin.inventory.{$group}.post")
-                <form method="POST" action="{{ route("admin.inventory.{$group}.post", $doc) }}" data-confirm="Post {{ $doc->number }}? Posted entries can't be edited.">@csrf
-                    <button class="iv-btn iv-btn-gold"><i class="bi bi-check2-circle"></i> Post</button></form>
-                @endcanroute
-            @endif
-            @if($doc->status === 'posted' && $doc->type !== 'reversal' && $u->canRoute('admin.inventory.entries.reverse'))
-                <button class="iv-btn iv-btn-danger" type="button" data-bs-toggle="modal" data-bs-target="#reverseModal"><i class="bi bi-arrow-counterclockwise"></i> Reverse</button>
-            @endif
-        </div>
-    </div>
+@section('page-badges')
+<div class="ph-scope iv">
+    @include('admin.inventory._status', ['label' => $doc->type_label, 'style' => $doc->type_style])
+    @include('admin.inventory._status', ['label' => $doc->status_label, 'style' => $doc->status_style])
+</div>
+@endsection
+@section('page-sub')
+    {{ $doc->doc_date->format('l j M Y') }} · {{ $doc->route_text }}@if($doc->supplier) · {{ $doc->supplier->name }}@endif
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    @if($doc->isEditable() && $doc->editUrl())
+        <a class="iv-btn" href="{{ $doc->editUrl() }}"><i class="bi bi-pencil"></i> {{ $isBar || $isCount ? 'Open sheet' : 'Edit' }}</a>
+    @endif
+    @if($doc->status === 'pending_approval' && $group === 'wastage')
+        @canroute('admin.inventory.wastage.approve')
+        <form method="POST" action="{{ route('admin.inventory.wastage.approve', $doc) }}" data-confirm="Approve and post {{ $doc->number }}?">@csrf
+            <button class="iv-btn iv-btn-gold"><i class="bi bi-check2"></i> Approve &amp; post</button></form>
+        @endcanroute
+    @endif
+    @if($doc->status === 'draft' && $isDoc)
+        @canroute("admin.inventory.{$group}.post")
+        <form method="POST" action="{{ route("admin.inventory.{$group}.post", $doc) }}" data-confirm="Post {{ $doc->number }}? Posted entries can't be edited.">@csrf
+            <button class="iv-btn iv-btn-gold"><i class="bi bi-check2-circle"></i> Post</button></form>
+        @endcanroute
+    @endif
+    @if($doc->status === 'posted' && $doc->type !== 'reversal' && $u->canRoute('admin.inventory.entries.reverse'))
+        <button class="iv-btn iv-btn-danger" type="button" data-bs-toggle="modal" data-bs-target="#reverseModal"><i class="bi bi-arrow-counterclockwise"></i> Reverse</button>
+    @endif
+</div>
+@endsection
 
     @if($doc->reverses)
         <div class="iv-notice iv-notice-info">This entry reverses <a href="{{ route('admin.inventory.entries.show', $doc->reverses) }}">{{ $doc->reverses->number }}</a>@if($doc->notes): “{{ $doc->notes }}”@endif</div>

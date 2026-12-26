@@ -1,0 +1,87 @@
+{{--
+    The one page header of the admin (included by layouts/admin, so no page draws its own): Back and the breadcrumb on a row
+    that stays on screen, then the title, a short description and the page's actions. What it shows comes from
+    App\Support\PageHeader (by route). A page overrides with these sections, anywhere in the view, also inside 'content':
+      page-heading  the title, when it differs from page-title        page-sub      the description
+      page-badges   pills beside the title                            page-actions  buttons on the right (never a Back)
+      page-here     the last breadcrumb, when shorter than the title  page-back     another address for Back
+    page-actions / page-badges wrap their content in <div class="ph-scope xx"> to keep the page's own scoped styles.
+--}}
+@php
+    $__s = fn (string $name) => trim(\Illuminate\Support\Facades\View::yieldContent($name));
+    $__user = auth()->user();
+    $__route = \Illuminate\Support\Facades\Route::currentRouteName();
+    $__ph = $__user ? App\Support\PageHeader::for($__user, $__route, request()->route()?->parameters() ?? []) : ['crumbs' => [], 'back' => null, 'icon' => null, 'sub' => null];
+    $__title = $__s('page-title') ?: 'Dashboard';   // sections arrive escaped
+    $__heading = $__s('page-heading') ?: $__title;
+    $__here = $__s('page-here') ?: (strcasecmp($__heading, $__title) === 0 ? $__heading : $__title);
+    $__sub = $__s('page-sub') ?: e((string) $__ph['sub']);
+    $__back = $__ph['back'];
+    if ($__s('page-back') !== '') {
+        $__back = ['url' => html_entity_decode($__s('page-back'), ENT_QUOTES), 'label' => html_entity_decode($__s('page-back-label'), ENT_QUOTES) ?: ($__back['label'] ?? 'the previous page')];
+    }
+    $__actions = $__s('page-actions');
+    $__hasActions = trim(strip_tags($__actions, '<a><button><input><select><form><span><img>')) !== '';
+@endphp
+<style>
+    :root { --ph-nav-h:65px; }
+    html { scroll-padding-top:calc(var(--topbar-h) + var(--ph-nav-h) + 8px); }
+    .ph-nav { position:sticky; top:var(--topbar-h); z-index:450; display:flex; align-items:center; gap:18px; height:var(--ph-nav-h); margin:-2rem -2rem 0; padding:0 2rem; background:#fff; border-bottom:1px solid #DDE2E8; box-shadow:0 2px 6px rgba(13,27,42,.05); }
+    .ph-back { display:inline-flex; align-items:center; gap:8px; height:40px; padding:0 16px 0 13px; border-radius:9px; border:1.5px solid #0D1B2A; background:#fff; color:#0D1B2A; font-size:14px; font-weight:600; text-decoration:none; white-space:nowrap; flex:none; }
+    .ph-back i { font-size:17px; }
+    .ph-back:hover, .ph-back:focus-visible { background:#0D1B2A; color:#fff; }
+    .ph-sep { width:1px; height:24px; background:#DDE2E8; flex:none; }
+    .ph-crumbs { display:flex; align-items:center; gap:10px; min-width:0; overflow:hidden; white-space:nowrap; font-size:13.5px; line-height:1.5; color:#6B7280; }
+    .ph-crumbs a { color:#4B5563; text-decoration:underline; text-decoration-color:#C9CFD8; text-underline-offset:3px; }
+    .ph-crumbs a:hover { color:#0D1B2A; }
+    .ph-crumbs i { font-size:11px; color:#9CA3AF; }
+    .ph-crumbs .here { color:#111827; font-weight:600; overflow:hidden; text-overflow:ellipsis; }
+    .ph-head { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px 32px; padding:24px 0 22px; }
+    .ph-head-t { flex:1 1 360px; min-width:0; }
+    .ph-title { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:0; font-family:'Playfair Display', Georgia, serif; font-size:30px; font-weight:700; line-height:1.2; color:#0D1B2A; overflow-wrap:anywhere; }
+    .ph-title > i { font-size:26px; color:var(--admin-gold); }
+    .ph-title .ph-scope > * { font-family:'Inter', sans-serif; }
+    .ph-sub { margin-top:8px; max-width:78ch; font-size:14.5px; line-height:1.55; color:#4B5563; }
+    .ph-sub a { color:#8A6D12; }
+    .ph-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-left:auto; max-width:100%; }
+    .ph-actions form { margin:0; }
+    .ph-actions .d-inline-flex, .ph-actions .d-flex { flex-wrap:wrap; justify-content:flex-end; max-width:100%; }
+    .ph-actions :is(.btn, .cs-btn, .lx-btn, .bk-btn, .bx-btn, .bc-btn, .fx-btn, .iv-btn, .ax-btn, .iv-in, .form-control, .form-select) { min-height:40px; }
+    .ph-actions :is(.cs-btn, .lx-btn, .bk-btn, .fx-btn).icon { min-width:40px; }
+    .ph-actions .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+    .ph-scope { display:contents; }
+    .ph-sub .ph-scope { font-size:inherit; color:inherit; }
+    @media (max-width: 768px) {
+        .ph-nav { gap:12px; padding:0 14px; }
+    }
+    @media (max-width: 560px) {
+        .ph-sep, .ph-crumbs .sect { display:none; }
+        .ph-title { font-size:24px; }
+        .ph-title > i { font-size:22px; }
+        .ph-head { padding:18px 0; }
+        .ph-head-t { flex-basis:100%; }
+        .ph-actions { margin-left:0; width:100%; justify-content:flex-start; }
+    }
+    @media print { .ph-nav, .ph-actions { display:none !important; } .ph-head { padding-top:0; } }
+</style>
+<div class="ph-nav">
+    @if($__back)
+        <a href="{{ $__back['url'] }}" class="ph-back" title="Back to {{ $__back['label'] }}" aria-label="Back to {{ $__back['label'] }}"><i class="bi bi-arrow-left" aria-hidden="true"></i>Back</a>
+        <span class="ph-sep" aria-hidden="true"></span>
+    @endif
+    <nav class="ph-crumbs" aria-label="Breadcrumb">
+        @foreach($__ph['crumbs'] as [$label, $url])
+            @php $__cls = $loop->first && !$url ? 'sect' : ''; @endphp
+            @if($url)<a href="{{ $url }}">{{ $label }}</a>@else<span class="{{ $__cls }}">{{ $label }}</span>@endif
+            <i class="bi bi-chevron-right {{ $__cls }}" aria-hidden="true"></i>
+        @endforeach
+        <span class="here" aria-current="page">{!! $__here !!}</span>
+    </nav>
+</div>
+<div class="ph-head">
+    <div class="ph-head-t">
+        <h1 class="ph-title">@if($__ph['icon'])<i class="bi {{ $__ph['icon'] }}" aria-hidden="true"></i>@endif<span>{!! $__heading !!}</span>@yield('page-badges')</h1>
+        @if($__sub !== '')<div class="ph-sub">{!! $__sub !!}</div>@endif
+    </div>
+    @if($__hasActions)<div class="ph-actions">{!! $__actions !!}</div>@endif
+</div>

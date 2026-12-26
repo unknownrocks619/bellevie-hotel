@@ -1,14 +1,6 @@
 @extends('layouts.admin')
 @section('page-title', 'Upload Images')
 @section('content')
-<div class="row mb-3">
-    <div class="col">
-        <a href="{{ route('admin.gallery.index') }}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left me-1"></i>Back to Gallery
-        </a>
-    </div>
-</div>
-
 <div class="card">
     <div class="card-header">Upload Gallery Images</div>
     <div class="card-body">

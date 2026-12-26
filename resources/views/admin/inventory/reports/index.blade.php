@@ -11,19 +11,23 @@
     $money = fn ($n) => number_format((float) $n, 2);
 @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')<div class="iv-crumb">Inventory</div><h1 class="iv-title">Reports</h1>
-            <div class="iv-sub">{{ ReportController::REPORTS[$report] }} · {{ $location ? $location->name : 'All locations' }} · {{ in_array($report, ReportController::CURRENT_ONLY, true) ? 'today' : $start->format('F Y') }}</div></div>
-        <div class="iv-actions">
-            <form method="GET" class="d-flex gap-2"><input type="hidden" name="report" value="{{ $report }}">
-                <select class="iv-in" name="location" aria-label="Location" data-autosubmit>
-                    <option value="">All locations</option>
-                    @foreach($locations as $l)<option value="{{ $l->id }}" @selected($location?->id === $l->id)>{{ $l->name }}</option>@endforeach
-                </select>
-                @unless(in_array($report, ReportController::CURRENT_ONLY, true))<input class="iv-in" type="month" name="month" value="{{ $m }}" max="{{ now()->format('Y-m') }}" aria-label="Month" data-autosubmit>@endunless</form>
-            @if($canExport)<a class="iv-btn" href="{{ route('admin.inventory.reports.export', $q()) }}"><i class="bi bi-download"></i> Export CSV</a>@endif
-        </div>
-    </div>
+@section('page-heading')
+    Reports
+@endsection
+@section('page-sub')
+    {{ ReportController::REPORTS[$report] }} · {{ $location ? $location->name : 'All locations' }} · {{ in_array($report, ReportController::CURRENT_ONLY, true) ? 'today' : $start->format('F Y') }}
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    <form method="GET" class="d-flex gap-2"><input type="hidden" name="report" value="{{ $report }}">
+        <select class="iv-in" name="location" aria-label="Location" data-autosubmit>
+            <option value="">All locations</option>
+            @foreach($locations as $l)<option value="{{ $l->id }}" @selected($location?->id === $l->id)>{{ $l->name }}</option>@endforeach
+        </select>
+        @unless(in_array($report, ReportController::CURRENT_ONLY, true))<input class="iv-in" type="month" name="month" value="{{ $m }}" max="{{ now()->format('Y-m') }}" aria-label="Month" data-autosubmit>@endunless</form>
+    @if($canExport)<a class="iv-btn" href="{{ route('admin.inventory.reports.export', $q()) }}"><i class="bi bi-download"></i> Export CSV</a>@endif
+</div>
+@endsection
     <nav class="iv-tabs" aria-label="Report">
         @foreach(ReportController::REPORTS as $k => $label)<a href="{{ route('admin.inventory.reports.index', $q(['report' => $k])) }}" class="{{ $report === $k ? 'on' : '' }}">{{ $label }}</a>@endforeach
     </nav>

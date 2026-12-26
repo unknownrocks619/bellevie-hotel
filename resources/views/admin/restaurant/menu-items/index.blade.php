@@ -1,15 +1,17 @@
 @extends('layouts.admin')
 @section('page-title', 'Menu Items')
+@section('page-actions')
+    @canroute('admin.restaurant.menu-items.create')
+    <a href="{{ route('admin.restaurant.menu-items.create') }}" class="btn text-white" style="background:#C9A227;border:none;">
+        <i class="bi bi-plus-circle me-1"></i>New Menu Item
+    </a>
+    @endcanroute
+@endsection
 @section('content')
 
 
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        @canroute('admin.restaurant.edit')
-        <a href="{{ route('admin.restaurant.edit') }}" class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-arrow-left me-1"></i>Back
-        </a>
-        @endcanroute
         <form class="d-flex gap-2" method="GET" action="{{ route('admin.restaurant.menu-items.index') }}">
             <select name="category_id" class="form-select form-select-sm" onchange="this.form.submit()">
                 <option value="">All Categories</option>
@@ -21,11 +23,6 @@
             <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>
         </form>
     </div>
-    @canroute('admin.restaurant.menu-items.create')
-    <a href="{{ route('admin.restaurant.menu-items.create') }}" class="btn btn-sm text-white" style="background:#C9A227;border:none;">
-        <i class="bi bi-plus-circle me-1"></i>New Menu Item
-    </a>
-    @endcanroute
 </div>
 
 <p class="text-muted small mb-3"><i class="bi bi-arrows-move me-1"></i>Drag items by the handle to reorder them within a category.</p>

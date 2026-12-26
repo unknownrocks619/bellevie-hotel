@@ -1,13 +1,11 @@
 @extends('layouts.admin')
 @section('page-title', 'Amenities')
 @section('content')
-<div class="row mb-3">
-    <div class="col-md-12">
-        @canroute('admin.amenities.create')
-        <a href="{{ route('admin.amenities.create') }}" class="btn btn-primary" style="background:#C9A227;border:none;"><i class="bi bi-plus-circle"></i> Add Amenity</a>
-        @endcanroute
-    </div>
-</div>
+@section('page-actions')
+    @canroute('admin.amenities.create')
+    <a href="{{ route('admin.amenities.create') }}" class="btn btn-primary" style="background:#C9A227;border:none;"><i class="bi bi-plus-circle"></i> Add Amenity</a>
+    @endcanroute
+@endsection
 <div class="card">
     <div class="card-body">
         <div class="table-responsive">

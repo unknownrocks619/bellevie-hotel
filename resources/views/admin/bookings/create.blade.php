@@ -2,14 +2,6 @@
 @section('page-title', 'New Booking')
 
 @section('content')
-<div class="row mb-3">
-    <div class="col">
-        <a href="{{ route('admin.bookings.open') }}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left me-1"></i>Back to Bookings
-        </a>
-    </div>
-</div>
-
 <div class="row">
     <div class="col-lg-8">
         <div class="card">
@@ -170,7 +162,7 @@
 
     <!-- Summary sidebar -->
     <div class="col-lg-4">
-        <div class="card" style="position:sticky; top:80px;">
+        <div class="card" style="position:sticky; top:calc(var(--topbar-h) + var(--ph-nav-h) + 12px);">
             <div class="card-header" style="background:#C9A227; color:white;">
                 <i class="bi bi-receipt me-2"></i>Booking Summary
             </div>

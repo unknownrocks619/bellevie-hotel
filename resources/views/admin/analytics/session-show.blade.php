@@ -5,14 +5,12 @@
 <div class="ax">
 @include('admin.analytics._tabs')
 
-<div class="ax-head">
-    <div>
-        <h1 class="ax-h1">Session on {{ $session->started_at->format('d M Y, H:i') }}</h1>
-        <div class="ax-h1-sub">{{ $session->is_new_visitor ? 'New' : 'Returning' }} visitor · {{ $session->source_label }} · {{ $session->page_views }} pages · {{ $session->duration_label }}</div>
-    </div>
-    <a href="{{ route('admin.analytics.sessions') }}" class="ax-btn text-decoration-none"><i class="bi bi-arrow-left me-1"></i>All sessions</a>
-</div>
-
+@section('page-heading')
+    Session on {{ $session->started_at->format('d M Y, H:i') }}
+@endsection
+@section('page-sub')
+    {{ $session->is_new_visitor ? 'New' : 'Returning' }} visitor · {{ $session->source_label }} · {{ $session->page_views }} pages · {{ $session->duration_label }}
+@endsection
 <div class="row">
     <div class="col-lg-8">
         <div class="ax-card">

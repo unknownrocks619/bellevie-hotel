@@ -18,7 +18,6 @@
 
 {{-- An existing company opens on its account page: header, then Overview / Timeline / Leads / Details. A new company is just the form. --}}
 <div class="fx">
-    <div class="fx-crumb"><a href="{{ route('admin.companies.index', ['restore' => 1]) }}">Companies</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i> {{ $editing ? $company->name : 'New company' }}</div>
 
     @if($editing)
         @include('admin.companies.account._header')

@@ -29,12 +29,12 @@
 @include('admin.leads._ui')
 <style>
     .lf-grid { display:grid; grid-template-columns:170px minmax(0,1fr) 310px; gap:20px; align-items:start; }
-    .lf-nav { position:sticky; top:84px; display:flex; flex-direction:column; gap:2px; }
+    .lf-nav { position:sticky; top:calc(var(--topbar-h) + var(--ph-nav-h) + 12px); display:flex; flex-direction:column; gap:2px; }
     .lf-nav a { padding:7px 10px; border-radius:8px; color:var(--lx-ink2); display:flex; align-items:center; gap:8px; font-weight:500; text-decoration:none; }
     .lf-nav a:hover { color:var(--lx-ink); }
     .lf-nav a.on { background:#fff; color:var(--lx-ink); box-shadow:0 0 0 1px var(--lx-line2); }
     .lf-nav a .bad { margin-left:auto; color:#DC2626; font-size:.75rem; }
-    .lf-sum { position:sticky; top:84px; }
+    .lf-sum { position:sticky; top:calc(var(--topbar-h) + var(--ph-nav-h) + 12px); }
     /* Every section is its own card with a header band, so it is clear where one ends and the next begins */
     .lf-main { min-width:0; display:flex; flex-direction:column; gap:16px; }
     .lx .lf-sec { background:#fff; border:1px solid #CBD2DA; border-radius:12px; box-shadow:0 1px 2px rgba(13,27,42,.06); scroll-margin-top:90px; }
@@ -90,19 +90,14 @@
 </style>
 
 <div class="lx">
-    <div class="lx-crumb"><a href="{{ $isEdit ? route('admin.leads.show', $lead) : route('admin.leads.index', ['restore' => 1]) }}" class="lx-back"><i class="bi bi-arrow-left"></i>{{ $isEdit ? 'Back to lead' : 'Back to leads' }}</a>
-        <span><a href="{{ route('admin.leads.index', ['restore' => 1]) }}">Leads</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i>
-        @if($isEdit)<a href="{{ route('admin.leads.show', $lead) }}">{{ $lead->reference }}</a> <i class="bi bi-chevron-right" style="font-size:.6rem;"></i> Edit @else New lead @endif
-        </span>
-    </div>
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div class="lx-sub">{{ $isEdit ? 'Update the enquiry details. Changes are logged on the lead’s timeline.' : 'Record an enquiry from a call, email, walk-in or agent.' }}</div>
-        <div class="d-flex gap-2">
-            <a href="{{ $cancelUrl }}" class="lx-btn ghost">Cancel</a>
-            <button type="submit" class="lx-btn gold"><i class="bi bi-check-lg"></i>{{ $isEdit ? 'Save changes' : 'Create lead' }}</button>
-        </div>
-    </div>
-
+@section('page-here', $isEdit ? 'Edit' : 'New lead')
+@section('page-sub', $isEdit ? 'Update the enquiry details. Changes are logged on the lead’s timeline.' : 'Record an enquiry from a call, email, walk-in or agent.')
+@section('page-actions')
+<div class="ph-scope lx">
+    <a href="{{ $cancelUrl }}" class="lx-btn ghost">Cancel</a>
+    <button type="submit" form="leadForm" class="lx-btn gold"><i class="bi bi-check-lg"></i>{{ $isEdit ? 'Save changes' : 'Create lead' }}</button>
+</div>
+@endsection
     <div class="lf-grid">
         <nav class="lf-nav" aria-label="Form sections">
             <a href="#sec-contact" class="on"><i class="bi bi-person"></i>Contact @if($errors->hasAny(['contact_name','phone','email']))<i class="bi bi-exclamation-circle bad"></i>@endif</a>

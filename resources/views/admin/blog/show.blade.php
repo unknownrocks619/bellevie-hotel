@@ -1,23 +1,21 @@
 @extends('layouts.admin')
 @section('page-title', $post->title)
+@section('page-actions')
+    @canroute('admin.blog.edit')
+    <a href="{{ route('admin.blog.edit',$post) }}" class="btn btn-outline-primary">Edit</a>
+    @endcanroute
+    @canroute('admin.blog.destroy')
+    <form action="{{ route('admin.blog.destroy',$post) }}" method="POST" class="d-inline" data-confirm="Delete this post?">
+        @csrf @method('DELETE')
+        <button class="btn btn-outline-danger">Delete</button>
+    </form>
+    @endcanroute
+@endsection
 @section('content')
 <div class="row">
     <div class="col-lg-8">
         <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span>{{ $post->title }}</span>
-                <div>
-                    @canroute('admin.blog.edit')
-                    <a href="{{ route('admin.blog.edit',$post) }}" class="btn btn-sm btn-outline-primary">Edit</a>
-                    @endcanroute
-                    @canroute('admin.blog.destroy')
-                    <form action="{{ route('admin.blog.destroy',$post) }}" method="POST" class="d-inline" data-confirm="Delete this post?">
-                        @csrf @method('DELETE')
-                        <button class="btn btn-sm btn-outline-danger">Delete</button>
-                    </form>
-                    @endcanroute
-                </div>
-            </div>
+            <div class="card-header">Details</div>
             <div class="card-body">
                 @if($post->featured_image)
                 <img src="{{ $post->featured_image }}" alt="{{ $post->title }}" style="max-width: 100%; height: auto; margin-bottom: 20px;">
@@ -52,5 +50,4 @@
         </div>
     </div>
 </div>
-<a href="{{ route('admin.blog.index') }}" class="btn btn-secondary mt-3">← Back to Blog</a>
 @endsection

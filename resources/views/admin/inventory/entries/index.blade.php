@@ -4,14 +4,17 @@
 @include('admin.inventory._assets')
 @php use App\Models\InvDocument; $qs = request()->except(['tab', 'page']); @endphp
 <div class="iv">
-    <div class="iv-head has-ic">
-        <div>@include('admin.inventory._head-icon')
-            <div class="iv-crumb">Inventory</div>
-            <h1 class="iv-title">Stock entries</h1>
-            <div class="iv-sub">Everything that moved stock: goods received, issues, transfers, wastage, counts, bar sheets. Posted entries are locked.</div>
-        </div>
-        <div class="iv-actions">@include('admin.inventory._new-entry')</div>
-    </div>
+@section('page-heading')
+    Stock entries
+@endsection
+@section('page-sub')
+    Everything that moved stock: goods received, issues, transfers, wastage, counts, bar sheets. Posted entries are locked.
+@endsection
+@section('page-actions')
+<div class="ph-scope iv">
+    @include('admin.inventory._new-entry')
+</div>
+@endsection
 
     <nav class="iv-tabs" aria-label="Status">
         @foreach(\App\Http\Controllers\Admin\Inventory\EntryController::TABS as $k => $label)

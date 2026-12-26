@@ -14,8 +14,6 @@
     .bk-btn.dark:hover { background:#17293d; color:#fff; }
     .bk-btn.sm { height:30px; padding:0 10px; font-size:.78rem; }
     .bk-muted { color:var(--ink3); } .bk-sub { color:var(--ink2); } .bk-small { font-size:.76rem; }
-    .bk-crumb { font-size:.78rem; color:var(--ink3); margin-bottom:18px; }
-    .bk-crumb a { color:var(--ink2); text-decoration:none; }
     .bk-name { font-family:'Inter',sans-serif; font-size:1.4rem; font-weight:600; margin:0; letter-spacing:-.01em; color:#111827; }
     .bk-pill { display:inline-flex; align-items:center; gap:6px; height:22px; padding:0 9px; border-radius:999px; font-size:.72rem; font-weight:600; white-space:nowrap; }
     .bk-pill-btn { border:0; cursor:pointer; transition:filter .15s; } .bk-pill-btn:hover { filter:brightness(.95); } .bk-pill-btn .caret { font-size:.62rem; opacity:.7; margin-left:2px; }
@@ -37,9 +35,6 @@
 
 
     /* Hero */
-    .bk-hero { margin-bottom:0; }
-    .bk-hero-top { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
-    .bk-title { font-family:'Inter',sans-serif; font-size:1.5rem; font-weight:600; margin:0; letter-spacing:-.015em; color:#111827; line-height:1.25; }
     .bk-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
     /* The booking's key facts and where it stands, in one card so it reads as the heart of the page */
     .bk-sum { background:#fff; border:1px solid var(--line); border-radius:12px; margin:14px 0 16px; overflow:visible; box-shadow:0 1px 2px rgba(16,24,40,.04); container-type:inline-size; }
@@ -58,7 +53,6 @@
     }
     @media (max-width:575px) {
         .bk-metas { grid-template-columns:minmax(0,1fr); } .bk-mb:nth-child(2n) { border-left:0; } .bk-mb + .bk-mb { border-top:1px solid var(--line); }
-        .bk-title { font-size:1.25rem; }
     }
     .bk-btn.main { background:#0D1B2A; border-color:#0D1B2A; color:#fff; height:38px; padding:0 18px; font-weight:600; }
     .bk-btn.main:hover { background:#17293d; color:#fff; }

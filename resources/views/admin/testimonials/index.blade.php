@@ -1,13 +1,11 @@
 @extends('layouts.admin')
 @section('page-title', 'Testimonials')
 @section('content')
-<div class="row mb-3">
-    <div class="col-md-12">
-        @canroute('admin.testimonials.create')
-        <a href="{{ route('admin.testimonials.create') }}" class="btn btn-primary" style="background:#C9A227;border:none;"><i class="bi bi-plus-circle"></i> Add Testimonial</a>
-        @endcanroute
-    </div>
-</div>
+@section('page-actions')
+    @canroute('admin.testimonials.create')
+    <a href="{{ route('admin.testimonials.create') }}" class="btn btn-primary" style="background:#C9A227;border:none;"><i class="bi bi-plus-circle"></i> Add Testimonial</a>
+    @endcanroute
+@endsection
 <div class="card">
     <div class="card-body">
         <div class="table-responsive">

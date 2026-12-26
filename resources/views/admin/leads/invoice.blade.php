@@ -82,9 +82,9 @@
 @unless($pdf)@include('partials.protect', ['printable' => true])@endunless
 @unless($pdf)
 <div class="toolbar">
+    <a class="grey" href="{{ route('admin.leads.show', $lead) }}#quote">&larr; Back to Lead</a>
     <a class="navy" href="{{ route('admin.leads.invoices.pdf', [$lead, $invoice]) }}">Download PDF</a>
     <button onclick="window.print()">Print</button>
-    <a class="grey" href="{{ route('admin.leads.show', $lead) }}#quote">Back to Lead</a>
 </div>
 @endunless
 

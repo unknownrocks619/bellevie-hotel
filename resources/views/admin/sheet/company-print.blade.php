@@ -54,8 +54,8 @@
 <body @if($autoprint) data-autoprint="1" @else data-reprint="{{ route('admin.sheet.companies.prints.reprint', $print) }}" @endif>
 @include('partials.protect', ['printable' => true])
 <div class="toolbar">
+    @if($company)<a class="grey" href="{{ route('admin.sheet.companies.show', $company) }}">&larr; Back to the statement</a>@endif
     <button type="button" onclick="window.print()">Print</button>
-    @if($company)<a class="grey" href="{{ route('admin.sheet.companies.show', $company) }}">Back to the statement</a>@endif
     @if($print->isReprint())<span class="tool-note">Saved print made by {{ $first->user_name }} on {{ $when->format('d/m/Y H:i') }}. Printing it again is added to the list.</span>@endif
 </div>
 

@@ -1,5 +1,15 @@
 @extends('layouts.admin')
 @section('page-title', 'Gallery')
+@section('page-actions')
+    <button type="button" class="btn text-white" style="background:#C9A227;border:none;"
+            onclick="galleryOpenWidget()">
+        <i class="bi bi-cloud-upload me-1"></i>Upload Images
+    </button>
+    <button type="button" class="btn btn-outline-secondary"
+            onclick="openLibraryModal()">
+        <i class="bi bi-collection me-1"></i>Select from Library
+    </button>
+@endsection
 @section('content')
 
 @php
@@ -11,15 +21,7 @@
 {{-- ── Toolbar ── --}}
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <button type="button" class="btn text-white" style="background:#C9A227;border:none;"
-                onclick="galleryOpenWidget()">
-            <i class="bi bi-cloud-upload me-1"></i>Upload Images
-        </button>
 
-        <button type="button" class="btn btn-outline-secondary"
-                onclick="openLibraryModal()">
-            <i class="bi bi-collection me-1"></i>Select from Library
-        </button>
 
         <select id="categoryFilter" class="form-select form-select-sm" style="width:auto;"
                 onchange="galleryFilter()">

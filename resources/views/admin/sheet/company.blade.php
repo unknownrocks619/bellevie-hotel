@@ -39,21 +39,28 @@
     $type = \App\Models\Company::INVOICE_TYPES[$company->invoice_type] ?? null;
 @endphp
 <div class="cs">
-    <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Daily Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><a href="{{ route('admin.sheet.companies.index') }}">Company statements</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>{{ $company->name }}</span></div>
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <h1 class="cs-title">{{ $company->name }}@if($type)<span class="cs-pill gold">{{ $type['short'] }}</span>@endif @if(!$company->is_active)<span class="cs-pill">Inactive</span>@endif</h1>
-            <div class="cs-sub mt-1" id="cpSub">Statement as of {{ $asOf->format('d F Y') }}@if($company->legal_name && $company->legal_name !== $company->name) · {{ $company->legal_name }}@endif
-                @if($picked === null)<div class="cs-small cs-muted mt-1" title="Leave “As of” empty to see every guest to their own end: left guests to their check-out, guests still in the house to their planned departure.">Each guest is counted to their own check-out; guests still in the house to their planned departure.</div>@endif</div>
-        </div>
-        <div class="d-flex gap-2 align-items-center flex-wrap">
-            <a href="{{ route('admin.sheet.companies.index', ['restore' => 1]) }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back</a>
-            @if($canExport)<a href="{{ route('admin.sheet.companies.csv', [$company] + $keep) }}" id="cpCsv" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>@endif
-            {{-- Always there while it can be used; hidden when nothing in the list below is left to invoice (the list changes in place, so it has to be able to come back) --}}
-            @if($canInvoice && $isToday)<button type="button" class="cs-btn dark" id="cpInvAll" @if(!count($invoiceStayIds)) style="display:none" @endif data-collate data-company="{{ $company->id }}" data-company-name="{{ $company->name }}" data-stays='@json($invoiceStayIds)' title="Invoice the stays in the list below"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
-            @if($canPay && $isToday && $owed > 0.004)<button type="button" class="cs-btn gold" id="cpPayAll" data-bs-toggle="modal" data-bs-target="#paymentModal"><i class="bi bi-cash-coin"></i>Record payment</button>@endif
-        </div>
-    </div>
+@section('page-heading')
+    {{ $company->name }}
+@endsection
+@section('page-badges')
+<div class="ph-scope cs">
+    @if($type)<span class="cs-pill gold">{{ $type['short'] }}</span>@endif @if(!$company->is_active)<span class="cs-pill">Inactive</span>@endif
+</div>
+@endsection
+@section('page-sub')
+<div class="ph-scope cs">
+    <div id="cpSub">Statement as of {{ $asOf->format('d F Y') }}@if($company->legal_name && $company->legal_name !== $company->name) · {{ $company->legal_name }}@endif
+    @if($picked === null)<div class="cs-small cs-muted mt-1" title="Leave “As of” empty to see every guest to their own end: left guests to their check-out, guests still in the house to their planned departure.">Each guest is counted to their own check-out; guests still in the house to their planned departure.</div>@endif</div>
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs">
+    @if($canExport)<a href="{{ route('admin.sheet.companies.csv', [$company] + $keep) }}" id="cpCsv" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>@endif
+    {{-- Always there while it can be used; hidden when nothing in the list below is left to invoice (the list changes in place, so it has to be able to come back) --}}
+    @if($canInvoice && $isToday)<button type="button" class="cs-btn dark" id="cpInvAll" @if(!count($invoiceStayIds)) style="display:none" @endif data-collate data-company="{{ $company->id }}" data-company-name="{{ $company->name }}" data-stays='@json($invoiceStayIds)' title="Invoice the stays in the list below"><i class="bi bi-receipt"></i>Generate invoice</button>@endif
+    @if($canPay && $isToday && $owed > 0.004)<button type="button" class="cs-btn gold" id="cpPayAll" data-bs-toggle="modal" data-bs-target="#paymentModal"><i class="bi bi-cash-coin"></i>Record payment</button>@endif
+</div>
+@endsection
 
     <div class="cs-card"><div class="cs-kpis k6" id="cpKpis">
         <div class="cs-kpi"><div class="l"><i class="bi bi-receipt"></i>Billed</div><div class="v">{{ $k($sum['billed']) }}</div><div class="t">Room {{ $k($sum['room']) }} · extras {{ $k($sum['extras']) }}</div></div>

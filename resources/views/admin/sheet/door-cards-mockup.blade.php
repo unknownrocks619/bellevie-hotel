@@ -60,18 +60,22 @@
 </style>
 @include('admin.sheet._door-grid-css')
 <div class="cs mk">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Daily Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><a href="{{ route('admin.sheet.door-cards.index') }}">Door cards</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Mockup</span></div>
-            <h1 class="cs-title"><i class="bi bi-grid-3x3-gap" style="color:var(--gold)"></i>Door cards mockup <span class="cs-pill navy">super admin</span></h1>
-            <div class="cs-sub mt-1">Room by room: who the Daily Sheet says is in the room, which BTLock door and cards belong to it, what happened to those cards, and whether they agree. Click a room to open it.</div>
-        </div>
-        <div class="d-flex gap-2 flex-wrap">
-            <a href="{{ route('admin.sheet.door-cards.index') }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back to Door cards</a>
-            @if($canSettings)<a href="{{ route('admin.sheet.door-cards.index', ['tab' => 'setup']) }}" class="cs-btn"><i class="bi bi-gear"></i>Set up</a>@endif
-            <a href="{{ route('admin.sheet.door-cards.mockup') }}" class="cs-btn"><i class="bi bi-arrow-clockwise"></i>Refresh</a>
-        </div>
-    </div>
+@section('page-badges')
+<div class="ph-scope cs mk">
+    <span class="cs-pill navy">super admin</span>
+</div>
+@endsection
+@section('page-sub')
+<div class="ph-scope cs mk">
+    Room by room: who the Daily Sheet says is in the room, which BTLock door and cards belong to it, what happened to those cards, and whether they agree. Click a room to open it.
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs mk">
+    @if($canSettings)<a href="{{ route('admin.sheet.door-cards.index', ['tab' => 'setup']) }}" class="cs-btn"><i class="bi bi-gear"></i>Set up</a>@endif
+    <a href="{{ route('admin.sheet.door-cards.mockup') }}" class="cs-btn"><i class="bi bi-arrow-clockwise"></i>Refresh</a>
+</div>
+@endsection
 
     <div class="mk-banner">
         <i class="bi bi-eye"></i>

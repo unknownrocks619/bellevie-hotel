@@ -2,7 +2,14 @@
 
 namespace App\Support;
 
+use App\Models\Booking;
+use App\Models\BookingAlert;
+use App\Models\Company;
+use App\Models\InvoiceDisparity;
+use App\Models\Lead;
+use App\Models\Review;
 use App\Models\User;
+use App\Services\UsernameLogin;
 
 /**
  * The links of each sidebar section, shown again in the header bar of every page of that section
@@ -30,10 +37,11 @@ class AdminNav
             ['admin.transactions.index', ['admin.transactions.*'], 'bi-cash-coin', 'Transactions', 'Every payment recorded, from bookings, leads and the daily sheet', true],
             ['admin.amount-alerts.index', ['admin.amount-alerts.*'], 'bi-broadcast-pin', 'Amount changes', 'Changes to booking amounts', false, 'super'],
         ],
-        'Analytics' => [
+        'Report and Analytics' => [
             ['admin.analytics.index', ['admin.analytics.index'], 'bi-bar-chart-line', 'Traffic overview', 'Website traffic', true],
             ['admin.analytics.sessions', ['admin.analytics.sessions*'], 'bi-person-lines-fill', 'Visitor sessions', 'Every visit', true],
             ['admin.analytics.leads', ['admin.analytics.leads'], 'bi-pie-chart', 'Lead report', 'Lead pipeline report', true],
+            ['admin.analytics.daily-sheet', ['admin.analytics.daily-sheet'], 'bi-clipboard-data', 'Daily sheet report', 'Report on Daily Sheet guests by date, company and status', false],
         ],
         'CRM' => [
             ['admin.leads.index', ['admin.leads.*'], 'bi-funnel', 'Leads & enquiries', 'Enquiries moving through the sales pipeline', true],
@@ -64,6 +72,95 @@ class AdminNav
             ['admin.device-approvals.index', ['admin.device-approvals.*'], 'bi-pc-display', 'Device approvals', 'Staff signing in from a new computer', false, 'super'],
         ],
     ];
+
+    /** Sidebar wording where it differs from the header bar's. */
+    private const MENU_LABELS = [
+        'admin.room-types.index' => 'Room Types', 'admin.reviews.index' => 'Guest Reviews', 'admin.pricing.index' => 'Pricing Optimizer',
+        'admin.bookings.open' => 'All Bookings', 'admin.amount-alerts.index' => 'Amount Changes', 'admin.analytics.index' => 'Traffic Overview',
+        'admin.analytics.sessions' => 'Visitor Sessions', 'admin.analytics.leads' => 'Lead Report', 'admin.analytics.daily-sheet' => 'Daily Sheet Report', 'admin.leads.index' => 'Leads & Enquiries',
+        'admin.blog-categories.index' => 'Blog Categories', 'admin.events.index' => 'Events & Conferences', 'admin.conference.edit' => 'Conference Hall',
+        'admin.builder.editHome' => 'Page Builder', 'admin.builder.editContact' => 'Contact Page', 'admin.email-templates.index' => 'Email Templates',
+        'admin.email-design.index' => 'Email Design',
+    ];
+
+    /** Sidebar groups in order. */
+    private const MENU_ORDER = ['Rooms', 'Reservations', 'Client Sheet', 'Report and Analytics', 'CRM', 'Content', 'Inventory', 'System'];
+
+    /**
+     * The whole sidebar for one user: only links they may open, empty groups left out. Built from the same lists as the header
+     * bar, so the two cannot drift.
+     *
+     * @return array<string, array<int, array{route: string, url: string, active: bool, icon: string, label: string, title: string, badge: ?int, badge_title: string, badge_color: string}>>
+     */
+    public static function menu(User $user): array
+    {
+        $out = [];
+        $badges = self::badges($user);
+        $link = fn (string $route, string $url, bool $active, string $icon, string $label, string $title, ?array $badge = null) => [
+            'route' => $route, 'url' => $url, 'active' => $active, 'icon' => $icon, 'label' => $label, 'title' => $title,
+            'badge' => $badge[0] ?? null, 'badge_title' => $badge[1] ?? '', 'badge_color' => $badge[2] ?? '',
+        ];
+        foreach (self::MENU_ORDER as $group) {
+            $links = [];
+            if ($group === 'Client Sheet') {
+                foreach (SheetNav::linksFor($user) as $l) {
+                    $links[] = $link($l['route'], $l['url'], $l['active'], $l['icon'], $l['label'], $l['title']);
+                }
+            } elseif ($group === 'Inventory') {
+                foreach (InventoryNav::linksFor($user) as $l) {
+                    $links[] = $link($l['route'], $l['url'], $l['active'], $l['icon'], $l['label'], $l['short'],
+                        $l['badge'] ? [$l['badge'], $l['badge_title'], $l['badge_color']] : null);
+                }
+            } else {
+                foreach (self::SECTIONS[$group] as $i) {
+                    [$route, $active, $icon, $label, $title, $restore] = $i;
+                    if (!self::allowed($user, $i[6] ?? null, $i[7] ?? $route)) {
+                        continue;
+                    }
+                    $on = request()->routeIs(...$active) && !($route === 'admin.history.index' && request('module'));
+                    $links[] = $link($route, route($route, $restore ? ['restore' => 1] : []), $on, $icon, self::MENU_LABELS[$route] ?? $label, $title, $badges[$route] ?? null);
+                }
+            }
+            if ($links) {
+                $out[$group] = $links;
+            }
+        }
+
+        return $out;
+    }
+
+    private static function allowed(User $user, ?string $gate, string $route): bool
+    {
+        return match ($gate) {
+            'super'   => $user->isSuperAdmin(),
+            'history' => $user->canViewHistory(),
+            default   => $user->canRoute($route),
+        };
+    }
+
+    /** route => [count, what it counts, colour]; only non-zero counts of pages the user may open (the device one always, its count is refreshed live). */
+    private static function badges(User $user): array
+    {
+        $red = '#dc3545';
+        $out = [];
+        $add = function (string $route, string $permission, \Closure $count, string $title, string $color) use (&$out, $user) {
+            if ($user->canRoute($permission) && ($n = $count())) {
+                $out[$route] = [$n, $title, $color];
+            }
+        };
+        $add('admin.reviews.index', 'admin.reviews.index', fn () => Review::where('status', 'pending')->count(), 'Awaiting approval', '#C9A227');
+        $add('admin.bookings.open', 'admin.bookings.index', fn () => Booking::where('status', 'pending')->count(), 'Pending bookings', '#ffc107');
+        $add('admin.invoices.index', 'admin.invoices.index', fn () => Company::collationAlerts()->where('status.state', 'overdue')->count(), 'Collated invoices overdue', $red);
+        $add('admin.leads.index', 'admin.leads.index', fn () => Lead::visibleTo($user)->needsAttention()->count(), 'Need follow-up', $red);
+        if ($user->isSuperAdmin()) {
+            $add('admin.amount-alerts.index', 'admin.amount-alerts.index', fn () => BookingAlert::unreviewed()->count(), 'Amount changes to review', $red);
+            $add('admin.analytics.leads', 'admin.analytics.leads', fn () => InvoiceDisparity::where('status', 'open')->count(), 'Invoices that differ from their proforma', $red);
+            $add('admin.staff.index', 'admin.staff.index', fn () => User::whereNotNull('blocked_at')->count(), 'Blocked usernames', '#6c757d');
+            $out['admin.device-approvals.index'] = [UsernameLogin::waitingCount(), 'Waiting for approval', $red];
+        }
+
+        return $out;
+    }
 
     /**
      * The section the current page belongs to and the links this user may open:

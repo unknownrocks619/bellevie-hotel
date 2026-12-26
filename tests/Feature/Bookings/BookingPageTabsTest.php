@@ -213,7 +213,7 @@ class BookingPageTabsTest extends TestCase
     {
         $b = $this->booking();
         $html = $this->actingAs($this->user('super_admin'))->get(route('admin.bookings.show', $b))->assertOk()->getContent();
-        $this->assertStringContainsString('class="bk-btn" title="Back to the bookings list"', $html);
+        $this->assertStringContainsString('class="ph-back" title="Back to the bookings list"', $html);
         $this->assertStringContainsString(route('admin.bookings.open'), $html);
         $this->assertStringNotContainsString('class="bk-ref"', $html);
         $sum = substr($html, strpos($html, 'class="bk-sum"'));

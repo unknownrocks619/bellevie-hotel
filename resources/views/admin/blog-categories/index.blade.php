@@ -2,15 +2,13 @@
 @section('page-title', 'Blog Categories')
 @section('content')
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h4 class="mb-0">Blog Categories</h4>
+@section('page-actions')
     @canroute('admin.blog-categories.create')
     <a href="{{ route('admin.blog-categories.create') }}" class="btn text-white" style="background:#C9A227;border:none;">
         <i class="bi bi-plus-circle me-1"></i>New Category
     </a>
     @endcanroute
-</div>
-
+@endsection
 <div class="card">
     <div class="card-body p-0">
         <table class="table table-hover mb-0">

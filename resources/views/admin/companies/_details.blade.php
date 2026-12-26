@@ -100,7 +100,6 @@
 
                 <div class="d-flex gap-2 align-items-center mb-4">
                     @if($canSave)<button class="fx-btn gold"><i class="bi bi-check2"></i>{{ $editing ? 'Save company' : 'Add company' }}</button>@endif
-                    <a href="{{ route('admin.companies.index', ['restore' => 1]) }}" class="fx-btn">Back</a>
                 </div>
             </form>
             @if($editing)

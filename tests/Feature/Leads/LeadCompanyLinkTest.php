@@ -317,23 +317,23 @@ class LeadCompanyLinkTest extends TestCase
         $this->assertSame('bank', $same->fresh()->organization_type);
     }
 
-    public function test_the_lead_page_header_is_one_card_with_an_account_tag_for_a_linked_lead(): void
+    public function test_the_lead_page_header_shows_the_name_and_an_account_tag_for_a_linked_lead(): void
     {
         $co = $this->company('Kivu Logistics SARL');
         $linked = $this->lead(['contact_name' => 'Sita Gurung', 'organization' => 'Kivu Logistics SARL', 'company_id' => $co->id]);
         $text = $this->lead(['organization' => 'Plain Text Org']);
 
         $html = $this->actingAs($this->user())->get(route('admin.leads.show', $linked))->assertOk()
-            ->assertSee('class="ld-logo"', false)->assertSee('>SG</div>', false)
+            ->assertSee('<span>Sita Gurung</span>', false)
             ->assertSee('Kivu Logistics SARL · account')->assertSee(route('admin.companies.edit', $co), false)->getContent();
 
-        // the name row, the five facts and the progress strip all sit inside the one card, in that order
+        // the name is the page header's title; the five facts and the progress strip sit inside the one card under it
         $this->assertSame(1, substr_count($html, 'class="ld-sum"'));
-        $order = array_map(fn ($part) => strpos($html, $part), ['class="ld-sum"', 'class="ld-hero"', 'class="ld-facts"', 'class="ld-prog']);
+        $order = array_map(fn ($part) => strpos($html, $part), ['class="ph-title"', 'class="ld-sum"', 'class="ld-facts"', 'class="ld-prog']);
         $this->assertNotContains(false, $order, 'every part is on the page');
         $sorted = $order;
         sort($sorted);
-        $this->assertSame($sorted, $order, 'card, hero, facts, progress strip');
+        $this->assertSame($sorted, $order, 'title, card, facts, progress strip');
 
         // text-only organization: no tag; staff who cannot open accounts: no tag either
         $this->actingAs($this->user())->get(route('admin.leads.show', $text))->assertOk()->assertDontSee('· account');

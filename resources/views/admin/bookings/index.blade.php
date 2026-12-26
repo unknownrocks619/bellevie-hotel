@@ -84,15 +84,16 @@
 </style>
 
 <div class="bx">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div class="bx-sub">Every stay, from booking to check-out.</div>
-        <div class="d-flex gap-2">
-            @include('admin.bookings._view-switch', ['current' => 'list'])
-            @canroute('admin.bookings.export')<a href="{{ route('admin.bookings.export', request()->only(array_merge($filters, ['view_tab']))) }}" class="bx-btn" title="Download the bookings below as CSV"><i class="bi bi-download"></i>Export CSV</a>@endcanroute
-            @canroute('admin.bookings.create')<a href="{{ route('admin.bookings.create') }}" class="bx-btn gold"><i class="bi bi-plus-lg"></i>New booking</a>@endcanroute
-        </div>
-    </div>
-
+@section('page-sub')
+    Every stay, from booking to check-out.
+@endsection
+@section('page-actions')
+<div class="ph-scope bx">
+    @include('admin.bookings._view-switch', ['current' => 'list'])
+    @canroute('admin.bookings.export')<a href="{{ route('admin.bookings.export', request()->only(array_merge($filters, ['view_tab']))) }}" class="bx-btn" title="Download the bookings below as CSV"><i class="bi bi-download"></i>Export CSV</a>@endcanroute
+    @canroute('admin.bookings.create')<a href="{{ route('admin.bookings.create') }}" class="bx-btn gold"><i class="bi bi-plus-lg"></i>New booking</a>@endcanroute
+</div>
+@endsection
     @if($stats)
     <div class="bx-card bx-kpis">
         <a href="{{ route('admin.bookings.index', ['view_tab' => 'arrivals']) }}" class="bx-kpi">

@@ -34,9 +34,9 @@
 @unless($pdf)@include('partials.protect', ['printable' => true])@endunless
 @unless($pdf)
 <div class="toolbar">
+    <a class="grey" href="{{ route('admin.invoices.index', ['restore' => 1]) }}">&larr; Back to Invoices</a>
     @if($me?->canRoute('admin.invoices.pdf'))<a class="navy" href="{{ route('admin.invoices.pdf', $invoice) }}">Download PDF</a>@endif
     <button onclick="window.print()">Print</button>
-    <a class="grey" href="{{ route('admin.invoices.index', ['restore' => 1]) }}">Back to Invoices</a>
 </div>
 @endunless
 

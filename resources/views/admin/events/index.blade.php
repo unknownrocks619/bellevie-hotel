@@ -1,5 +1,17 @@
 @extends('layouts.admin')
 @section('page-title', 'Events & Conferences')
+@section('page-actions')
+    @canroute('admin.events.create')
+    <a href="{{ route('admin.events.create', ['type' => 'event']) }}" class="btn text-white" style="background:#C9A227;border:none;">
+        <i class="bi bi-plus-circle me-1"></i>New Event
+    </a>
+    @endcanroute
+    @canroute('admin.events.create')
+    <a href="{{ route('admin.events.create', ['type' => 'conference']) }}" class="btn btn-outline-secondary">
+        <i class="bi bi-people me-1"></i>New Conference
+    </a>
+    @endcanroute
+@endsection
 @section('content')
 
 
@@ -29,16 +41,6 @@
             <input type="text" name="search" class="form-control form-control-sm" placeholder="Search…" value="{{ request('search') }}">
             <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>
         </form>
-        @canroute('admin.events.create')
-        <a href="{{ route('admin.events.create', ['type' => 'event']) }}" class="btn btn-sm text-white" style="background:#C9A227;border:none;">
-            <i class="bi bi-plus-circle me-1"></i>New Event
-        </a>
-        @endcanroute
-        @canroute('admin.events.create')
-        <a href="{{ route('admin.events.create', ['type' => 'conference']) }}" class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-people me-1"></i>New Conference
-        </a>
-        @endcanroute
     </div>
 </div>
 

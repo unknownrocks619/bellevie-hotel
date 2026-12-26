@@ -45,7 +45,6 @@
                     @canroute('admin.conference-inquiries.update')
                     <button class="btn text-white" style="background:#C9A227;border:none;">Save</button>
                     @endcanroute
-                    <a href="{{ route('admin.conference-inquiries.index') }}" class="btn btn-secondary">Back to List</a>
                 </form>
             </div>
         </div>

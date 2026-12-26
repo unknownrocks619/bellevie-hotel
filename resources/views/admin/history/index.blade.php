@@ -21,10 +21,9 @@
     .hx-rec { font-size:.75rem; font-weight:600; color:#0D1B2A; margin-top:.4rem; }
 </style>
 
-<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <p class="text-muted small mb-0"><i class="bi bi-shield-lock me-1"></i>@if(request('subject_type'))Every change made to this record only: who did it, when, and what changed.@else Read-only record of every change made in the admin panel: who did it, when, and what changed.@endif</p>
-</div>
-
+@section('page-sub')
+    <i class="bi bi-shield-lock me-1"></i>@if(request('subject_type'))Every change made to this record only: who did it, when, and what changed.@else Read-only record of every change made in the admin panel: who did it, when, and what changed.@endif
+@endsection
 <div class="card mb-3"><div class="card-body py-3">
     <form method="GET" class="row g-2 align-items-end">
         @if(request('subject_type'))
@@ -90,9 +89,11 @@
                         @endphp
                         <summary><i class="bi bi-chevron-right me-1"></i>{{ $summaryText }}</summary>
                         @foreach($changes as $c)
+                            {{-- Day and shift closes were once stored as [label, url]. --}}
+                            @php($link = is_array($c['link'] ?? null) ? ($c['link']['url'] ?? null) : ($c['link'] ?? null))
                             <div class="hx-rec">
                                 {{ ucfirst($c['event'] ?? '') }} {{ $c['model'] ?? '' }} “{{ $c['label'] ?? '' }}”
-                                @if(!empty($c['link']))<a href="{{ $c['link'] }}" target="_blank" rel="noopener" class="ms-1 small" style="color:#8A6D12;"><i class="bi bi-box-arrow-up-right"></i> View</a>@endif
+                                @if($link)<a href="{{ $link }}" target="_blank" rel="noopener" class="ms-1 small" style="color:#8A6D12;"><i class="bi bi-box-arrow-up-right"></i> View</a>@endif
                             </div>
                             @if(!empty($c['fields']))
                                 <table class="table table-sm hx-changes mb-1">

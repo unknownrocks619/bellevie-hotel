@@ -4,21 +4,17 @@
 @section('content')
 
 {{-- Header --}}
-<div class="d-flex justify-content-between align-items-start mb-4">
-    <div>
-        <h4 class="mb-1">Pricing Optimizer</h4>
-        <p class="text-muted mb-0">AI-powered rate recommendations based on occupancy, demand &amp; competition.</p>
-    </div>
+@section('page-sub')
+    AI-powered rate recommendations based on occupancy, demand &amp; competition.
+@endsection
+@section('page-actions')
     <form method="GET" class="d-flex gap-2 align-items-center">
         <small class="text-muted">Last refreshed: {{ now()->format('M d, g:i A') }}</small>
         <button type="submit" class="btn btn-sm btn-outline-secondary">
             <i class="bi bi-arrow-clockwise me-1"></i>Refresh
         </button>
     </form>
-</div>
-
-
-
+@endsection
 {{-- Summary Stats --}}
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">

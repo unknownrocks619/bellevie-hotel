@@ -1,23 +1,21 @@
 @extends('layouts.admin')
 @section('page-title', $image->title ?? 'Gallery Image')
+@section('page-actions')
+    @canroute('admin.gallery.edit')
+    <a href="{{ route('admin.gallery.edit',$image) }}" class="btn btn-outline-primary">Edit</a>
+    @endcanroute
+    @canroute('admin.gallery.destroy')
+    <form action="{{ route('admin.gallery.destroy',$image) }}" method="POST" class="d-inline" data-confirm="Delete this image?">
+        @csrf @method('DELETE')
+        <button class="btn btn-outline-danger">Delete</button>
+    </form>
+    @endcanroute
+@endsection
 @section('content')
 <div class="row">
     <div class="col-lg-8">
         <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span>{{ $image->title ?? 'Untitled' }}</span>
-                <div>
-                    @canroute('admin.gallery.edit')
-                    <a href="{{ route('admin.gallery.edit',$image) }}" class="btn btn-sm btn-outline-primary">Edit</a>
-                    @endcanroute
-                    @canroute('admin.gallery.destroy')
-                    <form action="{{ route('admin.gallery.destroy',$image) }}" method="POST" class="d-inline" data-confirm="Delete this image?">
-                        @csrf @method('DELETE')
-                        <button class="btn btn-sm btn-outline-danger">Delete</button>
-                    </form>
-                    @endcanroute
-                </div>
-            </div>
+            <div class="card-header">Details</div>
             <div class="card-body">
                 @if($image->image_url)
                 <img src="{{ $image->image_url }}" alt="{{ $image->title }}" style="max-width: 100%; height: auto; margin-bottom: 20px;">
@@ -35,5 +33,4 @@
         </div>
     </div>
 </div>
-<a href="{{ route('admin.gallery.index') }}" class="btn btn-secondary mt-3">← Back to Gallery</a>
 @endsection

@@ -2,12 +2,6 @@
 @section('page-title', 'Edit FAQ')
 @section('content')
 
-<div class="mb-3">
-    <a href="{{ route('admin.faqs.index') }}" class="btn btn-sm btn-outline-secondary">
-        <i class="bi bi-arrow-left me-1"></i>Back to FAQs
-    </a>
-</div>
-
 <div class="card" style="max-width:760px;">
     <div class="card-header">
         Edit FAQ

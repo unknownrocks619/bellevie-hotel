@@ -26,17 +26,6 @@ class InventoryNav
         ['admin.inventory.setup.index', ['admin.inventory.setup.*'], 'bi-sliders', 'Inventory Setup', 'Setup'],
     ];
 
-    /** Icon of the inventory section the current page belongs to (page title chip). */
-    public static function currentIcon(): string
-    {
-        foreach (self::LINKS as [, $active, $icon]) {
-            if (request()->routeIs(...$active)) {
-                return $icon;
-            }
-        }
-        return 'bi-box-seam';
-    }
-
     /**
      * The links this user may open: [route, url, active, icon, label, short, badge|null, badgeTitle, badgeColor].
      * Badges: items at or below reorder level, POs waiting for this user's approval.

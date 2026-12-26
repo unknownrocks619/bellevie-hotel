@@ -16,21 +16,28 @@
     $canEditOut = $me->canRoute('admin.sheet.stays.checkout-details'); // sheet.edit_checkout: correct dates / days / total of a guest who has left
 @endphp
 <div class="cs">
-    <div class="cs-crumb"><a href="{{ route('admin.sheet.index') }}">Daily Sheet</a><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>{{ $room->building->name }}</span><i class="bi bi-chevron-right" style="font-size:.6rem"></i><span>Room {{ $room->number }}</span></div>
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-        <div>
-            <h1 class="cs-title">Room {{ $room->number }} <span class="cs-muted" style="font-weight:500;">history</span>@if($room->isBlocked())<span class="cs-pill amber"><i class="bi bi-slash-circle"></i>Blocked</span>@endif</h1>
-            <div class="cs-sub mt-1 d-flex gap-2 flex-wrap align-items-center">
-                <span>{{ $room->building->name }} · {{ $room->floor->heading() }}</span>
-                @foreach($room->tags as $t)<span class="cs-tag" style="background:{{ $t->color }}14;color:{{ $t->color }};border-color:{{ $t->color }}33;">{{ $t->name }}</span>@endforeach
-                @if($room->default_rate !== null)<span class="cs-muted">usual rate {{ $m($room->default_rate) }}</span>@endif
-            </div>
-        </div>
-        <div class="d-flex gap-2 align-items-center flex-wrap">
-            <a href="{{ route('admin.sheet.index', ['restore' => 1]) }}" class="cs-btn"><i class="bi bi-arrow-left"></i>Back</a>
-            @canroute('admin.sheet.rooms.history.csv')<a href="{{ route('admin.sheet.rooms.history.csv', [$room] + $keep) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>@endcanroute
-        </div>
+@section('page-heading')
+    Room {{ $room->number }} history
+@endsection
+@section('page-badges')
+<div class="ph-scope cs">
+    @if($room->isBlocked())<span class="cs-pill amber"><i class="bi bi-slash-circle"></i>Blocked</span>@endif
+</div>
+@endsection
+@section('page-sub')
+<div class="ph-scope cs">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+        <span>{{ $room->building->name }} · {{ $room->floor->heading() }}</span>
+        @foreach($room->tags as $t)<span class="cs-tag" style="background:{{ $t->color }}14;color:{{ $t->color }};border-color:{{ $t->color }}33;">{{ $t->name }}</span>@endforeach
+        @if($room->default_rate !== null)<span class="cs-muted">usual rate {{ $m($room->default_rate) }}</span>@endif
     </div>
+</div>
+@endsection
+@section('page-actions')
+<div class="ph-scope cs">
+    @canroute('admin.sheet.rooms.history.csv')<a href="{{ route('admin.sheet.rooms.history.csv', [$room] + $keep) }}" class="cs-btn"><i class="bi bi-filetype-csv"></i>CSV</a>@endcanroute
+</div>
+@endsection
 
     <div class="cs-card"><div class="cs-kpis k6">
         <div class="cs-kpi"><div class="l"><i class="bi bi-people"></i>Guests</div><div class="v">{{ $sum['guests'] }}</div><div class="t">{{ $sum['stays'] }} {{ $sum['stays'] === 1 ? 'stay' : 'stays' }}@if($sum['first']) since {{ $sum['first']->format('M Y') }}@endif</div></div>

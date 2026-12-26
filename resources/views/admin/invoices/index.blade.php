@@ -24,16 +24,17 @@
 @endphp
 
 <div class="fx">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div class="fx-sub">Every invoice: our own, Normalisée and collated, with what was paid.</div>
-        <div class="d-flex gap-2 flex-wrap">
-            @canroute('admin.companies.index')<a href="{{ route('admin.companies.index', ['restore' => 1]) }}" class="fx-btn"><i class="bi bi-buildings"></i>Companies</a>@endcanroute
-            <a href="{{ $normaliseeUrl }}" target="_blank" rel="noopener" class="fx-btn" title="The DGI e-MCF site"><i class="bi bi-box-arrow-up-right"></i>Normalisée site</a>
-            @canroute('admin.invoices.export')@unless(in_array($view, ['waiting', 'queued'], true))<a href="{{ route('admin.invoices.export', request()->only(array_merge($filters, ['view']))) }}" class="fx-btn"><i class="bi bi-download"></i>Export CSV</a>@endunless @endcanroute
-            @if($canCollate)<button type="button" class="fx-btn gold" data-collate><i class="bi bi-collection"></i>Collate invoice</button>@endif
-        </div>
-    </div>
-
+@section('page-sub')
+    Every invoice: our own, Normalisée and collated, with what was paid.
+@endsection
+@section('page-actions')
+<div class="ph-scope fx">
+    @canroute('admin.companies.index')<a href="{{ route('admin.companies.index', ['restore' => 1]) }}" class="fx-btn"><i class="bi bi-buildings"></i>Companies</a>@endcanroute
+    <a href="{{ $normaliseeUrl }}" target="_blank" rel="noopener" class="fx-btn" title="The DGI e-MCF site"><i class="bi bi-box-arrow-up-right"></i>Normalisée site</a>
+    @canroute('admin.invoices.export')@unless(in_array($view, ['waiting', 'queued'], true))<a href="{{ route('admin.invoices.export', request()->only(array_merge($filters, ['view']))) }}" class="fx-btn"><i class="bi bi-download"></i>Export CSV</a>@endunless @endcanroute
+    @if($canCollate)<button type="button" class="fx-btn gold" data-collate><i class="bi bi-collection"></i>Collate invoice</button>@endif
+</div>
+@endsection
     {{-- Insights: each tile opens the matching list --}}
     <div class="fx-card fx-kpis">
         <a href="{{ route('admin.invoices.index', ['from' => today()->startOfMonth()->toDateString(), 'to' => today()->endOfMonth()->toDateString()]) }}" class="fx-kpi" title="Total of the invoices dated this month">
