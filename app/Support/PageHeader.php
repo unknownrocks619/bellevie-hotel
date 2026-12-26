@@ -282,7 +282,7 @@ class PageHeader
 
     private static function section(string $route): ?string
     {
-        if (str_starts_with($route, 'admin.inventory.')) {
+        if (str_starts_with($route, 'admin.inventory.') && !str_starts_with($route, 'admin.inventory.reports.')) {
             return 'Inventory';
         }
         if (str_starts_with($route, 'admin.sheet.') || str_starts_with($route, 'admin.sheet-')) {
@@ -307,7 +307,7 @@ class PageHeader
         if ($route === 'admin.profile.edit') {
             return 'bi-person-circle';
         }
-        $links = str_starts_with($route, 'admin.inventory.') ? InventoryNav::LINKS
+        $links = str_starts_with($route, 'admin.inventory.') && !str_starts_with($route, 'admin.inventory.reports.') ? InventoryNav::LINKS
             : (str_starts_with($route, 'admin.sheet') ? SheetNav::LINKS : array_merge(...array_values(AdminNav::SECTIONS)));
         // The most specific entry wins (the Daily Sheet's patterns also cover its sub pages).
         foreach ($links as $item) {

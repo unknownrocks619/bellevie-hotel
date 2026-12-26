@@ -6,7 +6,10 @@
     use App\Http\Controllers\Admin\Inventory\ReportController;
     use App\Models\InvCategory;
     $m = $start->format('Y-m');
-    $q = fn (array $extra = []) => array_filter(['report' => $report, 'month' => $m, 'location' => $location?->id] + $extra);
+    $dated = in_array($report, ReportController::DATED, true);
+    // Later values win, so a tab link really changes the report.
+    $q = fn (array $extra = []) => array_filter(array_merge(['report' => $report, 'month' => $dated ? null : $m, 'location' => $location?->id],
+        $dated ? request()->only(['from', 'to', 'supplier', 'q', 'show', 'item']) : [], $extra));
     $isPoint = $location && in_array($location->type, App\Services\Inventory\UsageForecast::CONSUMPTION_TYPES, true);
     $money = fn ($n) => number_format((float) $n, 2);
 @endphp
@@ -15,16 +18,16 @@
     Reports
 @endsection
 @section('page-sub')
-    {{ ReportController::REPORTS[$report] }} · {{ $location ? $location->name : 'All locations' }} · {{ in_array($report, ReportController::CURRENT_ONLY, true) ? 'today' : $start->format('F Y') }}
+    {{ ReportController::REPORTS[$report] }} · {{ $location ? $location->name : 'All locations' }} · {{ $dated ? \Carbon\Carbon::parse($data['filters']['from'])->format('j M Y') . ' to ' . \Carbon\Carbon::parse($data['filters']['to'])->format('j M Y') : (in_array($report, ReportController::CURRENT_ONLY, true) ? 'today' : $start->format('F Y')) }}
 @endsection
 @section('page-actions')
 <div class="ph-scope iv">
-    <form method="GET" class="d-flex gap-2"><input type="hidden" name="report" value="{{ $report }}">
+    @unless($dated)<form method="GET" class="d-flex gap-2"><input type="hidden" name="report" value="{{ $report }}">
         <select class="iv-in" name="location" aria-label="Location" data-autosubmit>
             <option value="">All locations</option>
             @foreach($locations as $l)<option value="{{ $l->id }}" @selected($location?->id === $l->id)>{{ $l->name }}</option>@endforeach
         </select>
-        @unless(in_array($report, ReportController::CURRENT_ONLY, true))<input class="iv-in" type="month" name="month" value="{{ $m }}" max="{{ now()->format('Y-m') }}" aria-label="Month" data-autosubmit>@endunless</form>
+        @unless(in_array($report, ReportController::CURRENT_ONLY, true))<input class="iv-in" type="month" name="month" value="{{ $m }}" max="{{ now()->format('Y-m') }}" aria-label="Month" data-autosubmit>@endunless</form>@endunless
     @if($canExport)<a class="iv-btn" href="{{ route('admin.inventory.reports.export', $q()) }}"><i class="bi bi-download"></i> Export CSV</a>@endif
 </div>
 @endsection
@@ -32,7 +35,10 @@
         @foreach(ReportController::REPORTS as $k => $label)<a href="{{ route('admin.inventory.reports.index', $q(['report' => $k])) }}" class="{{ $report === $k ? 'on' : '' }}">{{ $label }}</a>@endforeach
     </nav>
 
-    @if($report === 'consumption')
+    @if($dated)
+        @include('admin.inventory.reports._purchases')
+
+    @elseif($report === 'consumption')
         <div class="iv-kpis">
             <div class="iv-kpi"><span class="iv-kpi-i " aria-hidden="true"><i class="bi bi-egg-fried"></i></span><div class="l">Food consumption</div><div class="v">{{ $cur }}{{ $money($data['food']) }}</div></div>
             @unless($location)<div class="iv-kpi"><span class="iv-kpi-i navy" aria-hidden="true"><i class="bi bi-percent"></i></span><div class="l">Food cost %</div><div class="v">{{ $data['pct']['food'] !== null ? $data['pct']['food'] . '%' : '—' }}</div><div class="h">{{ $data['sales'] ? 'of ' . $cur . $money($data['sales']->food_sales) . ' food sales' : 'add outlet sales in Setup' }}</div></div>

@@ -6,14 +6,18 @@ use App\Models\InvBalance;
 use App\Models\InvCategory;
 use App\Models\InvDocument;
 use App\Models\InvDocumentLine;
+use App\Models\InvItem;
+use App\Models\InvSupplier;
 use App\Models\InvLocation;
 use App\Models\InvMovement;
 use App\Models\InvOutletSale;
 use App\Services\Inventory\DepartmentReport;
 use App\Services\Inventory\LossWatch;
+use App\Services\Inventory\PurchaseReport;
 use App\Services\Inventory\UsageForecast;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -28,9 +32,13 @@ use Illuminate\Support\Facades\DB;
 class ReportController extends InventoryController
 {
     public const REPORTS = [
+        'purchases' => 'Purchase history', 'purchased' => 'Items purchased', 'prices' => 'Price changes',
         'consumption' => 'Consumption & cost %', 'wastage' => 'Wastage & variance', 'bar_yield' => 'Bar yield', 'valuation' => 'Stock valuation',
         'forecast' => 'Usage forecast', 'loss' => 'Loss watch', 'departments' => 'Departments',
     ];
+
+    /** Reports over a date range (?from=&to=) instead of one month. */
+    public const DATED = ['purchases', 'purchased', 'prices'];
 
     /** Reports that look at today rather than a chosen month. */
     public const CURRENT_ONLY = ['valuation', 'forecast'];
@@ -71,7 +79,7 @@ class ReportController extends InventoryController
                 fputcsv($out, $row);
             }
             fclose($out);
-        }, "inventory-{$report}{$slug}-{$start->format('Y-m')}.csv", ['Content-Type' => 'text/csv']);
+        }, "inventory-{$report}{$slug}-" . (in_array($report, self::DATED, true) ? now()->format('Y-m-d') : $start->format('Y-m')) . '.csv', ['Content-Type' => 'text/csv']);
     }
 
     private function params(Request $request): array
@@ -81,6 +89,76 @@ class ReportController extends InventoryController
         $start = Carbon::createFromFormat('Y-m-d', $month . '-01')->startOfDay();
         $location = $request->filled('location') ? InvLocation::find((int) $request->query('location')) : null;
         return [$report, $start, $start->copy()->endOfMonth(), $location];
+    }
+
+    private function purchases(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $data = $this->bought($location);
+        // Each line's change is against the same item's purchase before it (inside the period); newest first in the full list.
+        $report = app(PurchaseReport::class);
+        $rows = $data['item'] ? $report->history($data['lines']) : $data['lines']->groupBy(fn ($l) => $l['item']->id)
+            ->flatMap(fn ($g) => $report->history($g)->concat($g->where('rate', '<=', 0)))
+            ->sortByDesc(fn ($l) => [$l['date']->timestamp, $l['doc']->id])->values();
+        $csv = $rows->map(fn ($r) => [$r['date']->toDateString(), $r['doc']->number, $r['item']->sku, $r['item']->name, $r['supplier'], $r['entered'],
+            round($r['rate'], 4), $r['per'], $r['value'], $r['currency'], $r['paid']])->all();
+
+        $pager = new LengthAwarePaginator($rows->forPage($page = LengthAwarePaginator::resolveCurrentPage(), 100)->values(), $rows->count(), 100, $page,
+            ['path' => request()->url(), 'query' => request()->except('page')]);
+
+        return ['rows' => $pager->getCollection(), 'pager' => $pager, 'count' => $rows->count(), 'total' => round($rows->sum('value'), 2),
+            'columns' => ['Date', 'Entry', 'SKU', 'Item', 'Supplier', 'Quantity', 'Price', 'Price per', 'Amount', 'Paid in', 'Price paid'],
+            'csv' => $csv] + $data;
+    }
+
+    private function purchased(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $data = $this->bought($location);
+        $rows = app(PurchaseReport::class)->byItem($data['lines']);
+
+        return ['rows' => $rows, 'total' => round($rows->sum('value'), 2),
+            'columns' => ['SKU', 'Item', 'Category', 'Times bought', 'Quantity (base)', 'Base unit', 'Spent', 'Average price', 'Last price', 'Price per', 'Last bought', 'Suppliers'],
+            'csv' => $rows->map(fn ($r) => [$r['item']->sku, $r['item']->name, $r['item']->category?->name, $r['times'], $r['qty'], $r['item']->base_unit,
+                $r['value'], round($r['avg'], 4), round($r['last'], 4), $r['per'], $r['last_date']->toDateString(), $r['suppliers']])->all(),
+        ] + $data;
+    }
+
+    private function prices(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $data = $this->bought($location);
+        if ($data['item']) {
+            $history = $this->purchases($start, $end, $location);
+            $all = app(PurchaseReport::class)->history($data['lines']);
+
+            return ['charts' => ['rate' => ['type' => 'line', 'unit' => 'money', 'labels' => $all->map(fn ($r) => $r['date']->format('j M'))->all(),
+                'series' => [['label' => 'Price', 'data' => $all->map(fn ($r) => round($r['rate'], 2))->all(), 'color' => self::SERIES]]]]] + $history;
+        }
+        $rows = app(PurchaseReport::class)->priceChanges($data['lines']);
+        if ($data['filters']['show'] !== 'all') {
+            $rows = $rows->filter(fn ($r) => $r['moves'] > 0)->values();
+        }
+
+        return ['rows' => $rows,
+            'columns' => ['SKU', 'Item', 'Price per', 'First price', 'First bought', 'Latest price', 'Latest bought', 'Change %', 'Lowest', 'Highest', 'Times moved'],
+            'csv' => $rows->map(fn ($r) => [$r['item']->sku, $r['item']->name, $r['per'], round($r['first'], 4), $r['first_date']->toDateString(),
+                round($r['latest'], 4), $r['latest_date']->toDateString(), $r['change'], round($r['low'], 4), round($r['high'], 4), $r['moves']])->all(),
+        ] + $data;
+    }
+
+    /** The purchase lines the three purchase reports share, with the filters that chose them. */
+    private function bought(?InvLocation $location): array
+    {
+        $request = request();
+        $date = fn (string $key, string $default) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query($key)) ? $request->query($key) : $default;
+        $filters = [
+            'from' => $date('from', now()->subMonths(2)->startOfMonth()->toDateString()), 'to' => $date('to', now()->toDateString()),
+            'supplier' => (int) $request->query('supplier') ?: null, 'q' => trim((string) $request->query('q')), 'show' => (string) $request->query('show'),
+        ];
+        $item = $request->filled('item') ? InvItem::find((int) $request->query('item')) : null;
+
+        return [
+            'lines' => app(PurchaseReport::class)->lines($filters['from'], $filters['to'], $location?->id, $filters['supplier'], $item ? '' : $filters['q'], $item?->id),
+            'filters' => $filters, 'item' => $item, 'suppliers' => InvSupplier::orderBy('name')->pluck('name', 'id'),
+        ];
     }
 
     /** Signed movement value per category group, optionally filtered. */

@@ -274,6 +274,7 @@ class Permissions
             'analytics_sessions' => ['label' => 'Visitor Sessions', 'actions' => ['view'], 'routes' => ['admin.analytics.sessions', 'admin.analytics.sessions.']],
             'analytics_leads'    => ['label' => 'Lead Report',      'actions' => ['view'], 'routes' => ['admin.analytics.leads']],
             'analytics_sheet'    => ['label' => 'Daily Sheet report', 'hint' => 'A report on Daily Sheet guests, by dates, company and status, with what was billed, paid and is still due. Not given to anyone until ticked (the super admin always can)', 'actions' => ['view'], 'routes' => ['admin.analytics.daily-sheet', 'admin.analytics.daily-sheet.csv'], 'no_history' => true],
+            'inventory_reports'  => ['label' => 'Inventory reports', 'hint' => 'Purchase history, price changes, use, wastage and stock value', 'actions' => ['view'], 'routes' => ['admin.inventory.reports.']],
             'bulk_upload'        => ['label' => 'Bulk upload', 'hint' => 'Upload many records at once from a spreadsheet (inventory items). Importing also needs the rights to add what is in the file (items, suppliers, goods received…)', 'actions' => ['view', 'create'], 'routes' => ['admin.bulk-upload.']],
         ],
         'CRM' => [
@@ -301,7 +302,6 @@ class Permissions
             'inventory_issues'    => ['label' => 'Issues & transfers',       'actions' => self::CRUD, 'routes' => ['admin.inventory.issues.']],
             'inventory_wastage'   => ['label' => 'Wastage & complimentary',  'actions' => self::CRUD, 'routes' => ['admin.inventory.wastage.']],
             'inventory_counts'    => ['label' => 'Counts & bar sheets',      'actions' => self::CRUD, 'routes' => ['admin.inventory.counts.', 'admin.inventory.bar-sheet.']],
-            'inventory_reports'   => ['label' => 'Inventory reports',        'actions' => ['view'], 'routes' => ['admin.inventory.reports.']],
             'inventory_setup'     => ['label' => 'Inventory setup',          'hint' => 'Locations, categories, outlet sales, rules, currencies and exchange rates, opening stock', 'actions' => ['view', 'edit'], 'routes' => ['admin.inventory.setup.', 'admin.inventory.opening.']],
         ],
         'System' => [

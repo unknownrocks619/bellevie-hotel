@@ -47,6 +47,7 @@
                 <dt>Bottle</dt><dd>{{ (float) $item->bottle_ml }} ml</dd>
                 <dt>Pegs</dt><dd>{{ (float) $item->peg_small_ml }} / {{ (float) $item->peg_large_ml }} ml</dd>
                 <dt>Per bottle</dt><dd>{{ $item->pegsPerBottle('large') }} large or {{ $item->pegsPerBottle('small') }} small (after {{ (float) $item->spillage_pct }}% spillage)</dd>
+                @if($seeCosts && auth()->user()->canRoute('admin.inventory.reports.index'))<dt>Prices</dt><dd><a href="{{ route('admin.inventory.reports.index', ['report' => 'prices', 'item' => $item->id]) }}">Price history</a></dd>@endif
                 @if($item->sale_price_large)<dt>Sale price</dt><dd>{{ $cur }}{{ number_format($item->sale_price_small, 2) }} / {{ number_format($item->sale_price_large, 2) }}</dd>@endif
                 @if($seeCosts && $item->sale_price_large && $item->avg_cost)<dt>Pour cost</dt><dd>{{ round($item->avg_cost * $item->peg_large_ml / $item->sale_price_large * 100, 1) }}% of a large peg</dd>@endif
             </dl></div></div>

@@ -22,7 +22,6 @@ class InventoryNav
         ['admin.inventory.bar-sheet.index', ['admin.inventory.bar-sheet.*'], 'bi-cup-straw', 'Bar Closing Sheet', 'Bar sheet'],
         ['admin.inventory.items.index', ['admin.inventory.items.*'], 'bi-tags', 'Items', 'Items'],
         ['admin.inventory.suppliers.index', ['admin.inventory.suppliers.*'], 'bi-truck', 'Suppliers', 'Suppliers'],
-        ['admin.inventory.reports.index', ['admin.inventory.reports.*'], 'bi-file-bar-graph', 'Inventory Reports', 'Reports'],
         ['admin.inventory.setup.index', ['admin.inventory.setup.*'], 'bi-sliders', 'Inventory Setup', 'Setup'],
     ];
 
