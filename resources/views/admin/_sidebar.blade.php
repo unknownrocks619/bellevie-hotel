@@ -13,6 +13,7 @@
     .am-brand { font-family: 'Playfair Display', serif; font-size: 1.3rem; font-weight: 700; line-height: 1.1; }
     .am-brand span { color: var(--admin-gold); }
     .am-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .am-head-row .am-brand { margin-right: auto; }
     .am-search { position: relative; margin-top: 10px; }
     .am-search input { width: 100%; background: #16283c; border: 1px solid #243a52; border-radius: 8px; color: #fff; font-size: .84rem; padding: 6px 28px 6px 30px; }
     .am-search input::placeholder { color: #8a99ab; }
@@ -53,6 +54,7 @@
     <div class="am-top">
         <div class="am-head-row">
             <div class="am-brand">Bellevie<span>.</span></div>
+            <a href="{{ route('admin.docs.home') }}" class="am-btn am-docs {{ request()->routeIs('admin.docs.*') ? 'active' : '' }}" title="Help &amp; docs" aria-label="Help and docs"><i class="bi bi-book" aria-hidden="true"></i></a>
             <a href="{{ route('home') }}" class="am-btn am-site" target="_blank" rel="noopener" title="View Website" aria-label="View Website"><i class="bi bi-globe"></i></a>
         </div>
         <div class="am-search">

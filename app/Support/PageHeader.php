@@ -23,6 +23,7 @@ class PageHeader
         'admin.analytics.leads' => 'admin.dashboard',
         'admin.analytics.daily-sheet' => 'admin.dashboard',
         'admin.analytics.sessions.show' => 'admin.analytics.sessions',
+        'admin.docs.show' => 'admin.docs.home',
         'admin.bookings.calendar' => 'admin.dashboard',
         'admin.bookings.open' => 'admin.dashboard',
         'admin.bookings.show' => 'admin.bookings.open',
@@ -64,6 +65,7 @@ class PageHeader
         'admin.analytics.sessions' => ['Visitor sessions', 'visitor sessions'],
         'admin.blog.index' => ['Blog', 'the blog'],
         'admin.blog-categories.index' => ['Blog categories', 'blog categories'],
+        'admin.docs.home' => ['Help & docs', 'Help & docs'],
         'admin.bookings.open' => ['Bookings', 'the bookings list'],
         'admin.bookings.show' => [null, 'the booking'],
         'admin.companies.index' => ['Companies', 'companies'],
@@ -306,6 +308,9 @@ class PageHeader
         }
         if ($route === 'admin.profile.edit') {
             return 'bi-person-circle';
+        }
+        if (str_starts_with($route, 'admin.docs.')) {
+            return 'bi-book';
         }
         $links = str_starts_with($route, 'admin.inventory.') ? InventoryNav::LINKS
             : (str_starts_with($route, 'admin.sheet') ? SheetNav::LINKS : array_merge(...array_values(AdminNav::SECTIONS)));

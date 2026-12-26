@@ -1,0 +1,423 @@
+[
+  {
+    "id": "settings-general-overview",
+    "url": "/admin/settings?doc=settings-general-overview#general",
+    "width": 1366,
+    "height": 1150,
+    "do": [
+      {
+        "wait": "#general.active"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#stNav",
+      "#general .st-card:nth-child(2)",
+      "#general .st-card:nth-child(3)",
+      "#general .st-card:nth-child(4)",
+      "#stSave"
+    ]
+  },
+  {
+    "id": "settings-appearance",
+    "url": "/admin/settings?doc=settings-appearance#appearance",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#appearance.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#appearance .st-seg",
+      "#appearance .image-picker-wrap",
+      "#appearance .st-card:nth-child(3) .input-group",
+      "#appearance .st-card:nth-child(4) .st-sr"
+    ],
+    "clip": "#appearance"
+  },
+  {
+    "id": "settings-social",
+    "url": "/admin/settings?doc=settings-social#social",
+    "width": 1366,
+    "height": 900,
+    "do": [
+      {
+        "wait": "#social.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "clip": "#social"
+  },
+  {
+    "id": "settings-pricing",
+    "url": "/admin/settings?doc=settings-pricing#pricing",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#pricing.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#pricing .st-card:nth-child(2)",
+      "#check_in_time",
+      "#check_out_time",
+      "#pricing .st-sr"
+    ],
+    "clip": "#pricing"
+  },
+  {
+    "id": "settings-payments",
+    "url": "/admin/settings?doc=settings-payments#payments",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#payments.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#pbAdd",
+      "#pbList .st-bank:first-child",
+      "#pbList .st-bank:first-child .ns-del",
+      "#normalisee_url"
+    ],
+    "clip": "#payments"
+  },
+  {
+    "id": "settings-invoices",
+    "url": "/admin/settings?doc=settings-invoices#invoices",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#invoices.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#invoice_prefix",
+      "#invoice_numbering",
+      "#invoices .st-sr",
+      "#invoice_format",
+      "#invoice_digits",
+      "#invoice_last_number",
+      "#invoices .st-prev"
+    ],
+    "clip": "#invoices"
+  },
+  {
+    "id": "settings-bookings",
+    "url": "/admin/settings?doc=settings-bookings#bookings",
+    "width": 1366,
+    "height": 900,
+    "do": [
+      {
+        "wait": "#bookings.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#nsReasonAdd",
+      "#nsReasonList .st-item:first-child .form-control",
+      "#nsReasonList .st-item:first-child .ns-del"
+    ],
+    "clip": "#bookings"
+  },
+  {
+    "id": "settings-documents",
+    "url": "/admin/settings?doc=settings-documents#documents",
+    "width": 1366,
+    "height": 900,
+    "do": [
+      {
+        "wait": "#documents.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#documents .input-group",
+      "#docCatAdd",
+      "#docCatList"
+    ],
+    "clip": "#documents"
+  },
+  {
+    "id": "settings-leads",
+    "url": "/admin/settings?doc=settings-leads#leads",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#leads.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; const r = document.getElementById('rateTypes'); if (r) r.style.display = 'none'; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#lead_alert_email",
+      "#hotel_pan_number",
+      "#service_charge_rate",
+      "#proforma_bank_details",
+      "#proforma_terms",
+      "#leads > .st-card:last-child"
+    ],
+    "clip": "#leads"
+  },
+  {
+    "id": "settings-leads-rate-types",
+    "url": "/admin/settings?doc=settings-leads-rate-types#leads",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#leads.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#rtList .rt-row:first-child [data-f=name]",
+      "#rtList .rt-row:first-child .rt-pct",
+      "#rtList .rt-row:first-child .rt-sug",
+      "#rtList .rt-row:first-child [data-del]",
+      "#rateTypes .rt-add"
+    ],
+    "clip": "#rateTypes"
+  },
+  {
+    "id": "settings-statuses-lead",
+    "url": "/admin/settings?doc=settings-statuses-lead#statuses",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#statuses.active"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      "#lsOpen .ls-row:first-child .ls-grip",
+      "#lsOpen .ls-row:first-child .ls-col",
+      "#lsOpen .ls-row:first-child [data-f=name]",
+      "#lsOpen .ls-row:first-child .ls-chance",
+      "#lsOpen .ls-row:first-child .ls-trig",
+      "#lsOpen .ls-row:first-child .ls-n",
+      "#lsOpen .ls-row:first-child .ls-act",
+      "#lsOutcomes",
+      "#leadStatuses .ls-add"
+    ],
+    "clip": "#leadStatuses"
+  },
+  {
+    "id": "settings-statuses-trigger",
+    "url": "/admin/settings?doc=settings-statuses-trigger#statuses",
+    "width": 1366,
+    "height": 900,
+    "do": [
+      {
+        "wait": "#statuses.active"
+      },
+      {
+        "sleep": 400
+      },
+      {
+        "click": "#lsOpen .ls-row:nth-child(2) .ls-trig"
+      },
+      {
+        "wait": "#lsModal.show"
+      },
+      {
+        "sleep": 600
+      }
+    ],
+    "marks": [
+      "#lsDesc",
+      "#lsOptionalWrap",
+      "#lsSteps .ls-ev:nth-child(2) .ls-ev-h",
+      "#lsSteps .ls-ev:nth-child(2) .ls-ev-from",
+      "#lsModalSave"
+    ],
+    "clip": "#lsModal .modal-content"
+  },
+  {
+    "id": "settings-statuses-rooms",
+    "url": "/admin/settings?doc=settings-statuses-rooms#statuses",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#statuses.active"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      "#sheetStForm > .st-card:nth-of-type(1) .ss-row:nth-child(2) .ls-col",
+      "#sheetStForm > .st-card:nth-of-type(1) .ss-row:nth-child(2) [data-ss-name]",
+      "#sheetStForm > .st-card:nth-of-type(1) .ss-row:nth-child(3) input[type=radio]",
+      "#sheetStForm > .st-card:nth-of-type(1) .ss-row:nth-child(2) .bi-lock",
+      "#sheetStForm > .st-card:nth-of-type(1) .ss-row:nth-child(2) [data-ss-preview]",
+      "#sheetStForm > .st-card:nth-of-type(1) .st-btn.gold"
+    ],
+    "clip": "#sheetStForm > .st-card:nth-of-type(1)"
+  },
+  {
+    "id": "settings-statuses-payment",
+    "url": "/admin/settings?doc=settings-statuses-payment#statuses",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#statuses.active"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      "#sheetStForm > .st-card:nth-of-type(2) .ss-row:nth-child(2) .ss-mean[title]",
+      "#sheetStForm > .st-card:nth-of-type(2) .ss-row:nth-child(3) select",
+      "#sheetStForm > .st-card:nth-of-type(2) .ss-row:nth-child(4) select"
+    ],
+    "clip": "#sheetStForm > .st-card:nth-of-type(2)"
+  },
+  {
+    "id": "settings-email",
+    "url": "/admin/settings?doc=settings-email#email",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#email.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#booking_enquiry_email",
+      "#mailCcAll",
+      "#email .st-linkcard",
+      "#email [data-mail-account=new]",
+      "#email .st-empty"
+    ],
+    "clip": "#email"
+  },
+  {
+    "id": "settings-email-account",
+    "url": "/admin/settings?doc=settings-email-account#email",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#email.active"
+      },
+      {
+        "sleep": 300
+      },
+      {
+        "click": "#email [data-mail-account=new]"
+      },
+      {
+        "wait": "#mailAccountModal.show"
+      },
+      {
+        "js": "(() => { const c = document.getElementById('maSaveSent'); c.checked = true; c.dispatchEvent(new Event('change')); return true; })()"
+      },
+      {
+        "sleep": 600
+      }
+    ],
+    "marks": [
+      "#mailAccountForm [name=name]",
+      "#mailAccountForm [name=from_address]",
+      "#mailAccountForm [name=host]",
+      "#mailAccountForm [name=username]",
+      "#maSaveSent",
+      "#maImap",
+      "#maDefault"
+    ],
+    "clip": "#mailAccountModal .modal-content"
+  },
+  {
+    "id": "settings-security",
+    "url": "/admin/settings?doc=settings-security#security",
+    "width": 1366,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#security.active"
+      },
+      {
+        "js": "(() => { document.getElementById('stSave').style.display = 'none'; document.getElementById('recaptchaFields').style.display = ''; return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#security .st-card:nth-child(2)",
+      "#security .st-card:nth-child(3) .st-sr:nth-of-type(1)",
+      "#two_factor_remember_days",
+      "#security .st-card:nth-child(4) .st-sr:nth-of-type(1)",
+      "#security .st-card:nth-child(4) .st-sr:nth-of-type(2)"
+    ],
+    "clip": "#security"
+  }
+]

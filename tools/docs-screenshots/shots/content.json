@@ -1,0 +1,466 @@
+[
+  {
+    "id": "blog-list",
+    "url": "/admin/blog",
+    "height": 620,
+    "marks": [
+      "text=New Post",
+      "text=Search:",
+      "table.datatable tbody tr:nth-child(2) td:nth-child(1)",
+      "table.datatable tbody tr:nth-child(2) td:nth-child(3)",
+      "table.datatable tbody tr:nth-child(2) td:nth-child(5)",
+      "table.datatable tbody tr:nth-child(2) td:nth-child(6)"
+    ]
+  },
+  {
+    "id": "blog-form",
+    "url": "/admin/blog/our-new-garden-terrace-is-open/edit",
+    "full": true,
+    "maxHeight": 1500,
+    "marks": [
+      "ul.nav-tabs",
+      "#title",
+      "#slug",
+      "textarea[name=excerpt]",
+      ".ql-toolbar",
+      "select[name=blog_category_id]",
+      "select[name=status]",
+      ".image-picker-wrap",
+      "label[for=featured]",
+      "text=Update Post"
+    ]
+  },
+  {
+    "id": "blog-seo",
+    "url": "/admin/blog/our-new-garden-terrace-is-open/edit",
+    "height": 760,
+    "do": [
+      {
+        "click": "button[data-bs-target='#tabSeo']"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      "input[name=title_seo]",
+      "textarea[name=description_seo]",
+      "textarea[name=tags_seo]",
+      "#tabSeo .image-picker-wrap",
+      "#tabSeo .card"
+    ]
+  },
+  {
+    "id": "blog-media-library",
+    "url": "/admin/blog/our-new-garden-terrace-is-open/edit",
+    "height": 760,
+    "do": [
+      {
+        "click": "#tabDetails >> text=Media Library"
+      },
+      {
+        "wait": "#ipLibraryModal.show .ip-lib-item"
+      },
+      {
+        "sleep": 600
+      },
+      {
+        "click": "#ipLibraryModal .ip-lib-item"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#ipLibrarySearch",
+      "#ipLibraryModal .ip-lib-item",
+      "#ipLibrarySelected",
+      "#ipLibraryModal >> text=Insert Selected"
+    ],
+    "clip": "#ipLibraryModal .modal-content"
+  },
+  {
+    "id": "blog-categories-list",
+    "url": "/admin/blog-categories",
+    "height": 520,
+    "marks": [
+      "text=New Category",
+      "table tbody tr:nth-child(2) td:nth-child(3)",
+      "table tbody tr:nth-child(1) td:nth-child(4)",
+      "table tbody tr:nth-child(2) td:nth-child(5)"
+    ]
+  },
+  {
+    "id": "blog-categories-form",
+    "url": "/admin/blog-categories/hotel-news/edit",
+    "marks": [
+      "input[name=name]",
+      "input[disabled]",
+      "textarea[name=description]",
+      "label[for=is_active]",
+      "text=Update Category"
+    ],
+    "full": true,
+    "maxHeight": 900
+  },
+  {
+    "id": "pages-list",
+    "url": "/admin/pages",
+    "height": 620,
+    "marks": [
+      "text=New Page",
+      "table.datatable tbody tr:nth-child(1) td:nth-child(2)",
+      "table.datatable tbody tr:nth-child(5) td:nth-child(3)",
+      "table.datatable tbody tr:nth-child(1) td:nth-child(4)",
+      "table.datatable tbody tr:nth-child(6) td:nth-child(6)"
+    ]
+  },
+  {
+    "id": "pages-form",
+    "url": "/admin/pages/about-us/edit",
+    "full": true,
+    "maxHeight": 1400,
+    "marks": [
+      "ul.nav-tabs",
+      "#title",
+      "#slug",
+      ".ql-toolbar",
+      "input[name=sort_order]",
+      "label[for=active]",
+      "text=Update Page",
+      "text=Preview"
+    ]
+  },
+  {
+    "id": "gallery-list",
+    "url": "/admin/gallery",
+    "height": 760,
+    "marks": [
+      "text=Upload Images",
+      "text=Select from Library",
+      "#categoryFilter",
+      "#gallerySearch",
+      "#galleryGrid .gallery-item:nth-child(1) .gallery-card",
+      "#galleryGrid .gallery-item:nth-child(2) .drag-handle",
+      "#galleryGrid .gallery-item:nth-child(3) .card-footer"
+    ]
+  },
+  {
+    "id": "gallery-edit",
+    "url": "/admin/gallery",
+    "height": 760,
+    "do": [
+      {
+        "click": "#galleryGrid .gallery-item:nth-child(1) .card-footer a"
+      },
+      {
+        "wait": "#galleryEditModal.show"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      "#editTitle",
+      "#editDescription",
+      "#editCategory",
+      "label[for=editIsActive]",
+      "#galleryEditModal >> text=Save Changes"
+    ],
+    "clip": "#galleryEditModal .modal-content"
+  },
+  {
+    "id": "testimonials-list",
+    "url": "/admin/testimonials",
+    "height": 600,
+    "marks": [
+      "text=Add Testimonial",
+      "table.datatable tbody tr:nth-child(1) td:nth-child(4)",
+      "table.datatable tbody tr:nth-child(1) td:nth-child(5)",
+      "table.datatable tbody tr:nth-child(2) td:nth-child(6)",
+      "table.datatable tbody tr:nth-child(1) td:nth-child(7)"
+    ]
+  },
+  {
+    "id": "testimonials-form",
+    "url": "/admin/testimonials/4/edit",
+    "full": true,
+    "maxHeight": 1200,
+    "marks": [
+      "input[name=guest_name]",
+      "input[name=guest_title]",
+      "textarea[name=content]",
+      "select[name=rating]",
+      ".image-picker-wrap",
+      "label[for=featured]",
+      "label[for=active]"
+    ]
+  },
+  {
+    "id": "faq-list",
+    "url": "/admin/faqs",
+    "height": 700,
+    "marks": [
+      "text=New FAQ",
+      "text=Booking",
+      "input[name=search]",
+      "table tbody tr:nth-child(1) td:nth-child(2)",
+      "table tbody tr:nth-child(1) td:nth-child(4)",
+      "table tbody tr:nth-child(5) td:nth-child(5)",
+      "table tbody tr:nth-child(1) td:nth-child(6)"
+    ]
+  },
+  {
+    "id": "faq-form",
+    "url": "/admin/faqs/1/edit",
+    "height": 760,
+    "marks": [
+      "input[name=title]",
+      "textarea[name=description]",
+      "select[name=category]",
+      "input[name=sort_order]",
+      "label[for=is_active]"
+    ]
+  },
+  {
+    "id": "events-list",
+    "url": "/admin/events",
+    "height": 640,
+    "marks": [
+      "text=New Event",
+      "text=New Conference",
+      "text=Conferences",
+      "input[name=search]",
+      "table tbody tr:nth-child(1) td:nth-child(2)",
+      "table tbody tr:nth-child(5) td:nth-child(6)",
+      "table tbody tr:nth-child(1) td:nth-child(7)"
+    ]
+  },
+  {
+    "id": "events-form",
+    "url": "/admin/events/new-year-gala-dinner/edit",
+    "full": true,
+    "maxHeight": 1700,
+    "marks": [
+      "input[name=title]",
+      "select[name=type]",
+      "input[name=slug]",
+      "textarea[name=excerpt]",
+      ".ql-toolbar",
+      "input[name=starts_at]",
+      "input[name=venue]",
+      "input[name=capacity]",
+      "input[name=price]",
+      "input[name=cta_text]",
+      ".image-picker-wrap",
+      "label[for=featured]"
+    ]
+  },
+  {
+    "id": "restaurant-page",
+    "url": "/admin/restaurant",
+    "full": true,
+    "maxHeight": 1500,
+    "marks": [
+      "text=Menu Categories",
+      "text=Menu Items",
+      "text=View Page",
+      "input[name=hero_title]",
+      "input[name=intro_title]",
+      "textarea[name=opening_hours]",
+      ".image-picker-wrap",
+      "input[name=meta_title]",
+      "label[for=active]"
+    ]
+  },
+  {
+    "id": "restaurant-menu-items",
+    "url": "/admin/restaurant/menu-items",
+    "height": 760,
+    "marks": [
+      "text=New Menu Item",
+      "select[name=category_id]",
+      ".card .card-header",
+      "#sortable-cat-1 li:nth-child(1) .drag-handle",
+      "#sortable-cat-1 li:nth-child(3) .fw-semibold",
+      "#sortable-cat-1 li:nth-child(1) form button",
+      "#sortable-cat-1 li:nth-child(2) .btn-outline-primary"
+    ]
+  },
+  {
+    "id": "restaurant-item-form",
+    "url": "/admin/restaurant/menu-items/3/edit",
+    "full": true,
+    "maxHeight": 1300,
+    "marks": [
+      "input[name=name]",
+      "select[name=category_id]",
+      "input[name=price]",
+      "label[for=show_price]",
+      "input[name=dietary_tags]",
+      ".image-picker-wrap",
+      "label[for=featured]",
+      "label[for=active]"
+    ]
+  },
+  {
+    "id": "restaurant-categories",
+    "url": "/admin/restaurant/categories",
+    "height": 640,
+    "marks": [
+      "text=New Category",
+      "#sortable-categories tr:nth-child(1) .drag-handle",
+      "#sortable-categories tr:nth-child(1) td:nth-child(3)",
+      "#sortable-categories tr:nth-child(1) td:nth-child(5)"
+    ]
+  },
+  {
+    "id": "conference-hall-page",
+    "url": "/admin/conference",
+    "full": true,
+    "maxHeight": 1600,
+    "marks": [
+      "text=View Inquiries",
+      "text=View Page",
+      "input[name=hero_title]",
+      "input[name=capacity_text]",
+      "input[name=layout_text]",
+      ".image-picker-wrap[data-input-name='image_id']",
+      ".image-picker-wrap[data-input-name='gallery_image_ids[]']",
+      "input[name=meta_title]",
+      "label[for=active]"
+    ]
+  },
+  {
+    "id": "conference-hall-inquiries",
+    "url": "/admin/conference/inquiries",
+    "height": 640,
+    "marks": [
+      "text=Contacted",
+      "input[name=search]",
+      "table tbody tr:nth-child(1) td:nth-child(1)",
+      "table tbody tr:nth-child(1) td:nth-child(6)",
+      "table tbody tr:nth-child(1) td:nth-child(7)"
+    ]
+  },
+  {
+    "id": "conference-hall-inquiry",
+    "url": "/admin/conference/inquiries/3",
+    "height": 640,
+    "marks": [
+      "dl",
+      "select[name=status]",
+      "textarea[name=admin_notes]",
+      "text=Save"
+    ]
+  },
+  {
+    "id": "menus-list",
+    "url": "/admin/menus",
+    "height": 700,
+    "marks": [
+      "text=Add Item",
+      "#sortable-header li:nth-child(1) .drag-handle",
+      "#sortable-header li:nth-child(2) small",
+      "#sortable-header li:nth-child(1) .d-flex.gap-1",
+      "#sortable-footer"
+    ]
+  },
+  {
+    "id": "menus-form",
+    "url": "/admin/menus/create?menu=header",
+    "height": 820,
+    "marks": [
+      "select[name=location]",
+      "input[name=title]",
+      "#link_type",
+      "#field_route",
+      "label[for=active]",
+      "text=Create Menu Item"
+    ]
+  },
+  {
+    "id": "page-builder-editor",
+    "url": "/admin/home/builder",
+    "width": 1440,
+    "height": 860,
+    "do": [
+      {
+        "click": ".section-card:nth-child(2) .section-card-header"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      "#builderTopbar a:first-child",
+      "#builderTopbar >> text=Preview",
+      "#btnSave",
+      "#blockPalette",
+      ".section-card:nth-child(1)",
+      ".section-card.selected .actions",
+      "#settingsPanel"
+    ]
+  },
+  {
+    "id": "page-builder-settings",
+    "url": "/admin/home/builder",
+    "width": 1440,
+    "height": 860,
+    "do": [
+      {
+        "click": ".section-card:nth-child(5) .section-card-header"
+      },
+      {
+        "sleep": 400
+      },
+      {
+        "js": "(() => { const c = document.getElementById('builderCanvas'), k = document.querySelector('.section-card.selected'); c.scrollTop += k.getBoundingClientRect().top - c.getBoundingClientRect().top - 24; window.scrollTo(0, 0); return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      ".section-card.selected",
+      "#settingsContent"
+    ]
+  },
+  {
+    "id": "email-templates-list",
+    "url": "/admin/email-templates",
+    "height": 760,
+    "marks": [
+      "text=Email design & previews",
+      "table tbody tr:nth-child(2) td:nth-child(1)",
+      "table tbody tr:nth-child(2) td:nth-child(2)",
+      "table tbody tr:nth-child(2) td:nth-child(3)"
+    ]
+  },
+  {
+    "id": "email-templates-edit",
+    "url": "/admin/email-templates/2/edit",
+    "full": true,
+    "maxHeight": 1300,
+    "marks": [
+      "#tpl-subject",
+      "#tpl-body",
+      "text=Save Template",
+      ".shortcode-btn"
+    ]
+  },
+  {
+    "id": "email-design-page",
+    "url": "/admin/settings/email-design",
+    "width": 1440,
+    "height": 1000,
+    "marks": [
+      ".image-picker-wrap",
+      "#edFooter",
+      "text=Save",
+      ".btn-group[aria-label='Preview width']",
+      ".ed-tabs",
+      "#edWrap"
+    ]
+  }
+]

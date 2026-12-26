@@ -328,6 +328,7 @@ class Permissions
         'admin.history.', // the controller limits it to the modules the user has History permission for
         'admin.companies.search', // CompanyController::search checks the user can pick a company somewhere
         'admin.section', // the grid lists only the pages the user may open
+        'admin.docs.', // Help & docs: App\Support\Docs shows each person only the articles, parts and pictures they may see
     ];
 
     /** Routes only a super admin may use. */

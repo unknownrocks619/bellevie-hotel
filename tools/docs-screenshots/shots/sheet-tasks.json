@@ -1,0 +1,486 @@
+[
+  {
+    "id": "sheet-check-in-form",
+    "url": "/admin/sheet",
+    "width": 1440,
+    "height": 1500,
+    "do": [
+      {
+        "click": "[data-new-stay-any]"
+      },
+      {
+        "wait": "#csNSMap [data-pick-room]"
+      },
+      {
+        "sleep": 500
+      },
+      {
+        "click": "#csNSMap [data-pick-room]"
+      },
+      {
+        "type": "#csNewStayForm [name=guest_name]",
+        "value": "Nadia Example"
+      },
+      {
+        "click": "#csNSAddPerson"
+      },
+      {
+        "js": "(() => { document.querySelector('#csNewStayForm [name=arrived]').closest('.d-flex').dataset.doc = 'arrived'; document.activeElement && document.activeElement.blur(); return true; })()"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#csNSFrom",
+      "#csNSTo",
+      "#csNSMapBlock",
+      "#csNewStayForm [name=guest_name]",
+      "#csNewStayForm [name=email]",
+      "#csNSCompany",
+      "#csNewStayForm [name=pax]",
+      "#csNSRate",
+      "#csNSPeople",
+      "[data-doc=arrived]",
+      "#csNewStay .modal-footer .cs-btn.gold"
+    ],
+    "clip": "#csNewStay .modal-content"
+  },
+  {
+    "id": "sheet-check-in-existing-guest",
+    "url": "/admin/sheet?checkin=18",
+    "width": 1440,
+    "height": 1300,
+    "do": [
+      {
+        "wait": "#csNewStay.show"
+      },
+      {
+        "sleep": 600
+      },
+      {
+        "type": "#csNewStayForm [name=email]",
+        "value": "felix.demoson@example.test"
+      },
+      {
+        "wait": "#csNewStayForm .gf-prompt .alert"
+      },
+      {
+        "js": "(() => { document.activeElement && document.activeElement.blur(); return true; })()"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#csNSRoomLine",
+      "#csNewStayForm [name=email]",
+      "#csNewStayForm .gf-prompt"
+    ],
+    "clip": "#csNewStay .modal-content"
+  },
+  {
+    "id": "sheet-check-in-expected",
+    "url": "/admin/sheet?open=9",
+    "width": 1440,
+    "height": 900,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      }
+    ],
+    "marks": [
+      "#csPanel .dx-chips .dx-chip.blue",
+      "#csPanel .dx-stay",
+      "#csPanel .dx-bar form .dx-btn.gold"
+    ],
+    "clip": "#csPanel"
+  },
+  {
+    "id": "sheet-guest-panel-overview",
+    "url": "/admin/sheet?open=22",
+    "width": 1440,
+    "height": 1080,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      }
+    ],
+    "marks": [
+      "#csPanel .dx-id",
+      "#csPanel .dx-chips",
+      "#csPanel .dx-stay",
+      "#csPanel .dx-bill",
+      "#csPanel .dx-tabs",
+      "#csPanel [data-focus=charge]",
+      "#csPanel [data-focus=payment]",
+      "#csPanel .dx-bar"
+    ],
+    "clip": "#csPanel"
+  },
+  {
+    "id": "sheet-guest-panel-charge",
+    "url": "/admin/sheet?open=22",
+    "width": 1440,
+    "height": 1080,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "click": "#csPanel .dx-bar [data-dx-open=charge]"
+      },
+      {
+        "wait": "#csPanel [data-dx-panel=charge] .dx-seg"
+      },
+      {
+        "js": "(() => { document.activeElement && document.activeElement.blur(); return true; })()"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#csPanel [data-dx-panel=charge] .dx-seg",
+      "#dxChAmt",
+      "#dxChOn",
+      "#dxChWhat",
+      "#csPanel [data-dx-panel=charge] .dx-btn.gold"
+    ],
+    "clip": "#csPanel .dx-dock"
+  },
+  {
+    "id": "sheet-guest-panel-guests",
+    "url": "/admin/sheet?open=22",
+    "width": 1440,
+    "height": 1300,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "click": "#csPanel [data-dx-tab=guests]"
+      },
+      {
+        "js": "(() => { document.querySelector('#csPanel details.cp-add').open = true; return true; })()"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#csPanel [data-key=person-lead]",
+      "#csPanel .dx-person:not([data-key=person-lead])",
+      "#csPanel details.cp-add form"
+    ],
+    "clip": "#csPanel [data-dx-pane=guests]"
+  },
+  {
+    "id": "sheet-guest-panel-manage",
+    "url": "/admin/sheet?open=12",
+    "width": 1440,
+    "height": 2400,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "click": "#csPanel [data-dx-tab=manage]"
+      },
+      {
+        "js": "(() => { document.getElementById('cpEdit').open = true; return true; })()"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#cpEdit",
+      "#cpMove",
+      "#csPanel .dx-act:has(#cpKeyCard)",
+      "#csPanel .dx-act:has(.bi-cloud-upload)",
+      "#csPanel [data-focus=moves]",
+      "#csPanel .dx-act.danger"
+    ],
+    "clip": "#csPanel [data-dx-pane=manage]"
+  },
+  {
+    "id": "sheet-payments-record",
+    "url": "/admin/sheet?open=13",
+    "width": 1440,
+    "height": 1500,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "click": "#csPanel .dx-bar [data-pay]"
+      },
+      {
+        "wait": "#paymentModal.show"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "js": "(() => { document.activeElement && document.activeElement.blur(); return true; })()"
+      }
+    ],
+    "marks": [
+      "#paymentModal .modal-header",
+      "#paymentModal .pm-methods",
+      "#pmAmount",
+      "#pmDate",
+      "#psBox",
+      "#paymentModal .pm-section:not([hidden])",
+      "#paymentModal .pm-drop",
+      "#pmAfter",
+      "#pmSubmit"
+    ],
+    "clip": "#paymentModal .modal-content"
+  },
+  {
+    "id": "sheet-payments-quick-pay",
+    "url": "/admin/sheet",
+    "width": 1440,
+    "height": 1500,
+    "do": [
+      {
+        "click": "[data-quickpay-open]"
+      },
+      {
+        "wait": "#qpMap [data-qp-room]"
+      },
+      {
+        "sleep": 500
+      },
+      {
+        "click": "#qpMap [data-qp-room]"
+      },
+      {
+        "wait": "#qpGuests .qp-guest.on"
+      },
+      {
+        "sleep": 500
+      },
+      {
+        "js": "(() => { document.activeElement && document.activeElement.blur(); return true; })()"
+      }
+    ],
+    "marks": [
+      "#paymentModal .modal-header",
+      "#qpChips",
+      "#qpSearch",
+      "#qpMap",
+      "#qpGuests",
+      "#paymentModal .pm-methods"
+    ],
+    "clip": "#paymentModal .modal-content"
+  },
+  {
+    "id": "sheet-payments-refund",
+    "url": "/admin/sheet?open=10",
+    "width": 1440,
+    "height": 1900,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "click": "#csPanel [data-focus=payment] [data-refund]"
+      },
+      {
+        "wait": "#refundModal.show #rfList input"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "click": "#rfList input"
+      },
+      {
+        "js": "(() => { document.activeElement && document.activeElement.blur(); return true; })()"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#rfList",
+      "#rfTotal",
+      "#rfAmount",
+      "#rfMethod",
+      "#rfDate",
+      "#refundModal .rf-det:not([hidden]):not(.rf-sign)",
+      "#rfReason",
+      "#refundModal .rf-sign",
+      "#refundModal .rf-drop",
+      "#rfSubmit"
+    ],
+    "clip": "#refundModal .modal-content"
+  },
+  {
+    "id": "sheet-payments-split",
+    "url": "/admin/sheet?open=3",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "js": "(() => { [...document.querySelectorAll('#csPanel [data-key^=pay-]')].find((r) => r.textContent.includes('share of')).querySelector('[data-split]').click(); return true; })()"
+      },
+      {
+        "wait": "#splitModal.show #spRows .sp-row"
+      },
+      {
+        "sleep": 700
+      }
+    ],
+    "marks": [
+      "#spPay",
+      "#spRows",
+      "#splitModal .sp-add",
+      "#spSum",
+      "#spSubmit"
+    ],
+    "clip": "#splitModal .modal-content"
+  },
+  {
+    "id": "sheet-checkout-moves-check-out",
+    "url": "/admin/sheet?open=14",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "click": "#csPanel .dx-bar [data-dx-open=out]"
+      },
+      {
+        "wait": "#csPanel [data-dx-panel=out] [data-dx-will]"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#csPanel .dx-datebar",
+      "#csPanel [data-dx-will]",
+      "#csPanel [data-dx-confirm]",
+      "#csPanel .dx-bar"
+    ],
+    "clip": "#csPanel .dx-dock"
+  },
+  {
+    "id": "sheet-checkout-moves-undo",
+    "url": "/admin/sheet?open=15",
+    "width": 1440,
+    "height": 900,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      }
+    ],
+    "marks": [
+      "#csPanel .dx-chips",
+      "#csPanel .dx-stay",
+      "#csPanel .dx-bar form .dx-btn"
+    ],
+    "clip": "#csPanel"
+  },
+  {
+    "id": "sheet-checkout-moves-move",
+    "url": "/admin/sheet?open=13",
+    "width": 1440,
+    "height": 1300,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "click": "#csPanel [data-dx-tab=manage]"
+      },
+      {
+        "js": "(() => { const d = document.getElementById('cpMove'); d.open = true; const f = d.querySelector('form'); const b = f.elements.mv_b; b.selectedIndex = [...b.options].findIndex((o) => o.textContent === 'Garden Wing'); cpMoveFill(f, 'b'); const fl = f.elements.mv_f; fl.selectedIndex = [...fl.options].findIndex((o) => o.textContent === 'Floor 1'); cpMoveFill(f, 'f'); const r = f.elements.to_room_id; r.selectedIndex = [...r.options].findIndex((o) => o.value && !o.disabled && !o.textContent.includes('·')); cpMoveFill(f, 'r'); f.elements.reason.value = 'Guest asked for a quieter room'; return true; })()"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#cpMove [name=mv_b]",
+      "#cpMove [name=mv_f]",
+      "#cpMove [name=to_room_id]",
+      "#cpMove [name=moved_on]",
+      "#cpMove [name=reason]",
+      "#cpMove [data-move-btn]"
+    ],
+    "clip": "#cpMove"
+  },
+  {
+    "id": "sheet-checkout-moves-force",
+    "url": "/admin/sheet?open=13",
+    "width": 1440,
+    "height": 2300,
+    "do": [
+      {
+        "wait": "#csPanel.show .dx-bar"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "click": "#csPanel [data-dx-tab=manage]"
+      },
+      {
+        "js": "(() => { const d = document.getElementById('cpMove'); d.open = true; const f = d.querySelector('form'); const b = f.elements.mv_b; b.selectedIndex = [...b.options].findIndex((o) => o.textContent === 'Main Building'); cpMoveFill(f, 'b'); const fl = f.elements.mv_f; fl.selectedIndex = [...fl.options].findIndex((o) => o.textContent === 'Floor 1'); cpMoveFill(f, 'f'); const r = f.elements.to_room_id; r.selectedIndex = [...r.options].findIndex((o) => o.textContent.includes('occupied')); cpMoveFill(f, 'r'); f.elements.reason.value = 'Entered twice by mistake'; const c = f.querySelector('input[name=force]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); return true; })()"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#cpMove [name=to_room_id]",
+      "#cpMove div[data-move-merge] label",
+      "#cpMove [data-force-keep]",
+      "#cpMove [data-move-btn]"
+    ],
+    "clip": "#cpMove"
+  }
+]

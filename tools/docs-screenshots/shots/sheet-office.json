@@ -1,0 +1,560 @@
+[
+  {
+    "id": "sheet-hand-over-restaurant",
+    "url": "/admin/sheet",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "click": "[data-handover-open]"
+      },
+      {
+        "wait": "#csHandover.show"
+      },
+      {
+        "sleep": 900
+      },
+      {
+        "js": "(() => { const m = {\"tot\":[\"#hoList tr\",\"TOTAL OCCUPIED ROOMS\"],\"out\":[\"#hoList tr\",\"NOT IN THE HOUSE\"],\"ev\":[\"#hoTools label\",\"Everything\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      "#hoKinds",
+      "#hoChips",
+      "#hoAll",
+      "[data-doc=ev]",
+      "#hoList thead",
+      "[data-doc=tot]",
+      "[data-doc=out]",
+      "#hoPastBtn",
+      "#hoPrint"
+    ]
+  },
+  {
+    "id": "sheet-hand-over-housekeeping",
+    "url": "/admin/sheet",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "click": "[data-handover-open]"
+      },
+      {
+        "wait": "#csHandover.show"
+      },
+      {
+        "sleep": 900
+      },
+      {
+        "click": "[data-ho-kind=housekeeping]"
+      },
+      {
+        "sleep": 900
+      }
+    ],
+    "marks": [
+      "[data-ho-kind=housekeeping]",
+      "#hoChips",
+      "#hoList .ho-occ",
+      "#hoList .ho-cnt",
+      "#hoList td.co",
+      "#hoPrint"
+    ]
+  },
+  {
+    "id": "sheet-room-history-page",
+    "url": "/admin/sheet/rooms/22/history",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1500,
+    "do": [
+      {
+        "js": "(() => { const m = {\"now\":[\".cs-card\",\"Right now\"],\"csv\":[\"a.cs-btn\",\"CSV\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      ".cs-kpis",
+      "[data-doc=now]",
+      "#rhFilters",
+      "table.cs-t2 thead, .cs-card table thead",
+      "[data-edit-stay]",
+      "[data-doc=csv]"
+    ]
+  },
+  {
+    "id": "sheet-room-history-edit",
+    "url": "/admin/sheet/rooms/22/history",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "click": "[data-edit-stay]"
+      },
+      {
+        "wait": "#rhEdit.show"
+      },
+      {
+        "sleep": 700
+      },
+      {
+        "js": "(() => { const m = {\"i\":\"#rhIn\",\"o\":\"#rhOut\",\"dy\":\"#rhDays\"}; for (const k in m) { const e = document.querySelector(m[k]); if (e) e.parentElement.dataset.doc = k; } return true; })()"
+      },
+      {
+        "js": "(() => { document.querySelector('#rhTotal').closest('.col-6, .col, [class*=col-]').dataset.doc = 't'; return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=i]",
+      "[data-doc=o]",
+      "[data-doc=dy]",
+      "[data-doc=t]",
+      "#rhRate",
+      "#rhSave"
+    ]
+  },
+  {
+    "id": "company-statements-list",
+    "url": "/admin/sheet/companies",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1300,
+    "do": [
+      {
+        "js": "(() => { const m = {\"age\":[\".cs-card\",\"How old is what is owed\"],\"tabs\":[\".cs-card div\",\"With a balance\",0],\"csv\":[\"a.cs-btn\",\"Export CSV\"],\"st\":[\"a.cs-btn\",\"Statement\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      },
+      {
+        "js": "(() => { const t = [...document.querySelectorAll('a,button')].find((e) => e.textContent.trim().startsWith('With a balance')); if (t) t.parentElement.dataset.doc = 'tabs'; return true; })()"
+      }
+    ],
+    "marks": [
+      ".cs-kpis",
+      "[data-doc=age]",
+      "[data-doc=tabs]",
+      "#cpFilters",
+      "table thead",
+      "[data-doc=st]",
+      "[data-doc=csv]"
+    ]
+  },
+  {
+    "id": "company-statements-company",
+    "url": "/admin/sheet/companies/1",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1600,
+    "do": [
+      {
+        "js": "(() => { const m = {\"inv\":[\".cs-card\",\"Invoices to\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      "#cpPayAll",
+      "#cpInvAll",
+      "#cpKpis",
+      "[data-doc=inv]",
+      "#cpMainTabs",
+      "#cpTabsBox",
+      "#cpPrint",
+      "#cpRows thead, #cpList thead"
+    ]
+  },
+  {
+    "id": "company-statements-payment",
+    "url": "/admin/sheet/companies/1",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "click": "#cpPayAll"
+      },
+      {
+        "wait": "#paymentModal.show"
+      },
+      {
+        "sleep": 800
+      },
+      {
+        "js": "(() => { const m = {\"meth\":[\"#paymentModal label, #paymentModal button\",\"Cheque\"],\"full\":[\"#paymentModal button\",\"Full balance\"],\"old\":[\"#paymentModal button\",\"Oldest first\"],\"adds\":[\"#paymentModal div\",\"Adds up\",99]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      },
+      {
+        "js": "(() => { const m = document.querySelector('#paymentModal'); const c = [...m.querySelectorAll('*')].filter((e) => e.children.length <= 2 && e.textContent.includes('Applied') && e.textContent.includes('Adds up')).pop(); if (c) c.dataset.doc = 'adds'; const s = m.querySelector('select'); if (s) s.dataset.doc = 'inv'; const mm = [...m.querySelectorAll('*')].find((e) => e.textContent.trim() === 'Cheque'); if (mm) (mm.closest('label,button') || mm).parentElement.dataset.doc = 'meths'; return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=meths]",
+      "[data-doc=full]",
+      "[data-doc=inv]",
+      "[data-doc=old]",
+      "#spState"
+    ]
+  },
+  {
+    "id": "shift-close-list",
+    "url": "/admin/sheet/shifts",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1400,
+    "do": [
+      {
+        "js": "(() => { const m = {\"wait\":[\".cs-card\",\"Waiting to be closed\"],\"day\":[\".cs-card\",\"By day\"],\"list\":[\".cs-card\",\"Shift closes\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-bs-target='#shiftModal']",
+      "[data-bs-target='#shiftSetup']",
+      "[data-doc=wait]",
+      "[data-doc=day]",
+      "[data-doc=list]"
+    ]
+  },
+  {
+    "id": "shift-close-dialog",
+    "url": "/admin/sheet/shifts",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "click": "[data-bs-target='#shiftModal']"
+      },
+      {
+        "wait": "#shiftModal.show"
+      },
+      {
+        "sleep": 600
+      }
+    ],
+    "marks": [
+      "#shiftModal [name=business_date]",
+      "#shiftModal select",
+      "#shiftModal textarea",
+      "#shiftModal .modal-footer .cs-btn:last-child"
+    ],
+    "clip": "#shiftModal .modal-content"
+  },
+  {
+    "id": "shift-close-one",
+    "url": "/admin/sheet/shifts/8",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1500,
+    "do": [
+      {
+        "js": "(() => { const m = {\"m\":[\".cs-card\",\"By method\"],\"p\":[\".cs-card\",\"By person\"],\"pay\":[\".cs-card\",\"Recorded by\"],\"rooms\":[\".cs-card\",\"Rooms at handover\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      ".cs-kpis",
+      "[data-doc=m]",
+      "[data-doc=p]",
+      "[data-doc=pay]",
+      "[data-doc=rooms]"
+    ]
+  },
+  {
+    "id": "day-close-list",
+    "url": "/admin/sheet/day-close",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1100,
+    "do": [
+      {
+        "js": "(() => { const m = {\"auto\":[\".cs-card\",\"Automatic close is\"],\"two\":[\".cs-card\",\"Last two weeks\"],\"ins\":[\"a.cs-btn\",\"Insights\"],\"rows\":[\".cs-card\",\"Only days with checks\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-bs-target='#closeDayModal']",
+      "[data-doc=ins]",
+      "[data-doc=auto]",
+      "[data-doc=two]",
+      ".cs-kpis",
+      "#auFilter",
+      "table tbody tr"
+    ]
+  },
+  {
+    "id": "day-close-schedule",
+    "url": "/admin/sheet/day-close",
+    "width": 1440,
+    "height": 900,
+    "do": [
+      { "click": "text=Set it up" },
+      { "wait": ".modal.show" },
+      { "sleep": 800 }
+    ],
+    "clip": ".modal.show .modal-content"
+  },
+  {
+    "id": "day-close-day",
+    "url": "/admin/sheet/day-close/3",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1585,
+    "do": [
+      {
+        "js": "(() => { const m = {\"roll\":[\".cs-card\",\"Roll-forward\"],\"rev\":[\".cs-card\",\"Revenue of the day\"],\"chk\":[\".cs-card\",\"One guest per room\"],\"bld\":[\".cs-card\",\"By building\"],\"mon\":[\".cs-card\",\"Money received\"],\"sh\":[\".cs-card\",\"Collected by shift\"],\"so\":[\"button.cs-btn, a.cs-btn\",\"Sign off\"],\"ro\":[\"button.cs-btn\",\"Reopen\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      },
+      {
+        "js": "(() => { const m = {\"rt\":[\"button.cs-btn\",\"Re-take\"],\"csv\":[\"a.cs-btn\",\"Guests CSV\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=csv]",
+      "[data-doc=so]",
+      "[data-doc=ro]",
+      "[data-doc=rt]",
+      ".cs-kpis",
+      "[data-doc=roll]",
+      "[data-doc=rev]",
+      "[data-doc=chk]",
+      "[data-doc=bld]",
+      "[data-doc=mon]",
+      "[data-doc=sh]"
+    ]
+  },
+  {
+    "id": "day-close-guests",
+    "url": "/admin/sheet/day-close/3",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "js": "(() => { const c = [...document.querySelectorAll('.cs-card')].find((e) => e.textContent.includes('Guests that day')); c.dataset.doc = 'g'; window.scrollTo({ top: c.getBoundingClientRect().top + scrollY - 120, behavior: 'instant' }); return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "#auSeg",
+      "#auQ",
+      "#auBuilding",
+      "#auGuests thead th",
+      "#auGuests tbody tr td:nth-child(5)"
+    ]
+  },
+  {
+    "id": "day-close-insights",
+    "url": "/admin/sheet/day-close/insights",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1800,
+    "do": [
+      {
+        "js": "(() => { const m = {\"occ\":[\".cs-card\",\"Occupancy by day\"],\"owe\":[\".cs-card\",\"What guests owe\"],\"clean\":[\".cs-card\",\"How clean the closes were\"],\"best\":[\".cs-card\",\"Best days\"],\"rng\":[\".cs-card\",\"90 days\"],\"csv\":[\"a.cs-btn\",\"Export CSV\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=rng]",
+      ".cs-kpis",
+      "[data-doc=occ]",
+      "[data-doc=owe]",
+      "[data-doc=clean]",
+      "[data-doc=best]",
+      "[data-doc=csv]"
+    ]
+  },
+  {
+    "id": "door-cards-attention",
+    "url": "/admin/sheet/door-cards",
+    "width": 1440,
+    "height": 1050,
+    "marks": [
+      ".dc-hero",
+      ".dc-stats",
+      ".dc-tabs",
+      ".dc-chips",
+      ".dc-find",
+      ".dc-find a.go"
+    ]
+  },
+  {
+    "id": "door-cards-live",
+    "url": "/admin/sheet/door-cards?tab=cards",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1250,
+    "do": [
+      {
+        "sleep": 800
+      }
+    ],
+    "marks": [
+      "#dcUnmatched, .cs-card",
+      "#dcView",
+      "#dcFilter",
+      ".mk-legend",
+      ".mk-tile.v-ok",
+      ".mk-tile.v-check",
+      ".mk-tile .badge-t"
+    ]
+  },
+  {
+    "id": "door-cards-room",
+    "url": "/admin/sheet/door-cards?tab=cards",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "sleep": 800
+      },
+      {
+        "click": ".mk-tile[data-room='1']"
+      },
+      {
+        "sleep": 1500
+      },
+      {
+        "js": "(() => { const m = {\"a\":\"What the Daily Sheet says\",\"b\":\"BTLock door\",\"c\":\"Cards (\",\"r\":\"Result\",\"h\":\"Card history\"}; const all = [...document.querySelectorAll('#dcDrawer *')]; for (const k in m) { const els = all.filter((e) => e.textContent.includes(m[k])); const e = els[els.length - 1]; if (e) (e.closest('h2,h3,h4,.cs-h') || e).dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      ".mk-tile[data-room='1']",
+      "[data-doc=a]",
+      "[data-doc=b]",
+      "[data-doc=c]",
+      "[data-doc=r]",
+      "[data-doc=h]"
+    ]
+  },
+  {
+    "id": "door-cards-setup",
+    "url": "/admin/sheet/door-cards?tab=setup",
+    "width": 1440,
+    "height": 1100,
+    "do": [
+      {
+        "js": "(() => { const m = {\"dl\":[\"a.cs-btn\",\"Download reader\"],\"rv\":[\"button.cs-btn\",\"Revoke\"],\"mk\":[\"button.cs-btn\",\"Make reader and token\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=dl]",
+      "[data-doc=rv]",
+      "#dcName",
+      "[data-doc=mk]",
+      "#doors, #dcDoors"
+    ]
+  },
+  {
+    "id": "buildings-rooms-list",
+    "url": "/admin/sheet/setup",
+    "width": 1440,
+    "height": 520,
+    "marks": [
+      "[data-bs-target='#csBuildingNew']",
+      "a.cs-card",
+      "a.cs-card .cs-pill"
+    ]
+  },
+  {
+    "id": "buildings-rooms-building",
+    "url": "/admin/sheet/setup/buildings/1",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1500,
+    "do": [
+      {
+        "click": ".cs-fl-toggle"
+      },
+      {
+        "sleep": 500
+      },
+      {
+        "js": "(() => { const m = {\"ed\":[\"button.cs-btn\",\"Edit\"],\"del\":[\"button.cs-btn\",\"Delete\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-bs-target='#csFloorGen']",
+      "[data-doc=ed]",
+      "[data-doc=del]",
+      ".cs-kpis",
+      "#csFilter",
+      "#csOverview",
+      "[data-add-rooms]",
+      "[data-rename-floor]",
+      ".cs-room",
+      ".cs-room.blocked"
+    ]
+  },
+  {
+    "id": "buildings-rooms-room",
+    "url": "/admin/sheet/setup/buildings/1",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "click": ".cs-fl-toggle"
+      },
+      {
+        "sleep": 400
+      },
+      {
+        "js": "(() => { const r = [...document.querySelectorAll('.cs-room')].find((e) => e.querySelector('.no').textContent.trim().startsWith('106')); r.querySelector('.no').click(); return true; })()"
+      },
+      {
+        "wait": "#csRoomEdit.show"
+      },
+      {
+        "sleep": 600
+      },
+      {
+        "js": "(() => { const m = {\"del\":[\"#csRoomEdit button\",\"Delete room\"]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      },
+      {
+        "js": "(() => { document.querySelector('#csRoomEdit input[name=status]').closest('.d-flex').parentElement.dataset.doc = 'sx'; return true; })()"
+      },
+      {
+        "js": "(() => { const m = {\"n\":\"#csRNumber\",\"rt\":\"#csRRate\",\"tg\":\"#csRTags\",\"rs\":\"#csRReason\",\"nt\":\"#csRNotes\"}; for (const k in m) { const e = document.querySelector(m[k]); if (e) e.parentElement.dataset.doc = k; } return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=n]",
+      "[data-doc=rt]",
+      "[data-doc=tg]",
+      "[data-doc=sx]",
+      "[data-doc=rs]",
+      "[data-doc=nt]",
+      "[data-doc=del]",
+      "#csRHistory"
+    ],
+    "clip": "#csRoomEdit .modal-content"
+  },
+  {
+    "id": "excel-data-page",
+    "url": "/admin/sheet/setup/data",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1400,
+    "do": [
+      {
+        "js": "(() => { const m = {\"load\":[\".cs-card\",\"Load the Excel workbook\"],\"rem\":[\".cs-card\",\"Remove loaded data\"],\"test\":[\"button.cs-btn\",\"Test connection\"],\"sync\":[\"button.cs-btn\",\"Sync now\"],\"hist\":[\"a\",\"History of every change\"],\"cols\":[\".d-flex\",\"Guest name\",99]}; for (const k in m) { const [sel, txt, nth] = m[k]; const els = [...document.querySelectorAll(sel)].filter((e) => e.textContent.includes(txt)); const el = els[nth || 0]; if (el) el.dataset.doc = k; } return true; })()"
+      },
+      {
+        "js": "(() => { const r = document.querySelector('#sendToSheet input[name=mode]'); r.closest('.row').dataset.doc = 'modes'; document.querySelector('#sendToSheet input[name=\"columns[]\"]').closest('.d-flex').dataset.doc = 'cols'; return true; })()"
+      },
+      {
+        "js": "(() => { document.querySelectorAll('.alert-warning').forEach((e) => { if (e.textContent.includes('local environment')) e.remove(); }); return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=test]",
+      "[data-doc=sync]",
+      "[data-doc=hist]",
+      "#gsForm",
+      "[data-doc=modes]",
+      "[data-doc=cols]",
+      "[data-doc=load]",
+      "[data-doc=rem]"
+    ]
+  }
+]

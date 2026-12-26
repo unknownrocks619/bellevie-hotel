@@ -105,6 +105,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         // My account
         Route::get('/section/{section}', \App\Http\Controllers\Admin\SectionController::class)->name('section');
+        // Help & docs (App\Support\Docs: every article, block and picture is gated per user)
+        Route::controller(\App\Http\Controllers\Admin\DocsController::class)->prefix('docs')->name('docs.')->group(function () {
+            Route::get('/', 'index')->name('home');
+            Route::get('/{article}', 'show')->where('article', '[a-z0-9-]+')->name('show');
+            Route::get('/{article}/shots/{shot}', 'shot')->where(['article' => '[a-z0-9-]+', 'shot' => '[a-z0-9-]+'])->name('shot');
+        });
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
         Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
         Route::put('/profile/password', [ProfileController::class, 'password'])->name('profile.password');

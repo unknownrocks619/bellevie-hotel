@@ -1,0 +1,215 @@
+---
+title: Inventory reports
+group: Inventory
+order: 90
+icon: bi-file-bar-graph
+summary: Seven reports on what the hotel used, lost and holds - food and beverage cost %, wastage, bar yield, stock value, forecast, loss signals and departments.
+access: route:admin.inventory.reports.index
+pages: admin.inventory.reports.*
+---
+
+## What it is for
+
+The reports turn the posted stock entries into answers: what did we use this month, what is the food cost, what was wasted, what will run out, and where should a manager take a closer look.
+
+You find them in the sidebar under **Inventory → Inventory Reports**.
+
+Nothing is typed here. The reports only read posted entries, so a draft does not count until it is posted. The **Consumption & cost %** report also uses the monthly sales figures typed in **Inventory Setup → Outlet sales**.
+
+Everyone who can open the reports sees the money values in them, also without the **See costs** permission. Give the reports only to people who may see costs.
+
+## The screen at a glance
+
+![The Consumption and cost % report with the location and month pickers, the report tabs, the cards and the table](shot:inventory-reports-consumption)
+
+1. The location, the month, and **Export CSV**. Changing a picker reloads the report. You cannot pick a future month.
+2. The seven reports: **Consumption & cost %**, **Wastage & variance**, **Bar yield**, **Stock valuation**, **Usage forecast**, **Loss watch** and **Departments**.
+3. The headline figures of the report.
+4. The detail table.
+
+Under a chart, **Show as table** gives the same figures as numbers.
+
+**Stock valuation** and **Usage forecast** always show today, so they have no month picker.
+
+## Consumption & cost %
+
+What the hotel used up in the month, per group: Food, Liquor, Beverage, Minibar, Housekeeping and Other. The group of an item comes from its category ([Inventory setup](doc:inventory-setup)).
+
+The table, for all locations together:
+
+| Column | Meaning |
+|---|---|
+| **Opening value** | What the stock was worth at the start of the month. |
+| **+ Purchases** | Goods received and direct purchases in the month, less returns to suppliers. Opening stock entered in the month is counted here too. |
+| **− Closing value** | What the stock is worth at the end of the month (or now, for the current month). |
+| **= Consumption** | Opening + purchases − closing: what was used up. |
+| **of which wastage / variance** | Wastage, every complimentary entry (kitchen use too) and count differences. |
+
+For all locations together, consumption is what has left the hotel's stock: sales, wastage, complimentary entries and count differences. Issuing or transferring stock does not count by itself: stock issued to the kitchen counts once it is recorded as used (a complimentary entry with the reason **Kitchen use (cooking)**), wasted or found missing. The note under the table on screen says "issued"; go by what is written here.
+
+The cards:
+
+- **Food consumption** and **Beverage consumption**.
+- **Food cost %** = food consumption ÷ the month's food sales.
+- **Beverage cost %** = liquor and beverage consumption ÷ the month's beverage sales.
+
+The sales come from **Inventory Setup → Outlet sales**. If the month has no sales typed in, the percentage shows a dash. Cost % is shown for the whole hotel only, not for a single location.
+
+The chart **Usage by category** shows the last six months, with this month and the next projected at the current pace.
+
+When you pick one location, the table changes: **Arrivals** replaces purchases (what was bought plus what was moved in, less what was moved out), and for a kitchen, banquet or housekeeping location everything that arrives counts as used when it arrives, because those places do not keep counted stock.
+
+## Wastage & variance
+
+What was lost in the month. Every complimentary entry is included, also those with the reason **Kitchen use (cooking)**. An entry that was reversed later is still counted here, and in the **of which wastage / variance** column.
+
+- A chart of the value lost per day.
+- **By reason**: the wastage reasons (Expired, Spoiled, Broken and so on), plus the differences found at counts.
+- **Top items**: the items that lost most, with quantity, value and where.
+
+Positive values are stock lost. Negative values, in green, are counts that found more than expected.
+
+## Bar yield
+
+What the bar should have earned from the liquor it poured, from the posted [bar closing sheets](doc:bar-sheet) of the month.
+
+- **Expected revenue** = pegs sold × the sale price of the item.
+- **Cost of liquor sold** = what was sold, at average cost.
+- **Pour cost** = cost ÷ expected revenue.
+
+The table lists per item the small and large pegs, the quantity sold, revenue, cost, pour % and the variance with its value. Compare the expected revenue with the bar's real takings: a gap means drinks were poured but not rung up, or rung up at another price.
+
+Sale prices are set on each item ([Items and units](doc:inventory-items)). An item without a sale price brings no expected revenue, but its cost is still in the total **Pour cost**.
+
+## Stock valuation
+
+What the stock is worth today, per group and per location, at weighted-average cost. A chart shows the trend of the last 90 days. The average cost is explained in [Stock on hand](doc:stock-on-hand).
+
+## Usage forecast
+
+How fast each item is being used, and when it will run out.
+
+![The Usage forecast with its cards and columns](shot:inventory-reports-forecast)
+
+1. The cards: items **Out of stock** but still being used, items that **Run out within a week**, items that are **Low**, and the expected usage of the **Next 30 days** at average cost.
+2. The columns, explained below.
+
+| Column | Meaning |
+|---|---|
+| **Used, 28 days** | What was used in the last 28 days. |
+| **Per day** | That figure ÷ 28. |
+| **Trend** | Up or down against the 28 days before. |
+| **In stock** | The stock in the stores, bar and minibar. |
+| **On order** | What is still expected on purchase orders. |
+| **Days left** | In stock ÷ per day. |
+| **Runs out** | Today plus the days left. |
+| **Next 30 days** | Per day × 30, and its value at average cost. |
+| **Status** | See below. |
+
+The status:
+
+- **Out of stock**: none left, and the item is still being used.
+- **Under a week**: less than 7 days left.
+- **Low**: less than 14 days left, or at or below its reorder level.
+- **OK**: enough.
+- **Not used**: no usage in the last 28 days.
+
+What counts as usage: stock that arrives at the kitchen, banquet and housekeeping (issued, or delivered there), plus what the bar, minibar and stores sell, waste, give away or find missing at counts. Transfers between stores and the bar do not count.
+
+The forecast assumes the next weeks look like the last four. It does not know about a wedding next Saturday.
+
+## Loss watch
+
+Signals that an item deserves a closer look.
+
+![The Loss watch report with its caution, cards, flagged items and the table by person](shot:inventory-reports-loss)
+
+1. The caution: these are signals to check, not proof. A miscount, a missing issue slip or a broken case look the same in the numbers. Recount the item and check its entries before you talk to anyone.
+2. The cards: **Items flagged**, **Found missing at counts** and **Wastage and giveaways** for the month.
+3. **Flagged items**: each item with the reasons it was flagged and the **Value at risk**.
+4. **Wastage and giveaways by person**: who posted them, how many entries and their value.
+
+The chart **Found missing per week** covers counts and bar sheets of the last 12 weeks.
+
+An item is flagged when one of these is true:
+
+| Signal | Level |
+|---|---|
+| Stock found missing at counts, worth more than the count variance limit | High |
+| The same, worth more than half the limit | Medium |
+| Short on 3 of its last 5 counts | High |
+| A bar sheet short beyond twice the spillage allowance | Medium for one sheet, High for two or more |
+| Wastage and giveaways worth more than 500 in the hotel currency, and above the set share of the item's usage | Medium |
+| Last week's usage more than twice the usual week, and more than 1,000 in the hotel currency above it | Medium |
+
+The limits ("Flag a count variance above" and "Flag an item when wastage and giveaways pass this share of its usage") are set in **Inventory Setup → Rules**.
+
+## Departments
+
+What each department ordered, received and used in the month.
+
+| Column | Meaning |
+|---|---|
+| **Ordered** | Order lines for the department on purchase orders dated in the month, before tax. |
+| **Received from orders** | What arrived for it in the month from purchase orders, at the price paid. |
+| **Issued from stores** | What was issued or transferred to it. Goods that went straight on to it from a delivery are not counted here. |
+| **Used** | What it used, at average cost. |
+| **Pending on orders** | What is still to arrive on open orders. |
+| **In stock now** | What it holds today. |
+
+"For a department" means order lines marked with that department, or lines without one that are delivered to it. A kitchen, banquet or housekeeping uses what it receives. Elsewhere, stock is used when it is sold, wasted, given away or found missing.
+
+Click a department's name (or choose it in the location picker) to see its items and its orders.
+
+::: if route:admin.inventory.reports.export "Export a report"
+## How to export a report
+
+1. Open the report and set the location and month.
+2. Click **Export CSV**.
+
+The file holds the table of the report you are looking at, for the chosen location and month. For **Wastage & variance** that is the **Top items** table, up to 25 items. It opens in Excel.
+:::
+
+## Who can do it
+
+Permissions are ticked per person under **System → Staffs**, in the **Inventory** group, row **Inventory reports**.
+
+| Action | Permission on the Staffs form |
+|---|---|
+| Open all seven reports | Inventory reports → **View** |
+| **Export CSV** | **Export reports** |
+| Type the monthly sales used for cost % | Inventory setup → **Edit** |
+
+## Problems and fixes
+
+### Why does Food cost % show a dash?
+
+No food sales are typed for that month. Ask someone who may edit Inventory setup to enter the month under **Outlet sales**. (With a single location picked, the cost % cards are not shown at all.)
+
+### Why is the food cost % much too high or too low?
+
+Check these in order: the sales of the month (typed correctly, for the right month), a big delivery that was not yet entered or was entered twice, kitchen use that was never recorded, a count that was not done at month end (uncounted losses stay in the closing value and make the cost look lower), and items whose category is in the wrong report group.
+
+### Why is an entry not in the report?
+
+Only posted entries count, and they count in the month of their own date, not the day they were typed. A draft or an entry awaiting approval is left out.
+
+### Why does an item show in the wrong group?
+
+The group comes from the item's category. Change the category's report group in [Inventory setup](doc:inventory-setup), or move the item to another category.
+
+### Why is Bar yield empty?
+
+It needs posted bar closing sheets in that month. Without sale prices on the items, the expected revenue stays at zero.
+
+### Why does the forecast say "Not used" for an item we use every day?
+
+Its usage is not being recorded. Stock that goes to the kitchen must be issued to it, and bar sales must be posted on the bar sheet.
+
+### Why is someone listed under "Wastage and giveaways by person"?
+
+The table lists who **posted** the entries, not who caused the loss. The person who posts the kitchen's weekly usage will always be at the top. Read it together with the reasons on the entries.
+
+### Why is there no Export CSV button?
+
+You do not have the **Export reports** permission.

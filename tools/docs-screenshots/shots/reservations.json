@@ -1,0 +1,357 @@
+[
+  {
+    "id": "rooms-list",
+    "url": "/admin/rooms",
+    "width": 1366,
+    "height": 760,
+    "marks": [
+      "text=Add Room",
+      ".card-header form",
+      "table.datatable thead",
+      "table.datatable tbody tr:first-child td:nth-child(9)",
+      "table.datatable tbody tr:first-child td:nth-child(10)"
+    ]
+  },
+  {
+    "id": "rooms-form",
+    "url": "/admin/rooms/create",
+    "width": 1366,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1750,
+    "marks": [
+      ".nav-tabs",
+      "#tabDetails .card:nth-of-type(1)",
+      "#tabDetails .card:nth-of-type(2)",
+      "#tabDetails .card:nth-of-type(3)",
+      ".col-lg-4 .card:nth-of-type(1)",
+      ".col-lg-4 .card:nth-of-type(2)",
+      ".col-lg-4 .card:nth-of-type(3)"
+    ]
+  },
+  {
+    "id": "room-types-list",
+    "url": "/admin/room-types",
+    "width": 1366,
+    "height": 560,
+    "marks": [
+      "text=Add Room Type",
+      "table.datatable tbody tr:first-child td:nth-child(5)",
+      "table.datatable tbody tr:first-child td:nth-child(6)",
+      "table.datatable tbody tr:first-child td:nth-child(7)"
+    ]
+  },
+  {
+    "id": "room-types-form",
+    "url": "/admin/room-types/create",
+    "width": 1366,
+    "height": 720,
+    "marks": [
+      "input[name=name]",
+      "#iconInput",
+      "textarea[name=description]",
+      "input[name=max_adults]",
+      "input[name=max_children]",
+      "#is_active"
+    ]
+  },
+  {
+    "id": "amenities-list",
+    "url": "/admin/amenities",
+    "width": 1366,
+    "height": 620,
+    "marks": [
+      "text=Add Amenity",
+      "table.datatable tbody tr:first-child td:nth-child(1)",
+      "table.datatable tbody tr:first-child td:nth-child(3)",
+      "table.datatable tbody tr:first-child td:nth-child(4)"
+    ]
+  },
+  {
+    "id": "amenities-form",
+    "url": "/admin/amenities/create",
+    "width": 1366,
+    "height": 660,
+    "marks": [
+      "input[name=name]",
+      "#iconInput",
+      "#is_active"
+    ]
+  },
+  {
+    "id": "guest-reviews-list",
+    "url": "/admin/reviews",
+    "width": 1366,
+    "height": 860,
+    "marks": [
+      ".row.g-3.mb-4",
+      "form[data-ajax-list]",
+      ".list-group-item:first-child .rv-stars",
+      ".list-group-item:first-child .badge",
+      ".list-group-item:first-child .small.text-muted.mt-2",
+      ".list-group-item:first-child .d-flex.align-items-start"
+    ]
+  },
+  {
+    "id": "pricing-optimizer-overview",
+    "url": "/admin/pricing",
+    "width": 1366,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1150,
+    "marks": [
+      "text=Refresh",
+      ".row.g-3.mb-4",
+      "[data-doc=card] .card-body > .d-flex",
+      "[data-doc=card] .card-body > .mb-3",
+      "[data-doc=card] .row.g-0",
+      "[data-doc=card] .row.g-2",
+      "[data-doc=card] .card-footer form button.w-100",
+      "[data-doc=card] .btn-link"
+    ],
+    "do": [
+      {
+        "js": "(() => { const cards = [...document.querySelectorAll('.row.g-4 .card')]; const has = (c, t) => c.textContent.includes(t); const c = cards.find((x) => has(x, 'Apply Recommendation') && has(x, 'Apply smaller')) || cards.find((x) => has(x, 'Apply Recommendation')); if (!c) return false; c.dataset.doc = 'card'; return true; })()"
+      },
+      {
+        "sleep": 200
+      }
+    ]
+  },
+  {
+    "id": "bookings-list",
+    "url": "/admin/bookings",
+    "width": 1680,
+    "height": 900,
+    "marks": [
+      ".bv-switch",
+      "text=Export CSV",
+      "text=New booking",
+      ".bx-kpis",
+      ".bx-tabs",
+      "#bxFilters",
+      ".bx-table tbody tr:first-child",
+      ".bx-table tbody tr:first-child .bx-menu"
+    ]
+  },
+  {
+    "id": "bookings-calendar",
+    "url": "/admin/bookings/calendar",
+    "width": 1500,
+    "height": 900,
+    "marks": [
+      ".bc-kpis",
+      ".bc-bar",
+      ".bc-seg",
+      "#bcFilters",
+      ".bc-bk",
+      ".bc-row:not(.bc-head):not(.bc-grp) .bc-rc"
+    ]
+  },
+  {
+    "id": "bookings-create",
+    "url": "/admin/bookings/create",
+    "width": 1366,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1700,
+    "do": [
+      {
+        "js": "(() => { document.querySelectorAll('.col-lg-8 h6').forEach((h, i) => { h.dataset.doc = 'h' + i; if (h.nextElementSibling) h.nextElementSibling.dataset.doc = 's' + i; }); return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=s0]",
+      "[data-doc=s1]",
+      "#addPersonRow",
+      "[data-doc=s3]",
+      "[data-doc=s4]",
+      "text=Create Booking",
+      ".col-lg-4 .card"
+    ]
+  },
+  {
+    "id": "booking-page-overview",
+    "url": "/admin/bookings/19",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1720,
+    "do": [
+      {
+        "js": "(() => { document.querySelectorAll('#pane-overview .bk-card').forEach((c) => { const h = c.querySelector('.bk-h h2'); if (h) c.dataset.doc = h.textContent.trim().toLowerCase().replace(/[^a-z]+/g, '-'); }); return true; })()"
+      }
+    ],
+    "marks": [
+      ".ph-scope .bk-pill",
+      ".bk-actions",
+      ".bk-metas",
+      ".bk-prog",
+      ".bk-tabs",
+      ".bk-attn.danger",
+      ".bk-kpis",
+      "[data-doc=stay]",
+      "[data-doc=payment]",
+      "[data-doc=primary-contact]",
+      "[data-doc=billing]",
+      "[data-doc=guest-review]"
+    ]
+  },
+  {
+    "id": "booking-page-stay",
+    "url": "/admin/bookings/19",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 2150,
+    "do": [
+      {
+        "click": "#tab-stay"
+      },
+      {
+        "sleep": 600
+      },
+      {
+        "js": "(() => { document.querySelectorAll('#pane-stay .bk-card').forEach((c) => { const h = c.querySelector('.bk-h h2'); if (h) c.dataset.doc = h.textContent.trim().toLowerCase().replace(/[^a-z]+/g, '-'); }); return true; })()"
+      }
+    ],
+    "marks": [
+      "#pane-stay [data-doc=stay] .bk-h .d-flex",
+      "#pane-stay [data-doc=stay] form[action$=\"check-out\"] .bk-btn",
+      "#pane-stay [data-doc=stay] .bk-dates",
+      "#pane-stay [data-doc=stay] .bk-room",
+      "#pane-stay [data-doc=guests]",
+      "#pane-stay [data-doc=rooms-and-rates]"
+    ]
+  },
+  {
+    "id": "booking-page-payment",
+    "url": "/admin/bookings/5",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1250,
+    "do": [
+      {
+        "click": "#tab-payment"
+      },
+      {
+        "sleep": 600
+      }
+    ],
+    "marks": [
+      "#pane-payment #payments .bk-h .d-flex",
+      "#pane-payment #payments .bk-rows",
+      "#pane-payment .bk-pay",
+      "#pane-payment >> text=Mark refunded",
+      "#pane-payment .bk-inv",
+      "#pane-payment .bk-inv .d-flex.gap-2",
+      "#pane-payment >> text=Amend"
+    ]
+  },
+  {
+    "id": "invoices-list",
+    "url": "/admin/invoices",
+    "width": 1560,
+    "height": 960,
+    "marks": [
+      "text=Normalisée site",
+      "text=Collate invoice",
+      ".fx-kpis",
+      ".fx-alerts",
+      ".fx-tabs",
+      "#ivFilters",
+      ".fx-table tbody tr:first-child",
+      ".fx-table tbody tr:nth-child(2) .fx-missing",
+      ".fx-table tbody tr:first-child .fx-menu"
+    ]
+  },
+  {
+    "id": "transactions-list",
+    "url": "/admin/transactions",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1250,
+    "marks": [
+      ".cs-kpis",
+      ".ins",
+      ".cp-tabs",
+      "text=CSV",
+      ".cp-fil",
+      ".cs-t2 thead",
+      ".cs-t2 tbody tr:first-child"
+    ]
+  },
+  {
+    "id": "amount-changes-list",
+    "url": "/admin/amount-alerts",
+    "width": 1366,
+    "height": 720,
+    "marks": [
+      ".aa-tabs",
+      "text=Mark all reviewed",
+      ".aa-row:nth-child(2)",
+      ".aa-row:nth-child(2) .btn"
+    ]
+  },
+  {
+    "id": "booking-page-record-payment",
+    "url": "/admin/bookings/19",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "click": "[data-bs-target=\"#paymentModal\"]"
+      },
+      {
+        "wait": "#paymentModal.show"
+      },
+      {
+        "sleep": 600
+      }
+    ],
+    "marks": [
+      "#paymentModal .pm-methods",
+      "#pmAmount",
+      "#pmDate",
+      "#paymentModal fieldset.pm-section:not([hidden])",
+      "#paymentModal .pm-drop",
+      "#pmSubmit"
+    ],
+    "clip": "#paymentModal .modal-content"
+  },
+  {
+    "id": "invoices-collate",
+    "url": "/admin/invoices",
+    "width": 1440,
+    "height": 950,
+    "do": [
+      {
+        "click": ".fx-alerts [data-collate]"
+      },
+      {
+        "wait": "#collateModal.show"
+      },
+      {
+        "sleep": 800
+      },
+      {
+        "click": "#clLoad"
+      },
+      {
+        "sleep": 1500
+      }
+    ],
+    "marks": [
+      "#clPickRow .col-lg-5",
+      "#clFrom",
+      "#clLoad",
+      "#collateModal .fx-choices",
+      "#clTable",
+      "#collateModal .cl-sum",
+      "#clSubmit"
+    ],
+    "clip": "#collateModal .modal-content"
+  }
+]

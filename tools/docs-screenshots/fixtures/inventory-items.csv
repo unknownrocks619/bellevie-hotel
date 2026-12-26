@@ -1,0 +1,6 @@
+name,sku,category,category_group,base_unit,bought_in,bought_in_size,counted_in,counted_in_size,supplier,location,to_check
+White sugar (demo),,Dry goods,food,g,Bag 5 kg,5000,kg,1000,Sample Foods Wholesale (demo),Main Store,
+Orange juice 1 L (demo),,Mixers & soft drinks,beverage,ml,Case of 12,12000,Bottle 1 L,1000,Example Beverage Distributors (demo),Bar,
+Paper napkins (demo),,Guest supplies,housekeeping,pcs,Carton of 2000,2000,,,Fictional Linen Supplies (demo),Main Store,Check the pack size
+Black pepper (demo),,Spices,food,,Jar 500 g,500,Jar 500 g,500,,Main Store,
+Eggs,,Dairy,food,pcs,Tray of 30,30,pcs,1,Sample Foods Wholesale (demo),Main Store,

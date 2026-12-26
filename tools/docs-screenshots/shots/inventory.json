@@ -1,0 +1,497 @@
+[
+  {
+    "id": "stock-on-hand-overview",
+    "url": "/admin/inventory/stock",
+    "width": 1680,
+    "height": 1000,
+    "marks": [
+      ".ph-actions",
+      ".iv-kpis",
+      ".iv-tabs",
+      ".iv-filters",
+      ".iv-t thead",
+      ".iv-t tbody tr:first-child"
+    ]
+  },
+  {
+    "id": "purchase-orders-list",
+    "url": "/admin/inventory/purchase-orders",
+    "width": 1440,
+    "height": 900,
+    "marks": [
+      ".ph-actions",
+      ".iv-kpis",
+      ".iv-tabs",
+      ".iv-filters",
+      ".iv-t tbody tr:first-child"
+    ]
+  },
+  {
+    "id": "purchase-orders-form",
+    "url": "/admin/inventory/purchase-orders/6/edit",
+    "width": 1440,
+    "height": 1000,
+    "marks": [
+      ".iv-card .iv-grid",
+      "table.iv-lines tbody tr:first-child",
+      "[data-add-line]",
+      "#poBreakdown",
+      ".iv-sticky"
+    ],
+    "full": true,
+    "maxHeight": 1300,
+    "do": [
+      {
+        "js": "document.querySelectorAll('.iv-sticky').forEach(e => { e.style.position = 'static'; }); true"
+      }
+    ]
+  },
+  {
+    "id": "purchase-orders-order",
+    "url": "/admin/inventory/purchase-orders/2",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1500,
+    "marks": [
+      ".ph-actions",
+      ".iv-timeline",
+      ".iv-main .iv-card:nth-of-type(1)",
+      ".iv-main .iv-card:nth-of-type(2)",
+      ".iv-side .iv-card"
+    ]
+  },
+  {
+    "id": "purchase-orders-receive",
+    "url": "/admin/inventory/purchase-orders/2/receive",
+    "width": 1680,
+    "height": 1000,
+    "marks": [
+      ".iv-card .iv-grid",
+      "#fillAll",
+      "#rcvTable td:nth-child(2)",
+      "#rcvTable td:nth-child(3) .iv-qty-unit",
+      "#rcvTable td:nth-child(4) .iv-qty-unit",
+      "#rcvTable td:nth-child(5) select",
+      "#rcvTable [data-into]",
+      "#rcvTable [data-rp]",
+      ".iv-sticky .iv-check",
+      ".iv-sticky button[type=submit]"
+    ],
+    "full": true,
+    "maxHeight": 1400,
+    "do": [
+      {
+        "js": "document.querySelectorAll('.iv-sticky').forEach(e => { e.style.position = 'static'; }); true"
+      }
+    ]
+  },
+  {
+    "id": "reorder-list-overview",
+    "url": "/admin/inventory/reorder",
+    "width": 1440,
+    "height": 900,
+    "marks": [
+      "form.iv-card .iv-card-h > span:first-child",
+      "form.iv-card thead",
+      "form.iv-card tbody tr:first-child td:nth-child(6)",
+      "form.iv-card button[type=submit]"
+    ]
+  },
+  {
+    "id": "stock-entries-list",
+    "url": "/admin/inventory/entries",
+    "width": 1440,
+    "height": 900,
+    "marks": [
+      ".ph-actions",
+      ".iv-tabs",
+      ".iv-filters",
+      ".iv-t thead",
+      ".iv-t tbody tr:first-child"
+    ]
+  },
+  {
+    "id": "stock-entries-new-entry",
+    "url": "/admin/inventory/entries",
+    "width": 1440,
+    "height": 700,
+    "do": [
+      {
+        "click": "text=New entry"
+      },
+      {
+        "wait": ".dropdown-menu.show"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      ".dropdown-menu.show li:nth-child(1)",
+      ".dropdown-menu.show li:nth-child(2)",
+      ".dropdown-menu.show li:nth-child(3)",
+      ".dropdown-menu.show li:nth-child(4)",
+      ".dropdown-menu.show li:nth-child(5)",
+      ".dropdown-menu.show li:nth-child(6)",
+      ".dropdown-menu.show li:nth-child(7)",
+      ".dropdown-menu.show li:nth-child(8)",
+      ".dropdown-menu.show li:nth-child(9)",
+      ".dropdown-menu.show li:nth-child(10)"
+    ],
+    "clip": ".dropdown-menu.show"
+  },
+  {
+    "id": "stock-entries-form",
+    "url": "/admin/inventory/issues/21/edit",
+    "width": 1440,
+    "height": 900,
+    "marks": [
+      ".iv-card .iv-grid",
+      "table.iv-lines tbody tr:first-child",
+      "[data-add-line]",
+      ".iv-total-bar",
+      ".iv-sticky"
+    ]
+  },
+  {
+    "id": "stock-entries-entry",
+    "url": "/admin/inventory/entries/3",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1700,
+    "marks": [
+      ".ph-actions",
+      ".iv-notice",
+      ".iv-main .iv-card:nth-of-type(1)",
+      ".iv-main .iv-card:nth-of-type(2)",
+      ".iv-side .iv-card",
+      "#receipts-card"
+    ]
+  },
+  {
+    "id": "stock-counts-list",
+    "url": "/admin/inventory/counts",
+    "width": 1440,
+    "height": 640,
+    "marks": [
+      ".ph-actions",
+      ".iv-filters",
+      ".iv-t tbody tr:first-child"
+    ]
+  },
+  {
+    "id": "stock-counts-start",
+    "url": "/admin/inventory/counts/create",
+    "width": 1440,
+    "height": 720,
+    "marks": [
+      "#location_id",
+      "#doc_date",
+      ".d-flex.flex-wrap.gap-2",
+      "#notes",
+      "form.iv-card button.iv-btn-gold"
+    ]
+  },
+  {
+    "id": "stock-counts-sheet",
+    "url": "/admin/inventory/counts/29",
+    "width": 1440,
+    "height": 760,
+    "marks": [
+      ".ph-sub",
+      ".ph-actions",
+      ".iv-t tbody tr:first-child td:nth-child(3)",
+      ".iv-t tbody tr:first-child td:nth-child(4)",
+      ".iv-t tbody tr:first-child td:nth-child(7)",
+      ".iv-sticky"
+    ]
+  },
+  {
+    "id": "stock-counts-posted",
+    "url": "/admin/inventory/counts/28",
+    "width": 1440,
+    "height": 900,
+    "marks": [
+      ".ph-actions",
+      ".iv-t tr.amber td:nth-child(5)",
+      ".iv-t tr.amber td:nth-child(6)"
+    ]
+  },
+  {
+    "id": "bar-sheet-list",
+    "url": "/admin/inventory/bar-sheet",
+    "width": 1440,
+    "height": 640,
+    "marks": [
+      ".ph-actions",
+      ".iv-filters",
+      ".iv-t tbody tr:first-child"
+    ]
+  },
+  {
+    "id": "bar-sheet-sheet",
+    "url": "/admin/inventory/bar-sheet",
+    "width": 1760,
+    "height": 860,
+    "do": [
+      {
+        "click": ".ph-actions a.iv-btn-gold"
+      },
+      {
+        "wait": "[data-bar-sheet]"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      ".ph-actions",
+      "[data-bar-sheet] thead th:nth-child(2)",
+      "[data-bar-sheet] thead th:nth-child(3)",
+      "[data-bar-sheet] thead th:nth-child(4)",
+      "[data-bar-sheet] thead th:nth-child(5)",
+      "[data-bar-sheet] thead th:nth-child(6)",
+      "[data-bar-sheet] thead th:nth-child(7)",
+      "[data-bar-sheet] thead th:nth-child(8)",
+      "[data-bar-sheet] thead th:nth-child(9)",
+      "[data-bar-sheet] thead th:nth-child(10)",
+      "[data-bar-sheet] thead th:nth-child(11)",
+      "[data-bar-sheet] thead th:nth-child(12)",
+      ".iv-sticky"
+    ]
+  },
+  {
+    "id": "bar-sheet-posted",
+    "url": "/admin/inventory/bar-sheet",
+    "width": 1760,
+    "height": 760,
+    "do": [
+      {
+        "click": ".iv-t tbody tr:nth-child(2) a"
+      },
+      {
+        "wait": "[data-bar-sheet]"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      ".ph-title",
+      "tr.red td:nth-child(11)",
+      "tr.red td:nth-child(12)",
+      ".ph-actions"
+    ]
+  },
+  {
+    "id": "inventory-items-list",
+    "url": "/admin/inventory/items",
+    "width": 1440,
+    "height": 900,
+    "marks": [
+      ".ph-actions",
+      ".iv-filters",
+      ".iv-units tbody tr:first-child td:nth-child(2)",
+      ".iv-units tbody tr:first-child td:nth-child(3)",
+      ".iv-units tbody tr:first-child td:nth-child(4)",
+      ".iv-units tbody tr:first-child td:nth-child(5)",
+      ".iv-units tbody tr:first-child td:last-child"
+    ]
+  },
+  {
+    "id": "inventory-items-form",
+    "url": "/admin/inventory/items/15/edit",
+    "width": 1640,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1700,
+    "marks": [
+      ".col-lg-8 .iv-card:nth-of-type(1)",
+      ".col-lg-8 .iv-card:nth-of-type(2)",
+      "#liquorCard",
+      ".col-lg-4 .iv-card",
+      ".iv-sticky"
+    ],
+    "do": [
+      {
+        "js": "document.querySelectorAll('.iv-sticky').forEach(e => { e.style.position = 'static'; }); true"
+      }
+    ]
+  },
+  {
+    "id": "inventory-items-card",
+    "url": "/admin/inventory/items/15",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1400,
+    "marks": [
+      ".ph-actions",
+      ".iv-kpis",
+      ".col-lg-4 .iv-card:nth-of-type(1)",
+      ".col-lg-4 .iv-card:nth-of-type(2)",
+      ".col-lg-8 .iv-card"
+    ]
+  },
+  {
+    "id": "suppliers-list",
+    "url": "/admin/inventory/suppliers",
+    "width": 1440,
+    "height": 700,
+    "marks": [
+      ".ph-actions",
+      ".iv-filters",
+      ".iv-t thead",
+      ".iv-t tbody tr:first-child td:last-child"
+    ]
+  },
+  {
+    "id": "suppliers-form",
+    "url": "/admin/inventory/suppliers/2/edit",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1900,
+    "marks": [
+      "form .iv-grid",
+      "#currency",
+      ".iv-sticky",
+      "[data-insight=spend]",
+      "[data-insight=delivery]",
+      "[data-insight=prices]",
+      "[data-insight=orders]"
+    ]
+  },
+  {
+    "id": "inventory-reports-consumption",
+    "url": "/admin/inventory/reports",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1500,
+    "marks": [
+      ".ph-actions",
+      ".iv-tabs",
+      ".iv-kpis",
+      "table.iv-t"
+    ]
+  },
+  {
+    "id": "inventory-reports-forecast",
+    "url": "/admin/inventory/reports?report=forecast",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1300,
+    "marks": [
+      ".iv-kpis",
+      "#fcHead"
+    ],
+    "do": [
+      {
+        "js": "[...document.querySelectorAll('th')].filter(t => /days left/i.test(t.textContent)).pop().closest('tr').id = 'fcHead'; true"
+      }
+    ]
+  },
+  {
+    "id": "inventory-reports-loss",
+    "url": "/admin/inventory/reports?report=loss",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1500,
+    "marks": [
+      ".iv-caution",
+      ".iv-kpis",
+      ".col-lg-8 .iv-card",
+      ".col-lg-4 .iv-card"
+    ]
+  },
+  {
+    "id": "inventory-setup-locations",
+    "url": "/admin/inventory/setup",
+    "width": 1440,
+    "height": 800,
+    "marks": [
+      ".ph-actions",
+      ".iv-tabs",
+      ".iv-t thead",
+      ".iv-t tbody tr:first-child",
+      ".iv-t tbody tr:last-child"
+    ]
+  },
+  {
+    "id": "inventory-setup-rules",
+    "url": "/admin/inventory/setup?tab=rules",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1500,
+    "marks": [
+      "form.iv-card > .iv-card-b",
+      "fieldset:nth-of-type(1) .iv-choices",
+      "fieldset:nth-of-type(2) .iv-choices",
+      "#taxRateList",
+      ".iv-sticky"
+    ],
+    "do": [
+      {
+        "js": "document.querySelectorAll('.iv-sticky').forEach(e => { e.style.position = 'static'; }); true"
+      }
+    ]
+  },
+  {
+    "id": "inventory-setup-currencies",
+    "url": "/admin/inventory/setup?tab=currencies",
+    "width": 1440,
+    "height": 900,
+    "marks": [
+      ".col-lg-8 .iv-card-h button",
+      ".col-lg-8 table.iv-t",
+      ".col-lg-4 form.iv-card"
+    ]
+  },
+  {
+    "id": "bulk-upload-start",
+    "url": "/admin/bulk-upload/inventory",
+    "width": 1440,
+    "height": 640,
+    "marks": [
+      ".ph-actions",
+      "#file",
+      "form.iv-card button[type=submit]"
+    ]
+  },
+  {
+    "id": "bulk-upload-preview",
+    "url": "/admin/bulk-upload/inventory",
+    "width": 1760,
+    "height": 820,
+    "do": [
+      {
+        "upload": "#file",
+        "file": "fixtures/inventory-items.csv"
+      },
+      {
+        "click": "form.iv-card button[type=submit]"
+      },
+      {
+        "wait": ".bu-t"
+      },
+      {
+        "sleep": 600
+      }
+    ],
+    "marks": [
+      ".iv-filters",
+      "#buAll",
+      ".bu-t .iv-in.bu-bad",
+      ".bu-t .iv-pill-low",
+      ".bu-t .bu-note",
+      "#buState",
+      "#buRun"
+    ]
+  }
+]

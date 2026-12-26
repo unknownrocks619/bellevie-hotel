@@ -1,0 +1,116 @@
+[
+  {
+    "id": "daily-sheet-overview",
+    "url": "/admin/sheet",
+    "width": 1440,
+    "height": 1000,
+    "marks": [
+      "#sxTitle .cs-pill",
+      "#sxNewStayBtn",
+      "#sxDateNav",
+      "text=Display",
+      "#sxWarnings .cs-card",
+      ".cs-kpis",
+      ".sx-views",
+      "#sxMapCard",
+      ".sx-chips"
+    ]
+  },
+  {
+    "id": "daily-sheet-floor-map",
+    "url": "/admin/sheet",
+    "width": 1440,
+    "height": 1000,
+    "marks": [
+      "#sxMapCard .cs-h .d-flex",
+      "#sxMapCard .sx-map .sx-cell.in",
+      "#sxMapCard .sx-map .sx-cell.warn",
+      "#sxMapCard .sx-map .sx-cell.bad",
+      "#sxMapCard .sx-map .sx-cell.soon",
+      "#sxMapCard .sx-map .sx-cell.blk"
+    ],
+    "clip": "#sxMapCard"
+  },
+  {
+    "id": "daily-sheet-table",
+    "url": "/admin/sheet",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "js": "(() => { const row = (n) => [...document.querySelectorAll('#sxTable tbody tr')].find((t) => t.querySelector('td.no') && t.querySelector('td.no').textContent.trim().startsWith(n)); row('102').dataset.doc = 'row'; row('106').dataset.doc = 'blocked'; window.scrollTo({ top: document.querySelector('.sx-chips').getBoundingClientRect().top + scrollY - 135, behavior: 'instant' }); return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      ".sx-chips",
+      ".cs-tabs",
+      "#sxFilter",
+      "#sxTable thead",
+      "#sxTable .sx-grp",
+      "tr[data-doc=row]",
+      "tr[data-doc=row] .rs",
+      "tr[data-doc=row] td.act",
+      "tr[data-doc=blocked]",
+      "#sxTable .sx-sub"
+    ]
+  },
+  {
+    "id": "daily-sheet-room-status",
+    "url": "/admin/sheet",
+    "width": 1440,
+    "height": 760,
+    "do": [
+      {
+        "js": "(() => { const r = [...document.querySelectorAll('#sxTable tr.stay')].find((t) => t.querySelector('td.no').textContent.trim().startsWith('202')); r.dataset.doc = 'row'; window.scrollTo({ top: r.getBoundingClientRect().top + scrollY - 300, behavior: 'instant' }); return true; })()"
+      },
+      {
+        "sleep": 500
+      },
+      {
+        "click": "tr[data-doc=row] [data-st-menu]"
+      },
+      {
+        "wait": ".sx-st-menu"
+      },
+      {
+        "sleep": 300
+      },
+      {
+        "js": "(() => { const m = document.querySelector('.sx-st-menu'), c = m.cloneNode(true), b = m.getBoundingClientRect(); c.classList.add('doc-menu'); c.style.position = 'absolute'; c.style.left = (b.left + scrollX) + 'px'; c.style.top = (b.top + scrollY) + 'px'; document.body.appendChild(c); return true; })()"
+      }
+    ],
+    "marks": [
+      "tr[data-doc=row] [data-st-menu]",
+      ".doc-menu"
+    ]
+  },
+  {
+    "id": "daily-sheet-display",
+    "url": "/admin/sheet",
+    "width": 1440,
+    "height": 800,
+    "do": [
+      {
+        "click": "text=Display"
+      },
+      {
+        "wait": ".dropdown-menu.show"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      ".dropdown-menu.show .form-check:nth-of-type(2)",
+      ".dropdown-menu.show .form-check:nth-of-type(3)",
+      ".dropdown-menu.show .form-check:nth-of-type(4)",
+      ".dropdown-menu.show .form-check:nth-of-type(5)",
+      ".dropdown-menu.show .form-check:nth-of-type(6)",
+      ".dropdown-menu.show .d-flex"
+    ],
+    "clip": ".dropdown-menu.show"
+  }
+]

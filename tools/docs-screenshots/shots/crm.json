@@ -1,0 +1,319 @@
+[
+  {
+    "id": "leads-list",
+    "url": "/admin/leads?view=list",
+    "width": 1440,
+    "height": 900,
+    "marks": [
+      "text=New lead",
+      ".lx-kpis",
+      ".lx-views",
+      "#lxFilters",
+      ".lx-seg",
+      ".lx-table tbody tr",
+      ".lx-table tbody tr td:last-child"
+    ]
+  },
+  {
+    "id": "leads-board",
+    "url": "/admin/leads?view=board",
+    "width": 1440,
+    "height": 900,
+    "do": [
+      {
+        "js": "(() => { window.scrollTo({ top: document.querySelector('.lx-views').getBoundingClientRect().top + scrollY - 130, behavior: 'instant' }); return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      ".lx-seg",
+      ".lb-bar",
+      ".board-col",
+      ".lead-card"
+    ]
+  },
+  {
+    "id": "leads-form",
+    "url": "/admin/leads/create",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 2600,
+    "marks": [
+      "#sec-contact",
+      "#sec-enquiry",
+      "#sec-rates",
+      "#sec-payment",
+      "#sec-notes",
+      ".lf-sum"
+    ]
+  },
+  {
+    "id": "lead-page-overview",
+    "url": "/admin/leads/1?s=1",
+    "width": 1440,
+    "height": 960,
+    "marks": [
+      "text=Change status",
+      "text=More",
+      ".ld-facts",
+      ".ld-prog",
+      ".ld-attn",
+      ".ld-tabs",
+      "text=Their enquiry",
+      "text=Pipeline"
+    ]
+  },
+  {
+    "id": "lead-page-cards",
+    "url": "/admin/leads/1?s=2",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 2600,
+    "clip": "#tab-overview",
+    "marks": [
+      "#tab-overview >> text=Enquiry, payment and ta",
+      "#tab-overview >> text=Contact",
+      "#ld-log",
+      "#ov-rates",
+      "#ov-requirements",
+      "#ov-next",
+      "#tab-overview >> text=Conference / event"
+    ]
+  },
+  {
+    "id": "lead-page-confirm",
+    "url": "/admin/leads/1?s=3",
+    "width": 1440,
+    "height": 900,
+    "do": [
+      {
+        "click": ".ld-prog [data-won]"
+      },
+      {
+        "wait": ".swal2-popup"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      ".swal2-title",
+      ".swal2-actions"
+    ]
+  },
+  {
+    "id": "lead-money-quote",
+    "url": "/admin/leads/1?s=4#quote",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 2600,
+    "do": [
+      {
+        "sleep": 900
+      }
+    ],
+    "clip": "#tab-quote",
+    "marks": [
+      "#qt-rates",
+      "#lead-proformas",
+      "#lead-payments",
+      "#lead-invoice"
+    ]
+  },
+  {
+    "id": "lead-money-proforma",
+    "url": "/admin/leads/1?s=5#quote",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 2600,
+    "do": [
+      {
+        "sleep": 900
+      },
+      {
+        "click": "#qt-rates [data-bs-target='#qt-pf']"
+      },
+      {
+        "sleep": 700
+      }
+    ],
+    "clip": "#qt-pf"
+  },
+  {
+    "id": "lead-money-payment",
+    "url": "/admin/leads/1?s=6#quote",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "sleep": 900
+      },
+      {
+        "click": "#lead-payments [data-bs-target='#paymentModal']"
+      },
+      {
+        "wait": "#paymentModal.show"
+      },
+      {
+        "sleep": 600
+      }
+    ],
+    "clip": "#paymentModal .modal-content"
+  },
+  {
+    "id": "lead-money-proposal",
+    "url": "/admin/leads/1?s=7#proposal",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 2400,
+    "do": [
+      {
+        "sleep": 900
+      }
+    ],
+    "clip": "#tab-proposal",
+    "marks": [
+      ".pp-flow",
+      ".pp-tabs",
+      "#ppSendBtn",
+      "#ppNewBtn",
+      "#ppEmail"
+    ]
+  },
+  {
+    "id": "guests-list",
+    "url": "/admin/guests",
+    "width": 1440,
+    "height": 760,
+    "marks": [
+      ".alert-info",
+      "form[data-ajax-list]",
+      "table.datatable tbody tr",
+      "table.datatable tbody tr td:last-child"
+    ]
+  },
+  {
+    "id": "guests-page",
+    "url": "/admin/guests/1",
+    "width": 1440,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1600,
+    "marks": [
+      "text=Guest Information",
+      "text=Booking History",
+      "text=Add Note",
+      "text=Notes (2)",
+      "text=Actions"
+    ]
+  },
+  {
+    "id": "documents-list",
+    "url": "/admin/documents",
+    "width": 1440,
+    "height": 800,
+    "marks": [
+      "text=New document",
+      ".dx-filters",
+      ".dx-table tbody tr:nth-child(3) .dx-title",
+      ".dx-table tbody tr:nth-child(3) .dx-pill",
+      ".dx-table tbody tr:nth-child(3) td:last-child"
+    ]
+  },
+  {
+    "id": "documents-page",
+    "url": "/admin/documents/4?s=8",
+    "width": 1440,
+    "height": 800,
+    "do": [
+      {
+        "sleep": 800
+      }
+    ],
+    "marks": [
+      "text=Mark as completed",
+      ".dx-upload",
+      ".dx-boxes .dx-card-h",
+      "text=Get it signed"
+    ]
+  },
+  {
+    "id": "documents-send",
+    "url": "/admin/documents/4?s=9",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "click": "[data-bs-target='#dxSendLink']"
+      },
+      {
+        "wait": "#dxSendLink.show"
+      },
+      {
+        "sleep": 1800
+      }
+    ],
+    "clip": "#dxSendLink .modal-content",
+    "marks": [
+      "#dxSendLink input[name=to]",
+      "#dxSendLink textarea[name=body]",
+      "#dxSendLink .btn-group",
+      "#dxSendLink .modal-footer"
+    ]
+  },
+  {
+    "id": "companies-list",
+    "url": "/admin/companies",
+    "width": 1440,
+    "height": 820,
+    "marks": [
+      "text=New company",
+      ".fx-alerts",
+      ".fx-tabs",
+      ".fx-filters",
+      ".fx-table tbody tr",
+      ".fx-table tbody tr td:nth-child(5)"
+    ]
+  },
+  {
+    "id": "companies-account",
+    "url": "/admin/companies/1/edit",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1700,
+    "marks": [
+      "text=Edit details",
+      ".fx-kpis",
+      ".fx-tabs",
+      ".ac-life",
+      ".fx-grid .fx-alert",
+      "text=Account health",
+      "text=VAT exemption certificate",
+      "text=Recent stays"
+    ]
+  },
+  {
+    "id": "companies-details",
+    "url": "/admin/companies/1/edit?tab=details",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 2200,
+    "clip": "#coForm",
+    "marks": [
+      "#coForm section:nth-of-type(1)",
+      "#coForm section:nth-of-type(2)",
+      "#coForm section:nth-of-type(3)",
+      "#coForm section:nth-of-type(4)",
+      "text=Save company"
+    ]
+  }
+]

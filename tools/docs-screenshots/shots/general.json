@@ -1,0 +1,437 @@
+[
+  {
+    "id": "signing-in-login",
+    "url": "/admin/login",
+    "user": "guest",
+    "width": 1100,
+    "height": 720,
+    "marks": [
+      "#login",
+      "#password",
+      ".form-check",
+      ".btn-login",
+      ".back-link"
+    ],
+    "clip": ".login-card"
+  },
+  {
+    "id": "signing-in-my-account",
+    "url": "/admin/profile",
+    "width": 1366,
+    "height": 900,
+    "do": [
+      {
+        "js": "(() => { const c = [...document.querySelectorAll('.main-content .card')]; c.forEach((el, i) => el.dataset.doc = 'c' + i); return true; })()"
+      }
+    ],
+    "marks": [
+      ".am-foot",
+      "[data-doc=c0]",
+      "[data-doc=c1]",
+      "[data-doc=c2]",
+      "[data-doc=c3]"
+    ]
+  },
+  {
+    "id": "getting-around-screen",
+    "url": "/admin/rooms",
+    "width": 1366,
+    "height": 760,
+    "marks": [
+      ".am-search",
+      ".am-solo",
+      ".am-group.here",
+      ".am-group:not(.here) .am-head",
+      "#toggleSidebar",
+      ".tn-nav",
+      ".ph-back",
+      ".ph-crumbs",
+      ".am-foot"
+    ]
+  },
+  {
+    "id": "getting-around-section",
+    "url": "/admin/section/system",
+    "width": 1366,
+    "height": 720,
+    "marks": [
+      ".ph-crumbs",
+      ".sg a:nth-child(1)",
+      ".sg .n"
+    ]
+  },
+  {
+    "id": "getting-around-denied",
+    "url": "/admin/staff",
+    "user": "frontdesk",
+    "width": 1366,
+    "height": 640,
+    "marks": [
+      "[data-doc=req]",
+      "text=Go back",
+      "text=My start page"
+    ],
+    "do": [
+      {
+        "js": "(() => { const p = [...document.querySelectorAll('.main-content p')].find((el) => el.textContent.trim().startsWith('Required')); p.dataset.doc = 'req'; return true; })()"
+      }
+    ]
+  },
+  {
+    "id": "dashboard-overview",
+    "user": "frontdesk",
+    "url": "/admin/dashboard",
+    "width": 1440,
+    "height": 600,
+    "marks": [
+      ".ph-title",
+      ".db-seg",
+      ".db-att-head",
+      ".db-rows .db-row"
+    ]
+  },
+  {
+    "id": "dashboard-right-now",
+    "url": "/admin/dashboard",
+    "width": 1440,
+    "height": 400,
+    "do": [
+      {
+        "js": "(() => { const g = document.querySelector('.db-grid.db-wide'); [...g.children].forEach((el, i) => el.dataset.doc = 'rn' + i); window.scrollTo({ top: g.getBoundingClientRect().top + scrollY - 150, behavior: 'instant' }); return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "[data-doc=rn0]",
+      "[data-doc=rn1]"
+    ]
+  },
+  {
+    "id": "dashboard-money",
+    "url": "/admin/dashboard",
+    "width": 1440,
+    "height": 900,
+    "do": [
+      {
+        "js": "(() => { const h = [...document.querySelectorAll('h6.db-sec')]; h.forEach((el) => { el.dataset.doc = el.textContent.trim().split(' ')[0].toLowerCase(); }); const m = document.querySelector('h6[data-doc=money]'); let n = m.nextElementSibling, i = 0; while (n && n.tagName !== 'H6') { n.dataset.doc = 'money' + (i++); n = n.nextElementSibling; } window.scrollTo({ top: m.getBoundingClientRect().top + scrollY - 110, behavior: 'instant' }); return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "[data-doc=money0]",
+      "[data-doc=money1] .db-card:nth-child(1)",
+      "[data-doc=money1] .db-card:nth-child(2)",
+      "[data-doc=money2] .db-card:nth-child(1)",
+      "[data-doc=money2] .db-card:nth-child(2)"
+    ]
+  },
+  {
+    "id": "dashboard-sales",
+    "url": "/admin/dashboard",
+    "width": 1440,
+    "height": 640,
+    "do": [
+      {
+        "js": "(() => { const h = [...document.querySelectorAll('h6.db-sec')]; const s = h.find((el) => /^Sales|^Traffic/.test(el.textContent.trim())); const o = h.find((el) => /^Operations/.test(el.textContent.trim())); let n = s.nextElementSibling, i = 0; while (n && n.tagName !== 'H6') { n.dataset.doc = 'sales' + (i++); n = n.nextElementSibling; } o.nextElementSibling.dataset.doc = 'ops'; window.scrollTo({ top: s.getBoundingClientRect().top + scrollY - 110, behavior: 'instant' }); return true; })()"
+      },
+      {
+        "sleep": 400
+      }
+    ],
+    "marks": [
+      "[data-doc=sales0]",
+      "[data-doc=sales1]"
+    ]
+  },
+  {
+    "id": "history-list",
+    "url": "/admin/history?action=edit",
+    "width": 1366,
+    "height": 900,
+    "do": [
+      {
+        "js": "(() => { const d = document.querySelector('details.hx-details'); if (d) { d.open = true; d.closest('.hx-item').dataset.doc = 'open'; } return true; })()"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "form[data-ajax-list]",
+      ".hx-item .hx-badge",
+      ".hx-item .hx-mod",
+      "[data-doc=open] .hx-details",
+      ".hx-item .hx-when"
+    ]
+  },
+  {
+    "id": "staff-list",
+    "url": "/admin/staff",
+    "width": 1366,
+    "height": 720,
+    "marks": [
+      "text=Add Staff",
+      "form[data-ajax-list]",
+      "tbody tr:nth-child(2) td:nth-child(3)",
+      "tbody tr:nth-child(2) td:nth-child(5)",
+      "tbody tr:nth-child(2) td:nth-child(6)"
+    ]
+  },
+  {
+    "id": "staff-account",
+    "url": "/admin/staff/2/edit",
+    "width": 1366,
+    "height": 900,
+    "marks": [
+      "#loginTypeBox",
+      "#emailBox",
+      "#mailAccount",
+      "#homeRoute",
+      ".form-check.form-switch"
+    ],
+    "do": [
+      {
+        "js": "(() => { [...document.querySelectorAll('.col-lg-4 > .card')].forEach((el, i) => el.dataset.doc = 'left' + i); return true; })()"
+      }
+    ],
+    "clip": "[data-doc=left0]"
+  },
+  {
+    "id": "staff-permissions",
+    "url": "/admin/staff/2/edit",
+    "width": 1366,
+    "height": 900,
+    "do": [
+      {
+        "js": "(() => { const r = document.querySelector('.pm-row[data-module=bookings]'); r.dataset.doc = 'row'; const role = [...document.querySelectorAll('.col-lg-8 .card')][0]; role.dataset.doc = 'role'; const a = role.getBoundingClientRect(), b = r.getBoundingClientRect(); const d = document.createElement('div'); d.dataset.doc = 'area'; d.style.cssText = 'position:absolute;pointer-events:none;left:' + (a.left + scrollX) + 'px;top:' + (a.top + scrollY) + 'px;width:' + a.width + 'px;height:' + (b.bottom - a.top) + 'px'; document.body.appendChild(d); return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=role] .card-body",
+      "#permCard .card-header .d-flex",
+      ".pm-legend",
+      ".pm-group-h",
+      "[data-doc=row] .pm-acts",
+      "[data-doc=row] .pm-extras"
+    ],
+    "clip": "[data-doc=area]"
+  },
+  {
+    "id": "staff-username",
+    "url": "/admin/staff/7/edit",
+    "width": 1366,
+    "height": 900,
+    "marks": [
+      "#loginCodeOut",
+      "#loginCodeShow",
+      "text=Make a new code",
+      "text=Revoke all",
+      "[data-doc=code] .border.rounded.p-2"
+    ],
+    "do": [
+      {
+        "js": "(() => { const c = [...document.querySelectorAll('.col-lg-4 > .card')].find((el) => el.textContent.includes('Sign-in code and devices')); c.dataset.doc = 'code'; return true; })()"
+      }
+    ],
+    "clip": "[data-doc=code]"
+  },
+  {
+    "id": "device-approvals-waiting",
+    "url": "/admin/device-approvals",
+    "width": 1366,
+    "height": 900,
+    "marks": [
+      "#daLive",
+      ".da-card .card-header",
+      ".da-card table",
+      "text=Approve",
+      "text=Reject & block",
+      "[data-doc=recent]"
+    ],
+    "do": [
+      {
+        "js": "(() => { const c = [...document.querySelectorAll('.main-content .card')].find((el) => el.textContent.includes('Recent decisions')); c.dataset.doc = 'recent'; return true; })()"
+      }
+    ]
+  },
+  {
+    "id": "traffic-overview-top",
+    "url": "/admin/analytics?range=30",
+    "width": 1440,
+    "height": 1000,
+    "marks": [
+      ".ax-nav",
+      ".ax-live",
+      ".ax-range",
+      ".row.g-3.mb-4",
+      "#trendMetric",
+      ".col-xl-4 .ax-card"
+    ]
+  },
+  {
+    "id": "traffic-overview-pages",
+    "url": "/admin/analytics?range=30",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "js": "(() => { const t = (s) => [...document.querySelectorAll('.ax-card')].find((c) => c.querySelector('.ax-card-title') && c.querySelector('.ax-card-title').textContent.trim() === s); ['Top pages','Landing pages','Referring websites','Campaigns','Leads by source','When visitors arrive','By weekday'].forEach((s, i) => { const c = t(s); if (c) c.dataset.doc = 'p' + i; }); window.scrollTo({ top: t('When visitors arrive').getBoundingClientRect().top + scrollY - 130, behavior: 'instant' }); return true; })()"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      "[data-doc=p5]",
+      "[data-doc=p6]",
+      "[data-doc=p0]",
+      "[data-doc=p1]"
+    ]
+  },
+  {
+    "id": "visitor-sessions-list",
+    "url": "/admin/analytics/sessions?range=30",
+    "width": 1440,
+    "height": 800,
+    "marks": [
+      ".ax-range",
+      "form[data-ajax-list]",
+      ".ax-table thead",
+      ".ax-table tbody tr"
+    ]
+  },
+  {
+    "id": "visitor-sessions-one",
+    "url": "/admin/analytics/sessions?range=90&converted=1",
+    "width": 1440,
+    "height": 900,
+    "do": [
+      {
+        "js": "(() => { document.querySelector('.ax-table tbody tr td').click(); return true; })()"
+      },
+      {
+        "wait": "text=Page journey"
+      },
+      {
+        "sleep": 600
+      },
+      {
+        "js": "(() => { [...document.querySelectorAll('.col-lg-4 .ax-card')].forEach((el, i) => el.dataset.doc = 'side' + i); return true; })()"
+      }
+    ],
+    "marks": [
+      ".col-lg-8 .ax-card",
+      "[data-doc=side0]",
+      "[data-doc=side1]",
+      "[data-doc=side2]"
+    ]
+  },
+  {
+    "id": "lead-report-top",
+    "url": "/admin/analytics/leads?range=90",
+    "width": 1440,
+    "height": 1000,
+    "marks": [
+      ".ax-range",
+      ".row.g-3.mb-4",
+      ".col-xl-8 .ax-card",
+      ".col-xl-4 .ax-card"
+    ]
+  },
+  {
+    "id": "lead-report-differences",
+    "url": "/admin/analytics/leads?range=90",
+    "width": 1440,
+    "height": 900,
+    "do": [
+      {
+        "scroll": "#disparities",
+        "offset": 130
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      "#disparities .row",
+      "#disparities table thead",
+      "#disparities table tbody tr td:last-child"
+    ]
+  },
+  {
+    "id": "daily-sheet-report-filters",
+    "url": "/admin/analytics/daily-sheet",
+    "width": 1440,
+    "height": 760,
+    "marks": [
+      "#dsrFrom",
+      "#dsrBasis",
+      ".select2-container",
+      "fieldset.col-lg-5",
+      "#dsr_balance",
+      "#dsrInsightsBox",
+      "text=Generate report"
+    ]
+  },
+  {
+    "id": "daily-sheet-report-results",
+    "url": "/admin/analytics/daily-sheet",
+    "width": 1440,
+    "height": 1000,
+    "do": [
+      {
+        "click": "#dsrInsightsBox"
+      },
+      {
+        "click": "text=Generate report"
+      },
+      {
+        "wait": "#dsr-results"
+      },
+      {
+        "sleep": 1200
+      },
+      {
+        "scroll": "#dsr-results",
+        "offset": 150
+      }
+    ],
+    "marks": [
+      "#dsr-insights .row.g-3.mb-3",
+      "#dsr-insights .col-xl-7",
+      "#dsr-insights .col-xl-5"
+    ]
+  },
+  {
+    "id": "daily-sheet-report-list",
+    "url": "/admin/analytics/daily-sheet",
+    "width": 1440,
+    "height": 800,
+    "do": [
+      {
+        "click": "text=Generate report"
+      },
+      {
+        "wait": "#dsr-results"
+      },
+      {
+        "sleep": 800
+      },
+      {
+        "scroll": ".dsr-list",
+        "offset": 150
+      }
+    ],
+    "marks": [
+      ".dsr-list .ax-card-head",
+      "text=Download CSV",
+      ".dsr-table thead",
+      ".dsr-table tbody tr",
+      ".dsr-table tbody tr td:last-child"
+    ]
+  }
+]
