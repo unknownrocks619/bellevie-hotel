@@ -366,7 +366,7 @@
   },
   {
     "id": "inventory-reports-consumption",
-    "url": "/admin/inventory/reports",
+    "url": "/admin/inventory/reports?report=consumption",
     "width": 1440,
     "height": 1000,
     "full": true,

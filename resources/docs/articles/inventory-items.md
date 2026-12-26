@@ -58,7 +58,7 @@ A wrong size makes every quantity and cost of the item wrong by the same factor.
 1. **Item**:
    - **Name** (required).
    - **Category** (required). Type to search. With the right to edit Inventory setup you can add a new category from here: you are asked for its name and what it counts as.
-   - **SKU / code**: your own code. No two items can share one.
+   - **SKU / code**: your own code. Leave it empty on a new item and one is made for you from the category (three letters and four digits). No two items can share one.
    - **Usual supplier**: used by the [Reorder list](doc:reorder-list) to group items.
    - **Key item**: marks the items you watch most closely. You can filter and count key items only.
    - **Active**: untick it to retire an item. It disappears from the lists and can no longer be picked.
@@ -141,7 +141,7 @@ Click an item's name in the list.
 1. **Edit** opens the form. **Order** starts a purchase order to the item's usual supplier.
 2. The figures: **On hand (all locations)**, **Used last 30 days** (sold, wasted and given away; issues to departments are not counted, although the card says "issued"), **On order**, **Average cost** per counting unit with the last price paid, and **Stock value**.
 3. **By location**: the stock in each location and its reorder level there.
-4. **Bar** (liquor only): bottle and peg sizes, pegs per bottle, sale prices and pour cost.
+4. **Bar** (liquor only): bottle and peg sizes, pegs per bottle, sale prices and pour cost. With **See costs** and Inventory reports → **View**, **Price history** here opens what was paid for the item over time.
 5. **Movements**: every posted movement of the item, newest first, 25 per page, with the entry it came from, the location, the kind, the quantity, the value and the balance after it.
 
 **Open orders** lists the purchase orders on which the item is still expected.

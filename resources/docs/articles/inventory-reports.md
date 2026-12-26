@@ -3,16 +3,16 @@ title: Inventory reports
 group: Inventory
 order: 90
 icon: bi-file-bar-graph
-summary: Seven reports on what the hotel used, lost and holds - food and beverage cost %, wastage, bar yield, stock value, forecast, loss signals and departments.
+summary: What was bought and at what price, and what the hotel used, lost and holds - food and beverage cost %, wastage, bar yield, stock value, forecast, loss signals and departments.
 access: route:admin.inventory.reports.index
 pages: admin.inventory.reports.*
 ---
 
 ## What it is for
 
-The reports turn the posted stock entries into answers: what did we use this month, what is the food cost, what was wasted, what will run out, and where should a manager take a closer look.
+The reports turn the posted stock entries into answers: what did we buy and at what price, what did we use this month, what is the food cost, what was wasted, what will run out, and where should a manager take a closer look.
 
-You find them in the sidebar under **Inventory → Inventory Reports**.
+You find them in the sidebar under **Report and Analytics → Inventory reports**. They are not in the Inventory menu.
 
 Nothing is typed here. The reports only read posted entries, so a draft does not count until it is posted. The **Consumption & cost %** report also uses the monthly sales figures typed in **Inventory Setup → Outlet sales**.
 
@@ -23,13 +23,30 @@ Everyone who can open the reports sees the money values in them, also without th
 ![The Consumption and cost % report with the location and month pickers, the report tabs, the cards and the table](shot:inventory-reports-consumption)
 
 1. The location, the month, and **Export CSV**. Changing a picker reloads the report. You cannot pick a future month.
-2. The seven reports: **Consumption & cost %**, **Wastage & variance**, **Bar yield**, **Stock valuation**, **Usage forecast**, **Loss watch** and **Departments**.
+2. The reports. First the four about buying: **Purchase history**, **Purchase orders**, **Items purchased** and **Price changes**. Then **Consumption & cost %**, **Wastage & variance**, **Bar yield**, **Stock valuation**, **Usage forecast**, **Loss watch** and **Departments**. The page opens on the report you looked at last; the first time, on **Consumption & cost %**.
 3. The headline figures of the report.
 4. The detail table.
 
 Under a chart, **Show as table** gives the same figures as numbers.
 
-**Stock valuation** and **Usage forecast** always show today, so they have no month picker.
+**Stock valuation** and **Usage forecast** always show today, so they have no month picker. The four reports about buying cover the dates you choose instead of a month.
+
+## The four reports about buying
+
+Set **From** and **to**, then click **Show**. Until you choose dates of your own, they run from the first day of the month two months ago until today; after that the page remembers what you chose. You can also narrow them by supplier and by location (where the goods were received, or were to be delivered).
+
+**Purchase history**, **Items purchased** and **Price changes** count posted deliveries and direct purchases only. Returns to a supplier are not taken off. Every price is for one "bought in" unit, in the hotel currency, after discount and the exchange rate.
+
+| Report | What each line shows |
+|---|---|
+| **Purchase history** | One delivered line, newest first, 100 to a page: the date, the entry (click to open it), the item, the supplier, the quantity as typed, the price, how much the price changed since the purchase before it in the period, and the amount. |
+| **Purchase orders** | One order: its number, date, supplier, where it is delivered, status, the supplier's bill number, number of lines, total, and the value of what has been received against it. |
+| **Items purchased** | One item: how often it was bought, the quantity, the money spent, the average and last price, when it was last bought and from whom. The biggest spend comes first. |
+| **Price changes** | One item: the first and latest price in the period, the change, the lowest and highest price and how often it moved. It lists only items whose price moved by more than 0.5%; choose **All items bought** to see the rest. The biggest change comes first. |
+
+On **Purchase orders**, searching by order number or bill number looks at all dates, and the totals at the bottom leave out cancelled orders.
+
+Click an item's name to see every price paid for it, with a chart. **All items** takes you back.
 
 ## Consumption & cost %
 
@@ -167,7 +184,7 @@ Click a department's name (or choose it in the location picker) to see its items
 1. Open the report and set the location and month.
 2. Click **Export CSV**.
 
-The file holds the table of the report you are looking at, for the chosen location and month. For **Wastage & variance** that is the **Top items** table, up to 25 items. It opens in Excel.
+The file holds the table of the report you are looking at, for the chosen location and month. For **Wastage & variance** that is the **Top items** table, up to 25 items. For the four reports about buying it holds every line that matches your dates and filters, not just the page you see. It opens in Excel.
 :::
 
 ## Who can do it
@@ -176,7 +193,7 @@ Permissions are ticked per person under **System → Staffs**, in the **Inventor
 
 | Action | Permission on the Staffs form |
 |---|---|
-| Open all seven reports | Inventory reports → **View** |
+| Open the reports | Inventory reports → **View** |
 | **Export CSV** | **Export reports** |
 | Type the monthly sales used for cost % | Inventory setup → **Edit** |
 

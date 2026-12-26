@@ -18,7 +18,7 @@ You find it in the sidebar under **Inventory → Suppliers**.
 
 ![The supplier list with its buttons, filters and columns](shot:suppliers-list)
 
-1. **Import** loads suppliers from a file. **Add supplier** opens an empty form.
+1. **Merge** joins two records of one supplier. **Import** loads suppliers from a file. **Add supplier** opens an empty form. You only see the buttons you have permission for.
 2. The filters: **Name, contact or phone**, and **Active** or **Inactive**. Click **Filter**.
 3. The columns, explained below.
 4. **New PO** starts a purchase order to that supplier. The pencil opens the supplier.
@@ -118,6 +118,25 @@ Open the supplier, click **Delete** and confirm.
 - A supplier with purchase orders or stock entries is **not** deleted. It is made inactive, so that old orders stay complete. You find it with the **Inactive** filter and can tick **Active** to bring it back.
 :::
 
+::: if route:admin.inventory.suppliers.merge "Merge suppliers"
+## How to merge two records of one supplier
+
+Use this when the same supplier was entered twice. **It cannot be undone.**
+
+1. Click **Merge** on the list.
+2. Under **Remove this supplier**, choose the record that should go.
+3. Under **Keep this supplier**, choose the one that stays.
+4. Click **Merge** and confirm.
+
+What happens:
+
+- All purchase orders, stock entries (posted ones too) and items of the first move to the second.
+- A contact person, phone, email, tax number, address or notes that the kept one is missing are copied over. Its name and buying currency do not change.
+- The removed record no longer shows in lists or pickers. If either of the two was active, the kept one is active.
+- A file import or a new name typed in a supplier box that uses the old name finds the kept supplier.
+- If the two are paid in different currencies and the one being removed still has a draft or open order, or an unposted entry, the merge is refused and the number is named. Finish or delete it first.
+:::
+
 ::: if route:admin.inventory.suppliers.import "Import suppliers from a file"
 ## How to import suppliers from a CSV file
 
@@ -138,6 +157,7 @@ Permissions are ticked per person under **System → Staffs**, in the **Inventor
 | **Add supplier**, **Import** | Purchase orders & suppliers → **Create** |
 | Open a supplier and **Save supplier** | Purchase orders & suppliers → **Edit** |
 | **Delete** | Purchase orders & suppliers → **Edit** and **Delete** |
+| **Merge** | **Merge suppliers** |
 | **New PO** | **New: Purchase order** (under Stock entries) and Purchase orders & suppliers → **Create** |
 | The **Spend** card and chart | **Supplier insight: spend** |
 | The **Delivery** card | **Supplier insight: delivery** |
