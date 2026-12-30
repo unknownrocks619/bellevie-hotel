@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: restaurant report</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+<style>
+/* ---- copied from resources/views/layouts/admin.blade.php, _sidebar, _topnav and _page-header ---- */
+:root{--admin-gold:#C9A227;--admin-dark:#0D1B2A;--sidebar-width:240px;--topbar-h:46px;--ph-nav-h:65px;--line:#eceef2;--muted:#6b7280;--faint:#9ca3af;--ink:#0D1B2A}
+*{font-family:'Inter',sans-serif;box-sizing:border-box}
+h1,h2,h3{font-family:'Playfair Display',serif}
+body{margin:0;background:#f5f5f5;color:#212529;font-size:15px}
+.sidebar{width:var(--sidebar-width);background:var(--admin-dark);color:#fff;position:fixed;left:0;top:0;height:100vh;display:flex;flex-direction:column;z-index:999}
+.am-top{padding:14px 14px 10px;flex:none}
+.am-brand{font-family:'Playfair Display',serif;font-size:1.3rem;font-weight:700;line-height:1.1}
+.am-brand span{color:var(--admin-gold);font-family:inherit}
+.am-head-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.am-head-row .am-brand{margin-right:auto}
+.am-search{position:relative;margin-top:10px}
+.am-search input{width:100%;background:#16283c;border:1px solid #243a52;border-radius:8px;color:#fff;font-size:.84rem;padding:6px 28px 6px 30px}
+.am-search i{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#8a99ab;font-size:.8rem}
+.am-nav{flex:1;min-height:0;overflow-y:auto;padding:0 8px 10px;scrollbar-width:thin;scrollbar-color:#2b4059 transparent}
+.am-group{border-top:1px solid #1b2d42}
+.am-head{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;color:#8a99ab;font-size:.7rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:9px 8px;text-align:left;cursor:pointer}
+.am-head .chev{margin-left:auto;font-size:.65rem}
+.am-group.open .am-head{color:var(--admin-gold)}
+.am-group.open .am-head .chev{transform:rotate(90deg)}
+.am-list{display:none;padding-bottom:6px}
+.am-group.open .am-list{display:block}
+.am-link{display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:7px;color:#c3ccd6;text-decoration:none;font-size:.84rem;line-height:1.3;cursor:pointer}
+.am-link i{width:16px;text-align:center;color:#7f90a3;flex:none}
+.am-link:hover{background:#172a40;color:#fff}
+.am-link.active{background:#1c314a;color:var(--admin-gold);font-weight:600}
+.am-link.active i{color:var(--admin-gold)}
+.tag-new{margin-left:auto;font-size:.6rem;font-weight:700;padding:2px 6px;border-radius:99px;background:var(--admin-gold);color:#0D1B2A}
+.am-foot{flex:none;border-top:1px solid #243a52;padding:10px 14px 12px;font-size:.82rem}
+.am-foot small{display:block;color:var(--admin-gold);font-size:.7rem}
+.am-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:7px;border:1px solid #243a52;color:#c3ccd6}
+.topbar{position:fixed;top:0;left:var(--sidebar-width);right:0;height:var(--topbar-h);background:#fff;border-bottom:1px solid #e0e0e0;display:flex;align-items:center;padding:0 1rem;z-index:500}
+.sb-toggle{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid #e0e0e0;border-radius:8px;background:#fff;color:#444;flex:none}
+.tn-nav{display:flex;gap:2px;margin-left:.25rem;padding-left:.25rem;overflow-x:auto;scrollbar-width:none;min-width:0;align-self:stretch;align-items:stretch}
+.tn-nav a{display:flex;align-items:center;gap:.35rem;padding:0 .55rem;white-space:nowrap;color:#475569;text-decoration:none;font-size:.8125rem;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer}
+.tn-nav a:hover{color:#0D1B2A;background:#f8fafc}
+.tn-nav a.on{color:#0D1B2A;border-bottom-color:#C9A227;font-weight:600}
+.tn-nav i{font-size:.875rem;color:#94a3b8}
+.tn-nav a.on i{color:#C9A227}
+.main-content{margin-left:var(--sidebar-width);margin-top:var(--topbar-h);padding:2rem}
+.ph-nav{position:sticky;top:var(--topbar-h);z-index:450;display:flex;align-items:center;gap:18px;height:var(--ph-nav-h);margin:-2rem -2rem 0;padding:0 2rem;background:#fff;border-bottom:1px solid #DDE2E8;box-shadow:0 2px 6px rgba(13,27,42,.05)}
+.ph-back{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 13px;border-radius:9px;border:1.5px solid #0D1B2A;color:#0D1B2A;font-size:14px;font-weight:600;background:#fff}
+.ph-sep{width:1px;height:24px;background:#DDE2E8}
+.ph-crumbs{display:flex;align-items:center;gap:10px;font-size:13.5px;color:#6B7280;white-space:nowrap;overflow:hidden}
+.ph-crumbs .here{color:#111827;font-weight:600}
+.ph-crumbs i{font-size:11px;color:#9CA3AF}
+.ph-help{display:inline-flex;align-items:center;gap:7px;height:36px;margin-left:auto;padding:0 13px;border-radius:18px;border:1.5px solid #CBD2DA;color:#4B5563;font-size:13.5px;font-weight:600}
+.ph-help i{font-size:16px;color:var(--admin-gold)}
+.ph-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px 32px;padding:24px 0 22px}
+.ph-head-t{flex:1 1 360px;min-width:0}
+.ph-title{display:flex;align-items:center;gap:12px;margin:0;font-family:'Playfair Display',Georgia,serif;font-size:30px;font-weight:700;color:#0D1B2A}
+.ph-title i{font-size:26px;color:var(--admin-gold)}
+.ph-title span{font-family:inherit}
+.ph-sub{margin-top:8px;max-width:78ch;font-size:14.5px;line-height:1.55;color:#4B5563}
+.ph-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* ---- page content, in the style of the analytics pages (ax-*) ---- */
+.btn{border:1px solid #dde2e8;background:#fff;border-radius:9px;min-height:40px;padding:0 .9rem;font-size:.84rem;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:.45rem;cursor:pointer}
+.btn.gold{background:var(--admin-gold);border-color:var(--admin-gold);color:#fff}
+.btn.sm{min-height:30px;font-size:.76rem;padding:0 .6rem}
+input,select{font:inherit;font-size:.86rem;border:1px solid #dde2e8;border-radius:9px;padding:0 .65rem;min-height:40px;background:#fff;color:var(--ink);width:100%}
+.ph-actions select{width:auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04);margin-bottom:1.25rem;overflow:hidden}
+.ch{padding:1rem 1.25rem .35rem;display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap}
+.ct{font-weight:600;font-size:.95rem;color:var(--ink)}
+.cs{font-size:.78rem;color:var(--faint);margin-top:.1rem}
+.cb{padding:.5rem 1.25rem 1.1rem;overflow-x:auto}
+table{width:100%;font-size:.84rem;border-collapse:collapse}
+th{font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--faint);padding:.45rem .6rem;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+td{padding:.5rem .6rem;border-bottom:1px solid #f3f4f6;color:var(--ink);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+tr.total td{font-weight:700;border-top:2px solid var(--line);background:#fafafa}
+tr.sub td:first-child{padding-left:1.6rem;color:var(--muted)}
+tr.head td{font-weight:700;font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:#8a6d12;background:#fffdf6}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1rem;margin-bottom:1.25rem}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:.95rem 1.05rem;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.kpi .l{font-size:.75rem;font-weight:500;color:var(--muted)}
+.kpi .v{font-size:1.55rem;font-weight:700;letter-spacing:-.02em;color:var(--ink);margin-top:.3rem}
+.kpi .f{font-size:.74rem;color:var(--faint);margin-top:.15rem}
+.kpi.main{background:var(--admin-dark);border-color:var(--admin-dark)}
+.kpi.main .l,.kpi.main .f{color:#c3ccd6}.kpi.main .v{color:var(--admin-gold)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem}
+.g2 .card{margin-bottom:0}
+.g2{margin-bottom:1.25rem}
+.seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:.35rem .75rem;font-size:.8rem;font-weight:500;color:var(--muted);border-radius:7px;cursor:pointer}
+.seg button.on{background:#C9A2271f;color:#8a6d12;font-weight:600}
+.empty{color:var(--faint);text-align:center;font-size:.84rem;padding:1.4rem}
+.note{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:12px;padding:.7rem 1rem;font-size:.84rem;margin-bottom:1.25rem}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.75rem;align-items:end}
+.form label{font-size:.74rem;font-weight:600;color:var(--muted);display:flex;flex-direction:column;gap:.25rem}
+.chip{display:inline-flex;align-items:center;gap:.3rem;font-size:.72rem;font-weight:600;padding:.1rem .5rem;border-radius:20px;background:#f3f4f6;color:var(--ink)}
+.chip.ok{background:#16a34a14;color:#15803d}.chip.warn{background:#d9770614;color:#b45309}
+/* source marks (mockup only) */
+.src{display:none;font-size:.64rem;font-weight:700;border-radius:20px;padding:.08rem .45rem;margin-left:.45rem;vertical-align:middle;letter-spacing:.02em;text-transform:none;white-space:nowrap}
+body.marks .src{display:inline-block}
+body.marks th .src{display:block;width:max-content;margin:3px 0 0 auto}
+body.marks th:first-child .src{margin-left:0}
+.src.a{background:#dcfce7;color:#166534}.src.b{background:#fef3c7;color:#92400e}.src.c{background:#fee2e2;color:#991b1b}
+/* mockup control bar */
+.mock{position:fixed;right:16px;bottom:16px;z-index:2000;background:#111827;color:#fff;border-radius:14px;padding:10px 14px;font-size:.76rem;box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:7px;max-width:330px}
+.mock b{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--admin-gold)}
+.mock label{display:flex;gap:7px;align-items:flex-start;cursor:pointer}
+.mock input{width:auto;min-height:0;margin-top:2px}
+.mock .x{position:absolute;top:6px;right:9px;background:none;border:0;color:#9ca3af;cursor:pointer}
+.mock.min{padding:6px 12px}.mock.min>:not(b){display:none}
+.pane{display:none}.pane.on{display:block}
+.filters{display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap}
+.filters label{display:flex;flex-direction:column;gap:.25rem;font-size:.74rem;font-weight:600;color:var(--muted);width:150px}
+.filters label.dept{width:190px;margin-left:auto}
+.filters .seg{height:40px;align-items:center}
+#now-body .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+#now-body .cb{overflow-x:auto}
+#now-body table.many{font-size:.74rem}
+#now-body table.many th,#now-body table.many td{padding-left:.3rem;padding-right:.3rem}
+#now-body table.many td:not(:first-child):not(.cs),#now-body table.many th{white-space:nowrap}
+#now-body table.many .src{display:none}
+@media(max-width:1200px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.g2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:800px){.sidebar{display:none}.topbar{left:0}.main-content{margin-left:0}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.sidebar,.topbar,.ph-nav,.ph-actions,.mock{display:none!important}.main-content{margin:0;padding:0}}
+</style>
+</head>
+<body class="marks">
+
+<div class="sidebar">
+  <div class="am-top">
+    <div class="am-head-row">
+      <div class="am-brand">Bellevie<span>.</span></div>
+      <span class="am-btn"><i class="bi bi-book"></i></span><span class="am-btn"><i class="bi bi-globe"></i></span>
+    </div>
+    <div class="am-search"><i class="bi bi-search"></i><input placeholder="Search menu" aria-label="Search menu"></div>
+  </div>
+  <nav class="am-nav" id="menu"></nav>
+  <div class="am-foot">Super Admin<small>Super admin</small></div>
+</div>
+
+<div class="topbar">
+  <span class="sb-toggle"><i class="bi bi-layout-sidebar-inset"></i></span>
+  <nav class="tn-nav" id="tabs"></nav>
+</div>
+
+<div class="main-content">
+  <div class="ph-nav">
+    <span class="ph-back"><i class="bi bi-arrow-left"></i>Back</span><span class="ph-sep"></span>
+    <nav class="ph-crumbs"><span id="crumb-sect">Books</span><i class="bi bi-chevron-right"></i><span class="here" id="crumb-here"></span></nav>
+    <span class="ph-help"><i class="bi bi-question-circle"></i>Help</span>
+  </div>
+  <div class="ph-head">
+    <div class="ph-head-t">
+      <h1 class="ph-title"><i class="bi" id="ph-icon"></i><span id="ph-title"></span></h1>
+      <div class="ph-sub" id="ph-sub"></div>
+    </div>
+    <div class="ph-actions" id="ph-actions"></div>
+  </div>
+
+  <div class="note" id="note">Mockup only, nothing saves. All figures and room names are made up.</div>
+
+  <!-- ============ FIRST VERSION: only what is recorded today ============ -->
+  <section class="pane" id="p-now">
+    <div class="card"><div class="cb" style="padding:1rem 1.25rem">
+      <div class="filters">
+        <label>From<select id="f-from"></select></label>
+        <label>To<select id="f-to"></select></label>
+        <div class="seg" id="f-quick"><button data-q="this">This month</button><button data-q="last">Last month</button><button data-q="3">Last 3 months</button><button data-q="year">This year</button></div>
+        <label class="dept">Department<select id="f-dept"><option value="">All departments</option><option>Kitchen</option><option>Bar</option><option>Banquet</option><option>Minibar</option></select></label>
+      </div>
+    </div></div>
+    <div id="now-body"></div>
+  </section>
+
+</div>
+
+<div class="mock" id="mock">
+  <button class="x" title="Minimise" aria-label="Minimise" onclick="document.getElementById('mock').classList.toggle('min')">–</button>
+  <b>Mockup controls</b>
+  <input type="checkbox" id="now" checked hidden>
+  <label><input type="checkbox" id="marks" checked> Show where each figure comes from (green: already in the system, amber: recorded but not shown this way, red: needs typing)</label>
+</div>
+
+<script>
+var place = 'b', current = 'report', firstVersion = true, demoNote = '';
+var PAGES = {
+  report:  {t:'Monthly report', i:'bi-journal-richtext', s:'Restaurant and bar: what came in, what it cost, and what is left.'},
+  sales:   {t:'Sales and breakfast', i:'bi-basket', s:'Restaurant and bar sales by day, breakfast numbers and take-away partners.'},
+  expenses:{t:'Expenses', i:'bi-receipt-cutoff', s:'Rent, utilities, tax, repairs and kitchen works.'},
+  salaries:{t:'Salaries', i:'bi-person-vcard', s:'Monthly pay sheet of the restaurant and kitchen staff.'},
+  vendors: {t:'Vendor payments', i:'bi-wallet2', s:'What each supplier is owed, and what has been paid.'},
+  assets:  {t:'Assets', i:'bi-house-gear', s:'Furniture and equipment the restaurant owns.'},
+  inv:     {t:'Purchases and stock', i:'bi-box-seam', s:'These stay in Inventory.'}
+};
+var BOOKS = [['report','Monthly report','bi-journal-richtext'],['sales','Sales & breakfast','bi-basket'],['expenses','Expenses','bi-receipt-cutoff'],['salaries','Salaries','bi-person-vcard'],['vendors','Vendor payments','bi-wallet2'],['assets','Assets','bi-house-gear'],['inv','Purchases & stock','bi-box-seam']];
+var ANALYTICS = [['Traffic Overview','bi-bar-chart-line'],['Visitor Sessions','bi-person-lines-fill'],['Lead Report','bi-pie-chart'],['Daily Sheet Report','bi-clipboard-data'],['Inventory Reports','bi-file-bar-graph'],['Bulk Upload','bi-cloud-upload']];
+var OTHER = {
+  'Rooms':[], 'Reservations':[],
+  'Client Sheet':[['Daily Sheet','bi-grid-3x3-gap'],['Company Statements','bi-journal-check'],['Shift Close','bi-people'],['Day Close','bi-moon-stars'],['Buildings & Rooms','bi-building']]
+};
+function link(label, icon, key, active, isNew){
+  return '<a class="am-link'+(active?' active':'')+'"'+(key?' data-go="'+key+'"':'')+'><i class="bi '+icon+'"></i>'+label+(isNew?'<span class="tag-new">NEW</span>':'')+'</a>';
+}
+function group(name, links, open){
+  return '<div class="am-group'+(open?' open':'')+'"><button type="button" class="am-head">'+name+'<i class="bi bi-chevron-right chev"></i></button><div class="am-list">'+links.join('')+'</div></div>';
+}
+function draw(){
+  var reportInAnalytics = place==='b' && current==='report';
+  var books = BOOKS.filter(function(b){ return firstVersion ? (place==='a' && b[0]==='report') : !(place==='b' && b[0]==='report'); });
+  var name = firstVersion ? 'Restaurant Report' : 'Monthly Profit Report';
+  var an = ANALYTICS.map(function(a){ return link(a[0],a[1],null,false,false); });
+  if(place==='b') an.splice(3,0,link(name,'bi-journal-richtext','report',current==='report',true));
+  var html = '<a class="am-link"><i class="bi bi-speedometer2"></i>Dashboard</a>';
+  html += group('Rooms', [], false) + group('Reservations', [], false);
+  html += group('Client Sheet', OTHER['Client Sheet'].map(function(l){return link(l[0],l[1],null,false,false)}), false);
+  if(place==='a') html += group('Books', books.map(function(b){return link(b[1],b[2],b[0],current===b[0],true)}), true);
+  html += group('Report and Analytics', an, place==='b');
+  html += group('CRM', [], false) + group('Content', [], false);
+  if(place==='b' && books.length) html += group('Books', books.map(function(b){return link(b[1],b[2],b[0],current===b[0],true)}), !reportInAnalytics);
+  html += group('Inventory', [link('Stock Entries','bi-journal-text',null,false,false),link('Stock Counts','bi-clipboard-check',null,false,false),link('Suppliers','bi-truck',null,false,false)], false);
+  html += group('System', [], false);
+  document.getElementById('menu').innerHTML = html;
+
+  var tabs = reportInAnalytics
+    ? [['', 'Traffic overview','bi-bar-chart-line'],['','Visitor sessions','bi-person-lines-fill'],['','Lead report','bi-pie-chart'],['report',firstVersion?'Restaurant report':'Monthly profit report','bi-journal-richtext'],['','Daily sheet report','bi-clipboard-data'],['','Inventory reports','bi-file-bar-graph'],['','Bulk upload','bi-cloud-upload']]
+    : books.map(function(b){return [b[0],b[1],b[2]]});
+  document.getElementById('tabs').innerHTML = tabs.map(function(t){ return '<a class="'+(t[0]===current?'on':'')+'"'+(t[0]?' data-go="'+t[0]+'"':'')+'><i class="bi '+t[2]+'"></i>'+t[1]+'</a>'; }).join('');
+
+  var p = PAGES[current];
+  var title = reportInAnalytics ? (firstVersion ? 'Restaurant report' : 'Monthly profit report') : p.t;
+  document.getElementById('ph-title').textContent = title;
+  document.getElementById('crumb-here').textContent = title;
+  document.getElementById('crumb-sect').textContent = reportInAnalytics ? 'Report and Analytics' : 'Books';
+  document.getElementById('ph-icon').className = 'bi ' + p.i;
+  document.getElementById('ph-sub').textContent = firstVersion ? 'Restaurant and bar, for any month or range of months, from what the system records.' : p.s;
+  var now = firstVersion && current==='report';
+  document.getElementById('note').textContent = now ? 'Mockup only, nothing saves. All figures and room names are made up.' : demoNote;
+  var month = '<select aria-label="Month"><option>November 2026</option><option>December 2026</option></select>';
+  document.getElementById('ph-actions').innerHTML = current==='report'
+    ? (now ? '' : month) + '<button class="btn" onclick="window.print()"><i class="bi bi-printer"></i>Print or save PDF</button><button class="btn"><i class="bi bi-download"></i>Download CSV</button>'
+    : (current==='assets'||current==='inv' ? '' : month);
+  var shown = 'p-' + (now ? 'now' : current);
+  document.querySelectorAll('.pane').forEach(function(s){ s.classList.toggle('on', s.id===shown); });
+}
+document.addEventListener('click', function(e){
+  var go = e.target.closest('[data-go]');
+  if(go){ current = go.dataset.go; draw(); window.scrollTo(0,0); return; }
+  var head = e.target.closest('.am-head');
+  if(head){ head.parentElement.classList.toggle('open'); return; }
+  var seg = e.target.closest('#seg button');
+  if(seg){
+    document.querySelectorAll('#seg button').forEach(function(b){ b.classList.toggle('on', b===seg); });
+    ['days','items','bills'].forEach(function(d){ document.getElementById('d-'+d).hidden = d!==seg.dataset.d; });
+  }
+});
+document.getElementById('now').addEventListener('change', function(e){ firstVersion = e.target.checked; current = 'report'; draw(); window.scrollTo(0,0); });
+document.getElementById('marks').addEventListener('change', function(e){ document.body.classList.toggle('marks', e.target.checked); });
+document.querySelectorAll('input[name=place]').forEach(function(r){ r.addEventListener('change', function(){ place = r.value; current = 'report'; draw(); }); });
+
+// ---- first version: any month or range of months, and a department ----
+var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map(function(m){ return m+' 2026'; });
+var DEC = 11, range = {from:9, to:11, dept:''};
+// Made-up figures, by month index. Months not listed have nothing recorded.
+var REC = { rooms:{11:1200}, conf:{11:800}, excel:{11:5000} };
+function money(v, whole){ var d = whole?0:2; return v ? v.toLocaleString('en-US',{minimumFractionDigits:d, maximumFractionDigits:d}) : '&ndash;'; }
+function renderNow(){
+  var cols = []; for(var i=range.from; i<=range.to; i++) cols.push(i);
+  var has = cols.indexOf(DEC) !== -1;
+  var many = cols.length>6, table = many ? '<table class="many">' : '<table>';
+  var label = range.from===range.to ? MONTHS[range.from] : MONTHS[range.from]+' to '+MONTHS[range.to];
+  var sum = function(k){ return cols.reduce(function(s,i){ return s + (REC[k][i]||0); }, 0); };
+  var head = '<thead><tr><th>Line</th>' + (cols.length>1 ? cols.map(function(i){ return '<th>'+(many ? MONTHS[i].slice(0,3) : MONTHS[i])+'</th>'; }).join('') : '') + '<th>'+(cols.length>1?'Total':'Amount')+'</th></tr></thead>';
+  var row = function(name, key, cls){
+    var cells = cols.length>1 ? cols.map(function(i){ return '<td>'+money(REC[key] ? REC[key][i] : 0, many)+'</td>'; }).join('') : '';
+    return '<tr class="'+(cls||'sub')+'"><td>'+name+'</td>'+cells+'<td>'+money(REC[key] ? sum(key) : 0, many)+'</td></tr>';
+  };
+  var plain = function(name, text){ return '<tr class="sub"><td>'+name+'</td><td colspan="'+(cols.length>1?cols.length+1:1)+'" class="cs">'+text+'</td></tr>'; };
+  var group = function(name){ return '<tr class="head"><td colspan="'+(cols.length>1?cols.length+2:2)+'">'+name+'</td></tr>'; };
+  var out = '';
+  if(range.dept){
+    out += '<div class="note">Sales are not split by department: a room charge does not say kitchen or bar. A department shows its purchases and stock, which the system does record.</div>';
+    out += '<div class="card"><div class="ch"><div><div class="ct">'+range.dept+': purchases and stock</div><div class="cs">'+label+', USD</div></div></div><div class="cb">'+table+head+'<tbody>'
+      + plain('Ordered for it <span class="src a">Inventory</span>','None entered yet')
+      + plain('Received from orders <span class="src a">Inventory</span>','None entered yet')
+      + plain('Issued from stores <span class="src a">Inventory</span>','None entered yet')
+      + plain('Used <span class="src a">Inventory</span>','None entered yet')
+      + plain('In stock now <span class="src a">Inventory</span>','None entered yet')
+      + '</tbody></table></div></div>';
+  } else {
+    var total = {}; cols.forEach(function(i){ total[i] = (REC.rooms[i]||0) + (REC.conf[i]||0); }); REC.total = total;
+    out += '<div class="kpis">'
+      + '<div class="kpi main"><div class="l">Profit</div><div class="v">Not yet</div><div class="f">needs salaries and expenses</div></div>'
+      + '<div class="kpi"><div class="l">Sales recorded</div><div class="v">$'+(has?money(sum('total')):'0.00')+'</div><div class="f">'+label+'</div></div>'
+      + '<div class="kpi"><div class="l">Cost of food and drink</div><div class="v">&ndash;</div><div class="f">no purchases entered</div></div>'
+      + '<div class="kpi"><div class="l">Salaries and expenses</div><div class="v">&ndash;</div><div class="f">not recorded</div></div></div>';
+    out += '<div class="card"><div class="ch"><div><div class="ct">Sales and costs</div><div class="cs">'+label+', USD</div></div></div><div class="cb">'+table+head+'<tbody>'
+      + group('Sales')
+      + row('Restaurant charged to rooms <span class="src a">Daily Sheet</span>','rooms')
+      + row('Conference food on lead invoices <span class="src a">Invoices</span>','conf')
+      + plain('Walk-in food and bar <span class="src c">needs a screen</span>','Not recorded yet')
+      + plain('Breakfast <span class="src c">needs a screen</span>','Not recorded yet')
+      + row('Total recorded (not the full sales)','total','total')
+      + group('Cost')
+      + plain('Food and bar purchases <span class="src a">Inventory</span>','None entered yet')
+      + plain('Stock change <span class="src a">Inventory</span>','None entered yet')
+      + plain('Salaries <span class="src c">needs a screen</span>','Not recorded yet')
+      + plain('Expenses, tax, kitchen works <span class="src c">needs a screen</span>','Not recorded yet')
+      + (has ? group('Not counted in sales') + row('Running totals loaded from the Excel sheet (still to be decided)','excel') : '')
+      + '</tbody></table></div></div>';
+    if(has){
+      var days = [[15,100,0],[16,50,0],[17,200,100],[18,250,100],[19,200,100],[20,100,0]];
+      out += '<div class="g2"><div class="card"><div class="ch"><div><div class="ct">Room postings</div><div class="cs">The six largest in the period</div></div></div><div class="cb"><table><thead><tr><th>Room</th><th>USD</th></tr></thead><tbody>'
+        + [['Room 101',200],['Room 102',150],['Room 103',120],['Room 104',100],['Room 105',80],['Room 106',60]].map(function(r){ return '<tr><td>'+r[0]+'</td><td>'+money(r[1])+'</td></tr>'; }).join('')
+        + '</tbody></table></div></div><div class="card"><div class="ch"><div><div class="ct">Day by day</div><div class="cs">Charged to rooms, days with something recorded</div></div></div><div class="cb"><table><thead><tr><th>Date</th><th>Building A</th><th>Building B</th><th>Total</th></tr></thead><tbody>'
+        + days.map(function(d){ return '<tr><td>'+d[0]+' Dec</td><td>'+money(d[1])+'</td><td>'+money(d[2])+'</td><td>'+money(d[1]+d[2])+'</td></tr>'; }).join('')
+        + '</tbody></table></div></div></div>';
+    }
+  }
+  out += '<div class="card"><div class="ch"><div class="ct">Purchases, items, vendor invoices, stock on hand</div></div><div class="cb"><div class="empty">Nothing entered in Inventory in this copy yet. These follow the same period and department.</div></div></div>';
+  document.getElementById('now-body').innerHTML = out;
+  document.getElementById('f-from').value = range.from;
+  document.getElementById('f-to').value = range.to;
+  var q = range.to!==DEC ? (range.from===10 && range.to===10 ? 'last' : '') : (range.from===DEC ? 'this' : range.from===9 ? '3' : range.from===0 ? 'year' : '');
+  document.querySelectorAll('#f-quick button').forEach(function(b){ b.classList.toggle('on', b.dataset.q===q); });
+}
+['f-from','f-to'].forEach(function(id){
+  var s = document.getElementById(id);
+  s.innerHTML = MONTHS.map(function(m,i){ return '<option value="'+i+'">'+m+'</option>'; }).join('');
+  s.addEventListener('change', function(){
+    range[id==='f-from'?'from':'to'] = +s.value;
+    if(range.from>range.to){ if(id==='f-from') range.to = range.from; else range.from = range.to; }
+    renderNow();
+  });
+});
+document.getElementById('f-dept').addEventListener('change', function(e){ range.dept = e.target.value; renderNow(); });
+document.getElementById('f-quick').addEventListener('click', function(e){
+  var b = e.target.closest('button'); if(!b) return;
+  var q = {'this':[DEC,DEC], last:[10,10], '3':[9,DEC], year:[0,DEC]}[b.dataset.q];
+  range.from = q[0]; range.to = q[1]; renderNow();
+});
+renderNow();
+demoNote = document.getElementById('note').textContent;
+draw();
+</script>
+</body>
+</html>
