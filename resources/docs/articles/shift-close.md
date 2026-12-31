@@ -12,7 +12,7 @@ pages: admin.sheet-shifts.*
 
 At the end of a shift the front desk hands over to the next person. **Close my shift** freezes everything recorded on the Daily Sheet and the company statements since the last close: the payments and refunds, the charges added, the check-ins and check-outs, and a picture of the rooms as they are at that moment. The next person starts from zero. Payments recorded on bookings or leads are not part of a shift.
 
-A closed shift never changes afterwards. If someone later deletes one of its payments, or changes its amount or method, the close keeps its figures and tells you that something changed.
+A closed shift never changes afterwards. If someone later deletes one of its payments, or changes its amount or method, the close keeps its figures and tells you that something changed. Correcting only the date, the reference or the proof is not flagged.
 
 You find it in the sidebar under **Client Sheet → Shift Close**.
 

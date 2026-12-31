@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Admin\Sheet;
 
 use App\Http\Controllers\Admin\Concerns\RecordsPayments;
 use App\Http\Controllers\Controller;
+use App\Models\Setting;
 use App\Models\Sheet\Charge;
 use App\Models\Sheet\Facture;
 use App\Models\Sheet\Payment;
 use App\Models\Sheet\Stay;
 use App\Services\HistoryRecorder;
 use App\Services\PaymentProofs;
+use App\Services\Sheet\PaymentCorrection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -162,6 +164,65 @@ class LedgerController extends Controller
         }
 
         return $out;
+    }
+
+    public function editPayment(Request $request, Payment $payment, PaymentCorrection $correction)
+    {
+        abort_if($payment->isRefund() || $payment->company_id, 404);
+        $lines = $correction->lines($payment);
+        $stay = $this->editedFrom($request, $lines);
+
+        return view('admin.payments.edit', [
+            'payment'  => $payment,
+            'paidOn'   => $payment->paid_on,
+            'who'      => $stay ? $stay->displayName() . ', room ' . ($stay->room->number ?? '?') : 'Daily Sheet',
+            'action'   => route('admin.sheet.payments.update', $payment),
+            'back'     => $request->query('_back') && str_starts_with((string) $request->query('_back'), '/admin/sheet') ? $request->query('_back') : route('admin.sheet.index', $stay ? ['open' => $stay->id] : []),
+            'proofUrl' => $payment->hasProof() && $request->user()->canRoute('admin.sheet.payments.proof') ? route('admin.sheet.payments.proof', $payment) : null,
+            'module'   => 'sheet',
+            'historyRecord' => $stay ?: false,   // edits are filed under the guest, so that is the History tab
+            'lines'    => $correction->spreads($payment, $lines) ? $lines : null,
+            'hidden'   => ['_back' => $request->query('_back'), '_stay' => $stay?->id],
+        ]);
+    }
+
+    /** Correct a recorded guest payment ("Edit payments"): the old proof file is never deleted, History keeps the old values. */
+    public function updatePayment(Request $request, Payment $payment, PaymentCorrection $correction)
+    {
+        abort_if($payment->isRefund() || $payment->company_id, 404);
+        $stay = $this->editedFrom($request, $correction->lines($payment));
+        $was = (float) $payment->amount;
+        // no ceiling: a guest may pay ahead (the rooms' own limits, against an invoice, are checked when saving)
+        [$attrs, $stored] = $this->paymentInput($request, 99999999, 'sheet', $payment);
+        try {
+            $changes = $correction->save($payment, $attrs, $request->input('apply'));
+        } catch (\Throwable $e) {
+            if ($stored) {
+                $this->proofs->forget($stored);
+            }
+            throw $e;
+        }
+
+        $symbol = Setting::get('currency_symbol', '$');
+        $share = fn (array $change) => $symbol . $this->money($change['from']) . ' → ' . $symbol . $this->money($change['to']);
+        $what = 'Edited a payment: ' . $this->correctedAmount($was, (float) $attrs['amount']) . ' (' . mb_strtolower($payment->fresh()->methodLabel()) . '), paid on ' . \Illuminate\Support\Carbon::parse($attrs['paid_at'])->format('d/m');
+        foreach ($changes as $id => $change) {
+            if ($stay && $id === $stay->id) {
+                abs($change['to'] - (float) $attrs['amount']) > 0.004 && $what .= ', this room ' . $share($change);
+                continue;
+            }
+            // every other room whose share moved says so in its own History
+            app(HistoryRecorder::class)->log('sheet', 'edit', 'update', 'Share of an edited payment: ' . $share($change) . ' (' . $change['stay']->displayName() . ', room ' . ($change['stay']->room->number ?? '?') . ')', $request, $change['stay']);
+        }
+        $stay && $this->note($stay, $what);
+
+        return $this->backToSheet($request, $stay, 'payment')->with('success', 'Payment updated.');
+    }
+
+    /** The guest the Edit button was pressed on (the first room of the payment when that is not given). */
+    private function editedFrom(Request $request, \Illuminate\Support\Collection $lines): ?Stay
+    {
+        return ($lines->get((int) $request->input('_stay')) ?? $lines->first())['stay'] ?? null;
     }
 
     /** Open a payment's proof through a short-lived signed link (never a public URL). */

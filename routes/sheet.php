@@ -136,6 +136,8 @@ Route::get('/sheet/payments/stays', [PaymentSplitController::class, 'stays'])->n
 Route::get('/sheet/payments/{payment}/split', [PaymentSplitController::class, 'config'])->name('sheet.payments.split-config');       // what the Split dialogue shows for a payment
 Route::post('/sheet/payments/{payment}/split', [PaymentSplitController::class, 'store'])->name('sheet.payments.split');             // set how a payment is shared between rooms
 Route::delete('/sheet/payments/{payment}', [LedgerController::class, 'destroyPayment'])->name('sheet.payments.destroy');
+Route::get('/sheet/payments/{payment}/edit', [LedgerController::class, 'editPayment'])->name('sheet.payments.edit');
+Route::put('/sheet/payments/{payment}', [LedgerController::class, 'updatePayment'])->name('sheet.payments.update');
 Route::get('/sheet/payments/{payment}/proof', [LedgerController::class, 'proof'])->name('sheet.payments.proof');
 Route::get('/sheet/stays/{stay}/refunds/config', [RefundController::class, 'config'])->name('sheet.refunds.config');   // what the Refund dialogue shows for a guest
 Route::post('/sheet/stays/{stay}/refunds', [RefundController::class, 'store'])->name('sheet.refunds.store');            // Refund payments (opt-in): money paid back to a guest
@@ -153,6 +155,8 @@ Route::get('/sheet/companies/{company}/prints', [CompanyStatementController::cla
 Route::get('/sheet/companies/prints/{statementPrint}', [CompanyStatementController::class, 'printShow'])->whereNumber('statementPrint')->name('sheet.companies.prints.show');
 Route::post('/sheet/companies/prints/{statementPrint}/reprint', [CompanyStatementController::class, 'reprint'])->whereNumber('statementPrint')->name('sheet.companies.prints.reprint');
 Route::delete('/sheet/companies/{company}/payments/{payment}', [CompanyStatementController::class, 'destroyPayment'])->name('sheet.companies.payments.destroy');
+Route::get('/sheet/companies/{company}/payments/{payment}/edit', [CompanyStatementController::class, 'editPayment'])->name('sheet.companies.payments.edit');
+Route::put('/sheet/companies/{company}/payments/{payment}', [CompanyStatementController::class, 'updatePayment'])->name('sheet.companies.payments.update');
 Route::get('/sheet/companies/{company}/payments/{payment}/proof', [CompanyStatementController::class, 'proof'])->name('sheet.companies.payments.proof');
 
 // Shift close (handover): each shift freezes the money it recorded (permission module sheet_shifts)

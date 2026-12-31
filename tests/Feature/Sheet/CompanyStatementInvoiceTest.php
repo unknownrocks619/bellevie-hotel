@@ -107,14 +107,14 @@ class CompanyStatementInvoiceTest extends TestCase
         $inv = $this->issue($admin, $c, [$recent]);
 
         $get = fn (array $q) => $this->act($admin)->get(route('admin.sheet.companies.show', [$c] + $q));
-        $get(['status' => 'all', 'period' => '30'])->assertOk()->assertSee('Recent Guest')->assertSee('House Guest')->assertDontSee('Old Guest');
+        $get(['status' => 'all', 'period' => 'at_least', 'days' => '30'])->assertOk()->assertSee('House Guest')->assertDontSee('Recent Guest')->assertDontSee('Old Guest');   // only House Guest has stayed 30 days
         $get(['status' => 'all'])->assertSee('Old Guest');
         $names = fn (array $q) => collect($get($q)->assertOk()->viewData('rows')->items())->map(fn ($r) => $r['stay']->guest_name)->sort()->values()->all();
         $this->assertSame(['Recent Guest'], $names(['status' => 'invoiced']));
         $this->assertSame(['House Guest', 'Old Guest'], $names(['status' => 'uninvoiced']));
-        $this->assertSame(['House Guest'], $names(['status' => 'inhouse', 'period' => '30']));
+        $this->assertSame(['House Guest'], $names(['status' => 'inhouse', 'period' => 'at_least', 'days' => '30']));
         $get(['status' => 'all'])->assertSee('Invoiced · ' . $inv->number)->assertSee('data-collate', false);
-        $get(['status' => 'all'])->assertSee('Last 30 days')->assertSee('Unpaid')->assertSee('Not invoiced');
+        $get(['status' => 'all'])->assertSee('At least')->assertSee('Unpaid')->assertSee('Not invoiced');
     }
 
     public function test_invoices_menu_collate_lists_sheet_stays_too(): void

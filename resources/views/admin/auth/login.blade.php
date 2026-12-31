@@ -119,7 +119,7 @@
                 <label class="form-check-label" for="remember">Remember me</label>
             </div>
 
-            <x-recaptcha />
+            @if(\App\Services\RecaptchaService::onAdminSignIn())<x-recaptcha />@endif
 
             <button type="submit" class="btn-login">Sign In</button>
         </form>

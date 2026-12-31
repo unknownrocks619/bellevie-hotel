@@ -14,6 +14,19 @@ class PurchaseReport
     /** A price moved when it differs from the purchase before by more than this share. */
     private const MOVED = 0.005;
 
+    /** The newest posted purchase of each item, by item id: unit_cost (per base unit), doc_date and the supplier's name. */
+    public function newest(Collection $items): Collection
+    {
+        return InvDocumentLine::query()
+            ->join('inv_documents as d', 'd.id', '=', 'inv_document_lines.document_id')
+            ->leftJoin('inv_suppliers as s', 's.id', '=', 'd.supplier_id')
+            ->where('d.type', 'purchase')->where('d.status', 'posted')->whereIn('inv_document_lines.item_id', $items)
+            ->where('inv_document_lines.unit_cost', '>', 0)   // goods given free say nothing about the price
+            ->orderBy('d.doc_date')->orderBy('d.id')->orderBy('inv_document_lines.id')
+            ->get(['inv_document_lines.item_id', 'inv_document_lines.unit_cost', 'd.doc_date', 's.name as supplier'])
+            ->keyBy('item_id');   // the last of each stays
+    }
+
     /** One row per purchase line, oldest first. */
     public function lines(string $from, string $to, ?int $location = null, ?int $supplier = null, string $search = '', ?int $item = null): Collection
     {

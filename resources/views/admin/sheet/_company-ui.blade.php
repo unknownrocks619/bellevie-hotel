@@ -5,6 +5,7 @@
     .cs-t2 th a { color:inherit; text-decoration:none; display:inline-flex; align-items:center; gap:3px; } .cs-t2 th a:hover { color:var(--ink); } .cs-t2 th a.on { color:var(--gold7); }
     .cs-t2 td { padding:9px 12px; border-bottom:1px solid #F1F3F5; vertical-align:middle; } .cs-t2 .r { text-align:right; font-variant-numeric:tabular-nums; } .cs-t2 .c { text-align:center; }
     .cs-t2 tfoot td { background:#FAFBFC; border-top:1px solid var(--line); }
+    .cs-t2 tfoot tr.cp-split td { border-top:0; padding-top:3px; padding-bottom:5px; font-size:.77rem; color:var(--ink2); }
     .cs-t2 tbody tr:hover td { background:#FCFCFD; } .cs-t2 tr.sel td { background:#FFFBEB; }
     .cp-tabs { display:flex; gap:6px; flex-wrap:wrap; padding:12px 16px; border-bottom:1px solid var(--line); }
     .cp-top { display:flex; align-items:flex-start; justify-content:space-between; gap:8px 12px; flex-wrap:wrap; border-bottom:1px solid var(--line); }

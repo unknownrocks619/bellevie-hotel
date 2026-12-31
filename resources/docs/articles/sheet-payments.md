@@ -3,8 +3,8 @@ title: Payments, refunds and Quick Pay
 group: Client Sheet
 order: 40
 icon: bi-cash-coin
-summary: Record money from a guest, attach the proof, share one payment between rooms, pay money back, and remove a payment entered by mistake.
-access: route:admin.sheet.payments.store | route:admin.sheet.refunds.store | route:admin.sheet.payments.split | route:admin.sheet.payments.destroy
+summary: Record money from a guest, attach the proof, share one payment between rooms, pay money back, and correct or remove a payment entered by mistake.
+access: route:admin.sheet.payments.store | route:admin.sheet.refunds.store | route:admin.sheet.payments.split | route:admin.sheet.payments.destroy | route:admin.sheet.payments.edit
 ---
 
 ## What it is for
@@ -17,11 +17,12 @@ This article covers the money of one guest:
 - **Quick Pay**, to record a payment by picking the room;
 - sharing one payment between several rooms;
 - paying money back (a refund);
+- correcting a payment that was typed wrong;
 - removing a payment or a refund that was entered by mistake.
 
 A payment from a company for several of its guests is recorded on the company's statement instead: see [Company statements](doc:company-statements).
 
-A payment cannot be edited after it is saved. To correct one, remove it and record it again.
+A payment that was typed wrong can be corrected by staff who have **Edit payments**. Without it, the way to correct one is to remove it and record it again, which needs **Delete payments**. A refund is never edited: remove it and record it again.
 
 ::: if route:admin.sheet.payments.store "Record a payment"
 ## How to record a payment
@@ -195,6 +196,38 @@ What happens then:
 - The refund is counted as money out in Transactions and the day close on the refund date. A shift close counts it in the shift during which you record it.
 :::
 
+::: if route:admin.sheet.payments.edit "Correct a payment"
+## How to correct a payment
+
+1. Open the guest panel and go to the **Bill** tab.
+2. Click the pencil (**Edit this payment**) on the payment line. A refund has no pencil.
+3. Change what is wrong on the **Edit payment** page.
+4. Click **Save changes**. The message reads **Payment updated.** To leave without changing anything, click **Cancel**.
+
+The page is the same for every payment. This example is a payment on a booking:
+
+![The Edit payment page](shot:booking-page-edit-payment)
+
+1. **Method**: how the money was paid.
+2. **Amount**.
+3. **Paid on**: the day the money came in. It cannot be in the future.
+4. The details of the method. They change when you change the **Method**.
+5. The proof. Choose a file to add one, or to put another in its place. Leave it empty to keep what is there.
+6. **Save changes**. **Cancel** beside it leaves the payment as it was.
+
+What to know:
+
+- A guest payment has no upper limit, because paying ahead is allowed. A payment against an invoice cannot be more than the invoice still asks, counting this payment.
+- The amount cannot go below what was already paid back from this payment.
+- A payment shared between rooms also shows **How much of it goes to each stay**. The amounts must add up to the payment. Give a room 0 to take it out. To add a room, use the share icon, not this page.
+- A new voucher number is checked like the first one: a number that was already used is refused.
+- If you must attach a proof to your payments, you are asked for one only when the payment has none.
+- A payment that came from the Google Sheet without details can be corrected without filling them in, unless you change its **Method**.
+- If the payment was counted in a closed shift and you change its amount or method, the page of that shift says so. The figures of the close stay as they were: see [Shift close](doc:shift-close).
+- The guest's **History** tab notes who edited the payment and its old and new amount. On a shared payment, each other room whose part changed gets its own note.
+- The pencil on a company payment needs **Edit company payments** and opens the company's page: see [Company statements](doc:company-statements).
+:::
+
 ::: if route:admin.sheet.payments.destroy "Remove a payment or a refund"
 ## How to remove a payment or a refund
 
@@ -227,12 +260,26 @@ Permissions are ticked per person under **System → Staffs**, in the **Daily Sh
 | Being obliged to attach a proof to every payment | **Require proof of payment** |
 | **Share with other rooms**, the share icon on a payment line | **Split payments between rooms** |
 | **Refund…** / **Refund** | **Refund payments** |
+| The pencil on a payment line: correct a payment | **Edit payments** |
+| The pencil on a company payment | Company Statements → **Edit company payments** |
 | Remove a payment or a refund | **Delete payments** |
 | See what each room owes inside Quick Pay | **See amounts on the floor map** |
 
-**Refund payments** and **Split payments between rooms** are not part of **Record payments**: they are ticked separately.
+**Edit payments**, **Refund payments** and **Split payments between rooms** are not part of **Record payments**: each is ticked separately. Nobody has **Edit payments** until it is ticked. A Super Admin always has it.
 
 ## Problems and fixes
+
+### Why is there no pencil on a payment?
+
+Either the line is a refund, or you do not have **Edit payments** (for a company payment: **Edit company payments**).
+
+::: if route:admin.sheet.payments.edit "Correct a payment"
+### Why can't I save a correction?
+
+- **"… of this payment was refunded: it can't go below that."** Money was paid back from this payment. Type at least that amount.
+- **"The amounts for the stays (…) must add up to the payment (…)."** Change the room amounts until the line under the table shows the same figure twice.
+- **"… only owes … of this payment."** The payment settles an invoice and that room cannot take more. Lower the amount.
+:::
 
 ### Why does it say "Voucher number … is already used"?
 

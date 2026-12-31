@@ -15,6 +15,7 @@
                                     @if($canProof)<a href="{{ route('admin.bookings.payments.proof', [$booking, $pm]) }}" target="_blank" rel="noopener" class="bk-btn sm" title="{{ $pm->proof_name }}"><i class="bi {{ $pm->proof_format === 'pdf' ? 'bi-file-earmark-pdf' : 'bi-image' }}"></i>Proof</a>
                                     @else<span class="bk-small bk-muted" title="Proof attached"><i class="bi bi-paperclip"></i></span>@endif
                                 @endif
+                                @if($canEditPay)<a href="{{ route('admin.bookings.payments.edit', [$booking, $pm]) }}" class="bk-btn sm icon" style="width:30px;" aria-label="Edit payment" title="Edit"><i class="bi bi-pencil"></i></a>@endif
                                 @if($canDelPay)
                                     <form method="POST" action="{{ route('admin.bookings.payments.destroy', [$booking, $pm]) }}" class="m-0" data-confirm="Remove this {{ $pm->methodLabel() }} payment of {{ $money($pm->amount) }}? It stays in History.">@csrf @method('DELETE')
                                         <button class="bk-btn sm icon" style="width:30px;color:#B91C1C;" aria-label="Remove payment"><i class="bi bi-trash"></i></button></form>

@@ -48,10 +48,10 @@ class PurchaseReportTest extends InventoryTestCase
         $this->assertStringContainsString('PO-ZZ-1', $csv);
     }
 
-    public function test_the_tabs_change_the_report_and_it_sits_under_report_and_analytics(): void
+    public function test_the_grid_leads_to_the_reports_and_it_sits_under_report_and_analytics(): void
     {
         $this->actingAs($this->superAdmin());
-        $this->get(route('admin.inventory.reports.index', ['report' => 'consumption']))->assertOk()
+        $this->get(route('admin.inventory.reports.index'))->assertOk()
             ->assertSee('report=wastage', false)->assertSee('report=prices', false);
         $this->assertContains('admin.inventory.reports.index', array_column(AdminNav::SECTIONS['Report and Analytics'], 0));
         $this->assertNotContains('admin.inventory.reports.index', array_column(InventoryNav::LINKS, 0));

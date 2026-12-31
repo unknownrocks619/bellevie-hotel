@@ -1,7 +1,7 @@
 {{--
     Quote tab → "Payments": what the client has paid against the latest proforma (then the invoice) on a lead that has no
     booking. Same payments as on bookings (BookingPayment, `lead_id`). Inherits from leads/show: $lead, $money, $leadPayments,
-    $payDue, $paidSum, $payBalance, $paidPct, $payBlocker, $canRecordPay, $canProof, $canDelPay, $leadInvoice.
+    $payDue, $paidSum, $payBalance, $paidPct, $payBlocker, $canRecordPay, $canProof, $canDelPay, $canEditPay, $leadInvoice.
 --}}
 @once
 <style>
@@ -54,6 +54,7 @@
                         @if($canProof)<a href="{{ route('admin.leads.payments.proof', [$lead, $pm]) }}" target="_blank" rel="noopener" class="lx-btn sm" title="{{ $pm->proof_name }}"><i class="bi {{ $pm->proof_format === 'pdf' ? 'bi-file-earmark-pdf' : 'bi-image' }}"></i>Proof</a>
                         @else<span class="lx-small lx-muted" title="Proof attached"><i class="bi bi-paperclip"></i></span>@endif
                     @endif
+                    @if($canEditPay)<a href="{{ route('admin.leads.payments.edit', [$lead, $pm]) }}" class="lx-btn ghost icon sm" aria-label="Edit payment" title="Edit"><i class="bi bi-pencil"></i></a>@endif
                     @if($canDelPay)
                         <form method="POST" action="{{ route('admin.leads.payments.destroy', [$lead, $pm]) }}" class="m-0" data-confirm="Remove this {{ $pm->methodLabel() }} payment of {{ $money($pm->amount) }}? It stays in History.">@csrf @method('DELETE')
                             <button class="lx-btn ghost icon sm" style="color:#DC2626;" aria-label="Remove payment" title="Remove"><i class="bi bi-trash"></i></button></form>

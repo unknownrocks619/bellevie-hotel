@@ -43,7 +43,7 @@ class AdminNav
             ['admin.analytics.sessions', ['admin.analytics.sessions*'], 'bi-person-lines-fill', 'Visitor sessions', 'Every visit', true],
             ['admin.analytics.leads', ['admin.analytics.leads'], 'bi-pie-chart', 'Lead report', 'Lead pipeline report', true],
             ['admin.analytics.daily-sheet', ['admin.analytics.daily-sheet'], 'bi-clipboard-data', 'Daily sheet report', 'Report on Daily Sheet guests by date, company and status', false],
-            ['admin.inventory.reports.index', ['admin.inventory.reports.*'], 'bi-file-bar-graph', 'Inventory reports', 'Purchase history, price changes, use, wastage and stock value', true],
+            ['admin.inventory.reports.index', ['admin.inventory.reports.*'], 'bi-file-bar-graph', 'Inventory reports', 'Purchase history, price changes, use, wastage and stock value', false],
             ['admin.bulk-upload.index', ['admin.bulk-upload.*'], 'bi-cloud-upload', 'Bulk upload', 'Upload many records at once from a spreadsheet', false],
         ],
         'CRM' => [

@@ -365,17 +365,42 @@
     ]
   },
   {
+    "id": "inventory-reports-menu",
+    "url": "/admin/inventory/reports",
+    "width": 1440,
+    "height": 820,
+    "marks": [
+      ".sg"
+    ]
+  },
+  {
+    "id": "inventory-reports-items",
+    "url": "/admin/inventory/reports?report=item_costs",
+    "width": 1440,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1200,
+    "marks": [
+      ".iv-filters",
+      "table.iv-t thead th:nth-child(3)",
+      "table.iv-t thead th:nth-child(4)",
+      "table.iv-t thead th:nth-child(5)",
+      "table.iv-t thead th:nth-child(7)"
+    ]
+  },
+  {
     "id": "inventory-reports-consumption",
     "url": "/admin/inventory/reports?report=consumption",
     "width": 1440,
-    "height": 1000,
+    "height": 1240,
     "full": true,
     "maxHeight": 1500,
     "marks": [
+      ".ph-back",
+      ".ph-title",
       ".ph-actions",
-      ".iv-tabs",
       ".iv-kpis",
-      "table.iv-t"
+      ".iv-card.iv-scroll > table.iv-t"
     ]
   },
   {

@@ -176,12 +176,12 @@ class PlannedStayTest extends TestCase
         return [$c, $left, $in->fresh()];
     }
 
-    public function test_the_statement_counts_a_guest_in_the_house_to_the_planned_departure_and_the_as_of_box_is_empty(): void
+    public function test_the_statement_counts_a_guest_in_the_house_to_the_planned_departure_and_has_no_as_of_box(): void
     {
         [$c, , $in] = $this->ministry();
         $html = $this->act($this->admin())->get(route('admin.sheet.companies.show', $c))->assertOk()->getContent();
 
-        $this->assertMatchesRegularExpression('/name="date" value=""/', $html, 'As of is empty by default');
+        $this->assertStringNotContainsString('<input type="date" name="date"', $html, 'no As of box: every guest is shown to their own end');
         $this->assertStringContainsString('21/12/2026', $html, 'the planned day is in the To column');
         $this->assertStringContainsString('planned', $html);
         $this->assertStringContainsString('6 so far', $html);

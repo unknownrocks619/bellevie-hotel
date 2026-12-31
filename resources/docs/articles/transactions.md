@@ -12,11 +12,12 @@ pages: admin.transactions.*
 
 **Transactions** shows every payment that staff recorded, wherever they recorded it: on a booking, on a lead, for a guest on the Daily Sheet or for a company on the Daily Sheet. Use it to check the day's takings, to find a payment by its reference, or to see which payments have no proof attached.
 
-The screen only shows payments. You cannot add, change or remove one here. Each payment is recorded, and if needed removed, in the place it belongs to:
+The screen only shows payments. You cannot add, change or remove one here. Each payment is recorded, and if needed corrected or removed, in the place it belongs to:
 
 - a booking: [One booking](doc:booking-page)
 - a lead: [Proposals, proformas and payments](doc:lead-money)
 - the Daily Sheet: [Payments on the sheet](doc:sheet-payments)
+- a company: [Company statements](doc:company-statements)
 
 A payment that was removed is no longer in this list.
 
@@ -117,7 +118,7 @@ Either no file was attached (**no file**), or you do not have the permission to 
 
 ### Why can't I correct or delete a payment here?
 
-This screen only reads. Click the name in **Who** to go to the booking, lead or Daily Sheet guest, and correct the payment there.
+This screen only reads. Click the name in **Who** to go to the booking, lead, Daily Sheet guest or company, and correct the payment there. The pencil there is shown to staff who have **Edit payments** (for a company: **Edit company payments**).
 
 ### Why do the figures at the top change when I filter?
 

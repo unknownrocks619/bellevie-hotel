@@ -232,6 +232,16 @@ class Transactions
     }
 
     /** Where to send DELETE to remove this payment: [url, route name]. */
+    public static function editTarget(object $r): ?array
+    {
+        return match ($r->kind) {
+            'booking'       => [route('admin.bookings.payments.edit', [$r->booking_id, $r->id]), 'admin.bookings.payments.edit'],
+            'lead'          => [route('admin.leads.payments.edit', [$r->lead_id, $r->id]), 'admin.leads.payments.edit'],
+            'sheet_guest'   => [route('admin.sheet.payments.edit', [$r->id, '_back' => request()->getRequestUri()]), 'admin.sheet.payments.edit'],
+            default         => $r->company_id ? [route('admin.sheet.companies.payments.edit', [$r->company_id, $r->id]), 'admin.sheet.companies.payments.edit'] : null,
+        };
+    }
+
     public static function deleteTarget(object $r): ?array
     {
         return match ($r->kind) {

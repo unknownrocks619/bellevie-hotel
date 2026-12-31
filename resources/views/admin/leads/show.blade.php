@@ -35,6 +35,7 @@
     $canRecordPay = !$payBlocker && $payBalance > 0 && $me->canRoute('admin.leads.payments.store');
     $canProof = $me->canRoute('admin.leads.payments.proof');
     $canDelPay = $me->canRoute('admin.leads.payments.destroy') && (!$invoiced || $me->isSuperAdmin());
+    $canEditPay = $me->canRoute('admin.leads.payments.edit') && (!$invoiced || $me->isSuperAdmin());
     $normRecord = $leadInvoice && $leadInvoice->type === 'normalisee' ? $leadInvoice : null;
     $nrmPaid = $lead->payments()->exists();   // Send to Normalisée only after a payment is recorded
     $canNrmSend = $canInvoice && !$leadInvoice && $nrmPaid && $me->canRoute('admin.invoices.lead-normalisee');

@@ -3,37 +3,66 @@ title: Inventory reports
 group: Inventory
 order: 90
 icon: bi-file-bar-graph
-summary: What was bought and at what price, and what the hotel used, lost and holds - food and beverage cost %, wastage, bar yield, stock value, forecast, loss signals and departments.
+summary: What each item costs and how much there is, what was bought and at what price, and what the hotel used, lost and holds - food and beverage cost %, wastage, bar yield, stock value, forecast, loss signals and departments.
 access: route:admin.inventory.reports.index
 pages: admin.inventory.reports.*
 ---
 
 ## What it is for
 
-The reports turn the posted stock entries into answers: what did we buy and at what price, what did we use this month, what is the food cost, what was wasted, what will run out, and where should a manager take a closer look.
+The reports turn the posted stock entries into answers: what does each item cost us now, what did we buy and at what price, what did we use this month, what is the food cost, what was wasted, what will run out, and where should a manager take a closer look.
 
 You find them in the sidebar under **Report and Analytics → Inventory reports**. They are not in the Inventory menu.
+
+It opens on a page of cards, one for each report. Click a card to open that report. **Back** takes you to the cards again.
 
 Nothing is typed here. The reports only read posted entries, so a draft does not count until it is posted. The **Consumption & cost %** report also uses the monthly sales figures typed in **Inventory Setup → Outlet sales**.
 
 Everyone who can open the reports sees the money values in them, also without the **See costs** permission. Give the reports only to people who may see costs.
 
-## The screen at a glance
+## Choosing a report
 
-![The Consumption and cost % report with the location and month pickers, the report tabs, the cards and the table](shot:inventory-reports-consumption)
+![The Inventory reports page with a card for each report](shot:inventory-reports-menu)
 
-1. The location, the month, and **Export CSV**. Changing a picker reloads the report. You cannot pick a future month.
-2. The reports. First the four about buying: **Purchase history**, **Purchase orders**, **Items purchased** and **Price changes**. Then **Consumption & cost %**, **Wastage & variance**, **Bar yield**, **Stock valuation**, **Usage forecast**, **Loss watch** and **Departments**. The page opens on the report you looked at last; the first time, on **Consumption & cost %**.
-3. The headline figures of the report.
-4. The detail table.
+1. The cards. First the **Item report**, then the four about buying: **Purchase history**, **Purchase orders**, **Items purchased** and **Price changes**. Then **Consumption & cost %**, **Wastage & variance**, **Bar yield**, **Stock valuation**, **Usage forecast**, **Loss watch** and **Departments**.
+
+A card opens its report with the location, and the month or the dates, of the report you opened last, as far as both use them.
+
+## A report at a glance
+
+![The Consumption and cost % report with Back, its name, the location and month pickers, the cards and the table](shot:inventory-reports-consumption)
+
+1. **Back** to the cards, to choose another report.
+2. The report you are on. Under it: the location and the period it covers.
+3. The location, the month, and **Export CSV**. Changing a picker reloads the report. You cannot pick a future month.
+4. The headline figures of the report.
+5. The detail table.
 
 Under a chart, **Show as table** gives the same figures as numbers.
 
-**Stock valuation** and **Usage forecast** always show today, so they have no month picker. The four reports about buying cover the dates you choose instead of a month.
+**Item report**, **Stock valuation** and **Usage forecast** always show today, so they have no month picker. The four reports about buying cover the dates you choose instead of a month.
+
+## Item report
+
+Use it to price a dish or a drink: it shows what you have and what one kilo, litre or piece of each item costs you.
+
+![The Item report with the search and filters, and one line for each item with its stock and costs](shot:inventory-reports-items)
+
+1. The filters: **Item or SKU**, the category and the location.
+2. **Unit**: what the two costs are for. Items kept in grams are priced per kg, and those in millilitres per litre.
+3. **Last purchase cost**: from the newest delivery or direct purchase, with its date and supplier. **Not bought yet** means there is none.
+4. **Average cost**: what the stock on the shelves is valued at. For liquor the cost of each peg size is shown under it.
+5. **Bought as**: the pack you buy, how much is in it, and what one pack cost last time.
+
+**Last vs average** shows how far the last price is from the average. A rise in red means the next dishes may cost more than the average says.
+
+To work out a dish, take the cost of each ingredient for the amount you use: 150 g of beef at 9.00 per kg is 0.15 × 9.00 = 1.35. Costs are as bought, after discount, so allow for trimming and cooking loss. The line under the table says whether VAT is in them.
+
+Choosing a location changes only **In stock**: the two costs are for the whole hotel. Every item that is in use is listed, whether or not you have any.
 
 ## The four reports about buying
 
-Set **From** and **to**, then click **Show**. Until you choose dates of your own, they run from the first day of the month two months ago until today; after that the page remembers what you chose. You can also narrow them by supplier and by location (where the goods were received, or were to be delivered).
+Set **From** and **to**, then click **Show**. Until you choose dates of your own, they run from the first day of the month two months ago until today; after that they stay as you chose while you move between these four reports. You can also narrow them by supplier and by location (where the goods were received, or were to be delivered).
 
 **Purchase history**, **Items purchased** and **Price changes** count posted deliveries and direct purchases only. Returns to a supplier are not taken off. Every price is for one "bought in" unit, in the hotel currency, after discount and the exchange rate.
 

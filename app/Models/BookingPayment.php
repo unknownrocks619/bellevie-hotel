@@ -162,25 +162,30 @@ class BookingPayment extends Model
     }
 
     /** Validation rules of one method (details.* fields, the proof and the common fields). `$proofRequired`: the person must attach the proof. */
-    public static function rules(string $method, bool $proofRequired): array
+    public static function rules(string $method, bool $proofRequired, ?Model $editing = null): array
     {
         $def = self::METHODS[$method] ?? null;
         if (!$def) {
             return [];
         }
         $banks = array_map(self::bankLabel(...), self::banks());
+        $same = $editing && $editing->method === $method;
+        // A payment brought in without any details (the old Google Sheet) can be corrected without making them up.
+        $bare = $same && !array_filter((array) $editing->details);
         $rules = [];
         foreach ($def['fields'] as $key => $f) {
-            $r = [$f['required'] ? 'required' : 'nullable'];
+            $r = [$f['required'] && !$bare ? 'required' : 'nullable'];
+            // a bank renamed or removed since can stay on the payment it is already on
+            $allowed = $same && !empty($editing->details[$key]) ? [...$banks, $editing->details[$key]] : $banks;
             $r = match ($f['type']) {
                 'date'     => [...$r, 'date', 'before_or_equal:' . today()->addDays(60)->toDateString()],
-                'bank'     => [...$r, 'string', \Illuminate\Validation\Rule::in($banks)],
+                'bank'     => [...$r, 'string', \Illuminate\Validation\Rule::in($allowed)],
                 'last4'    => [...$r, 'digits:4'],
                 'textarea' => [...$r, 'string', 'max:1000'],
                 default    => [...$r, 'string', 'max:120'],
             };
             if (!empty($f['unique'])) {
-                $r[] = self::uniqueReference($method);
+                $r[] = self::uniqueReference($method, $editing);
             }
             $rules["details.$key"] = $r;
         }
@@ -193,16 +198,21 @@ class BookingPayment extends Model
      * A field marked 'unique' (the cash voucher number) can't repeat on another payment of that method that isn't deleted,
      * case and outer spaces ignored. The message names the booking that already has it.
      */
-    public static function uniqueReference(string $method): \Closure
+    public static function uniqueReference(string $method, ?Model $editing = null): \Closure
     {
-        return function (string $attribute, mixed $value, \Closure $fail) use ($method) {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($method, $editing) {
             $value = trim((string) $value);
             if ($value === '') {
                 return;
             }
-            $taken = self::query()->with(['booking:id,booking_reference', 'lead:id,reference'])->where('method', $method)
+            // left as it was: nothing new to clash with (and the payment never clashes with itself below)
+            if ($editing && $editing->method === $method && mb_strtolower(trim((string) $editing->reference)) === mb_strtolower($value)) {
+                return;
+            }
+            $skip = fn (string $class) => $editing instanceof $class ? $editing->getKey() : 0;
+            $taken = self::query()->with(['booking:id,booking_reference', 'lead:id,reference'])->where('method', $method)->whereKeyNot($skip(self::class))
                 ->whereRaw('LOWER(TRIM(reference)) = ?', [mb_strtolower($value)])->first();
-            if (!$taken && \App\Models\Sheet\Payment::where('method', $method)->whereRaw('LOWER(TRIM(reference)) = ?', [mb_strtolower($value)])->exists()) {
+            if (!$taken && \App\Models\Sheet\Payment::where('method', $method)->whereKeyNot($skip(\App\Models\Sheet\Payment::class))->whereRaw('LOWER(TRIM(reference)) = ?', [mb_strtolower($value)])->exists()) {
                 $fail('Voucher number ' . $value . ' is already used on the Client Sheet.');
 
                 return;

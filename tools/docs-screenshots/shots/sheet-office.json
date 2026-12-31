@@ -158,7 +158,8 @@
       "#cpMainTabs",
       "#cpTabsBox",
       "#cpPrint",
-      "#cpRows thead, #cpList thead"
+      "#cpRows thead, #cpList thead",
+      "#cpRows tfoot"
     ]
   },
   {
@@ -555,6 +556,25 @@
       "[data-doc=cols]",
       "[data-doc=load]",
       "[data-doc=rem]"
+    ]
+  },
+  {
+    "id": "company-statements-edit-payment",
+    "url": "/admin/sheet/companies/1/payments/17/edit",
+    "width": 1366,
+    "height": 1080,
+    "do": [
+      {
+        "js": "(() => { const q = (s) => document.querySelector(s); const wrap = (el, k) => { el.innerHTML = '<span data-doc=' + k + ' style=\"display:inline-block;margin:-4px -8px;padding:4px 8px\">' + el.innerHTML + '</span>'; }; const top = q('#method').closest('.iv-grid'); top.dataset.doc = 'top'; const sum = q('#applySum').parentElement; sum.dataset.doc = 'sum'; [top, sum].forEach((e) => { e.style.margin = '-7px -8px'; e.style.padding = '7px 8px'; }); wrap(q('#payEdit table tbody tr:first-child td:first-child'), 'guest'); wrap(q('#payEdit table thead th:nth-child(4)'), 'most'); q('#payEdit table tbody [data-apply]').dataset.doc = 'first'; return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=top]",
+      "[data-doc=guest]",
+      "[data-doc=most]",
+      "[data-doc=first]",
+      "[data-doc=sum]",
+      "#payEdit .iv-sticky button[type=submit]"
     ]
   }
 ]

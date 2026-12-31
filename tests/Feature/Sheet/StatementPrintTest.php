@@ -276,7 +276,7 @@ class StatementPrintTest extends TestCase
         foreach ($expect as $status => $n) {
             $this->assertPrintEqualsPage($u, $f['c'], ['status' => $status], $n);
         }
-        $this->assertSame('Status Unsettled · Building All · As of: none (each guest to their own end)', $this->print($u, $f['c'], [])[0]->filters_label, 'no query = the page default, Unsettled');
+        $this->assertSame('Status Unsettled · Building All', $this->print($u, $f['c'], [])[0]->filters_label, 'no query = the page default, Unsettled');
     }
 
     public function test_search_building_period_and_arrival_dates_each_cut_the_print_like_the_page(): void
@@ -292,25 +292,25 @@ class StatementPrintTest extends TestCase
         $this->assertSame(['BA'], array_values(array_unique(array_column($a->snapshot['lines'], 'building'))));
         $this->assertPrintEqualsPage($u, $f['c'], ['status' => 'all', 'building' => (string) $this->b->id], 3);
 
-        foreach (['7', '14', '30', '90', 'this_month'] as $period) {
-            $this->assertPrintEqualsPage($u, $f['c'], ['status' => 'all', 'period' => $period]);
+        foreach ([['period' => 'at_least', 'days' => '4'], ['period' => 'at_most', 'days' => '3'], ['period' => 'this_month']] as $stays) {   // lengths, then a month
+            $this->assertPrintEqualsPage($u, $f['c'], ['status' => 'all'] + $stays);
         }
         $this->assertPrintEqualsPage($u, $f['c'], ['status' => 'all', 'from' => '2026-12-06']);
         $this->assertPrintEqualsPage($u, $f['c'], ['status' => 'all', 'to' => '2026-12-09']);
         $this->assertPrintEqualsPage($u, $f['c'], ['status' => 'all', 'from' => '2026-12-06', 'to' => '2026-12-10'], 3);
         // everything together, and the page's own sort order
-        $this->assertPrintEqualsPage($u, $f['c'], ['status' => 'owing', 'building' => (string) $this->a->id, 'period' => '30', 'date' => '2026-12-19', 'sort' => 'billed', 'dir' => 'desc']);
+        $this->assertPrintEqualsPage($u, $f['c'], ['status' => 'owing', 'building' => (string) $this->a->id, 'period' => 'this_month', 'date' => '2026-12-19', 'sort' => 'billed', 'dir' => 'desc']);
         $this->assertPrintEqualsPage($u, $f['c'], ['status' => 'all', 'sort' => 'guest', 'dir' => 'desc']);
     }
 
     public function test_a_period_cuts_the_printed_rows_like_the_page_and_says_so(): void
     {
         $f = $this->fixture();
-        $row = $this->assertPrintEqualsPage($this->user(), $f['c'], ['status' => 'all', 'period' => '7']);
+        $row = $this->assertPrintEqualsPage($this->user(), $f['c'], ['status' => 'all', 'period' => 'this_month']);
         $this->assertNotNull($row->snapshot['window']);
         $html = $this->act($this->user())->get(route('admin.sheet.companies.prints.show', $row))->getContent();
         $this->assertStringContainsString('count only this period', $html);
-        $this->assertStringContainsString('Stays in Last 7 days', $html);
+        $this->assertStringContainsString('Stays in This month', $html);
     }
 
     public function test_as_of_empty_counts_each_guest_to_their_own_end_and_a_picked_day_cuts_it_there(): void
@@ -327,7 +327,7 @@ class StatementPrintTest extends TestCase
         $this->assertEquals(670.0, $row->billed);
         $this->assertEquals(670.0, $line['billed']);
         $this->assertEquals(40.0, $line['extras']);
-        $this->assertSame('Status In house · Building All · As of: none (each guest to their own end)', $row->filters_label);
+        $this->assertSame('Status In house · Building All', $row->filters_label);
         $html = $this->act($u)->get(route('admin.sheet.companies.prints.show', $row))->getContent();
         $this->assertStringContainsString('670.00', $html);
         $this->assertStringContainsString('counted to their planned departure', $html, 'the page says which guests are counted to a planned day');
@@ -380,7 +380,7 @@ class StatementPrintTest extends TestCase
     {
         $f = $this->fixture();
         $u = $this->user('super_admin', [], 'Amina Okello');
-        $q = ['status' => 'owing', 'building' => (string) $this->a->id, 'period' => '30', 'from' => '2026-12-01', 'q' => 'o', 'date' => '2026-12-19'];
+        $q = ['status' => 'owing', 'building' => (string) $this->a->id, 'period' => 'this_month', 'from' => '2026-12-01', 'q' => 'o', 'date' => '2026-12-19'];
         $row = $this->assertPrintEqualsPage($u, $f['c'], $q);
 
         $this->assertSame($u->id, $row->user_id);
@@ -393,10 +393,10 @@ class StatementPrintTest extends TestCase
         $this->assertSame('owing', $row->filters['status']);
         $this->assertSame((string) $this->a->id, $row->filters['building']);
         $this->assertSame($this->a->name, $row->filters['building_name']);
-        $this->assertSame('30', $row->filters['period']);
+        $this->assertSame('this_month', $row->filters['period']);
         $this->assertSame('2026-12-01', $row->filters['from']);
         $this->assertSame('o', $row->filters['q']);
-        $this->assertSame('Status Unpaid · Building ' . $this->a->name . ' · Stays in Last 30 days · Arrived from 01/12/2026 · Search “o” · As of 19/12/2026', $row->filters_label);
+        $this->assertSame('Status Unpaid · Building ' . $this->a->name . ' · Stays in This month · Arrived from 01/12/2026 · Search “o” · As of 19/12/2026', $row->filters_label);
         $this->assertNull($row->reprint_of);
         $this->assertGreaterThan(0, $row->stays);
     }

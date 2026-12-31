@@ -165,7 +165,7 @@ The super admin is told about every change that affects the money (the room, the
 
 1. The payment status and the **Record payment** button.
 2. The lines of the bill: the nights and rate of each person, any discount, the tax, and the **Total**. Under them the bar shows the amount due (or the invoiced amount), what is paid and the balance.
-3. One payment: how it was paid, its reference, the date and who recorded it. The **Proof** button (when a file is attached) opens the proof and the bin removes the payment.
+3. One payment: how it was paid, its reference, the date and who recorded it. The **Proof** button (when a file is attached) opens the proof, the pencil corrects the payment and the bin removes it. You only see the buttons you may use.
 4. **Mark refunded**, for money given back to the guest.
 5. The invoice of the booking, with its number, type, amount and Normalisée number.
 6. **Email invoice**, **Open / print** and **Delete**.
@@ -203,6 +203,31 @@ You cannot record a payment on a booking that is marked refunded.
 ### How to open a proof
 
 Click **Proof** on the payment's line. The file opens in a new tab. Proofs are stored privately: only staff with this permission can open them.
+:::
+
+::: if route:admin.bookings.payments.edit "Correct a payment"
+### How to correct a payment
+
+1. Click the pencil (**Edit payment**) on the payment's line.
+2. Change what is wrong on the **Edit payment** page.
+3. Click **Save changes**. You are back on the booking with the message **Payment updated.**
+
+![The Edit payment page of a booking payment](shot:booking-page-edit-payment)
+
+1. **Method**: how the money was paid.
+2. **Amount**.
+3. **Paid on**: the day the money came in. It cannot be in the future.
+4. The details of the method. They change when you change the **Method**.
+5. The proof. Choose a file to add one, or to put another in its place. Leave it empty to keep what is there.
+6. **Save changes**. **Cancel** beside it leaves the payment as it was.
+
+What to know:
+
+- The amount cannot be more than the balance due plus what this payment already covers.
+- If you must attach a proof to your payments, you are asked for one only when the payment has none.
+- The payment status follows the new amount by itself.
+- The booking's **History** tab keeps the old and new values with your name. Who first recorded the payment does not change.
+- On a booking that has an invoice, only a super admin can correct a payment.
 :::
 
 ::: if route:admin.bookings.payments.destroy "Remove a payment"
@@ -353,6 +378,7 @@ The names are the ticks under **Bookings & Calendar** on the Staffs form, unless
 | Record a payment | Record payments |
 | Have to attach a proof to every payment | Require proof of payment |
 | Open a proof | Open payment proofs |
+| Correct a payment | Edit payments (on an invoiced booking: super admin only) |
 | Remove a payment | Delete payments (on an invoiced booking: super admin only) |
 | Mark or clear a refund | Mark refunded |
 | Generate the invoice, add to or remove from the queue | Generate invoices |

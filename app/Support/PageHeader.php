@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\Admin\Inventory\ReportController;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +30,10 @@ class PageHeader
         'admin.bookings.show' => 'admin.bookings.open',
         'admin.bookings.create' => 'admin.bookings.open',
         'admin.leads.edit' => 'admin.leads.show',
+        'admin.bookings.payments.edit' => 'admin.bookings.show',
+        'admin.leads.payments.edit' => 'admin.leads.show',
+        'admin.sheet.payments.edit' => 'admin.sheet.index',
+        'admin.sheet.companies.payments.edit' => 'admin.sheet.companies.show',
         'admin.documents.emails.show' => 'admin.documents.show',
         'admin.restaurant.edit' => 'admin.dashboard',
         'admin.restaurant.categories.index' => 'admin.restaurant.edit',
@@ -100,6 +105,7 @@ class PageHeader
         'admin.rooms.index' => ['Rooms', 'rooms'],
         'admin.settings.index' => ['Settings', 'Settings'],
         'admin.sheet.index' => ['Daily Sheet', 'the Daily Sheet'],
+        'admin.sheet.companies.show' => [null, 'the statement'],
         'admin.sheet.companies.index' => ['Company statements', 'company statements'],
         'admin.sheet.door-cards.index' => ['Door cards', 'Door cards'],
         'admin.sheet-audit.index' => ['Day close', 'Day close'],
@@ -239,7 +245,17 @@ class PageHeader
             array_unshift($crumbs, [$section, AdminNav::sectionUrl($section)]);
         }
 
-        return ['crumbs' => $crumbs, 'back' => $back, 'icon' => self::icon($route), 'sub' => self::SUBS[$route] ?? null];
+        $icon = self::icon($route);
+        // An opened inventory report sits under the grid it was chosen from (same route, told apart by ?report).
+        $report = $route === 'admin.inventory.reports.index' ? ReportController::CARDS[(string) request()->query('report')] ?? null : null;
+        if ($report) {
+            $grid = route($route);
+            $crumbs[] = ['Inventory reports', $grid];
+            $back = ['url' => $grid, 'label' => 'inventory reports'];
+            $icon = $report[0];
+        }
+
+        return ['crumbs' => $crumbs, 'back' => $back, 'icon' => $icon, 'sub' => self::SUBS[$route] ?? null];
     }
 
     /** The pages above this one, nearest first: [route, breadcrumb, back wording, url or null when the user may not open it]. */

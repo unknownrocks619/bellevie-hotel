@@ -104,6 +104,7 @@ Extra ticks of **Bookings & Calendar**:
 - **Mark stays tax exempt**: take the tax off a stay billed to a company that has its exemption certificate on file.
 - **Generate invoices**, **Open / print invoices**, **Delete invoices**: issue the invoice after check-out (the booking is then locked), open it, or delete it (which unlocks the booking).
 - **Record payments**, **Open payment proofs**, **Delete payments**, **Mark refunded**.
+- **Edit payments**: correct a recorded payment (amount, date, method, details, proof). On an invoiced booking only a super admin can. Not given to anyone until ticked.
 - **Require proof of payment**: when ticked, this person must attach a receipt, cheque or transfer slip to every payment they record on a booking. Not ticked, the proof is optional for them.
 
 Extra tick of **Transactions**: **Export CSV**.
@@ -127,6 +128,7 @@ Extra ticks of **Daily Sheet**:
 - **Change room status**: for a guest already on the sheet, check in, check out, undo a check-out and set a status.
 - **Add and remove charges** (restaurant, laundry, other) and **Add and remove factures** (official receipt numbers).
 - **Record payments**, **Delete payments**, **Require proof of payment** (as for bookings, for payments on the Daily Sheet).
+- **Edit payments**: correct a recorded guest payment. Refunds are not edited. Not given to anyone until ticked.
 - **Refund payments**: pay money back to a guest. Without it there is no **Refund** button in the guest panel.
 - **Split payments between rooms**: share one payment between several rooms.
 - **Move a guest to another room**, and **Choose which record to keep when moving onto an occupied room**: the second one lets them move onto a room held by a different guest, whose record is then deleted for good. Give it with care.
@@ -139,7 +141,7 @@ Extra ticks of **Daily Sheet**:
 - **See Door cards**, **Set up Door cards**, **See master cards**: the last two need the first.
 - **See removed-row warnings**: the amber warning about rows removed from the Google Sheet.
 
-Extra ticks of **Company Statements**: **Record company payments**, **Delete company payments**, **Export to CSV**, **Print statements**.
+Extra ticks of **Company Statements**: **Record company payments**, **Delete company payments**, **Export to CSV**, **Print statements**, and **Edit company payments** (correct a payment and how it is spread over the stays; not given to anyone until ticked).
 
 Extra ticks of **Day Close**: **See insights and trends**, **Sign off a day**, **Change the automatic close**, **Export to CSV**.
 
@@ -173,6 +175,7 @@ Extra ticks of **Leads & Enquiries**:
 - **Generate proformas**, **Open / print proformas**, **Delete proformas**.
 - **Generate invoices**, **Open / download invoices**, **Delete invoices**.
 - **Record payments**, **Open payment proofs**, **Delete payments**, **Require proof of payment**.
+- **Edit payments**: correct a payment recorded on a lead. On an invoiced lead only a super admin can. Not given to anyone until ticked.
 - **Record service proposals** and **Open proposal files**: not given to anyone until ticked.
 
 Extra ticks of **Guests**. They act on the whole admin, not only on the Guests page:

@@ -12,6 +12,8 @@ use App\Models\InvLocation;
 use App\Models\InvMovement;
 use App\Models\InvOutletSale;
 use App\Models\InvPurchaseOrder;
+use App\Models\Setting;
+use App\Models\UserPreference;
 use App\Services\Inventory\DepartmentReport;
 use App\Services\Inventory\LossWatch;
 use App\Services\Inventory\PurchaseReport;
@@ -33,16 +35,32 @@ use Illuminate\Support\Facades\DB;
 class ReportController extends InventoryController
 {
     public const REPORTS = [
-        'purchases' => 'Purchase history', 'orders' => 'Purchase orders', 'purchased' => 'Items purchased', 'prices' => 'Price changes',
+        'item_costs' => 'Item report', 'purchases' => 'Purchase history', 'orders' => 'Purchase orders', 'purchased' => 'Items purchased', 'prices' => 'Price changes',
         'consumption' => 'Consumption & cost %', 'wastage' => 'Wastage & variance', 'bar_yield' => 'Bar yield', 'valuation' => 'Stock valuation',
         'forecast' => 'Usage forecast', 'loss' => 'Loss watch', 'departments' => 'Departments',
+    ];
+
+    /** The card of each report in the grid the page opens on: [icon, what it shows]. */
+    public const CARDS = [
+        'item_costs' => ['bi-calculator', 'Stock on hand and what each item costs, for pricing dishes and drinks'],
+        'purchases' => ['bi-clock-history', 'Every delivered line: date, supplier, quantity and price'],
+        'orders' => ['bi-clipboard-check', 'Each order to a supplier and what has arrived'],
+        'purchased' => ['bi-bag-check', 'What was spent on each item, biggest first'],
+        'prices' => ['bi-graph-up-arrow', 'Items whose price went up or down'],
+        'consumption' => ['bi-pie-chart', 'What was used in the month, with food and beverage cost %'],
+        'wastage' => ['bi-trash3', 'Wastage, giveaways and differences found at counts'],
+        'bar_yield' => ['bi-cup-straw', 'What the bar should have earned from what it poured'],
+        'valuation' => ['bi-cash-stack', 'What the stock on the shelves is worth today'],
+        'forecast' => ['bi-calendar2-week', 'What will run out, and what next month may cost'],
+        'loss' => ['bi-exclamation-triangle', 'Signs that stock may be going missing'],
+        'departments' => ['bi-diagram-3', 'What each department ordered, received and used'],
     ];
 
     /** Reports over a date range (?from=&to=) instead of one month. */
     public const DATED = ['purchases', 'orders', 'purchased', 'prices'];
 
     /** Reports that look at today rather than a chosen month. */
-    public const CURRENT_ONLY = ['valuation', 'forecast'];
+    public const CURRENT_ONLY = ['item_costs', 'valuation', 'forecast'];
 
     /** Fixed colour per category group (validated categorical palette, never cycled). */
     public const GROUP_COLORS = [
@@ -56,6 +74,9 @@ class ReportController extends InventoryController
 
     public function index(Request $request)
     {
+        if (!array_key_exists((string) $request->query('report'), self::REPORTS)) {
+            return $this->menu($request);
+        }
         [$report, $start, $end, $location] = $this->params($request);
         $data = $this->{$report}($start, $end, $location);
         foreach ($data['charts'] ?? [] as $k => $chart) {
@@ -66,6 +87,22 @@ class ReportController extends InventoryController
             'location' => $location, 'locations' => InvLocation::ordered()->get(),
             'canExport' => $this->can('inventory_reports', 'export'),
         ]);
+    }
+
+    /** The grid of reports. Each card opens its report on the choices last made that it can use. */
+    private function menu(Request $request)
+    {
+        $saved = (array) UserPreference::read($request->user(), 'admin.inventory.reports.index');
+        $cards = [];
+        foreach (self::REPORTS as $key => $label) {
+            $keeps = in_array($key, self::DATED, true) ? ['from', 'to', 'supplier', 'location']
+                : (in_array($key, self::CURRENT_ONLY, true) ? ['location'] : ['month', 'location']);
+            [$icon, $about] = self::CARDS[$key];
+            $cards[] = ['url' => route('admin.inventory.reports.index', ['report' => $key] + array_intersect_key($saved, array_flip($keeps))),
+                'icon' => $icon, 'title' => $label, 'about' => $about];
+        }
+
+        return view('admin.inventory.reports.menu', ['cards' => $cards]);
     }
 
     public function export(Request $request)
@@ -90,6 +127,51 @@ class ReportController extends InventoryController
         $start = Carbon::createFromFormat('Y-m-d', $month . '-01')->startOfDay();
         $location = $request->filled('location') ? InvLocation::find((int) $request->query('location')) : null;
         return [$report, $start, $start->copy()->endOfMonth(), $location];
+    }
+
+    /** Every item in use with its stock now and what one unit of it costs: the figures a dish or drink is priced from. */
+    private function item_costs(Carbon $start, Carbon $end, ?InvLocation $location = null): array
+    {
+        $filters = ['q' => trim((string) request()->query('q')), 'category' => (int) request()->query('category') ?: null];
+        $items = InvItem::with('category')->where('is_active', true)
+            ->when($filters['category'], fn ($q) => $q->where('category_id', $filters['category']))
+            ->when($filters['q'] !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$filters['q']}%")->orWhere('sku', 'like', "%{$filters['q']}%")))
+            ->orderBy('name')->get();
+        $stock = InvBalance::whereIn('item_id', $items->pluck('id'))->when($location, fn ($q) => $q->where('location_id', $location->id))
+            ->selectRaw('item_id, sum(qty) as q')->groupBy('item_id')->pluck('q', 'item_id');
+        $newest = app(PurchaseReport::class)->newest($items->pluck('id'));
+
+        $rows = $items->map(function (InvItem $item) use ($stock, $newest) {
+            // Stock is kept in grams or millilitres; a price for one of those is too small to read, so it is given per kg or litre.
+            [$unit, $factor] = match ($item->base_unit) {
+                'g' => ['kg', 1000], 'ml' => ['L', 1000], default => [$item->base_unit, 1],
+            };
+            $buy = $newest->get($item->id);
+            $last = $buy ? $buy->unit_cost * $factor : null;
+            $avg = $item->avg_cost > 0 ? $item->avg_cost * $factor : null;
+            $packed = $item->purchase_unit_name ? (float) ($item->purchase_unit_factor ?: 1) : null;
+            $pegs = $item->is_liquor && $avg ? collect([$item->peg_small_ml, $item->peg_large_ml])->filter()
+                ->mapWithKeys(fn ($ml) => [(int) $ml => round($item->avg_cost * $ml, 4)])->all() : [];
+
+            return [
+                'item' => $item, 'stock' => (float) ($stock[$item->id] ?? 0), 'unit' => $unit, 'factor' => $factor,
+                'last' => $last, 'last_date' => $buy ? Carbon::parse($buy->doc_date) : null, 'supplier' => $buy?->supplier,
+                'avg' => $avg, 'change' => $last && $avg ? round(($last - $avg) / $avg * 100, 1) : null, 'pegs' => $pegs,
+                'bought_as' => $packed ? $item->purchase_unit_name : null, 'size' => $packed ? $packed / $factor : null,
+                'bought_price' => $packed && $buy ? $buy->unit_cost * $packed : null,
+            ];
+        });
+
+        $n = fn ($v) => $v === null ? null : round($v, 4);
+
+        return [
+            'rows' => $rows, 'filters' => $filters, 'categories' => InvCategory::ordered()->pluck('name', 'id'),
+            'vat' => Setting::get('inventory_vat_in_cost', '0') === '1',
+            'columns' => ['SKU', 'Item', 'Category', 'In stock', 'Unit', 'Last purchase cost per unit', 'Last bought', 'Supplier', 'Average cost per unit',
+                'Last against average %', 'Bought as', 'Units in one', 'Price of one'],
+            'csv' => $rows->map(fn ($r) => [$r['item']->sku, $r['item']->name, $r['item']->category?->name, round($r['stock'] / $r['factor'], 3), $r['unit'],
+                $n($r['last']), $r['last_date']?->toDateString(), $r['supplier'], $n($r['avg']), $r['change'], $r['bought_as'], $n($r['size']), $n($r['bought_price'])])->all(),
+        ];
     }
 
     private function purchases(Carbon $start, Carbon $end, ?InvLocation $location = null): array

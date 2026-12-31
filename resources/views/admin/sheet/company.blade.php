@@ -10,6 +10,7 @@
     $sortLink = fn (string $key, string $label, array $f, array $natural, string $route, array $args = []) => \App\Support\SheetUi::sortLink($key, $label, $f, $natural, $route, $args);
     $dueColor = fn ($v) => \App\Support\SheetUi::dueColor((float) $v);
     $m = fn ($v) => number_format((float) $v, 2);
+    $houseColor = fn (bool $in) => $in ? '#15803D' : '#B91C1C';   // in the stay list the Due colour says where the guest is: green in house, red checked out
     $k = fn ($v) => $currency . number_format((float) $v, 0);
     $canPay = $me->canRoute('admin.sheet.companies.payments.store');
     $canDelPay = $me->canRoute('admin.sheet.companies.payments.destroy');
@@ -50,7 +51,7 @@
 @section('page-sub')
 <div class="ph-scope cs">
     <div id="cpSub">Statement as of {{ $asOf->format('d F Y') }}@if($company->legal_name && $company->legal_name !== $company->name) · {{ $company->legal_name }}@endif
-    @if($picked === null)<div class="cs-small cs-muted mt-1" title="Leave “As of” empty to see every guest to their own end: left guests to their check-out, guests still in the house to their planned departure.">Each guest is counted to their own check-out; guests still in the house to their planned departure.</div>@endif</div>
+    @if($picked === null)<div class="cs-small cs-muted mt-1" title="Every guest is shown to their own end: left guests to their check-out, guests still in the house to their planned departure.">Each guest is counted to their own check-out; guests still in the house to their planned departure.</div>@endif</div>
 </div>
 @endsection
 @section('page-actions')
@@ -164,14 +165,14 @@
         </div>
         <form method="GET" action="{{ route('admin.sheet.companies.show', $company) }}" class="cp-fil">
             <input type="hidden" name="status" value="{{ $f['status'] }}"><input type="hidden" name="sort" value="{{ $f['sort'] }}"><input type="hidden" name="dir" value="{{ $f['dir'] }}">
-            <div style="flex:1 1 200px"><label for="cpQ">Search</label><input id="cpQ" name="q" value="{{ $f['q'] }}" class="form-control" placeholder="Guest, room or facture"></div>
+            <div style="flex:1 1 130px"><label for="cpQ">Search</label><input id="cpQ" name="q" value="{{ $f['q'] }}" class="form-control" placeholder="Guest, room or facture"></div>
             @php $submit = "this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()"; @endphp
             <div><label>Building</label><select name="building" class="form-select" onchange="{{ $submit }}"><option value="">All</option>@foreach($buildings as $b)<option value="{{ $b->id }}" @selected($f['building'] === (string) $b->id)>{{ $b->name }}</option>@endforeach</select></div>
-            <div><label for="cpPeriod">Stays in</label><select id="cpPeriod" name="period" class="form-select" onchange="{{ $submit }}"><option value="">Any time</option>@foreach($periods as $pk => $pl)<option value="{{ $pk }}" @selected($f['period'] === (string) $pk)>{{ $pl }}</option>@endforeach</select></div>
+            <div><label for="cpPeriod">Stays in</label><select id="cpPeriod" name="period" class="form-select" onchange="cpStaysIn(this)"><option value="">Any time</option>@foreach($periods as $pk => $pl)<option value="{{ $pk }}" @if(in_array($pk, $lengths, true)) data-len="1" @endif @selected($f['period'] === (string) $pk)>{{ $pl }}</option>@endforeach</select></div>
+            {{-- Always there; open only while "Stays in" is a length (cpStaysIn in _company-ajax-js). --}}
+            <div><label for="cpDays">Days</label><input type="number" id="cpDays" name="days" min="1" max="3650" step="1" value="{{ $f['days'] }}" class="form-control" style="width:80px" @disabled(!in_array($f['period'], $lengths, true)) onchange="{{ $submit }}"></div>
             <div><label>Arrived from</label><input type="date" name="from" value="{{ $f['from'] }}" class="form-control" onchange="{{ $submit }}"></div>
             <div><label>Arrived to</label><input type="date" name="to" value="{{ $f['to'] }}" class="form-control" onchange="{{ $submit }}"></div>
-            {{-- Empty by default: every guest is shown to their own end. A day picked here cuts the statement at that day (a future day is allowed). --}}
-            <div><label title="Leave empty to see every guest to their own check-out, or planned departure while they are still here">As of</label><input type="date" name="date" value="{{ $picked?->toDateString() }}" class="form-control" onchange="{{ $submit }}" title="Leave empty to see every guest to their own check-out, or planned departure while they are still here"></div>
             <button class="cs-btn dark" style="height:34px"><i class="bi bi-search"></i>Apply</button>
             <a href="{{ route('admin.sheet.companies.show', $company) }}" id="cpClear" class="cs-btn" style="height:34px;{{ $filtered ? '' : 'display:none' }}">Clear</a>
         </form>
@@ -188,7 +189,7 @@
 
         {{-- Everything below the filters is swapped in place when a filter changes (_company-ajax-js): no reload, the scroll stays where it is. --}}
         {{-- data-scope: what the payment dialog covers (the stays inside the building, period and arrival filters, as of today). When it changes the page is loaded again. --}}
-        <div id="cpRows" data-scope="{{ $f['building'] }}|{{ $f['period'] }}|{{ $f['from'] }}|{{ $f['to'] }}|{{ $isToday ? '' : $asOf->toDateString() }}">
+        <div id="cpRows" data-scope="{{ $f['building'] }}|{{ $f['days'] === '' && in_array($f['period'], $lengths, true) ? '' : $f['period'] }}|{{ $f['days'] }}|{{ $f['from'] }}|{{ $f['to'] }}|{{ $isToday ? '' : $asOf->toDateString() }}">
         @if($win)
         <div class="cs-small px-3 py-2" style="background:#F5F8FF;border-top:1px solid var(--line);color:#1E3A8A;" id="cpWinNote"><i class="bi bi-calendar-range me-1"></i><b>{{ ($win['from'] ?? null) ? $win['from']->format('d/m/Y') . ' to ' . (($win['to'] ?? null) ?: $asOf)->format('d/m/Y') : 'Up to ' . $win['to']->format('d/m/Y') }}</b>: From, To, Days and Billed count only this period (extras charged inside it). Paid and Due are each stay's real balance, so Billed less Paid is not always Due.</div>
         @endif
@@ -227,12 +228,16 @@
                     <td class="c">{{ $pp['days'] }}@if($r['end'] && !$pp['cut'])<div class="cs-small cs-muted" title="Days up to {{ $asOf->format('d/m/Y') }}">{{ $sf['days'] }} so far</div>@endif</td><td class="r">{{ $m($s->rate) }}</td>
                     <td class="r">{{ $m($pp['total']) }}@if($pp['charges'] > 0.004)<div class="cs-small cs-muted">incl. {{ $m($pp['charges']) }} extras</div>@endif</td>
                     <td class="r">{{ $m($fg['paid']) }}</td>
-                    <td class="r fw-bold" style="color:{{ $dueColor($fg['due']) }}">{{ $m($fg['due']) }}@if($r['end'] && abs($sf['due'] - $fg['due']) > 0.004)<div class="cs-small cs-muted fw-normal" title="Due for the nights up to {{ $asOf->format('d/m/Y') }}; the rest is for nights still to come">{{ $m($sf['due']) }} so far</div>@endif</td>
+                    <td class="r fw-bold" style="color:{{ $houseColor($s->status === 'in_house') }}">{{ $m($fg['due']) }}@if($r['end'] && abs($sf['due'] - $fg['due']) > 0.004)<div class="cs-small cs-muted fw-normal" title="Due for the nights up to {{ $asOf->format('d/m/Y') }}; the rest is for nights still to come">{{ $m($sf['due']) }} so far</div>@endif</td>
                     <td class="cs-small">{{ $s->factures->pluck('number')->implode(' · ') }}</td>
                 </tr>
             @endforeach
             </tbody>
-            <tfoot><tr><td colspan="{{ $canPick ? 7 : 6 }}" class="fw-semibold">{{ $shown['stays'] }} {{ $shown['stays'] === 1 ? 'stay' : 'stays' }} shown</td><td class="r fw-semibold">{{ $m($shown['billed']) }}</td><td class="r fw-semibold">{{ $m($shown['paid']) }}</td><td class="r fw-bold">{{ $m($shown['outstanding'] - $shown['credit']) }}</td><td></td></tr></tfoot>
+            <tfoot><tr><td colspan="{{ $canPick ? 7 : 6 }}" class="fw-semibold">{{ $shown['stays'] }} {{ $shown['stays'] === 1 ? 'stay' : 'stays' }} shown</td><td class="r fw-semibold">{{ $m($shown['billed']) }}</td><td class="r fw-semibold">{{ $m($shown['paid']) }}</td><td class="r fw-bold">{{ $m($shown['outstanding'] - $shown['credit']) }}</td><td></td></tr>
+            @foreach(['in' => 'In house', 'out' => 'Checked out'] as $part => $name)
+                <tr class="cp-split" data-split="{{ $part }}"><td colspan="{{ $canPick ? 7 : 6 }}">{{ $name }} · {{ $split[$part]['stays'] }}</td><td class="r">{{ $m($split[$part]['billed']) }}</td><td class="r">{{ $m($split[$part]['paid']) }}</td><td class="r fw-bold" style="color:{{ $houseColor($part === 'in') }}">{{ $m($split[$part]['outstanding'] - $split[$part]['credit']) }}</td><td></td></tr>
+            @endforeach
+            </tfoot>
         </table></div>
         @if($rows->hasPages())<div class="p-3" data-ajax-pager>{{ $rows->links() }}</div>@endif
         @endif

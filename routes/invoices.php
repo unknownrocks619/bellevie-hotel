@@ -18,10 +18,14 @@ use Illuminate\Support\Facades\Route;
 Route::post('/bookings/{booking}/payments', [BookingPaymentController::class, 'store'])->name('bookings.payments.store');
 Route::get('/bookings/{booking}/payments/{payment}/proof', [BookingPaymentController::class, 'proof'])->name('bookings.payments.proof');
 Route::delete('/bookings/{booking}/payments/{payment}', [BookingPaymentController::class, 'destroy'])->name('bookings.payments.destroy');
+Route::get('/bookings/{booking}/payments/{payment}/edit', [BookingPaymentController::class, 'edit'])->name('bookings.payments.edit');
+Route::put('/bookings/{booking}/payments/{payment}', [BookingPaymentController::class, 'update'])->name('bookings.payments.update');
 // Payments on a lead without a booking (paid against its proforma, then its invoice).
 Route::post('/leads/{lead}/payments', [LeadPaymentController::class, 'store'])->name('leads.payments.store');
 Route::get('/leads/{lead}/payments/{payment}/proof', [LeadPaymentController::class, 'proof'])->name('leads.payments.proof');
 Route::delete('/leads/{lead}/payments/{payment}', [LeadPaymentController::class, 'destroy'])->name('leads.payments.destroy');
+Route::get('/leads/{lead}/payments/{payment}/edit', [LeadPaymentController::class, 'edit'])->name('leads.payments.edit');
+Route::put('/leads/{lead}/payments/{payment}', [LeadPaymentController::class, 'update'])->name('leads.payments.update');
 Route::patch('/bookings/{booking}/company', [BookingPaymentController::class, 'company'])->name('bookings.company');
 Route::post('/bookings/{booking}/queue', [InvoiceController::class, 'queue'])->name('bookings.queue');
 Route::delete('/bookings/{booking}/queue', [InvoiceController::class, 'unqueue'])->name('bookings.unqueue');

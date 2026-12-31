@@ -8,6 +8,7 @@ use App\Models\Booking;
 use App\Models\BookingPayment;
 use App\Models\Company;
 use App\Models\Setting;
+use App\Services\HistoryRecorder;
 use App\Services\PaymentProofs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +56,61 @@ class BookingPaymentController extends Controller
         $msg .= $booking->balance() > 0 ? " Balance due: {$cur} " . number_format($booking->balance(), 2) . '.' : ' Fully paid.';
 
         return redirect()->to(route('admin.bookings.show', $booking) . '#payments')->with('success', $msg);
+    }
+
+    public function edit(Booking $booking, BookingPayment $payment)
+    {
+        if ($refused = $this->refuseEdit($booking, $payment)) {
+            return $refused;
+        }
+
+        return view('admin.payments.edit', [
+            'payment'  => $payment,
+            'paidOn'   => $payment->paid_at,
+            'who'      => 'Booking ' . $booking->booking_reference . ' · ' . trim($booking->guest_first_name . ' ' . $booking->guest_last_name),
+            'action'   => route('admin.bookings.payments.update', [$booking, $payment]),
+            'back'     => route('admin.bookings.show', $booking) . '#payments',
+            'proofUrl' => $payment->proof_public_id && auth()->user()->canRoute('admin.bookings.payments.proof') ? route('admin.bookings.payments.proof', [$booking, $payment]) : null,
+            'module'   => 'bookings',
+        ]);
+    }
+
+    /** Correct a recorded payment ("Edit payments"). The old proof file is never deleted; History keeps the old values. */
+    public function update(Request $request, Booking $booking, BookingPayment $payment)
+    {
+        if ($refused = $this->refuseEdit($booking, $payment)) {
+            return $refused;
+        }
+        $was = (float) $payment->amount;
+        [$attrs, $stored] = $this->paymentInput($request, $booking->balance() + $was, 'bookings', $payment);
+
+        try {
+            DB::transaction(function () use ($booking, $payment, $attrs) {
+                $payment->update($attrs);
+                $booking->refreshPaymentStatus();
+            });
+        } catch (\Throwable $e) {
+            if ($stored) {
+                $this->proofs->forget($stored);
+            }
+            throw $e;
+        }
+
+        $history = app(HistoryRecorder::class);
+        $history->describeAs("Edited a {$payment->methodLabel()} payment on booking {$booking->booking_reference}: " . $this->correctedAmount($was, (float) $payment->amount));
+        $history->subjectAs($booking);
+
+        return redirect()->to(route('admin.bookings.show', $booking) . '#payments')->with('success', 'Payment updated.');
+    }
+
+    private function refuseEdit(Booking $booking, BookingPayment $payment)
+    {
+        abort_unless($payment->booking_id === $booking->id, 404);
+        if ($booking->isInvoiced() && !auth()->user()->isSuperAdmin()) {
+            return redirect()->to(route('admin.bookings.show', $booking) . '#payments')->with('error', 'This booking is invoiced: only a super admin can edit one of its payments.');
+        }
+
+        return null;
     }
 
     /** Open the proof through a short-lived signed link (never a public URL). */

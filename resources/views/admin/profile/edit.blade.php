@@ -101,7 +101,7 @@
                     <details @if($errors->twoFactor->any()) open @endif>
                         <summary class="small fw-semibold" style="cursor:pointer;color:#8A6D12;">Got a new phone? Set up the app again</summary>
                         <form action="{{ route('admin.profile.two-factor.reset') }}" method="POST" class="mt-2" autocomplete="off">@csrf
-                            <p class="small text-muted mb-2">Your current app stops working{{ $twoFactor->enabled() ? ' and you scan a new QR code straight away' : '' }}.</p>
+                            <p class="small text-muted mb-2">Your current app stops working{{ $twoFactor->asks() ? ' and you scan a new QR code straight away' : '' }}.</p>
                             <div class="input-group input-group-sm">
                                 <input type="password" name="current_password" class="form-control @error('current_password', 'twoFactor') is-invalid @enderror" placeholder="Your password" autocomplete="current-password" required>
                                 <button class="btn btn-dark">Set up again</button>
@@ -109,8 +109,10 @@
                             </div>
                         </form>
                     </details>
-                @elseif($twoFactor->enabled())
+                @elseif($twoFactor->asks())
                     <p class="small text-muted mb-0">You'll be asked to set up an authenticator app at your next admin page.</p>
+                @elseif($twoFactor->enabled())
+                    <p class="small text-muted mb-0">Two-factor sign-in is on for the hotel. It isn't asked on a developer's own computer.</p>
                 @else
                     <p class="small text-muted mb-0">Two-factor sign-in is off. A super admin can switch it on in Settings → Security.</p>
                 @endif

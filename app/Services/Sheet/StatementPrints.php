@@ -24,7 +24,13 @@ class StatementPrints
         $parts = ['Status ' . ($statuses[$f['status']] ?? $f['status'])];
         $parts[] = 'Building ' . ($building?->name ?? 'All');
         if (($f['period'] ?? '') !== '') {
-            $parts[] = 'Stays in ' . ($periods[$f['period']] ?? $f['period']);
+            $choice = $periods[$f['period']] ?? $f['period'];
+            $days = (string) ($f['days'] ?? '');
+            if ($days !== '') {
+                $parts[] = 'Stayed ' . lcfirst($choice) . ' ' . $days . ($days === '1' ? ' day' : ' days');
+            } elseif (in_array($f['period'], ['this_month', 'last_month'], true)) {   // a length with no number filtered nothing
+                $parts[] = 'Stays in ' . $choice;
+            }
         }
         if (($f['from'] ?? '') !== '' || ($f['to'] ?? '') !== '') {
             $fmt = fn (string $d) => Carbon::parse($d)->format('d/m/Y');
@@ -33,7 +39,9 @@ class StatementPrints
         if (($f['q'] ?? '') !== '') {
             $parts[] = 'Search “' . $f['q'] . '”';
         }
-        $parts[] = $picked ? 'As of ' . $picked->format('d/m/Y') : 'As of: none (each guest to their own end)';
+        if ($picked) {
+            $parts[] = 'As of ' . $picked->format('d/m/Y');
+        }
 
         return implode(' · ', $parts);
     }

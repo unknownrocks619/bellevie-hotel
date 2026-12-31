@@ -238,7 +238,7 @@ The **Business date** is in the future. Choose today or an earlier date.
 
 ### Why does the balance not match?
 
-The closing balance should be the opening balance plus what was billed minus what was collected. It differs when a guest of an earlier day was changed after that day was closed: a rate corrected, a payment added with an old date, a stay deleted. The table **Changed after the day before closed** names the guests. If the changes are right, **Re-take** the earlier day and then this one, so both days agree again.
+The closing balance should be the opening balance plus what was billed minus what was collected. It differs when a guest of an earlier day was changed after that day was closed: a rate corrected, a payment added with an old date or corrected, a stay deleted. The table **Changed after the day before closed** names the guests. If the changes are right, **Re-take** the earlier day and then this one, so both days agree again.
 
 ### Why is there a dash under Matches?
 

@@ -97,6 +97,7 @@
                 $linked = $url !== '#' && $me->canRoute($perm);
                 $proof = \App\Services\Transactions::proof($r);
                 $del = ($allowDelete ?? false) ? \App\Services\Transactions::deleteTarget($r) : null;
+                $edit = ($allowDelete ?? false) && $r->amount > 0 ? \App\Services\Transactions::editTarget($r) : null;   // a refund is not edited
                 $names = $applied[$r->id] ?? [];
                 $s = $src[$r->kind] ?? ['label' => $r->kind, 'icon' => 'bi-dot', 'color' => '#6B7280'];
             @endphp
@@ -117,6 +118,7 @@
                 <td class="r text-nowrap">
                     @if($proof && $me->canRoute($proof[1]))<a href="{{ $proof[0] }}" target="_blank" class="cs-btn sm icon" title="Open the proof" aria-label="Open the proof"><i class="bi bi-paperclip"></i></a>
                     @elseif(!$r->has_proof)<span class="cs-muted cs-small" title="No file attached">no file</span>@endif
+                    @if($edit && $me->canRoute($edit[1]))<a href="{{ $edit[0] }}" class="cs-btn sm icon" title="Edit payment" aria-label="Edit payment"><i class="bi bi-pencil"></i></a>@endif
                     @if($del && $me->canRoute($del[1]))
                         <form method="POST" action="{{ $del[0] }}" class="d-inline" data-confirm="Remove this {{ $currency }}{{ $m($r->amount) }} payment{{ $r->invoice_number ? ' recorded against ' . $r->invoice_number : '' }}? The amount is taken back off what has been paid."><button class="cs-btn sm icon danger" title="Remove payment" aria-label="Remove payment"><i class="bi bi-trash"></i></button>@csrf @method('DELETE')</form>
                     @endif

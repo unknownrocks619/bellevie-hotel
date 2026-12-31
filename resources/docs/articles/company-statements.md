@@ -3,7 +3,7 @@ title: Company statements
 group: Client Sheet
 order: 80
 icon: bi-journal-check
-summary: What each company owes for its guests, one statement per company, and how to record, print and export what they pay.
+summary: What each company owes for its guests, one statement per company, and how to record, correct, print and export what they pay.
 access: route:admin.sheet.companies.index
 pages: admin.sheet.companies.*
 ---
@@ -53,10 +53,18 @@ The list shows 25 companies per page.
 6. The status tabs for stays: **Unsettled** (the one it opens on: stays that owe money or are in credit, and guests still in the house), **Unpaid**, **Paid**, **Invoiced**, **Not invoiced**, **Overdue**, **In house**, **In credit** and **All stays**.
 7. **Print** prints the statement. **Printed** lists the statements printed before.
 8. The columns of the stay list.
+9. The totals: the whole list, then **In house** and **Checked out** on their own.
 
 The three cards in the middle show the **Company** details (contact, email, phone, tax number, address, invoicing type, how much of the contract is used, and, for staff who may edit companies, a link to **Open company record**), the age of the debt, and **Payments received, last 12 months**.
 
-Under the tabs you can filter the stays: **Search** (guest, room or facture), **Building**, **Stays in** (**Any time**, **Last 7 days** up to **Last 90 days**, **This month**, **Last month**), **Arrived from**, **Arrived to** and **As of**.
+Under the tabs you can filter the stays: **Search** (guest, room or facture), **Building**, **Stays in** with its **Days** box, **Arrived from** and **Arrived to**.
+
+**Stays in** works in two ways:
+
+- **By length of stay.** Pick **At least**, **At most** or **Exactly**. The **Days** box beside it opens (it is grey for the other choices): type a number of days, then press Enter or click **Apply**. Nothing is filtered until you have typed a number. The day of arrival and the day of departure both count: 4 November to 3 December is 30 days. A guest still in the house counts only the days already spent, so a later planned departure does not add to them. Each row shows the whole stay. The **Days** column counts nights once a departure date is known (checked out or planned), so that 30-day stay shows 29 there.
+- **By month.** Pick **This month** or **Last month** to see the stays of that month, counted for that month only.
+
+**Any time** leaves the filter off.
 
 | Column | What it shows |
 |---|---|
@@ -67,10 +75,10 @@ Under the tabs you can filter the stays: **Search** (guest, room or facture), **
 | **Rate** | The rate for one night. |
 | **Billed** | Room plus extras, with **incl. … extras** when there are any. |
 | **Paid** | What has been paid on this stay. |
-| **Due** | What is still owed. **… so far** is the part owed up to today. |
+| **Due** | What is still owed. **… so far** is the part owed up to today. The colour tells where the guest is: green for a guest in the house, red for a guest who has checked out, also when nothing is owed. |
 | **Factures** | The facture numbers of the stay. |
 
-The list shows 40 stays per page. The last line adds up every stay that matches the tab and filters, also those on other pages.
+The list shows 40 stays per page. The **stays shown** line adds up every stay that matches the tab and filters, also those on other pages. Under it, **In house** and **Checked out** give **Billed**, **Paid** and **Due** for each of the two groups.
 
 ## How the figures are worked out
 
@@ -79,8 +87,7 @@ The list shows 40 stays per page. The last line adds up every stay that matches 
 - **Billed** is the days times the rate, plus restaurant, laundry and other charges. **Due** is **Billed** minus **Paid**.
 - **Overdue** is money owed for guests who left more than 30 days ago.
 - The age groups (**0–30 days**, **31–60 days**, **61–90 days**, **Over 90 days**) are counted from the day the guest left. Guests still in the house are shown as **In house** and are not late yet.
-- **As of** lets you see the statement as it stood on an earlier date. Leave it empty for today's figures.
-- When you pick **Stays in** or **Arrived to**, a note explains that **From**, **To**, **Days** and **Billed** count only that period, while **Paid** and **Due** stay each stay's real balance.
+- When you pick **This month**, **Last month** or **Arrived to**, a note explains that **From**, **To**, **Days** and **Billed** count only that period, while **Paid** and **Due** stay each stay's real balance.
 
 ::: if route:admin.sheet.companies.payments.store "Record a company payment"
 ## How to record a company payment
@@ -97,7 +104,7 @@ One payment from a company usually covers several guests. You record it once and
 
 Step by step:
 
-1. Open the company's statement and click **Record payment**. The button is there when the company owes something and you are looking at today's figures.
+1. Open the company's statement and click **Record payment**. The button is there when the company owes something.
 2. Pick how it was paid.
 3. Type the **Amount** and check the **Payment date**. The date cannot be in the future.
 4. If the payment is for one invoice, choose it under **Against invoice**. The amount and the stays are filled in for you.
@@ -127,6 +134,36 @@ The rules the dialog checks:
 ## How to open a proof of payment
 
 On the **Payments** tab, click the paperclip on a payment to open the PDF or photo that was attached.
+:::
+
+::: if route:admin.sheet.companies.payments.edit "Correct a company payment"
+## How to correct a company payment
+
+1. Open the company's statement and click the **Payments** tab.
+2. Click the pencil (**Edit payment**) on the payment. The same pencil is on the payment in the guest panel of a stay it covers.
+3. Change what is wrong on the **Edit payment** page.
+4. Click **Save changes**. You are back on the **Payments** tab with the message **Payment updated.**
+
+![The Edit payment page of a company payment](shot:company-statements-edit-payment)
+
+1. **Method**, **Amount** and **Paid on**. Below them are the details of the method and the proof, as when the payment was recorded.
+2. One line per stay: the stays this payment covers come first, then the company's other stays that still owe.
+3. **Most it can take**: what that stay can get from this payment.
+4. **Amount**: the part of the payment for that stay. Empty means nothing.
+5. The check line. Both figures must be the same. It is red when they are not.
+6. **Save changes**.
+
+To move money from one stay to another, lower one amount and raise the other. When you change the payment's **Amount**, change the stay amounts too: they do not follow by themselves.
+
+What to know:
+
+- The stay amounts must add up to the payment.
+- A stay cannot take more than **Most it can take**. For a payment against an invoice, only the stays of that invoice can take money.
+- A stay that money was refunded to from this payment cannot get less than the refund, and the payment cannot go below all its refunds together.
+- A refund is not edited. Remove it and record it again.
+- **History** keeps your name, the old and new amount of the payment, and a changed date or reference. When money moves between stays, it also says what each of those stays had and has now.
+- If the payment was counted in a closed shift and you change its amount or method, the page of that shift says so: see [Shift close](doc:shift-close).
+- If you must attach a proof to your payments, you are asked for one only when the payment has none.
 :::
 
 ::: if route:admin.sheet.companies.payments.destroy "Delete a company payment"
@@ -172,6 +209,7 @@ Click the **History** tab on a company's statement. It lists what was done on th
 |---|---|
 | Open the list and a company's statement, filter and sort | Company Statements → **View** |
 | **Record payment**, **Record payment for selected**, open a proof | **Record company payments** |
+| Correct a payment (the pencil) | **Edit company payments** |
 | Delete a payment | **Delete company payments** |
 | **Print**, **Printed** | **Print statements** |
 | **Export CSV**, **CSV** | **Export to CSV** |
@@ -193,7 +231,7 @@ Guests still in the house are counted to their planned departure. The line **…
 
 ### Why is there no Record payment button?
 
-Either the company owes nothing up to today, or you set **As of** to another day (payments are only recorded on today's figures: click **Clear**), or you do not have the **Record company payments** permission.
+Either the company owes nothing up to today, or you do not have the **Record company payments** permission.
 
 ### Why can't I save the payment?
 
@@ -202,6 +240,14 @@ Either the company owes nothing up to today, or you set **As of** to another day
 - **"That is more than the balance due"**: the amount is higher than everything the company owes, or than what the chosen invoice still asks.
 - The voucher number of a cash payment was already used. Check the number.
 - The payment date is in the future.
+
+::: if route:admin.sheet.companies.payments.edit "Correct a company payment"
+### Why can't I save a correction?
+
+- **"The amounts for the stays (…) must add up to the payment (…)."** Change the stay amounts, or the payment's **Amount**.
+- **"… only owes … of this payment."** That stay was given more than **Most it can take**.
+- **"… of this payment was refunded: it can't go below that."** Money was paid back from this payment. Type at least that amount.
+:::
 
 ### Why does it say "Part of this payment was refunded to a guest. Remove the refund first."?
 
@@ -213,7 +259,7 @@ The list is empty with the tab and filters you chose. Pick another tab, for exam
 
 ### Why is there no Generate invoice button?
 
-The button is only shown for a company whose invoicing type collates stays into one invoice, on today's figures, when the list has a stay still to invoice, and to staff who may collate invoices. The invoicing type is set on the company record: see [Companies](doc:companies).
+The button is only shown for a company whose invoicing type collates stays into one invoice, when the list has a stay still to invoice, and to staff who may collate invoices. The invoicing type is set on the company record: see [Companies](doc:companies).
 
 ### Why does a company not appear in the list at all?
 

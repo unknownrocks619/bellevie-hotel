@@ -31,7 +31,7 @@ Nothing in the panel makes you leave the sheet: when you save, the panel refresh
 4. **The bill**, with the balance in colour on the right.
 5. The tabs: **Bill**, **Guests**, **Invoices**, **Manage** and **History**. You only see the tabs you may use.
 6. On the **Bill** tab: the restaurant, laundry and other charges.
-7. On the **Bill** tab: the payments.
+7. On the **Bill** tab: the payments. The pencil on a line corrects that payment; you only see it if you may edit payments.
 8. The bar at the bottom: what is still to collect and the buttons of the moment.
 
 An amber or red notice can sit between the chips and the stay line: see "How to read the notices".
@@ -145,7 +145,7 @@ The charge is taken off the bill. There is no edit: to correct a charge, remove 
 
 ### Payments
 
-Each payment is one line: how it was paid, the date, the reference, who recorded it, and the amount in green. A refund is a purple line with a minus amount. Recording, sharing, refunding and removing payments is explained in [Payments, refunds and Quick Pay](doc:sheet-payments).
+Each payment is one line: how it was paid, the date, the reference, who recorded it, and the amount in green. A refund is a purple line with a minus amount. The pencil on a payment line opens **Edit payment**, for staff who may correct payments. Recording, correcting, sharing, refunding and removing payments is explained in [Payments, refunds and Quick Pay](doc:sheet-payments).
 
 ## The Guests tab
 
@@ -329,6 +329,7 @@ Permissions are ticked per person under **System → Staffs**. Unless another ro
 | Open the panel and read the bill, the people and the payments | Daily Sheet → **View** |
 | **Add charge**, remove a charge | **Add and remove charges** |
 | **Record payment**, open a proof | **Record payments** |
+| Correct a payment (the pencil) | **Edit payments**; for a company payment, Company Statements → **Edit company payments** |
 | Remove a payment | **Delete payments** |
 | **Refund** | **Refund payments** |
 | Share a payment between rooms | **Split payments between rooms** |

@@ -102,7 +102,7 @@ The list holds at most 30 accounts. Remove one you no longer use.
 
 ### Why is a bank I removed still shown on an old payment?
 
-A payment keeps the bank it was recorded with. Removing the account only takes it out of the lists for new payments.
+A payment keeps the bank it was recorded with. Removing the account only takes it out of the lists for new payments. When that payment is corrected, its bank can still be kept.
 
 ### Why is the Normalisée address refused?
 

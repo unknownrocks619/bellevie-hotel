@@ -2,6 +2,7 @@
 namespace App\Services;
 
 use App\Models\Setting;
+use App\Support\LocalDevelopment;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Request;
@@ -13,6 +14,12 @@ class RecaptchaService
         return Setting::get('recaptcha_enabled', '0') === '1'
             && (bool) Setting::get('recaptcha_site_key')
             && (bool) Setting::get('recaptcha_secret_key');
+    }
+
+    /** Whether the admin sign-in asks for it: not on a developer's own computer (App\Support\LocalDevelopment). */
+    public static function onAdminSignIn(): bool
+    {
+        return self::isEnabled() && !LocalDevelopment::ownComputer();
     }
 
     public static function siteKey(): ?string

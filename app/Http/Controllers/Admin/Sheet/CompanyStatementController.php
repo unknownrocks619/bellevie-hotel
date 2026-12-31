@@ -14,6 +14,7 @@ use App\Models\Sheet\StatementPrint;
 use App\Services\PaymentProofs;
 use App\Services\HistoryRecorder;
 use App\Services\Sheet\CompanyStatements;
+use App\Services\Sheet\PaymentCorrection;
 use App\Services\Sheet\StatementPrints;
 use App\Support\Contact;
 use Illuminate\Http\JsonResponse;
@@ -48,8 +49,10 @@ class CompanyStatementController extends Controller
     public const STAY_SORTS = ['guest' => 'asc', 'room' => 'asc', 'from' => 'asc', 'to' => 'asc', 'days' => 'desc', 'rate' => 'desc', 'billed' => 'desc', 'paid' => 'desc', 'due' => 'desc', 'age' => 'desc'];
     public const STAY_STATUSES = ['unsettled' => 'Unsettled', 'owing' => 'Unpaid', 'settled' => 'Paid', 'invoiced' => 'Invoiced', 'uninvoiced' => 'Not invoiced', 'overdue' => 'Overdue', 'inhouse' => 'In house', 'credit' => 'In credit', 'all' => 'All stays'];
 
-    /** "Stays of the last N days" style periods: stays that overlap the window (they were in the house at some point in it). */
-    public const PERIODS = ['7' => 'Last 7 days', '14' => 'Last 14 days', '30' => 'Last 30 days', '60' => 'Last 60 days', '90' => 'Last 90 days', 'this_month' => 'This month', 'last_month' => 'Last month'];
+    /** "Stays in": a length choice keeps stays by how many days they lasted (the number is typed beside it); a month is a window the figures are cut to. */
+    public const PERIODS = ['at_least' => 'At least', 'at_most' => 'At most', 'exactly' => 'Exactly', 'this_month' => 'This month', 'last_month' => 'Last month'];
+    /** The choices of PERIODS that ask how long a stay lasted. Until a number of days is typed beside one, nothing is filtered. */
+    public const LENGTHS = ['at_least', 'at_most', 'exactly'];
 
     public function __construct(private PaymentProofs $proofs, private CompanyStatements $statements) {}
 
@@ -217,6 +220,8 @@ class CompanyStatementController extends Controller
         $dir = in_array($r->query('dir'), ['asc', 'desc'], true) ? (string) $r->query('dir') : self::STAY_SORTS[$sort];
         $status = (string) $r->query('status', $r->boolean('all') ? 'all' : 'unsettled');
         $date = fn ($v) => ($v && strtotime((string) $v)) ? Carbon::parse($v)->toDateString() : '';
+        $period = array_key_exists((string) $r->query('period'), self::PERIODS) ? (string) $r->query('period') : '';
+        $days = (string) $r->query('days');
 
         return [
             'q'        => mb_substr(trim((string) $r->query('q', '')), 0, 80),
@@ -224,19 +229,19 @@ class CompanyStatementController extends Controller
             'building' => ctype_digit((string) $r->query('building', '')) ? (string) $r->query('building') : '',
             'from'     => $date($r->query('from')),
             'to'       => $date($r->query('to')),
-            'period'   => array_key_exists((string) $r->query('period'), self::PERIODS) ? (string) $r->query('period') : '',
+            'period'   => $period,
+            'days'     => in_array($period, self::LENGTHS, true) && ctype_digit($days) && (int) $days > 0 ? (string) min((int) $days, 3650) : '',
             'sort'     => $sort,
             'dir'      => $dir,
         ];
     }
 
-    /** [from, to] of a period preset as of a day, or [null, null]. */
+    /** [from, to] of a month choice as of a day, or [null, null]. */
     private function periodRange(string $period, Carbon $asOf): array
     {
         return match (true) {
             $period === 'this_month' => [$asOf->copy()->startOfMonth(), $asOf->copy()],
             $period === 'last_month' => [$asOf->copy()->subMonthNoOverflow()->startOfMonth(), $asOf->copy()->subMonthNoOverflow()->endOfMonth()->startOfDay()],
-            ctype_digit($period)     => [$asOf->copy()->subDays((int) $period - 1), $asOf->copy()],
             default                  => [null, null],
         };
     }
@@ -247,7 +252,8 @@ class CompanyStatementController extends Controller
         $f = $this->stayFilters($request);
         $picked = $this->picked($request);
         $asOf = $picked ?? today();
-        // The period the rows are counted in: "Stays in" and "Arrived to" together (a day has to be inside both). Null = no period.
+        // A length choice ("At least", "At most", "Exactly") asks how long the stay lasted: it chooses the stays and cuts nothing.
+        // The period the rows are counted in: a "Stays in" month and "Arrived to" together (a day has to be inside both). Null = no period.
         // "Arrived from" never cuts anything: every stay listed arrived on or after it, so its first day is already inside.
         [$pf, $pt] = $f['period'] !== '' ? $this->periodRange($f['period'], $asOf) : [null, null];
         $et = $f['to'] !== '' ? Carbon::parse($f['to'])->startOfDay() : null;
@@ -261,12 +267,23 @@ class CompanyStatementController extends Controller
             // in the house on at least one day of the period (a guest who left counts up to their last night)
             ->when($pf, fn ($q) => $q->whereDate('arrival_date', '<=', $pt)->where(fn ($w) => $w->whereNull('checked_out_on')->orWhereRaw(Stay::sqlLastDay() . ' >= ?', [$pf->toDateString()])))
             ->orderBy('arrival_date')->get();
+        // Arrival and departure day both count, and only days already spent: up to the check-out, else the day looked at, never past today.
+        $spentTo = $asOf->copy()->min(today());
+        $lasted = fn (array $r) => (int) $r['stay']->arrival_date->copy()->startOfDay()->diffInDays($r['stay']->countedUntil($spentTo)) + 1;
         // Each row also carries 'p': From, To, Days and what was billed inside the period (the whole stay when there is none). Paid and Due stay real.
         $all = $this->statements->rows($stays, $asOf, true, $picked !== null)->map(function (array $r) use ($asOf, $win) {
             $r['p'] = $r['stay']->figuresWithin($asOf, $win['from'] ?? null, $win['to'] ?? null, $r['end']) + ['cut' => $win !== null];
 
             return $r;
         });
+        if ($f['days'] !== '') {
+            $n = (int) $f['days'];
+            $all = $all->filter(fn (array $r) => match ($f['period']) {
+                'at_least' => $lasted($r) >= $n,
+                'at_most'  => $lasted($r) <= $n,
+                default    => $lasted($r) === $n,
+            })->values();
+        }
 
         $counts = ['all' => $all->count()];
         foreach (array_keys(self::STAY_STATUSES) as $k) {
@@ -379,12 +396,18 @@ class CompanyStatementController extends Controller
             'collateStay' => $all->first(fn ($r) => $r['stay']->id === (int) $request->query('collate_stay'))['stay'] ?? null,
             'normaliseeUrl' => \App\Http\Controllers\Admin\InvoiceController::normaliseeUrl(),
             'periods'    => self::PERIODS,
+            'lengths'    => self::LENGTHS,
             'company'    => $company,
             'asOf'       => $asOf,
             'picked'     => $picked,
             'f'          => $f,
             'rows'       => $pager,
             'shown'      => $shownSum,
+            // the line under the total, split by where the guest is (same rows, same figures as the total)
+            'split'      => [
+                'in'  => $this->shownTotals($rows->filter(fn ($r) => $r['stay']->status === 'in_house'), $win),
+                'out' => $this->shownTotals($rows->filter(fn ($r) => $r['stay']->status !== 'in_house'), $win),
+            ],
             'win'        => $win,
             'sum'        => $sum,
             'counts'     => $counts,
@@ -547,6 +570,56 @@ class CompanyStatementController extends Controller
         }
 
         return redirect()->route('admin.sheet.companies.show', $company)->with('success', 'Payment of ' . Setting::get('currency_symbol', '$') . number_format($attrs['amount'], 2) . ' recorded across ' . $apply->count() . ' ' . ($apply->count() === 1 ? 'stay' : 'stays') . ($invoice ? ' against invoice ' . $invoice->displayNumber() : '') . '.');
+    }
+
+    public function editPayment(Company $company, Payment $payment, PaymentCorrection $correction)
+    {
+        abort_unless($payment->company_id === $company->id, 404);
+        abort_if($payment->isRefund(), 404);
+        $back = route('admin.sheet.companies.show', [$company, 'view' => 'payments']);
+
+        return view('admin.payments.edit', [
+            'payment'  => $payment,
+            'paidOn'   => $payment->paid_on,
+            'who'      => $company->name,
+            'action'   => route('admin.sheet.companies.payments.update', [$company, $payment]),
+            'back'     => $back,
+            'proofUrl' => $payment->hasProof() && auth()->user()->canRoute('admin.sheet.companies.payments.proof') ? route('admin.sheet.companies.payments.proof', [$company, $payment]) : null,
+            'module'   => 'sheet',
+            'lines'    => $correction->lines($payment),
+        ]);
+    }
+
+    /** Correct a company payment and its spread over the stays ("Edit company payments"). The old proof file is never deleted. */
+    public function updatePayment(Request $request, Company $company, Payment $payment, PaymentCorrection $correction)
+    {
+        abort_unless($payment->company_id === $company->id, 404);
+        abort_if($payment->isRefund(), 404);
+        $was = (float) $payment->amount;
+        [$attrs, $stored] = $this->paymentInput($request, 99999999, 'sheet', $payment);   // the stays' own limits are checked when saving
+        try {
+            $changes = $correction->save($payment, $attrs, $request->input('apply'));
+        } catch (\Throwable $e) {
+            if ($stored) {
+                $this->proofs->forget($stored);
+            }
+            throw $e;
+        }
+
+        // What each stay had and has now, written down: a stay the money leaves keeps no line of its own to compare with.
+        $cur = Setting::get('currency_symbol', '$');
+        $history = app(HistoryRecorder::class);
+        $moved = [];
+        foreach ($changes as $change) {
+            $share = $cur . number_format($change['from'], 2) . ' → ' . $cur . number_format($change['to'], 2);
+            $guest = $change['stay']->displayName();
+            $moved[] = "{$guest} {$share}";
+            $history->log('sheet', 'edit', 'update', "Share of a payment of {$company->name}: {$share} ({$guest}, room " . ($change['stay']->room->number ?? '?') . ')', $request, $change['stay']);
+        }
+        $history->describeAs("Edited a payment of {$company->name}: " . $this->correctedAmount($was, (float) $attrs['amount']) . ($moved ? '; ' . implode(', ', $moved) : ''));
+        $history->subjectAs($company);
+
+        return redirect()->route('admin.sheet.companies.show', [$company, 'view' => 'payments'])->with('success', 'Payment updated.');
     }
 
     public function destroyPayment(Company $company, Payment $payment)

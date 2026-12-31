@@ -15,6 +15,8 @@ class Payment extends Model
     protected $table = 'cs_payments';
     protected $guarded = ['id'];
 
+    public array $historyHidden = ['proof_public_id', 'proof_resource_type', 'proof_format', 'proof_bytes'];
+
     protected function casts(): array
     {
         return ['paid_on' => 'date', 'amount' => 'decimal:2', 'details' => 'array'];

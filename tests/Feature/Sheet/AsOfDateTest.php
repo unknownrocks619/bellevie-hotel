@@ -119,7 +119,8 @@ class AsOfDateTest extends TestCase
         $c = $this->company();
         $this->inHouse($c);
 
-        foreach ([route('admin.sheet.companies.show', $c), route('admin.sheet.companies.index')] as $url) {
+        // the statement itself has no As of box any more (2026-12-31); the companies list keeps it
+        foreach ([route('admin.sheet.companies.index')] as $url) {
             $html = $this->act($u)->get($url)->assertOk()->getContent();
             $this->assertMatchesRegularExpression('/<label[^>]*>As of<\/label><input type="date" name="date"[^>]*>/', $html);
             preg_match('/<label[^>]*>As of<\/label><input type="date" name="date"[^>]*>/', $html, $m);
@@ -134,8 +135,7 @@ class AsOfDateTest extends TestCase
         $stay = $this->inHouse($c, '2026-12-13', '2026-12-24');
 
         $this->act($u)->get(route('admin.sheet.companies.show', [$c, 'date' => '2026-12-24']))->assertOk()
-            ->assertSee('Statement as of 24 December 2026')
-            ->assertSee('value="2026-12-24"', false);
+            ->assertSee('Statement as of 24 December 2026');   // the date in the address still works; the page has no box for it
         // the figures run to the date asked for, not to today: 13th to 24th, both days counted = 12 days
         $this->assertSame(12, $stay->fresh()->figures(Carbon::parse('2026-12-24'))['days']);
         $this->assertSame(6, $stay->fresh()->figures(Carbon::parse('2026-12-18'))['days']);

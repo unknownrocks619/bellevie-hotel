@@ -18,6 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
  *  - Opening the bare page from another page (breadcrumb, back button…) also restores them.
  *  - Going to the bare page from the page itself ("Clear" links), submitting a filter form with
  *    every field empty, or adding ?reset=1 forgets them.
+ *  - A page in GRID_UNTIL is left alone until a choice is made on it.
  */
 class RememberListPreferences
 {
@@ -29,6 +30,9 @@ class RememberListPreferences
 
     /** Extra query keys not remembered on one page (e.g. the month being looked at). */
     private const IGNORED_ON = ['admin.bookings.calendar' => ['m'], 'admin.documents.index' => ['deleted'], 'admin.sheet.index' => ['date', 'open', 'focus', 'view', 'sync', 'checkin'], 'admin.sheet.companies.index' => ['date'], 'admin.inventory.items.index' => ['units']];   // a picked day is a one-time look, never the next visit's starting point
+
+    /** Pages that are a grid of choices until this query key names one: the bare page is never sent on to the last choice, and opening it forgets nothing. */
+    private const GRID_UNTIL = ['admin.inventory.reports.index' => 'report'];
 
     /** List pages that should not remember (their filters are links to one record; Door cards always opens on what needs attention). */
     private const EXCLUDED_ROUTES = ['admin.history.index', 'admin.sheet.door-cards.index'];
@@ -48,6 +52,10 @@ class RememberListPreferences
         if (!$user || !$request->isMethod('GET') || ($request->ajax() && !$sheet) || $request->expectsJson()
             || in_array($route, self::EXCLUDED_ROUTES, true)
             || !(str_starts_with($route, 'admin.') && (str_ends_with($route, '.index') || in_array($route, self::EXTRA_ROUTES, true)))) {
+            return $next($request);
+        }
+
+        if (isset(self::GRID_UNTIL[$route]) && !$request->filled(self::GRID_UNTIL[$route])) {
             return $next($request);
         }
 

@@ -3,10 +3,20 @@
     new state, and only what the filters change is swapped (the header line, the figures, the ageing card, the tabs and the table), so the page
     does not reload and the scroll stays where it is. The filter form itself is never replaced, so typing in Search keeps its focus.
     Anything this script cannot do falls back to a normal page load that puts the scroll back: the session ended, an error, a change that switches
-    the header buttons on or off (the "As of" day moving between today and another day), or a change of the building, period or arrival filters,
+    the header buttons on or off, or a change of the building, "Stays in", days or arrival filters,
     which decide which stays the Record payment dialog lists, and that dialog is part of the page, not of what is swapped.
 --}}
 <script>
+// "Stays in": only a length ("At least", "At most", "Exactly") takes a number of days. Picking one opens the Days box and
+// waits for the number: nothing is filtered until there is one.
+function cpStaysIn(select) {
+    var form = select.form, days = form.elements['days'], length = !!select.options[select.selectedIndex].dataset.len;
+    days.disabled = !length;
+    if (!length) days.value = '';
+    if (length && !days.value) { days.focus(); return; }
+    form.requestSubmit ? form.requestSubmit() : form.submit();
+}
+
 (function () {
     var form = document.querySelector('form.cp-fil'), rows = document.getElementById('cpRows');
     if (!form || !rows || !window.fetch || !window.URL || !window.DOMParser) return;
@@ -59,6 +69,7 @@
         Array.prototype.forEach.call(doc.querySelectorAll('form.cp-fil [name]'), function (n) {
             var o = form.elements[n.name];
             if (o && o !== document.activeElement && o.value !== n.value) o.value = n.value;
+            if (o && n.name === 'days') o.disabled = n.disabled;
         });
         var nc = doc.getElementById('cpClear'), oc = document.getElementById('cpClear'); if (nc && oc) oc.style.display = nc.style.display;
         if (window.cpAfterSwap) window.cpAfterSwap();   // the ticks of the old rows are gone

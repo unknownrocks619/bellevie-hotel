@@ -39,6 +39,7 @@ class Permissions
             'payment_record' => ['label' => 'Record payments',       'hint' => 'Add a payment (amount, method, its details and the proof) to a booking, also after it is invoiced.'],
             'payment_proof'  => ['label' => 'Open payment proofs',   'hint' => 'Open the receipt, cheque or transfer slip attached to a payment.'],
             'payment_proof_required' => ['label' => 'Require proof of payment', 'hint' => 'Ticked: this person must attach the proof (receipt, cheque or transfer slip) to every payment they record on a booking, whatever the method. Not ticked: the proof is optional for them. A super admin is never forced.'],
+            'payment_edit'   => ['label' => 'Edit payments',         'hint' => 'Correct a recorded payment: amount, date, method, its details and the proof. History keeps the old and new values. Opt-in (on an invoiced booking: super admin only).'],
             'payment_delete' => ['label' => 'Delete payments',       'hint' => 'Remove a payment recorded by mistake (on an invoiced booking: super admin only).'],
             'payment_refund' => ['label' => 'Mark refunded',         'hint' => 'Mark a booking\'s payment as refunded, or clear it.'],
         ],
@@ -48,6 +49,7 @@ class Permissions
             'factures'       => ['label' => 'Add and remove factures',   'hint' => 'Add or remove the official receipt (facture) numbers against a guest.'],
             'payments'       => ['label' => 'Record payments',           'hint' => 'Record money received against a guest (with its proof), and open the proofs.'],
             'payment_proof_required' => ['label' => 'Require proof of payment', 'hint' => 'Ticked: this person must attach the proof (receipt, cheque or transfer slip) to every payment they record on the Daily Sheet (a guest, Quick Pay or a company payment), whatever the method. Not ticked: the proof is optional for them. A super admin is never forced.'],
+            'payment_edit'   => ['label' => 'Edit payments',             'hint' => 'Correct a recorded guest payment: amount, date, method, its details and the proof. History keeps the old and new values. Not for refunds. Opt-in.'],
             'payment_delete' => ['label' => 'Delete payments',           'hint' => 'Remove a guest payment that was recorded by mistake.'],
             'refund'         => ['label' => 'Refund payments',           'hint' => 'Pay money back to a guest: pick the REFUND status on the Payment status menu of the Daily Sheet, choose the payments, the amount and the reason. Opt-in, not part of Record payments. Without this the REFUND status is greyed out.'],
             'payment_split'  => ['label' => 'Split payments between rooms', 'hint' => 'Share one payment between several rooms, e.g. room 101 paid 850 and 50 of it belongs to room 202: while recording a payment ("Share with other rooms") and afterwards from the Split button of a payment line. It stays one payment with one voucher.'],
@@ -69,6 +71,7 @@ class Permissions
         ],
         'sheet_companies' => [
             'payments'       => ['label' => 'Record company payments',   'hint' => 'Record one payment from a company and spread it over its stays, and open the proofs.'],
+            'payment_edit'   => ['label' => 'Edit company payments',     'hint' => 'Correct a recorded company payment: amount, date, method, proof and how it is spread over the stays. History keeps the old and new values. Opt-in.'],
             'payment_delete' => ['label' => 'Delete company payments',   'hint' => 'Remove a company payment; it is taken off every stay it covered.'],
             'export'         => ['label' => 'Export to CSV',             'hint' => 'Download the company list or one company\'s statement as a spreadsheet.'],
             'print'          => ['label' => 'Print statements',          'hint' => 'The Print button on a company\'s statement: prints the stays the page shows for the filters picked (status, search, building, period, arrival dates, "As of"), with the staff member\'s name and the date. Every print is kept in the "Printed statements" list on that page (who, when, the filters, the totals) and in History. Without it the button and the list are not shown.'],
@@ -129,6 +132,7 @@ class Permissions
             'payment_proof_required' => ['label' => 'Require proof of payment', 'hint' => 'Ticked: this person must attach the proof (receipt, cheque or transfer slip) to every payment they record on a lead, whatever the method. Not ticked: the proof is optional for them. A super admin is never forced.'],
             'proposal_record' => ['label' => 'Record service proposals', 'hint' => 'On the lead\'s Proposal tab: record a proposal sent by email or delivered by hand, change an emailed proposal\'s status (Sent / Opened / Awaiting feedback), edit and delete those records. Not given to anyone until ticked. Everyone who can open the lead can see the tab.'],
             'proposal_file'   => ['label' => 'Open proposal files', 'hint' => 'Open the attachments of an emailed proposal and the signed proof of receipt of a delivery. Not given to anyone until ticked.'],
+            'payment_edit'    => ['label' => 'Edit payments',   'hint' => 'Correct a payment recorded on a lead: amount, date, method, its details and the proof. History keeps the old and new values. Opt-in (on an invoiced lead: super admin only).'],
             'payment_delete'  => ['label' => 'Delete payments', 'hint' => 'Remove a payment recorded on a lead by mistake (on an invoiced lead: super admin only).'],
         ],
         'companies' => [
@@ -366,6 +370,8 @@ class Permissions
         'admin.leads.payments.store'   => 'payment_record',
         'admin.leads.payments.proof'   => 'payment_proof',
         'admin.leads.payments.destroy' => 'payment_delete',
+        'admin.leads.payments.edit' => 'payment_edit',
+        'admin.leads.payments.update' => 'payment_edit',
         'admin.leads.requirements.amend' => 'edit',          // start a new requirement version
         'admin.leads.emails.store'     => 'edit',   // emailing a lead = working the lead
         'admin.leads.emails.preview'   => 'edit',
@@ -393,6 +399,8 @@ class Permissions
         'admin.bookings.payments.store'  => 'payment_record',
         'admin.bookings.payments.proof'  => 'payment_proof',
         'admin.bookings.payments.destroy'=> 'payment_delete',
+        'admin.bookings.payments.edit' => 'payment_edit',
+        'admin.bookings.payments.update' => 'payment_edit',
         'admin.bookings.payment'         => 'payment_refund', // mark / clear refunded
         'admin.bookings.company'         => 'edit',
         // Invoices
@@ -434,6 +442,8 @@ class Permissions
         'admin.sheet.factures.destroy'      => 'factures',
         'admin.sheet.payments.store'        => 'payments',
         'admin.sheet.payments.destroy'      => 'payment_delete',
+        'admin.sheet.payments.edit' => 'payment_edit',
+        'admin.sheet.payments.update' => 'payment_edit',
         'admin.sheet.payments.proof'        => 'payments',
         'admin.sheet.refunds.store'         => 'refund',     // Refund payments (opt-in)
         'admin.sheet.refunds.config'        => 'refund',
@@ -481,6 +491,8 @@ class Permissions
         'admin.sheet-shifts.setup'               => 'setup',
         'admin.sheet.companies.payments.store'   => 'payments',
         'admin.sheet.companies.payments.destroy' => 'payment_delete',
+        'admin.sheet.companies.payments.edit' => 'payment_edit',
+        'admin.sheet.companies.payments.update' => 'payment_edit',
         'admin.sheet.companies.payments.proof'   => 'payments',
         'admin.sheet.companies.export'           => 'export',
         'admin.sheet.companies.csv'              => 'export',

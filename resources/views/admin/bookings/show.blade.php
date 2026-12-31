@@ -25,6 +25,7 @@
     $canRecordPay = $me->canRoute('admin.bookings.payments.store') && $booking->payment_status !== 'refunded';
     $canRefund = $me->canRoute('admin.bookings.payment');
     $canDelPay = $me->canRoute('admin.bookings.payments.destroy') && (!$locked || $me->isSuperAdmin());
+    $canEditPay = $me->canRoute('admin.bookings.payments.edit') && (!$locked || $me->isSuperAdmin());
     $canProof = $me->canRoute('admin.bookings.payments.proof');
     $due = $booking->amountDue();
     $paidSum = round((float) $booking->payments->sum('amount'), 2);

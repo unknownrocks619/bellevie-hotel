@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\LocalDevelopment;
 use App\Support\Totp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -45,10 +46,16 @@ class TwoFactor
         return max(0, min(self::MAX_REMEMBER_DAYS, (int) Setting::get('two_factor_remember_days', '15')));
     }
 
+    /** Whether this request asks for the second step at all: it is switched on, and this is not a developer's own computer. */
+    public function asks(): bool
+    {
+        return $this->enabled() && !LocalDevelopment::ownComputer();
+    }
+
     public function required(?User $user): bool
     {
         // Username accounts use their 6-digit code + approved device instead (App\Services\UsernameLogin).
-        return $user !== null && $this->enabled() && $user->isAdmin() && !$user->isUsernameAccount();
+        return $user !== null && $this->asks() && $user->isAdmin() && !$user->isUsernameAccount();
     }
 
     public function passed(Request $request, User $user): bool

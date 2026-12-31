@@ -171,6 +171,32 @@ The amount to pay is the invoice total once the lead has an invoice, and the lat
 Click **Proof** on a payment to open the file that was attached.
 :::
 
+::: if route:admin.leads.payments.edit "Correct a payment on a lead"
+## How to correct a payment
+
+1. On the **Payments** card, click the pencil (**Edit payment**) on the payment.
+2. Change what is wrong on the **Edit payment** page.
+3. Click **Save changes**. You are back on the lead with the message **Payment updated.**
+
+The page is the same for every payment. This example is a payment on a booking:
+
+![The Edit payment page](shot:booking-page-edit-payment)
+
+1. **Method**: how the money was paid.
+2. **Amount**.
+3. **Paid on**: the day the money came in. It cannot be in the future.
+4. The details of the method. They change when you change the **Method**.
+5. The proof. Choose a file to add one, or to put another in its place. Leave it empty to keep what is there.
+6. **Save changes**. **Cancel** beside it leaves the payment as it was.
+
+What to know:
+
+- The amount cannot be more than the balance plus what this payment already covers.
+- If you must attach a proof to your payments, you are asked for one only when the payment has none.
+- The lead's **Activity** tab notes the old and new amount, and [History](doc:history) keeps them with your name.
+- On a lead that has an invoice, only a super admin can correct a payment.
+:::
+
 ::: if route:admin.leads.payments.destroy "Remove a payment"
 ## How to remove a payment
 
@@ -231,6 +257,7 @@ A lead marked as exempt cannot get a proforma, be confirmed, be invoiced or take
 | Record a payment | Leads & Enquiries → Record payments |
 | Open a payment proof | Leads & Enquiries → Open payment proofs |
 | Must attach a proof to every payment | Leads & Enquiries → Require proof of payment |
+| Correct a payment | Leads & Enquiries → Edit payments (on an invoiced lead: super admin only) |
 | Remove a payment | Leads & Enquiries → Delete payments |
 | Generate the invoice | Leads & Enquiries → Generate invoices |
 | Open, download or email the invoice | Leads & Enquiries → Open / download invoices (emailing also needs Edit) |
@@ -264,6 +291,10 @@ The message tells you which case applies:
 - "This lead has a booking: issue the invoice from the booking after check-out."
 - "This lead is lost. Reopen it to issue an invoice."
 - A message that starts "This lead is VAT exempt": the exemption document is missing (see Tax-exempt leads above).
+
+### Why is there no pencil on a payment?
+
+You do not have **Edit payments** under **Leads & Enquiries**, or the lead has an invoice. On an invoiced lead only a super admin can correct a payment.
 
 ### Why can't I remove a payment?
 

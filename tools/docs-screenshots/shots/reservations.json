@@ -353,5 +353,24 @@
       "#clSubmit"
     ],
     "clip": "#collateModal .modal-content"
+  },
+  {
+    "id": "booking-page-edit-payment",
+    "url": "/admin/bookings/19/payments/13/edit",
+    "width": 1366,
+    "height": 780,
+    "do": [
+      {
+        "js": "(() => { const q = (s) => document.querySelector(s); q('#method').parentElement.dataset.doc = 'meth'; q('#amount').parentElement.dataset.doc = 'amt'; q('#paid_at').parentElement.dataset.doc = 'date'; q('fieldset[data-method]:not([hidden])').dataset.doc = 'det'; q('#proof').parentElement.dataset.doc = 'proof'; document.querySelectorAll('[data-doc]').forEach((e) => { e.style.margin = '-7px -8px'; e.style.padding = '7px 8px'; }); return true; })()"
+      }
+    ],
+    "marks": [
+      "[data-doc=meth]",
+      "[data-doc=amt]",
+      "[data-doc=date]",
+      "[data-doc=det]",
+      "[data-doc=proof]",
+      "#payEdit .iv-sticky button[type=submit]"
+    ]
   }
 ]

@@ -16,9 +16,12 @@ use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 /**
- * Company statement: "Stays in" (last 7 days...) and "Arrived from / to" cut each stay to that period. The list is the stays that were
- * in the house in it; From, To, Days and Billed count only the part inside it (a guest of 53 days shows 7 under "Last 7 days"), while Paid
- * and Due stay the stay's real balance. The screen, the print and the CSV agree.
+ * Company statement. "Stays in" has two kinds of choice:
+ *  - "At least", "At most" and "Exactly" a number of days list the stays by how long they lasted (arrival and departure day both
+ *    counted); each row is the whole stay.
+ *  - "This month" / "Last month", like "Arrived to", cut each stay to that period: From, To, Days and Billed count only the part
+ *    inside it, while Paid and Due stay the stay's real balance.
+ * The screen, the print and the CSV agree.
  */
 class CompanyStatementPeriodTest extends TestCase
 {
@@ -65,7 +68,99 @@ class CompanyStatementPeriodTest extends TestCase
         return collect($page->viewData('rows')->items())->mapWithKeys(fn ($r) => [$r['stay']->guest_name => $r])->all();
     }
 
-    public function test_last_7_days_counts_only_the_days_inside_the_period_and_leaves_the_balance_alone(): void
+    public function test_at_least_30_days_lists_the_stays_that_lasted_that_long(): void
+    {
+        $u = $this->admin();
+        $c = $this->company();
+        // the hotel's examples, counting the day of arrival and the day of departure
+        $this->stay($c, 'Fourth Of November', '2026-11-04', '2026-12-03');   // 30 days
+        $this->stay($c, 'Eleventh To Tenth', '2026-11-11', '2026-12-10');    // 30 days
+        $this->stay($c, 'Eleventh To Fifth', '2026-11-11', '2026-12-05');    // 25 days
+        $this->stay($c, 'Long Ago', '2026-08-01', '2026-10-15');             // long enough, however long ago
+
+        $rows = $this->rows($u, $c, ['period' => 'at_least', 'days' => '30']);
+
+        $this->assertEqualsCanonicalizing(['Fourth Of November', 'Eleventh To Tenth', 'Long Ago'], array_keys($rows));
+        $p = $rows['Fourth Of November']['p'];
+        $this->assertFalse($p['cut'], 'the row is the whole stay, not a slice of it');
+        $this->assertSame('2026-11-04', $p['from']->toDateString());
+        $this->assertSame('2026-12-03', $p['to']->toDateString());
+        $this->assertSame(29, $p['days'], 'the Days column still counts nights for a guest who has left');
+
+        $page = $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->get(route('admin.sheet.companies.show', [$c, 'period' => 'at_least', 'days' => '30', 'status' => 'all']))->assertOk();
+        $page->assertSee('At least')->assertSee('At most')->assertSee('Exactly')->assertSee('id="cpDays"', false)->assertDontSee('Last 30 days')->assertDontSee('count only this period', false);
+        $this->assertSame(3, $page->viewData('counts')['all'], 'the tabs count what is listed');
+    }
+
+    public function test_at_most_and_exactly_take_the_number_of_days_typed(): void
+    {
+        $u = $this->admin();
+        $c = $this->company();
+        $this->stay($c, 'Fourth Of November', '2026-11-04', '2026-12-03');   // 30 days
+        $this->stay($c, 'Eleventh To Fifth', '2026-11-11', '2026-12-05');    // 25 days
+        $this->stay($c, 'Long Ago', '2026-08-01', '2026-10-15');             // 76 days
+        $names = fn (array $q) => array_keys($this->rows($u, $c, $q));
+
+        $this->assertEqualsCanonicalizing(['Fourth Of November', 'Eleventh To Fifth'], $names(['period' => 'at_most', 'days' => '30']), '30 days is "at most 30"');
+        $this->assertSame(['Fourth Of November'], $names(['period' => 'exactly', 'days' => '30']));
+        $this->assertSame(['Eleventh To Fifth'], $names(['period' => 'exactly', 'days' => '25']), 'any number, not only the old presets');
+        $this->assertSame(['Long Ago'], $names(['period' => 'at_least', 'days' => '31']));
+        $this->assertCount(3, $names(['period' => 'at_least']), 'no number typed: nothing is filtered yet');
+        $this->assertCount(3, $names(['period' => 'at_least', 'days' => '0']), 'nonsense is no number');
+    }
+
+    public function test_the_days_box_is_always_there_blank_and_open_only_for_a_length_choice(): void
+    {
+        $u = $this->admin();
+        $c = $this->company();
+        $this->stay($c, 'Somebody', '2026-11-04');
+        $page = fn (array $q) => $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->get(route('admin.sheet.companies.show', [$c] + $q + ['status' => 'all']))->assertOk()->getContent();
+        $box = function (array $q) use ($page): array {
+            preg_match('/<input[^>]*id="cpDays"[^>]*>/', $page($q), $m);
+            preg_match('/value="([^"]*)"/', $m[0] ?? '', $v);
+
+            return [$v[1] ?? null, str_contains($m[0] ?? '', ' disabled')];
+        };
+
+        $this->assertSame(['', true], $box([]), 'there from the start, blank, closed');
+        $this->assertSame(['', true], $box(['period' => 'this_month', 'days' => '30']), 'a month takes no number');
+        $this->assertSame(['', false], $box(['period' => 'at_most']), 'open and still blank: the number is the hotel\'s to type');
+        $this->assertSame(['45', false], $box(['period' => 'exactly', 'days' => '45']));
+        // picking a choice does not run the filter by itself
+        preg_match('/<select id="cpPeriod"[^>]*>/', $page([]), $select);
+        $this->assertStringContainsString('cpStaysIn(this)', $select[0]);
+    }
+
+    public function test_there_is_no_as_of_box_on_the_statement(): void
+    {
+        $u = $this->admin();
+        $c = $this->company();
+        $this->stay($c, 'Somebody', '2026-11-04');
+
+        $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->get(route('admin.sheet.companies.show', $c))->assertOk()
+            ->assertDontSee('<input type="date" name="date"', false)->assertDontSee('As of</label>', false);
+    }
+
+    public function test_a_guest_still_here_is_counted_only_for_the_days_already_spent(): void
+    {
+        $u = $this->admin();
+        $c = $this->company();
+        $this->stay($c, 'Thirty Today', '2026-11-15');        // 15/11 to 14/12
+        $this->stay($c, 'One Day Short', '2026-11-16');
+        $this->stay($c, 'Booked For Long', '2026-12-01', null, ['planned_departure' => '2026-12-31']);   // 14 days so far
+        $names = fn (array $q) => array_keys($this->rows($u, $c, $q));
+
+        $this->assertSame(['Thirty Today'], $names(['period' => 'at_least', 'days' => '30']), 'a planned departure does not make the stay longer');
+        $this->assertSame(['Booked For Long'], $names(['period' => 'exactly', 'days' => '14']));
+        $this->assertCount(3, $names(['period' => 'at_least', 'days' => '14']));
+        $this->assertCount(0, $names(['period' => 'at_least', 'days' => '60']));
+        // "As of" a day ahead draws the figures to that day, but those days have not been spent yet
+        $this->assertSame(['Thirty Today'], $names(['period' => 'at_least', 'days' => '30', 'date' => '2026-12-31']));
+        // "As of" a day behind counts up to that day
+        $this->assertSame([], $names(['period' => 'at_least', 'days' => '30', 'date' => '2026-12-13']));
+    }
+
+    public function test_this_month_counts_only_the_days_inside_the_period_and_leaves_the_balance_alone(): void
     {
         $u = $this->admin();
         $c = $this->company();
@@ -73,17 +168,17 @@ class CompanyStatementPeriodTest extends TestCase
         Payment::create(['amount' => 285, 'paid_on' => '2026-11-02', 'method' => 'cash'])->allocations()->create(['stay_id' => $s->id, 'amount' => 285]);
 
         $whole = $this->rows($u, $c)['Long Stayer'];
-        $week = $this->rows($u, $c, ['period' => '7'])['Long Stayer'];
+        $month = $this->rows($u, $c, ['period' => 'this_month'])['Long Stayer'];
 
         $this->assertSame(51, $whole['fig']['days'], '25/10 to 14/12, both days counted');
-        $this->assertSame(7, $week['p']['days']);
-        $this->assertSame('2026-12-08', $week['p']['from']->toDateString(), 'From starts with the period, not the arrival');
-        $this->assertSame('2026-12-14', $week['p']['to']->toDateString());
-        $this->assertEquals(700, $week['p']['total'], 'Billed = the 7 days only');
-        $this->assertEquals($whole['fig']['paid'], $week['fig']['paid']);
-        $this->assertEquals($whole['fig']['due'], $week['fig']['due'], 'Paid and Due are the real balance');
-        $this->assertEquals($whole['unbilled'], $week['unbilled'], 'what can still be invoiced is not cut either');
-        $this->assertSame(4815.0, (float) $week['fig']['due']);
+        $this->assertSame(14, $month['p']['days']);
+        $this->assertSame('2026-12-01', $month['p']['from']->toDateString(), 'From starts with the period, not the arrival');
+        $this->assertSame('2026-12-14', $month['p']['to']->toDateString());
+        $this->assertEquals(1400, $month['p']['total'], 'Billed = the 14 days only');
+        $this->assertEquals($whole['fig']['paid'], $month['fig']['paid']);
+        $this->assertEquals($whole['fig']['due'], $month['fig']['due'], 'Paid and Due are the real balance');
+        $this->assertEquals($whole['unbilled'], $month['unbilled'], 'what can still be invoiced is not cut either');
+        $this->assertSame(4815.0, (float) $month['fig']['due']);
     }
 
     public function test_arrived_to_stops_the_stay_at_that_date_and_arrived_from_keeps_the_arrival(): void
@@ -138,15 +233,15 @@ class CompanyStatementPeriodTest extends TestCase
     {
         $u = $this->admin();
         $c = $this->company();
-        $this->stay($c, 'Early', '2026-12-01');
-        $this->stay($c, 'Recent', '2026-12-10');
+        $this->stay($c, 'Early', '2026-10-20');
+        $this->stay($c, 'Recent', '2026-11-10');
 
-        $this->assertSame(['Recent'], array_keys($this->rows($u, $c, ['period' => '7', 'from' => '2026-12-09'])), 'in the last 7 days AND arrived from 9/12');
-        $both = $this->rows($u, $c, ['period' => '7', 'from' => '2026-12-01', 'to' => '2026-12-11']);
+        $this->assertSame(['Recent'], array_keys($this->rows($u, $c, ['period' => 'last_month', 'from' => '2026-11-05'])), 'in November AND arrived from 5/11');
+        $both = $this->rows($u, $c, ['period' => 'last_month', 'from' => '2026-10-01', 'to' => '2026-11-25']);
         $this->assertEqualsCanonicalizing(['Early', 'Recent'], array_keys($both));
-        $this->assertSame('2026-12-11', $both['Early']['p']['to']->toDateString(), 'the window is where both end: 8/12 to 11/12');
-        $this->assertSame('2026-12-08', $both['Early']['p']['from']->toDateString());
-        $this->assertSame(4, $both['Early']['p']['days']);
+        $this->assertSame('2026-11-25', $both['Early']['p']['to']->toDateString(), 'the window is where both end: 1/11 to 25/11');
+        $this->assertSame('2026-11-01', $both['Early']['p']['from']->toDateString());
+        $this->assertSame(25, $both['Early']['p']['days']);
     }
 
     public function test_extras_count_only_when_charged_inside_the_period(): void
@@ -157,11 +252,11 @@ class CompanyStatementPeriodTest extends TestCase
         Charge::create(['stay_id' => $s->id, 'kind' => 'resto', 'amount' => 30, 'charged_on' => '2026-11-25']);
         Charge::create(['stay_id' => $s->id, 'kind' => 'laundry', 'amount' => 12, 'charged_on' => '2026-12-10']);
 
-        $p = $this->rows($u, $c, ['period' => '7'])['Big Spender']['p'];
+        $p = $this->rows($u, $c, ['period' => 'this_month'])['Big Spender']['p'];
 
         $this->assertEquals(12, $p['charges'], 'only the laundry of 10/12');
         $this->assertEquals(0, $p['resto']);
-        $this->assertEquals(700 + 12, $p['total']);
+        $this->assertEquals(1400 + 12, $p['total']);
         $this->assertEquals(42, $this->rows($u, $c)['Big Spender']['fig']['charges'], 'both, without a period');
     }
 
@@ -169,18 +264,18 @@ class CompanyStatementPeriodTest extends TestCase
     {
         $u = $this->admin();
         $c = $this->company();
-        $this->stay($c, 'Left Inside', '2026-12-05', '2026-12-09');     // last night 8/12
-        $this->stay($c, 'Left Before', '2026-12-01', '2026-12-08');     // last night 7/12: nothing on 8/12 to 14/12
+        $this->stay($c, 'Left Inside', '2026-11-28', '2026-12-09');     // last night 8/12
+        $this->stay($c, 'Left Before', '2026-11-20', '2026-12-01');     // last night 30/11: nothing in December
         $this->stay($c, 'Still Here', '2026-12-12');
 
-        $rows = $this->rows($u, $c, ['period' => '7']);
+        $rows = $this->rows($u, $c, ['period' => 'this_month']);
 
         $this->assertEqualsCanonicalizing(['Left Inside', 'Still Here'], array_keys($rows));
         $in = $rows['Left Inside']['p'];
-        $this->assertSame('2026-12-08', $in['from']->toDateString());
+        $this->assertSame('2026-12-01', $in['from']->toDateString());
         $this->assertSame('2026-12-09', $in['to']->toDateString(), 'the check-out day, as the page shows it for a guest who left');
-        $this->assertSame(1, $in['days']);
-        $this->assertEquals(100, $in['total']);
+        $this->assertSame(8, $in['days']);
+        $this->assertEquals(800, $in['total']);
         $this->assertSame(3, $rows['Still Here']['p']['days']);
     }
 
@@ -192,9 +287,9 @@ class CompanyStatementPeriodTest extends TestCase
         $this->stay($c, 'Other Guest', '2026-12-01');
         $act = fn (array $q) => $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->get(route('admin.sheet.companies.show', [$c] + $q + ['status' => 'all']))->assertOk();
 
-        $page = $act(['period' => '7']);
-        $page->assertSee('count only this period', false)->assertSee('08/12/2026')->assertSee('14/12/2026');
-        $this->assertEquals(700 + 700, $page->viewData('shown')['billed'], 'the footer adds the period figures');
+        $page = $act(['period' => 'this_month']);
+        $page->assertSee('count only this period', false)->assertSee('01/12/2026')->assertSee('14/12/2026');
+        $this->assertEquals(1400 + 1400, $page->viewData('shown')['billed'], 'the footer adds the period figures');
         $this->assertEquals(5100 + 1400, $page->viewData('sum')['billed'], 'the cards at the top stay the real totals');
 
         $act([])->assertDontSee('count only this period', false);
@@ -207,16 +302,60 @@ class CompanyStatementPeriodTest extends TestCase
         $this->stay($c, 'Long Stayer', '2026-10-25');
         $act = fn (string $route, array $q) => $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->get(route($route, [$c] + $q + ['status' => 'all']));
 
-        $csv = $act('admin.sheet.companies.csv', ['period' => '7'])->assertOk()->streamedContent();
+        $csv = $act('admin.sheet.companies.csv', ['period' => 'this_month'])->assertOk()->streamedContent();
         $line = collect(preg_split('/\r?\n/', trim($csv)))->first(fn ($l) => str_contains($l, 'Long Stayer'));
         $cols = str_getcsv($line);
-        $this->assertSame(['2026-12-08', '2026-12-14', '7'], [$cols[3], $cols[4], $cols[5]], 'From, To and Days of the period');
-        $this->assertSame('700', (string) (float) $cols[11], 'Billed of the period');
+        $this->assertSame(['2026-12-01', '2026-12-14', '14'], [$cols[3], $cols[4], $cols[5]], 'From, To and Days of the period');
+        $this->assertSame('1400', (string) (float) $cols[11], 'Billed of the period');
 
-        $saved = $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->post(route('admin.sheet.companies.print', [$c, 'period' => '7', 'status' => 'all']))->assertRedirect()->headers->get('Location');
+        $saved = $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->post(route('admin.sheet.companies.print', [$c, 'period' => 'this_month', 'status' => 'all']))->assertRedirect()->headers->get('Location');
         $print = $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->get($saved)->assertOk();
-        $print->assertSee('08/12/2026')->assertSee('count only this period', false);
+        $print->assertSee('01/12/2026')->assertSee('count only this period', false);
         $this->assertStringNotContainsString('25/10/2026', $print->getContent());
+
+        // a length is not a period: the print says it in words and keeps each stay whole
+        $saved = $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->post(route('admin.sheet.companies.print', [$c, 'period' => 'at_most', 'days' => '60', 'status' => 'all']))->assertRedirect()->headers->get('Location');
+        $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->get($saved)->assertOk()
+            ->assertSee('Stayed at most 60 days')->assertSee('25/10/2026')->assertDontSee('count only this period', false);
+
+        // a choice with no number filtered nothing, so the print does not claim it did
+        $saved = $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->post(route('admin.sheet.companies.print', [$c, 'period' => 'at_least', 'status' => 'all']))->assertRedirect()->headers->get('Location');
+        $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->get($saved)->assertOk()->assertDontSee('Stays in At least')->assertDontSee('Stayed at least');
+    }
+
+    public function test_due_is_green_for_guests_in_house_red_for_checked_out_and_the_total_is_split(): void
+    {
+        $u = $this->admin();
+        $c = $this->company();
+        $here = $this->stay($c, 'Still Here', '2026-12-10');                        // 5 days so far, 500 due
+        $owes = $this->stay($c, 'Left Owing', '2026-11-20', '2026-11-22');          // 200 due
+        $paid = $this->stay($c, 'Left Paid', '2026-12-01', '2026-12-05');           // 400, all paid
+        Payment::create(['amount' => 400, 'paid_on' => '2026-12-06', 'method' => 'cash'])->allocations()->create(['stay_id' => $paid->id, 'amount' => 400]);
+        $act = fn (array $q) => $this->actingAs($u)->withSession([TwoFactor::SESSION => $u->id])->get(route('admin.sheet.companies.show', [$c] + $q + ['status' => 'all']))->assertOk()->getContent();
+        $due = function (string $html, Stay $s): array {
+            preg_match('#<tr data-stay="' . $s->id . '".*?</tr>#s', $html, $row);
+            preg_match('#<td class="r fw-bold" style="color:(\#[0-9A-F]{6})">([\d,.\-]+)#', $row[0] ?? '', $m);
+
+            return [$m[1] ?? null, $m[2] ?? null];
+        };
+        $split = function (string $html, string $which): array {
+            preg_match('#<tr class="cp-split" data-split="' . $which . '">(.*?)</tr>#s', $html, $row);
+            preg_match_all('#<td[^>]*>(.*?)</td>#s', $row[1] ?? '', $cells);
+
+            return array_values(array_filter(array_map(fn ($v) => trim(strip_tags($v)), $cells[1]), fn ($v) => $v !== ''));
+        };
+
+        $html = $act([]);
+        $this->assertSame(['#15803D', '500.00'], $due($html, $here), 'in house: green');
+        $this->assertSame(['#B91C1C', '200.00'], $due($html, $owes), 'checked out: red');
+        $this->assertSame(['#B91C1C', '0.00'], $due($html, $paid), 'checked out stays red when nothing is owed');
+        $this->assertSame(['In house · 1', '500.00', '0.00', '500.00'], $split($html, 'in'), 'billed, paid, due');
+        $this->assertSame(['Checked out · 2', '600.00', '400.00', '200.00'], $split($html, 'out'));
+
+        // the breakdown follows the filters like the total above it
+        $filtered = $act(['q' => 'Left Owing']);
+        $this->assertSame(['In house · 0', '0.00', '0.00', '0.00'], $split($filtered, 'in'));
+        $this->assertSame(['Checked out · 1', '200.00', '0.00', '200.00'], $split($filtered, 'out'));
     }
 
     public function test_figures_within_with_no_limits_is_the_stays_figures(): void

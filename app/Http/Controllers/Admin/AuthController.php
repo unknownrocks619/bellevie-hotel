@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Rules\Recaptcha;
+use App\Services\RecaptchaService;
 use App\Services\TwoFactor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,7 +23,7 @@ class AuthController extends Controller
         $request->validate([
             'login' => 'required|string|max:255',
             'password' => 'required|min:6',
-            'g-recaptcha-response' => [new Recaptcha()],
+            'g-recaptcha-response' => RecaptchaService::onAdminSignIn() ? [new Recaptcha()] : [],
         ], ['login.required' => 'Enter your email address or username.']);
 
         // Email accounts and username accounts are strictly separate: a username account has no email sign-in and the other way round.
@@ -35,7 +36,7 @@ class AuthController extends Controller
         // With two-factor sign-in on, "Remember me" is applied only after the code (TwoFactorController).
         $remember = $request->boolean('remember');
         // "Remember me" is not offered to username accounts: they always give the code and pass the device check.
-        if (Auth::attempt($credentials, $byEmail && $remember && !$twoFactor->enabled())) {
+        if (Auth::attempt($credentials, $byEmail && $remember && !$twoFactor->asks())) {
             $user = Auth::user();
             if (!$user->isAdmin()) {
                 $inactive = !$user->is_active;
