@@ -177,7 +177,7 @@ class ItemController extends InventoryController
             ->whereHas('order', fn ($q) => $q->whereIn('status', ['pending_approval', 'ordered', 'partial']))
             ->with('order.supplier')->get();
         $monthStart = now()->startOfMonth()->toDateString();
-        $used = -(float) InvMovement::where('item_id', $item->id)->whereIn('kind', ['issue_in', 'sold', 'wastage', 'complimentary'])
+        $used = -(float) InvMovement::where('item_id', $item->id)->whereIn('kind', ['issue_in', 'sold', 'wastage', 'complimentary', 'fitted'])
             ->where('moved_on', '>=', now()->subDays(30)->toDateString())->where('qty', '<', 0)->sum('qty');
 
         return view('admin.inventory.items.show', [
@@ -259,6 +259,13 @@ class ItemController extends InventoryController
             $data['base_unit'] = 'ml';
             $data['count_unit_name'] = $data['count_unit_name'] ?: 'Bottle';
             $data['count_unit_factor'] = $data['bottle_ml'];
+        }
+        // Engineering's record per piece: only for things counted in pcs. A form without the box leaves it as it is.
+        if ($request->has('keeps_record')) {
+            $data['keeps_record'] = $request->boolean('keeps_record');
+            if ($data['keeps_record'] && $data['base_unit'] !== 'pcs') {
+                throw \Illuminate\Validation\ValidationException::withMessages(['keeps_record' => 'A warranty record can only be kept for an item counted in pieces (pcs).']);
+            }
         }
         // Quantities are stored in the base unit: after stock has moved only a unit of the same size may replace it.
         if ($item && $item->base_unit !== $data['base_unit'] && !isset($item->baseUnitChoices($item->movements()->exists())[$data['base_unit']])) {

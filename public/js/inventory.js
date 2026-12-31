@@ -212,6 +212,9 @@
         var baseEl = row.querySelector('[data-base]');
         var amountEl = row.querySelector('[data-amount]');
         var warnEl = row.querySelector('[data-warn]');
+        // Purchase orders: machine details under an item Engineering keeps a warranty record for.
+        var recordEl = row.querySelector('[data-record-fields]');
+        if (recordEl) { recordEl.hidden = !(item && item.keeps_record); }
         if (!item || !qtyEl) { if (baseEl) { baseEl.textContent = ''; } return; }
         var factor = item.units[unitEl ? unitEl.value : 'base'] ? item.units[unitEl.value].factor : 1;
         var base = num(qtyEl.value) * factor;

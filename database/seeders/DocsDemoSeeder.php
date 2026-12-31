@@ -8,6 +8,7 @@ use Database\Seeders\DocsDemo\CoreData;
 use Database\Seeders\DocsDemo\Crm;
 use Database\Seeders\DocsDemo\Demo;
 use Database\Seeders\DocsDemo\DoorCards;
+use Database\Seeders\DocsDemo\Engineering;
 use Database\Seeders\DocsDemo\Extras;
 use Database\Seeders\DocsDemo\Inventory;
 use Database\Seeders\DocsDemo\People;
@@ -41,7 +42,7 @@ class DocsDemoSeeder extends Seeder
 
         $demo = new Demo();
         // Order matters: later parts use the records of earlier ones.
-        foreach ([CoreData::class, Catalog::class, People::class, Bookings::class, Crm::class, Sheet::class, DoorCards::class, Inventory::class, Website::class, Extras::class] as $part) {
+        foreach ([CoreData::class, Catalog::class, People::class, Bookings::class, Crm::class, Sheet::class, DoorCards::class, Inventory::class, Website::class, Extras::class, Engineering::class] as $part) {
             $this->command?->getOutput()->writeln('  ' . class_basename($part));
             (new $part($demo))->run();
         }

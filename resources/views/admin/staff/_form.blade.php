@@ -186,7 +186,7 @@
                                     <div class="pm-extras">
                                         @foreach($full['extras'] as $a => $x)
                                             <label class="pm-extra">
-                                                <input type="checkbox" class="form-check-input perm" name="permissions[]" value="{{ $key }}.{{ $a }}" data-action="{{ $a }}" data-extra @if($key === 'settings_sections') data-viewish @endif @if($need = \App\Support\Permissions::EXTRA_NEEDS["$key.$a"] ?? null) data-needs="{{ implode('.', $need) }}" @endif @checked($granted->contains("$key.$a"))>
+                                                <input type="checkbox" class="form-check-input perm" name="permissions[]" value="{{ $key }}.{{ $a }}" data-action="{{ $a }}" data-extra @if($key === 'settings_sections') data-viewish @endif @if($need = \App\Support\Permissions::EXTRA_NEEDS["$key.$a"] ?? null) data-needs="{{ implode('.', $need) }}" @endif @if(in_array("$key.$a", \App\Support\Permissions::STANDALONE, true)) data-alone @endif @checked($granted->contains("$key.$a"))>
                                                 <span><strong>{{ $x['label'] }}</strong><br><span class="pm-hint">{{ $x['hint'] }}</span></span>
                                             </label>
                                         @endforeach
@@ -288,8 +288,8 @@
         if (t.classList.contains('perm')) {
             const row = t.closest('.pm-row');
             const view = row.querySelector('.perm[data-action=view]');
-            if (t.checked && !t.dataset.needs && !['view', 'history'].includes(t.dataset.action) && view) view.checked = true;        // anything else includes View
-            if (!t.checked && t.dataset.action === 'view') row.querySelectorAll('.perm:not([data-action=history])').forEach(b => { if (!b.dataset.needs) b.checked = false; }); // no View = no access (History stays independent)
+            if (t.checked && !t.dataset.needs && !('alone' in t.dataset) && !['view', 'history'].includes(t.dataset.action) && view) view.checked = true;        // anything else includes View, unless it stands alone
+            if (!t.checked && t.dataset.action === 'view') row.querySelectorAll('.perm:not([data-action=history])').forEach(b => { if (!b.dataset.needs && !('alone' in b.dataset)) b.checked = false; }); // no View = no access (History and stand-alone ticks stay)
             if (t.checked) { ensureAbove(row); ensureNeeds(); } else enforce();
         }
         if (t.classList.contains('row-toggle')) { const r = t.closest('.pm-row'); setRow(r, t.checked); if (t.checked) { ensureAbove(r); ensureNeeds(); } else enforce(); }

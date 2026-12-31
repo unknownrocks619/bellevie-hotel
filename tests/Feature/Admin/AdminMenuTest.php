@@ -31,7 +31,8 @@ class AdminMenuTest extends TestCase
     {
         $menu = AdminNav::menu($this->user([], 'super_admin'));
 
-        $this->assertSame(['Rooms', 'Reservations', 'Client Sheet', 'Report and Analytics', 'CRM', 'Content', 'Inventory', 'System'], array_keys($menu));
+        $this->assertSame(['Rooms', 'Reservations', 'Client Sheet', 'Report and Analytics', 'CRM', 'Content', 'Inventory', 'Engineering', 'System'], array_keys($menu));
+        $this->assertSame(['Work list', 'Machines', 'Needs details', 'Engineering setup'], array_column($menu['Engineering'], 'label'));
         $this->assertContains('Staffs', array_column($menu['System'], 'label'));
         $this->assertContains('Amount Changes', array_column($menu['Reservations'], 'label'));
     }

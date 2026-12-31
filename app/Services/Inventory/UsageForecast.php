@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\DB;
  * "Used" means stock that left the hotel's hands:
  *  - anything that arrives at a consumption point (kitchen, banquet, housekeeping) is treated as used
  *    the moment it arrives (net of returns and onward moves), because those places don't count stock;
- *  - everywhere else (stores, bar, minibar) stock is used when it is sold, wasted, given away
- *    or found missing at a count.
+ *  - everywhere else (stores, bar, minibar, engineering) stock is used when it is sold, wasted, given away,
+ *    fitted into a room or a machine, or found missing at a count.
  * A reversal counts as the kind it reverses (with the opposite sign), so reversed entries cancel out.
  */
 class UsageForecast
@@ -27,7 +27,7 @@ class UsageForecast
     public const WINDOW = 28;
 
     private const POINT_KINDS = ['purchase', 'purchase_return', 'issue_in', 'issue_out', 'transfer_in', 'transfer_out'];
-    private const LOSS_KINDS = ['sold', 'wastage', 'complimentary', 'count_variance'];
+    private const LOSS_KINDS = ['sold', 'wastage', 'complimentary', 'count_variance', 'fitted'];
 
     /**
      * Signed "used" quantity / value per movement, as SQL.

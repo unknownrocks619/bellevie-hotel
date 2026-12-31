@@ -279,7 +279,8 @@ class SheetSeeder
             $drop('stay', Stay::query()->whereDoesntHave('charges')->whereDoesntHave('allocations')->whereDoesntHave('factures')->whereDoesntHave('invoices')->whereDoesntHave('people'));
             // statuses the loader created, once no guest carries them any more (system statuses are never touched)
             $drop('status', Status::query()->whereNull('key')->whereNotIn('id', DB::table('cs_stays')->whereNotNull('status_id')->select('status_id')));
-            $drop('room', Room::query()->whereDoesntHave('stays'));
+            // a room with a machine in it is kept too (Engineering): deleting it would leave the machine nowhere
+            $drop('room', Room::query()->whereDoesntHave('stays')->whereNotIn('id', \App\Models\Eng\Asset::query()->whereNull('retired_at')->whereNotNull('room_id')->select('room_id')));
             $drop('floor', Floor::query()->whereDoesntHave('rooms'));
             $drop('building', Building::query()->whereDoesntHave('floors'));
             $drop('company', Company::query()

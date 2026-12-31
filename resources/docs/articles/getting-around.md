@@ -32,7 +32,7 @@ At the very top of the sidebar, beside the hotel name, are two small buttons: **
 
 ## The sidebar and its groups
 
-The menu is split into groups, always in this order: **Rooms**, **Reservations**, **Client Sheet**, **Report and Analytics**, **CRM**, **Content**, **Inventory** and **System**. A group you can open nothing in is left out.
+The menu is split into groups, always in this order: **Rooms**, **Reservations**, **Client Sheet**, **Report and Analytics**, **CRM**, **Content**, **Inventory**, **Engineering** and **System**. A group you can open nothing in is left out.
 
 - Click a group's name to open or close it. The browser remembers what you left open.
 - The group of the page you are on is always open.

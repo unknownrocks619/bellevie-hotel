@@ -74,6 +74,8 @@ async function launch() {
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Network.enable');
+    // The demo must never reach a real file store. Job photos are private files there, so a shot draws stand-ins itself.
+    await send('Network.setBlockedURLs', { urls: ['*cloudinary.com*', '*/admin/engineering/jobs/*/photos/*'] });
     const close = async () => {
         ws.close();
         proc.kill();

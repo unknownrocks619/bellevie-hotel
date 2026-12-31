@@ -62,6 +62,7 @@ A wrong size makes every quantity and cost of the item wrong by the same factor.
    - **Usual supplier**: used by the [Reorder list](doc:reorder-list) to group items.
    - **Key item**: marks the items you watch most closely. You can filter and count key items only.
    - **Active**: untick it to retire an item. It disappears from the lists and can no longer be picked.
+   - **Keep a warranty record for each piece**: for things Engineering installs, such as a fan motor or a television. Each piece received into Engineering gets its own serial number and warranty. See below.
 2. **Units**: **Base unit**, **Bought in** with "= how many base units", and **Counted in** with "= how many base units".
 3. **Liquor sold by the peg**: tick it for spirits poured by the measure. See below.
 4. **Reorder**: **Reorder at** and **Order up to (par)**, and a table with a row per location.
@@ -78,6 +79,12 @@ Tick **Liquor sold by the peg** and the base unit becomes millilitres and the it
 | **Spillage allowance (%)** | The loss you accept when pouring, from 0 to 50. Used on the [Bar closing sheet](doc:bar-sheet). |
 | **Sale price small peg**, **Sale price large peg** | What a guest pays. Used for the expected revenue and pour cost. |
 | **Empty bottle weight (g)**, **Full bottle weight (g)** | Optional. With both, the bar sheet can measure an open bottle on a scale. The full weight must be more than the empty weight. |
+
+### Items with a warranty record
+
+Tick **Keep a warranty record for each piece** only for items counted in pieces (pcs). Otherwise you read **A warranty record can only be kept for an item counted in pieces (pcs).**
+
+From then on every unit received into an Engineering location becomes a piece of its own, listed under [Engineering](doc:engineering). Units already in stock before you ticked the box get no record.
 
 ### Reorder levels
 
@@ -139,7 +146,7 @@ Click an item's name in the list.
 ![The item card with its figures, stock per location, bar details and movements](shot:inventory-items-card)
 
 1. **Edit** opens the form. **Order** starts a purchase order to the item's usual supplier.
-2. The figures: **On hand (all locations)**, **Used last 30 days** (sold, wasted and given away; issues to departments are not counted, although the card says "issued"), **On order**, **Average cost** per counting unit with the last price paid, and **Stock value**.
+2. The figures: **On hand (all locations)**, **Used last 30 days** (sold, wasted and given away, and for an item with a warranty record also pieces fitted by Engineering; issues to departments are not counted, although the card says "issued"), **On order**, **Average cost** per counting unit with the last price paid, and **Stock value**.
 3. **By location**: the stock in each location and its reorder level there.
 4. **Bar** (liquor only): bottle and peg sizes, pegs per bottle, sale prices and pour cost. With **See costs** and Inventory reports → **View**, **Price history** here opens what was paid for the item over time.
 5. **Movements**: every posted movement of the item, newest first, 25 per page, with the entry it came from, the location, the kind, the quantity, the value and the balance after it.

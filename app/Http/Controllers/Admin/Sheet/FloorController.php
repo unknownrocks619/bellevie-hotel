@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Sheet;
 
 use App\Http\Controllers\Controller;
+use App\Models\Eng\Asset;
 use App\Models\Sheet\Building;
 use App\Models\Sheet\Floor;
 use Illuminate\Http\Request;
@@ -48,6 +49,9 @@ class FloorController extends Controller
     {
         if ($floor->rooms()->whereHas('stays')->exists()) {
             return back()->with('error', 'This floor has rooms with guest records, so it cannot be deleted.');
+        }
+        if (Asset::inRooms($floor->rooms()->pluck('id'))->exists()) {
+            return back()->with('error', 'This floor has rooms with machines in them, so it cannot be deleted. Move them first (Engineering → Machines).');
         }
         $title = $floor->heading();
         $floor->delete(); // its empty rooms go with it

@@ -39,6 +39,9 @@ class HistoryRecorder
     /** Field names whose values are hidden (shown as "••••" when they change). */
     private const SECRET_PATTERN = '/password|secret|token|api_key|apikey|private_key/i';
 
+    /** Engineering's history is read by people without its "See costs" tick, so it keeps no money (a fitting writes a stock entry too). */
+    private const ENGINEERING_MONEY = ['price', 'currency', 'cost', 'unit_cost', 'amount', 'total_value'];
+
     /** Wording for route actions; anything else becomes a headline of the route segment. */
     private const VERBS = [
         'store' => 'Created', 'update' => 'Updated', 'destroy' => 'Deleted', 'bulkDestroy' => 'Bulk deleted',
@@ -226,6 +229,10 @@ class HistoryRecorder
         $segment = substr($route, strrpos($route, '.') + 1);
         [$module, $action] = $this->resolveModule($route);
         $subject = $this->subject($request);
+        if ($module === 'engineering') {
+            $money = array_flip(self::ENGINEERING_MONEY);
+            $this->changes = array_map(fn (array $c) => array_replace($c, ['fields' => array_diff_key($c['fields'], $money)]), $this->changes);
+        }
 
         $verb  = self::ROUTE_VERBS[$route] ?? self::VERBS[$segment] ?? Str::headline($segment);
         $what  = $subject ? $this->label($subject) : null;

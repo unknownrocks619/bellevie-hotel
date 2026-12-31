@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Sheet;
 
 use App\Http\Controllers\Controller;
+use App\Models\Eng\Asset;
 use App\Models\Setting;
 use App\Models\Sheet\Building;
 use App\Models\Sheet\Stay;
@@ -59,6 +60,9 @@ class BuildingController extends Controller
     {
         if ($building->rooms()->whereHas('stays')->exists()) {
             return back()->with('error', 'This building has guest records, so it cannot be deleted. Switch it off instead.');
+        }
+        if (Asset::inRooms($building->rooms()->pluck('id'))->exists()) {
+            return back()->with('error', 'This building has machines in its rooms, so it cannot be deleted. Move them first (Engineering → Machines).');
         }
         $name = $building->name;
         $building->delete();

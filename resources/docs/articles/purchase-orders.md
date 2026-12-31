@@ -58,6 +58,7 @@ A total in another currency than the hotel's is shown with its currency code.
    - **Quantity** and **Unit**: order in the unit the item is bought in (a case, a sack), the unit it is counted in, or the base unit. The small grey line shows what it comes to in the base unit.
    - **Price per unit** (required), **Discount %** (0 to 100) and **Tax** (the rates set in **Inventory Setup → Rules**).
    - **Line total**. The cross at the end removes the line.
+   - Under an item that keeps a warranty record: **Machine details: optional here, also at approval or after delivery.** with **Make**, **Model** and **Warranty (months)**.
 3. **Add item** adds a line.
 4. **Subtotal**, **Discount**, **Tax** and **Total**.
 5. **Cancel**, **Save draft** and **Save & submit**.
@@ -94,6 +95,20 @@ Click an order's number in the list.
 Pending = ordered − received − rejected. Rejected goods count as dealt with on the order, but they never enter stock.
 
 For an order in another currency a line under the total says roughly what it is worth in the hotel currency. Stock is valued at the rate of the day the goods arrive, not of the order date.
+
+### Machine details
+
+An item with **Keep a warranty record for each piece** (see [Items](doc:inventory-items)) has an extra row under it for [Engineering](doc:engineering).
+
+::: if perm:inventory_purchases.edit | route:admin.inventory.purchase-orders.approve "Fill in machine details on an order"
+![The machine details row under an item on a purchase order](shot:engineering-order-details)
+
+1. Type **Make**, **Model** and **Warranty (months)**, then press **Save details**. You read **Machine details saved.**
+
+You can do this while the order is open: a draft, waiting for approval, or waiting for goods. It is optional. Anything left out is asked for after delivery, under **Engineering → Needs details**.
+:::
+
+Without the right to fill them in you only read them: **Machine details: make, model, warranty**.
 
 ::: if route:admin.inventory.purchase-orders.approve "Approve or send back an order"
 ## How to approve an order or send it back

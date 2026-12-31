@@ -38,6 +38,7 @@ class SupplierMerge
                 'entries' => DB::table('inv_documents')->where('supplier_id', $from->id)->update(['supplier_id' => $into->id]),
                 'items' => DB::table('inv_items')->where('default_supplier_id', $from->id)->update(['default_supplier_id' => $into->id]),
             ];
+            DB::table('eng_assets')->where('supplier_id', $from->id)->update(['supplier_id' => $into->id]);   // machines and parts bought from it
             // Details the kept one is missing are taken over.
             foreach (['contact_person', 'phone', 'email', 'pan_number', 'address', 'notes'] as $field) {
                 if (!$into->{$field} && $from->{$field}) {

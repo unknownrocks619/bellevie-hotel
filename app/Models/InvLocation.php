@@ -10,7 +10,7 @@ class InvLocation extends Model
 {
     public const TYPES = [
         'store' => 'Store', 'kitchen' => 'Kitchen', 'bar' => 'Bar',
-        'banquet' => 'Banquet', 'minibar' => 'Minibar', 'housekeeping' => 'Housekeeping',
+        'banquet' => 'Banquet', 'minibar' => 'Minibar', 'housekeeping' => 'Housekeeping', 'engineering' => 'Engineering',
     ];
 
     protected $fillable = ['name', 'type', 'allows_negative', 'is_default_store', 'is_active', 'sort_order'];

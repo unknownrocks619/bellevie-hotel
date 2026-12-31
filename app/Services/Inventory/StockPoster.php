@@ -9,12 +9,14 @@ use App\Models\InvItem;
 use App\Models\InvLocation;
 use App\Models\InvMovement;
 use App\Models\User;
+use App\Services\Engineering\Stock;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Posts stock entries: turns a draft document into signed rows in inv_movements, keeps
  * inv_balances (qty + value per item × location) and each item's weighted-average cost in step.
  * Everything happens in one transaction; a shortage anywhere means nothing is written.
+ * Engineering's records of single pieces (App\Services\Engineering\Stock) are kept in step inside the same transaction.
  *
  * Costing: one average cost per item. Purchases and opening stock come in at their price,
  * a reversal moves at the original movement's cost, everything else at the current average.
@@ -45,6 +47,7 @@ class StockPoster
             if ($doc->type === 'purchase' && $doc->purchase_order_id) {
                 $doc->purchaseOrder->applyReceipt($doc, 1);
             }
+            Stock::sync($doc); // before the hand-over, which takes pieces out again
             if ($doc->type === 'purchase') {
                 $this->handOver($doc, $by);
             }
@@ -72,11 +75,27 @@ class StockPoster
         });
     }
 
-    private function reverseOne(InvDocument $doc, User $by, string $note): InvDocument
+    /** Takes a `fitted` entry back. Only Engineering does this (App\Services\Engineering\Stock::takeBack): the piece goes with it. */
+    public function reverseFitting(InvDocument $doc, User $by, string $note): InvDocument
     {
         return DB::transaction(function () use ($doc, $by, $note) {
             $doc = InvDocument::whereKey($doc->id)->lockForUpdate()->firstOrFail();
+            if ($doc->type !== 'fitted' || $doc->status !== 'posted') {
+                throw new StockException("{$doc->number} can't be reversed (it is {$doc->status_label}).");
+            }
+
+            return $this->reverseOne($doc, $by, $note, fitting: true);
+        });
+    }
+
+    private function reverseOne(InvDocument $doc, User $by, string $note, bool $fitting = false): InvDocument
+    {
+        return DB::transaction(function () use ($doc, $by, $note, $fitting) {
+            $doc = InvDocument::whereKey($doc->id)->lockForUpdate()->firstOrFail();
             $doc->load('movements.item', 'lines');
+            if (!$fitting) {
+                Stock::assertReversible($doc); // which refuses a fitted entry
+            }
 
             $rev = InvDocument::create([
                 'type' => 'reversal', 'number' => InvDocument::nextNumber('reversal'), 'status' => 'draft',
@@ -110,6 +129,7 @@ class StockPoster
             if ($doc->type === 'purchase' && $doc->purchase_order_id) {
                 $doc->purchaseOrder->applyReceipt($doc, -1);
             }
+            Stock::sync($rev);
 
             return $rev->fresh(['lines.item']);
         });
@@ -171,6 +191,9 @@ class StockPoster
                 case 'purchase':
                 case 'opening':
                     $add($line, $to, $line->qty, $line->basePrice() * $rate, $doc->type);
+                    break;
+                case 'fitted': // a piece put into use from Engineering
+                    $add($line, $from, -$line->qty, null, 'fitted');
                     break;
                 case 'purchase_return':
                     $add($line, $from, -$line->qty, $line->unit_price ? $line->basePrice() * $rate : null, 'purchase_return', $reason);

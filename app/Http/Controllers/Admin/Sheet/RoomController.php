@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Sheet;
 
 use App\Http\Controllers\Controller;
+use App\Models\Eng\Asset;
 use App\Models\Sheet\Building;
 use App\Models\Sheet\Floor;
 use App\Models\Sheet\Room;
@@ -123,6 +124,9 @@ class RoomController extends Controller
     {
         if ($room->stays()->exists()) {
             return back()->with('error', "Room {$room->number} has guest records, so it cannot be deleted. Block it instead.");
+        }
+        if (Asset::inRooms([$room->id])->exists()) {
+            return back()->with('error', "Room {$room->number} has machines in it, so it cannot be deleted. Move them first (Engineering → Machines).");
         }
         $n = $room->number;
         $room->delete();

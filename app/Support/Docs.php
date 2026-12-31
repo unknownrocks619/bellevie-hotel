@@ -19,7 +19,7 @@ use League\CommonMark\GithubFlavoredMarkdownConverter;
 class Docs
 {
     /** The groups of the index, in order. */
-    public const GROUPS = ['Getting started', 'Client Sheet', 'Reservations', 'CRM', 'Rooms', 'Report and Analytics', 'Inventory', 'Content', 'System', 'Settings'];
+    public const GROUPS = ['Getting started', 'Client Sheet', 'Reservations', 'CRM', 'Rooms', 'Report and Analytics', 'Inventory', 'Engineering', 'Content', 'System', 'Settings'];
 
     private static ?string $dir = null;
 

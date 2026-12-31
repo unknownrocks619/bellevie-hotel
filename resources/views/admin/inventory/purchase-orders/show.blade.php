@@ -78,6 +78,23 @@
                                 <td class="text-nowrap">{{ App\Models\InvPurchaseOrder::taxLabel($l->tax_rate) }}</td><td class="n">{{ number_format($l->lineTotal(), 2) }}</td>@endif
                             <td>@if($st === 'full')<span class="iv-pill iv-pill-ok">Complete</span>@elseif($st === 'part')<span class="iv-pill" style="background:#EFF6FF;color:#1D4ED8">Part</span>@endif</td>
                         </tr>
+                        @if($l->item->keeps_record)
+                            <tr>
+                                <td colspan="{{ $seeCosts ? 10 : 6 }}" style="background:#FAFAFA">
+                                    @if($canRecordDetails)
+                                        <div class="muted mb-1">Machine details of {{ $l->item->name }}: optional here, also at approval or after delivery.</div>
+                                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                                            <input class="form-control form-control-sm" style="width:160px" form="recordDetails" name="lines[{{ $l->id }}][eng_make]" value="{{ $l->eng_make }}" maxlength="120" placeholder="Make" aria-label="Make">
+                                            <input class="form-control form-control-sm" style="width:160px" form="recordDetails" name="lines[{{ $l->id }}][eng_model]" value="{{ $l->eng_model }}" maxlength="120" placeholder="Model" aria-label="Model">
+                                            <input class="form-control form-control-sm" style="width:160px" form="recordDetails" type="number" min="0" max="600" name="lines[{{ $l->id }}][eng_warranty_months]" value="{{ $l->eng_warranty_months }}" placeholder="Warranty (months)" aria-label="Warranty (months)">
+                                            <button class="iv-btn iv-btn-sm" form="recordDetails" type="submit">Save details</button>
+                                        </div>
+                                    @else
+                                        <span class="muted">Machine details: make {{ $l->eng_make ?: '—' }}, model {{ $l->eng_model ?: '—' }}, warranty {{ $l->eng_warranty_months === null ? '—' : $l->eng_warranty_months . ' months' }}</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endif
                     @endforeach
                     </tbody>
                     @if($seeCosts)<tfoot>
@@ -91,6 +108,9 @@
                         @if($po->isForeign())<tr><td colspan="8" class="muted" style="font-weight:400">@if($po->exchange_rate !== null)About {{ $cur }}{{ number_format($po->homeTotal(), 2) }} at the official rate on {{ $po->order_date->format('j M') }} (1 {{ $po->currency }} = {{ rtrim(rtrim(number_format($po->exchange_rate, 6), '0'), '.') }} {{ app(\App\Services\Inventory\ExchangeRates::class)->home() }}). Stock is valued at the rate on the day goods arrive.@else No official rate for {{ $po->currency }} yet: sync the rates in Inventory Setup → Currencies.@endif</td><td></td><td></td></tr>@endif
                         </tfoot>@endif
                 </table></div>
+                @if($canRecordDetails && $po->lines->contains(fn ($l) => $l->item->keeps_record))
+                    <form id="recordDetails" method="POST" action="{{ route('admin.inventory.purchase-orders.record-details', $po) }}">@csrf</form>
+                @endif
             </div>
             <div class="iv-card"><div class="iv-card-h">Goods received</div>
                 @if($po->receipts->isEmpty())

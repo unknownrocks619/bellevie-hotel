@@ -21,7 +21,7 @@
 
     <div class="iv-kpis">
         <div class="iv-kpi"><span class="iv-kpi-i " aria-hidden="true"><i class="bi bi-box-seam"></i></span><div class="l">On hand (all locations)</div><div class="v">{{ $item->formatQty($total) }}</div></div>
-        <div class="iv-kpi"><span class="iv-kpi-i blue" aria-hidden="true"><i class="bi bi-graph-down-arrow"></i></span><div class="l">Used last 30 days</div><div class="v">{{ $item->formatQty($used30) }}</div><div class="h">issued, sold, wasted</div></div>
+        <div class="iv-kpi"><span class="iv-kpi-i blue" aria-hidden="true"><i class="bi bi-graph-down-arrow"></i></span><div class="l">Used last 30 days</div><div class="v">{{ $item->formatQty($used30) }}</div><div class="h">issued, sold, wasted{{ $item->keeps_record ? ', fitted' : '' }}</div></div>
         <div class="iv-kpi"><span class="iv-kpi-i blue" aria-hidden="true"><i class="bi bi-cart3"></i></span><div class="l">On order</div><div class="v">{{ $item->formatQty($onOrder->sum(fn ($l) => $l->pendingQty())) }}</div><div class="h">{{ $onOrder->count() }} open {{ Str::plural('order', $onOrder->count()) }}</div></div>
         @if($seeCosts)
             <div class="iv-kpi"><span class="iv-kpi-i navy" aria-hidden="true"><i class="bi bi-calculator"></i></span><div class="l">Average cost</div><div class="v">{{ $cur }}{{ number_format($item->avg_cost * ($item->count_unit_factor ?: 1), 2) }}</div><div class="h">per {{ $unit }} · last bought {{ $cur }}{{ number_format($item->last_cost * ($item->count_unit_factor ?: 1), 2) }}</div></div>

@@ -28,6 +28,7 @@ class InvDocument extends Model
         'bar_sheet'       => ['BAR', 'Bar closing sheet',   'bar-sheet'],
         'opening'         => ['OPN', 'Opening stock',       'opening'],
         'reversal'        => ['REV', 'Reversal',            null],
+        'fitted'          => ['FIT', 'Fitted in a room',    null], // a piece put into use from Engineering (never typed in by hand)
     ];
 
     public const STATUSES = [
@@ -43,6 +44,7 @@ class InvDocument extends Model
         'wastage' => 'background:#FEF2F2;color:#B91C1C', 'complimentary' => 'background:#FDF2F8;color:#9D174D',
         'count' => 'background:#F5F3FF;color:#5B21B6', 'bar_sheet' => 'background:#F3E8C4;color:#5C470A',
         'opening' => 'background:#F3F4F6;color:#374151', 'reversal' => 'background:#F3F4F6;color:#374151',
+        'fitted' => 'background:#ECFEFF;color:#0E7490',
     ];
 
     /** Reasons for stock that leaves without being sold (spec §4.2). */

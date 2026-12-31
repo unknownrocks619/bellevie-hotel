@@ -107,6 +107,8 @@ Block a room that cannot be sold: under repair, used by the house, used for stor
 
 A blocked room is striped on the Daily Sheet, cannot take a check-in, and is left off the housekeeping list while it is empty. To put it back on sale, choose **Available** and save.
 
+[Engineering](doc:engineering) can block a room too, when somebody reports a problem and ticks that the room cannot be sold. The reason starts with **Engineering:** and the room is freed by itself when the job is finished or cancelled.
+
 ## How to tag several rooms at once
 
 1. Open the floors you need.
@@ -149,6 +151,7 @@ Deleting is only possible for things that were never used.
 - **A room**: click the room, then **Delete room**, and confirm. Opening the room also needs the permission to edit. A room with any guest record, a booking included, cannot be deleted. Block it instead.
 - **A floor**: click the bin on the floor and confirm. Its empty rooms go with it. A floor with a room that has guest records cannot be deleted.
 - **A building**: open it, click **Delete** and confirm. All its floors and rooms go with it, and this cannot be undone. A building with guest records cannot be deleted. Switch it off instead.
+- A room, floor or building with [Engineering](doc:engineering) machines in it cannot be deleted either. Move the machines first, under **Engineering → Machines**.
 :::
 
 ::: if history:sheet_setup "The History tab"
@@ -181,6 +184,10 @@ A guest is checked in or booked into the room. Check the guest out (or cancel th
 ### Why does it say a room "has guest records, so it cannot be deleted"?
 
 Someone has stayed in the room, and their history must be kept. Block the room instead. The same goes for a floor ("This floor has rooms with guest records") and a building ("Switch it off instead").
+
+### Why does it say that a room "has machines in it, so it cannot be deleted"?
+
+Engineering keeps machines in that room. Move them to another room or place under **Engineering → Machines**, then delete. The same goes for a floor and a building.
 
 ### Why does it say "This building already has a room with that number."?
 

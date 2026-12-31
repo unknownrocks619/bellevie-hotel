@@ -222,7 +222,7 @@ What each status does:
 
 When nobody has picked a status, the sheet works it out from the dates: **CHECKIN** on a guest who arrives today, **CHECKOUT** on a guest due out today, **OVERDUE** when the planned departure has passed, **NOT ARRIVED** when an expected guest was never checked in, and **CONTINUE** for everyone else. **OVERDUE** and **NOT ARRIVED** cannot be picked from the menu. A guest showing **CHECKOUT** because they are due out today has not left yet: pick **CHECKOUT** to check them out.
 
-A room without a guest shows **EMPTY**, or **BLOCK** when it is blocked. On today's sheet, if you may check guests in, clicking **EMPTY** offers **Check in a guest**. Rooms are blocked and unblocked under Buildings & Rooms.
+A room without a guest shows **EMPTY**, or **BLOCK** when it is blocked. On today's sheet, if you may check guests in, clicking **EMPTY** offers **Check in a guest**. Rooms are blocked and unblocked under Buildings & Rooms. [Engineering](doc:engineering) can block a room too, when a reported problem means it cannot be sold: the reason then starts with **Engineering:**, and the room is freed when the job is finished or cancelled.
 
 The names and colours of the statuses are set under **Settings → Statuses**, so your hotel's words may differ from the ones above.
 

@@ -3,7 +3,7 @@
 @section('content')
 @include('admin.inventory._assets')
 @php
-    $lines = old('lines', $po->exists ? $po->lines->map(fn ($l) => ['item_id' => $l->item_id, 'qty_entered' => $l->qty_entered, 'unit' => $l->unit, 'unit_name' => $l->unit_name, 'unit_price' => $l->unit_price, 'department_id' => $l->department_id, 'discount_pct' => $l->discount_pct, 'tax_rate' => $l->tax_rate])->all() : []);
+    $lines = old('lines', $po->exists ? $po->lines->map(fn ($l) => ['item_id' => $l->item_id, 'qty_entered' => $l->qty_entered, 'unit' => $l->unit, 'unit_name' => $l->unit_name, 'unit_price' => $l->unit_price, 'department_id' => $l->department_id, 'discount_pct' => $l->discount_pct, 'tax_rate' => $l->tax_rate, 'eng_make' => $l->eng_make, 'eng_model' => $l->eng_model, 'eng_warranty_months' => $l->eng_warranty_months])->all() : []);
     if (!$lines) { $lines = [[]]; }
 @endphp
 <div class="iv">
@@ -44,12 +44,12 @@
                 <thead><tr><th>Item</th><th>For department</th><th>Quantity</th><th>Unit</th><th>Price per unit (<span data-currency-label>{{ $po->currency ?: $home }}</span>)</th><th>Discount %</th><th>Tax</th><th class="n">Line total</th><th></th></tr></thead>
                 <tbody>
                 @foreach($lines as $n => $line)
-                    @include('admin.inventory._line', ['n' => $n, 'line' => $line, 'items' => $items, 'priced' => true, 'reasons' => null, 'note' => false, 'departments' => $departments, 'taxRates' => $taxRates])
+                    @include('admin.inventory._line', ['n' => $n, 'line' => $line, 'items' => $items, 'priced' => true, 'reasons' => null, 'note' => false, 'departments' => $departments, 'taxRates' => $taxRates, 'records' => true])
                 @endforeach
                 </tbody>
             </table>
             </div>
-            <template data-line-template>@include('admin.inventory._line', ['n' => '__N__', 'line' => [], 'items' => $items, 'priced' => true, 'reasons' => null, 'note' => false, 'departments' => $departments, 'taxRates' => $taxRates])</template>
+            <template data-line-template>@include('admin.inventory._line', ['n' => '__N__', 'line' => [], 'items' => $items, 'priced' => true, 'reasons' => null, 'note' => false, 'departments' => $departments, 'taxRates' => $taxRates, 'records' => true])</template>
             <div class="iv-add-row"><button class="iv-btn iv-btn-sm" type="button" data-add-line><i class="bi bi-plus-lg"></i> Add item</button></div>
             <div class="muted px-3 pb-2">"For department" = who the goods are for. When they arrive they go into the delivery location and are handed straight on to that department. The same item can be on two lines for two departments. "Store" keeps them in the delivery location.</div>
             <div class="iv-total-bar" id="poBreakdown" style="flex-direction:column;align-items:flex-end;gap:2px">

@@ -1,0 +1,268 @@
+[
+  {
+    "id": "engineering-work",
+    "url": "/admin/engineering",
+    "width": 1366,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1500,
+    "do": [
+      {
+        "js": "(() => { const draw = (a, b) => { const c = document.createElement('canvas'); c.width = 240; c.height = 200; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 240, 200); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.fillRect(0, 0, 240, 200); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(30, 55, 180, 70); g.fillStyle = 'rgba(30,41,59,.45)'; for (let y = 68; y < 118; y += 11) g.fillRect(42, y, 156, 4); return c; }; document.querySelectorAll('.eng-pics img').forEach((i, n) => { i.loading = 'eager'; i.src = draw(n % 2 ? '#8a7a5b' : '#5b6b84', '#c3cbd8').toDataURL('image/jpeg'); }); return true; })()"
+      }
+    ],
+    "marks": [
+      ".iv-kpis",
+      ".eng-seg",
+      "tr[data-kind=problem]",
+      "tr[data-kind=problem] .iv-btn",
+      "tr[data-kind=check]",
+      ".iv.eng > div:nth-of-type(3)",
+      ".ph-actions .iv-btn-gold, .ph-scope .iv-btn-gold"
+    ]
+  },
+  {
+    "id": "engineering-report",
+    "url": "/admin/engineering/report?asset=4",
+    "width": 1366,
+    "height": 1250,
+    "user": "frontdesk",
+    "full": true,
+    "maxHeight": 1500,
+    "do": [
+      {
+        "type": "#fault",
+        "value": "No picture"
+      },
+      {
+        "type": "#details",
+        "value": "The screen stays black, the red light is on."
+      },
+      {
+        "js": "(async () => { const draw = (a, b) => { const c = document.createElement('canvas'); c.width = 240; c.height = 200; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 240, 200); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.fillRect(0, 0, 240, 200); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(30, 55, 180, 70); g.fillStyle = 'rgba(30,41,59,.45)'; for (let y = 68; y < 118; y += 11) g.fillRect(42, y, 156, 4); return c; }; const dt = new DataTransfer(); for (const [name, a] of [['television.jpg', '#334155'], ['cable.jpg', '#8a7a5b']]) { const blob = await new Promise((r) => draw(a, '#c3cbd8').toBlob(r, 'image/jpeg')); dt.items.add(new File([blob], name, { type: 'image/jpeg' })); } document.querySelector('.eng-drop').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return true; })()"
+      },
+      {
+        "sleep": 400
+      },
+      {
+        "js": "document.querySelectorAll('.eng-form label.l').forEach((l) => l.style.paddingLeft = '12px'), true"
+      }
+    ],
+    "marks": [
+      "a.active[href$=\"/admin/engineering/report\"]",
+      "div:has(> label[for=where])",
+      "div:has(> #asset_id)",
+      "div:has(> #fault)",
+      "div:has(> #details)",
+      "div:has(> #noticed_by)",
+      "[data-eng-photos]",
+      "[data-eng-block]",
+      ".iv-sticky .iv-btn-gold"
+    ]
+  },
+  {
+    "id": "engineering-finish",
+    "url": "/admin/engineering/jobs/4/finish",
+    "width": 1366,
+    "height": 1360,
+    "full": true,
+    "maxHeight": 1700,
+    "do": [
+      {
+        "js": "(() => { const draw = (a, b) => { const c = document.createElement('canvas'); c.width = 240; c.height = 200; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 240, 200); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.fillRect(0, 0, 240, 200); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(30, 55, 180, 70); g.fillStyle = 'rgba(30,41,59,.45)'; for (let y = 68; y < 118; y += 11) g.fillRect(42, y, 156, 4); return c; }; document.querySelectorAll('.eng-pics img').forEach((i, n) => { i.loading = 'eager'; i.src = draw(n % 2 ? '#8a7a5b' : '#5b6b84', '#c3cbd8').toDataURL('image/jpeg'); }); return true; })()"
+      },
+      {
+        "type": "#done_note",
+        "value": "Cleaned the coil and replaced the fan motor."
+      },
+      {
+        "type": "#part",
+        "value": "stock:2"
+      },
+      {
+        "type": "#cost",
+        "value": "15"
+      },
+      {
+        "js": "(() => { document.activeElement && document.activeElement.blur(); document.documentElement.style.scrollBehavior = 'auto'; window.scrollTo(0, 0); return true; })()"
+      }
+    ],
+    "marks": [
+      ".eng-alert",
+      ".iv.eng > .iv-card",
+      "div:has(> #done_note)",
+      "[data-eng-photos]",
+      "div:has(> #part)",
+      "div:has(> #cost)",
+      "div:has(> #done_by_name)",
+      "div:has(> #paid_by)",
+      ".iv-sticky .iv-btn-gold",
+      "[data-eng-cancel]"
+    ]
+  },
+  {
+    "id": "engineering-check-done",
+    "url": "/admin/engineering/machines/5/check",
+    "width": 1366,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1500,
+    "marks": [
+      "div:has(> #done_note)",
+      "[data-eng-photos]",
+      "div:has(> #cost)",
+      "div:has(> #done_by_name)",
+      "div:has(> #paid_by)",
+      ".iv-sticky .iv-btn-gold"
+    ]
+  },
+  {
+    "id": "engineering-machines",
+    "url": "/admin/engineering/machines",
+    "width": 1366,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1500,
+    "marks": [
+      "input[name=q]",
+      "select[name=show]",
+      ".iv-t tbody tr",
+      ".iv-t tbody .iv-pill",
+      ".ph-scope .iv-btn:not(.iv-btn-gold)",
+      ".ph-scope .iv-btn-gold"
+    ]
+  },
+  {
+    "id": "engineering-add-machine",
+    "url": "/admin/engineering/machines/create",
+    "width": 1366,
+    "height": 1150,
+    "full": true,
+    "maxHeight": 1700,
+    "marks": [
+      "div:has(> label[for=where])",
+      "div:has(> #type)",
+      "div:has(> #serial)",
+      "div:has(> #price)",
+      "div:has(> #warranty_months)",
+      "div:has(> #check_every_months)",
+      ".iv-sticky .iv-btn-gold"
+    ]
+  },
+  {
+    "id": "engineering-machine",
+    "url": "/admin/engineering/machines/3",
+    "width": 1366,
+    "height": 1300,
+    "full": true,
+    "maxHeight": 1900,
+    "do": [
+      {
+        "js": "(() => { const draw = (a, b) => { const c = document.createElement('canvas'); c.width = 240; c.height = 200; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 240, 200); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.fillRect(0, 0, 240, 200); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(30, 55, 180, 70); g.fillStyle = 'rgba(30,41,59,.45)'; for (let y = 68; y < 118; y += 11) g.fillRect(42, y, 156, 4); return c; }; document.querySelectorAll('.eng-pics img').forEach((i, n) => { i.loading = 'eager'; i.src = draw(n % 2 ? '#8a7a5b' : '#5b6b84', '#c3cbd8').toDataURL('image/jpeg'); }); return true; })()"
+      }
+    ],
+    "marks": [
+      ".eng-alert",
+      ".eng-two > .iv-card:has(.iv-dl)",
+      "[data-bs-target=\"#engEdit\"]",
+      "[data-bs-target=\"#engMove\"]",
+      ".eng-tl",
+      ".eng-tl .open .iv-btn",
+      ".eng-two > .iv-card:has(.iv-t)",
+      "#check",
+      ".ph-scope .iv-btn-danger",
+      ".ph-scope .iv-btn-gold"
+    ]
+  },
+  {
+    "id": "engineering-put-into-use",
+    "url": "/admin/engineering/machines/2",
+    "width": 1366,
+    "height": 900,
+    "do": [
+      {
+        "click": "[data-bs-target=\"#engInstall\"]"
+      },
+      {
+        "wait": "#engInstall.show"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "clip": "#engInstall .modal-content",
+    "marks": [
+      "#installWhere",
+      "#engInstall .hint",
+      "#engInstall .iv-btn-gold"
+    ]
+  },
+  {
+    "id": "engineering-details-list",
+    "url": "/admin/engineering/details",
+    "width": 1366,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1200,
+    "marks": [
+      ".iv-t tbody tr",
+      ".iv-t tbody .iv-pill",
+      ".iv-t tbody .iv-btn-gold"
+    ]
+  },
+  {
+    "id": "engineering-details-form",
+    "url": "/admin/engineering/details/9",
+    "width": 1366,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1400,
+    "marks": [
+      "div:has(> #make)",
+      "div:has(> #model)",
+      "div:has(> #warranty_months)",
+      "div:has(> #warranty_starts_on)",
+      "div:has(> .d-flex > #serial9)",
+      ".iv-card-b .eng-check",
+      ".iv-sticky .iv-btn:not(.iv-btn-gold)",
+      ".iv-sticky .iv-btn-gold"
+    ]
+  },
+  {
+    "id": "engineering-setup",
+    "url": "/admin/engineering/setup",
+    "width": 1366,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1400,
+    "marks": [
+      "textarea[name=faults]",
+      "div:has(> #warranty_notice_days)",
+      "div:has(> #check_notice_days)",
+      ".iv-sticky .iv-btn-gold"
+    ]
+  },
+  {
+    "id": "engineering-permissions",
+    "url": "/admin/staff/2/edit",
+    "width": 1366,
+    "height": 900,
+    "clip": ".pm-group:has([data-module=engineering])",
+    "marks": [
+      "[data-module=engineering] .pm-acts",
+      ".pm-extra:has(input[value=\"engineering.report\"])",
+      ".pm-extra:has(input[value=\"engineering.see_costs\"])",
+      ".pm-extra:has(input[value=\"engineering.setup\"])"
+    ]
+  },
+  {
+    "id": "engineering-order-details",
+    "url": "/admin/inventory/purchase-orders/11",
+    "width": 1440,
+    "height": 1000,
+    "clip": ".iv-main .iv-card:has(input[name$=\"[eng_make]\"])",
+    "marks": [
+      "tr:has(input[name$=\"[eng_make]\"])"
+    ]
+  }
+]

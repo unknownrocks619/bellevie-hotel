@@ -74,6 +74,14 @@ class AdminNav
             ['admin.staff.index', ['admin.staff.*'], 'bi-person-badge', 'Staffs', 'Staff accounts and permissions', false, 'super'],
             ['admin.device-approvals.index', ['admin.device-approvals.*'], 'bi-pc-display', 'Device approvals', 'Staff signing in from a new computer', false, 'super'],
         ],
+        'Engineering' => [
+            ['admin.engineering.work.index', ['admin.engineering.work.*', 'admin.engineering.jobs.*'], 'bi-list-check', 'Work list', 'What is broken and what is due for a check', false],
+            ['admin.engineering.machines.index', ['admin.engineering.machines.*'], 'bi-hdd-rack', 'Machines', 'Everything Engineering looks after, one record each', true],
+            ['admin.engineering.details.index', ['admin.engineering.details.*'], 'bi-pencil-square', 'Needs details', 'New purchases waiting for make, serial number or warranty', false],
+            ['admin.engineering.setup.index', ['admin.engineering.setup.*'], 'bi-sliders', 'Engineering setup', 'Kinds of problem and how early to warn', false],
+            // for somebody who may only report (the front desk); everyone else has the button on the pages above
+            ['admin.engineering.report.create', ['admin.engineering.report.*'], 'bi-tools', 'Report a problem', 'Send Engineering a problem', false, 'report-only'],
+        ],
     ];
 
     /** Sidebar wording where it differs from the header bar's. */
@@ -87,7 +95,7 @@ class AdminNav
     ];
 
     /** Sidebar groups in order. */
-    private const MENU_ORDER = ['Rooms', 'Reservations', 'Client Sheet', 'Report and Analytics', 'CRM', 'Content', 'Inventory', 'System'];
+    private const MENU_ORDER = ['Rooms', 'Reservations', 'Client Sheet', 'Report and Analytics', 'CRM', 'Content', 'Inventory', 'Engineering', 'System'];
 
     /** Line under each card of a section page, for the links whose tooltip says no more than their name. */
     public const ABOUT = [
@@ -182,6 +190,7 @@ class AdminNav
         return match ($gate) {
             'super'   => $user->isSuperAdmin(),
             'history' => $user->canViewHistory(),
+            'report-only' => $user->canRoute($route) && !$user->canRoute('admin.engineering.work.index'),
             default   => $user->canRoute($route),
         };
     }
@@ -239,12 +248,7 @@ class AdminNav
                     [$route, $active, $icon, $label, $title, $restore] = $i;
                     $gate = $i[6] ?? null;
                     $canRoute = $i[7] ?? $route; // permission is checked on the list route when the link is a redirector
-                    $ok = match ($gate) {
-                        'super'   => $user->isSuperAdmin(),
-                        'history' => $user->canViewHistory(),
-                        default   => $user->canRoute($canRoute),
-                    };
-                    if ($ok) {
+                    if (self::allowed($user, $gate, $canRoute)) {
                         $links[] = [route($route, $restore ? ['restore' => 1] : []), request()->routeIs(...$active), $icon, $label, $title, null, '', ''];
                     }
                 }

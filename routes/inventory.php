@@ -47,6 +47,7 @@ Route::prefix('inventory')->name('inventory.')->group(function () {
     Route::get('/purchase-orders/{purchaseOrder}/receive', [PurchaseOrderController::class, 'receive'])->name('purchase-orders.receive');
     Route::post('/purchase-orders/{purchaseOrder}/receive', [PurchaseOrderController::class, 'receiveStore'])->name('purchase-orders.receive-store');
     Route::get('/purchase-orders/{purchaseOrder}/print', [PurchaseOrderController::class, 'print'])->name('purchase-orders.print');
+    Route::post('/purchase-orders/{purchaseOrder}/record-details', [PurchaseOrderController::class, 'recordDetails'])->name('purchase-orders.record-details');
     foreach (['submit', 'approve', 'reject', 'send', 'close', 'cancel'] as $action) {
         Route::post("/purchase-orders/{purchaseOrder}/{$action}", [PurchaseOrderController::class, $action])->name("purchase-orders.{$action}");
     }

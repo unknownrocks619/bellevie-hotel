@@ -26,7 +26,7 @@ class InvItem extends Model
         'category_id', 'name', 'sku', 'base_unit', 'purchase_unit_name', 'purchase_unit_factor',
         'count_unit_name', 'count_unit_factor', 'is_liquor', 'bottle_ml', 'peg_small_ml', 'peg_large_ml',
         'spillage_pct', 'bottle_empty_g', 'bottle_full_g', 'sale_price_small', 'sale_price_large',
-        'reorder_level', 'par_level', 'is_key_item', 'default_supplier_id', 'is_active',
+        'reorder_level', 'par_level', 'is_key_item', 'default_supplier_id', 'is_active', 'keeps_record',
     ];
 
     /** Maintained by StockPoster only. */
@@ -39,8 +39,18 @@ class InvItem extends Model
             'bottle_ml' => 'float', 'peg_small_ml' => 'float', 'peg_large_ml' => 'float', 'spillage_pct' => 'float',
             'bottle_empty_g' => 'float', 'bottle_full_g' => 'float', 'sale_price_small' => 'float', 'sale_price_large' => 'float',
             'reorder_level' => 'float', 'par_level' => 'float', 'is_key_item' => 'boolean',
-            'avg_cost' => 'float', 'last_cost' => 'float', 'is_active' => 'boolean',
+            'avg_cost' => 'float', 'last_cost' => 'float', 'is_active' => 'boolean', 'keeps_record' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Engineering keeps its warranty record per piece: an item no longer counted in pcs cannot keep one
+        static::saving(function (InvItem $item) {
+            if ($item->keeps_record && $item->base_unit !== 'pcs') {
+                $item->keeps_record = false;
+            }
+        });
     }
 
     public function category(): BelongsTo

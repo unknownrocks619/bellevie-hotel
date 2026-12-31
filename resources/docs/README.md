@@ -28,7 +28,7 @@ pages: admin.sheet.index, admin.sheet.stays.*
 ---
 ```
 
-- `group`: `Getting started`, `Rooms`, `Reservations`, `Client Sheet`, `Report and Analytics`, `CRM`, `Content`, `Inventory`, `System`, `Settings` (the order of the index).
+- `group`: `Getting started`, `Rooms`, `Reservations`, `Client Sheet`, `Report and Analytics`, `CRM`, `Content`, `Inventory`, `Engineering`, `System`, `Settings` (the order of the index).
 - `order`: position inside the group.
 - `access`: who sees the article at all (a gate, below). `any` = every signed-in user.
 - `pages`: route names (`*` allowed) whose header help icon opens this article. Optional.

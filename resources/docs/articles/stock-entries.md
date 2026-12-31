@@ -55,6 +55,7 @@ Every entry gets a number by itself: a prefix, the year and a running number.
 | CNT | Stock count |
 | BAR | Bar closing sheet |
 | OPN | Opening stock |
+| FIT | Fitted in a room: a piece put into use by [Engineering](doc:engineering). It is made by itself, never typed in |
 | REV | Reversal of another entry |
 
 ### The statuses
@@ -80,6 +81,14 @@ Every entry gets a number by itself: a prefix, the year and a running number.
 10. **Opening stock**: what was already on the shelves when the hotel started using inventory.
 
 The menu shows only the kinds you are allowed to make. The same gold button is on [Stock on hand](doc:stock-on-hand).
+
+## Stock in Engineering
+
+An item with **Keep a warranty record for each piece** (see [Items](doc:inventory-items)) gets one record per unit when it comes into an Engineering location, by delivery, direct purchase, opening stock, issue or transfer. Taking units out again, with an issue, a transfer, a return or a wastage entry, removes the newest unused records. A stock count or a bar sheet leaves them as they are.
+
+After you post an issue or a transfer into Engineering you read, for example, **ISS-2026-0012 posted. 2 pieces need details before they can be put into use.** If you may fill them in, the **Needs details** page of Engineering opens.
+
+Putting a piece into use takes one unit out of stock with a **Fitted in a room** entry.
 
 ## The entry form
 
@@ -235,6 +244,8 @@ What you cannot do:
 - A reversal cannot be reversed. Enter the original again if you reversed by mistake.
 - An issue that was made automatically on receipt cannot be reversed by itself. Reverse the goods received entry, or move the stock back with a new issue.
 - A reversal can be refused when the stock is no longer there. For example, goods received cannot be reversed if they were already issued or used and the location would go below zero.
+- A **Fitted in a room** entry cannot be reversed. To take back a fitting recorded by mistake, use **Undo fitting** in [Engineering](doc:engineering).
+- Goods whose piece is already in use cannot be reversed. The message names the piece and where it is.
 :::
 
 ## What cannot be undone

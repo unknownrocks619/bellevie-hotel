@@ -25,7 +25,7 @@ Nothing in the panel makes you leave the sheet: when you save, the panel refresh
 
 ![The guest panel of a guest who is in the house](shot:sheet-guest-panel-overview)
 
-1. The room number and the guest's name. Above them: the building and the floor.
+1. The room number and the guest's name. Above them: the building and the floor, followed by the links **Room history** and **Report a problem** when you may use them.
 2. The chips: the company, where the guest stands, the room status, the payment status and the tags of the room.
 3. The stay in one line: **Arrival**, **Leaves**, **Stay**, **Rate** and **Guests**.
 4. **The bill**, with the balance in colour on the right.
@@ -35,6 +35,10 @@ Nothing in the panel makes you leave the sheet: when you save, the panel refresh
 8. The bar at the bottom: what is still to collect and the buttons of the moment.
 
 An amber or red notice can sit between the chips and the stay line: see "How to read the notices".
+
+::: if route:admin.engineering.report.create "Report a problem"
+**Report a problem**, at the top of the panel, tells Engineering that something in this room is broken. The form opens with the room already chosen: see [Engineering](doc:engineering).
+:::
 
 ## How to read the top of the panel
 
@@ -339,6 +343,7 @@ Permissions are ticked per person under **System → Staffs**. Unless another ro
 | **Guest has arrived**, **Check out…**, **Undo check-out** | **Change room status** |
 | **Remove this stay** | Daily Sheet → **Edit** and **Delete** |
 | The **History** tab and the **Room history** link | Daily Sheet → **History** |
+| The **Report a problem** link | **Report a problem** (row **Engineering**) |
 
 ## Problems and fixes
 

@@ -37,7 +37,7 @@
             <button class="iv-btn iv-btn-gold"><i class="bi bi-check2-circle"></i> Post</button></form>
         @endcanroute
     @endif
-    @if($doc->status === 'posted' && $doc->type !== 'reversal' && $u->canRoute('admin.inventory.entries.reverse'))
+    @if($doc->status === 'posted' && !in_array($doc->type, ['reversal', 'fitted'], true) && $u->canRoute('admin.inventory.entries.reverse'))
         <button class="iv-btn iv-btn-danger" type="button" data-bs-toggle="modal" data-bs-target="#reverseModal"><i class="bi bi-arrow-counterclockwise"></i> Reverse</button>
     @endif
 </div>
@@ -153,7 +153,7 @@
     </div>
 </div>
 
-@if($doc->status === 'posted' && $u->canRoute('admin.inventory.entries.reverse'))
+@if($doc->status === 'posted' && $doc->type !== 'fitted' && $u->canRoute('admin.inventory.entries.reverse'))
 @push('modals')
 <div class="modal fade" id="reverseModal" tabindex="-1" aria-labelledby="reverseTitle" aria-hidden="true">
     <div class="modal-dialog"><form class="modal-content" method="POST" action="{{ route('admin.inventory.entries.reverse', $doc) }}">@csrf

@@ -65,7 +65,7 @@ Also on the card: **Full name** (required), **Phone**, **Job title**, and on a n
 Rules the form applies for you:
 
 - A row with nothing ticked is hidden from the person's menu.
-- Ticking **Create**, **Edit**, **Delete** or an extra tick also ticks **View**. Unticking **View** clears the row, except **History**.
+- Ticking **Create**, **Edit**, **Delete** or an extra tick also ticks **View**. Unticking **View** clears the row, except **History**. One extra tick stands on its own: **Report a problem** in **Engineering** does not tick **View**, and unticking **View** leaves it.
 - **History** stands alone: it lets someone read who changed what in that section, with or without access to the section itself.
 - Not every row has all five ticks. A read-only page only has **View**.
 - A tick described as "not given to anyone until ticked" is never switched on by itself, not even when new features arrive.
@@ -200,6 +200,12 @@ Each row has View, Create, Edit and Delete for one part of the public website: *
 | **Wastage & complimentary** | View, Create, Edit, Delete. Extra ticks: **Post wastage** (up to the approval limit) and **Approve wastage** (above it). |
 | **Counts & bar sheets** | View, Create, Edit, Delete. Extra ticks: **Post counts** and **See expected quantities**; without the second, count sheets do not show what the system expects. |
 | **Inventory setup** | **View** and **Edit** locations, categories, outlet sales, rules, currencies and opening stock. |
+
+### Engineering
+
+| Row | What the ticks allow |
+|---|---|
+| **Engineering** | **View** the work list, the machines, their history and photos; **Create** adds a machine; **Edit** finishes jobs, moves machines, fills in details and marks regular checks; **Delete** retires a machine or cancels a report. Extra ticks: **Report a problem** (only sends problems to Engineering, for the front desk), **See costs** (what machines, parts and repairs cost) and **Engineering setup**. See [Engineering](doc:engineering). |
 
 ### System
 

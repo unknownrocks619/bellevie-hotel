@@ -56,6 +56,7 @@ class PageHeader
         'admin.sheet-setup.data.index' => 'admin.sheet.index',
         'admin.sheet-setup.data.sync.index' => 'admin.sheet-setup.data.index',
         'admin.sheet-setup.statuses.index' => 'admin.settings.index',
+        'admin.engineering.jobs.finish' => 'admin.engineering.work.index',
     ];
 
     /** Pages other pages sit under: [breadcrumb (null = the record's own name), what Back says after "Back to"]. */
@@ -74,6 +75,9 @@ class PageHeader
         'admin.documents.index' => ['Documents', 'documents'],
         'admin.documents.show' => [null, 'the document'],
         'admin.email-templates.index' => ['Email templates', 'email templates'],
+        'admin.engineering.work.index' => ['Work list', 'the work list'],
+        'admin.engineering.machines.index' => ['Machines', 'machines'],
+        'admin.engineering.details.index' => ['Needs details', 'the pieces that need details'],
         'admin.events.index' => ['Events', 'events'],
         'admin.faqs.index' => ['FAQ', 'the FAQs'],
         'admin.gallery.index' => ['Gallery', 'the gallery'],
@@ -129,6 +133,14 @@ class PageHeader
         'admin.email-design.index' => 'The logo and footer every email from the system carries.',
         'admin.email-templates.index' => 'The texts of the emails the system sends.',
         'admin.email-templates.edit' => 'Change the subject and text of this email.',
+        'admin.engineering.work.index' => 'What is broken and what is due for a check.',
+        'admin.engineering.machines.index' => 'Everything Engineering looks after, one record each.',
+        'admin.engineering.machines.create' => 'A machine in a room or a place. Bought pieces come in through purchasing.',
+        'admin.engineering.machines.show' => 'Its details, parts, warranty and everything done to it.',
+        'admin.engineering.details.index' => 'New purchases waiting for make, serial number or warranty.',
+        'admin.engineering.details.edit' => 'Make, warranty and serial number: a piece needs them before it can be used.',
+        'admin.engineering.report.create' => 'Something is broken or not working: tell Engineering.',
+        'admin.engineering.setup.index' => 'The kinds of problem, and how early warranties and checks are warned about.',
         'admin.events.index' => 'Events and conferences shown on the website.',
         'admin.events.create' => 'Add an event to the website.',
         'admin.events.edit' => 'Change what the website says about this event.',

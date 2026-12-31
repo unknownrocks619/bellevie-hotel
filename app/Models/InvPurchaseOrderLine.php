@@ -8,12 +8,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class InvPurchaseOrderLine extends Model
 {
     protected $fillable = ['purchase_order_id', 'item_id', 'department_id', 'qty_entered', 'unit', 'unit_name', 'unit_factor', 'qty',
-        'unit_price', 'discount_pct', 'tax_rate', 'amount', 'tax_amount', 'received_qty', 'rejected_qty'];
+        'unit_price', 'discount_pct', 'tax_rate', 'amount', 'tax_amount', 'received_qty', 'rejected_qty', 'eng_make', 'eng_model', 'eng_warranty_months'];
 
     protected function casts(): array
     {
         return ['qty_entered' => 'float', 'unit_factor' => 'float', 'qty' => 'float', 'unit_price' => 'float',
-            'amount' => 'float', 'discount_pct' => 'float', 'tax_rate' => 'float', 'tax_amount' => 'float', 'received_qty' => 'float', 'rejected_qty' => 'float'];
+            'amount' => 'float', 'discount_pct' => 'float', 'tax_rate' => 'float', 'tax_amount' => 'float', 'received_qty' => 'float', 'rejected_qty' => 'float', 'eng_warranty_months' => 'integer'];
     }
 
     public function order(): BelongsTo

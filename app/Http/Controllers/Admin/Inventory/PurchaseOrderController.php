@@ -84,7 +84,31 @@ class PurchaseOrderController extends InventoryController
         $purchaseOrder->load(['lines.item', 'lines.department', 'supplier', 'location', 'creator', 'approver', 'receipts.creator', 'receipts.lines']);
         return view('admin.inventory.purchase-orders.show', [
             'po' => $purchaseOrder, 'seeCosts' => $this->seeCosts(), 'limit' => InvPurchaseOrder::approvalLimit(),
+            'canRecordDetails' => $this->mayRecordDetails() && in_array($purchaseOrder->status, InvPurchaseOrder::OPEN, true),
         ]);
+    }
+
+    /**
+     * Make, model and warranty months of the lines that keep a record per piece, while the order is open: whoever writes
+     * the order or approves it. It changes nothing else, so the order keeps its status.
+     */
+    public function recordDetails(Request $request, InvPurchaseOrder $purchaseOrder)
+    {
+        abort_unless($this->mayRecordDetails(), 403);
+        if (!in_array($purchaseOrder->status, InvPurchaseOrder::OPEN, true)) {
+            return back()->with('error', "{$purchaseOrder->number} is {$purchaseOrder->status_label}: fill in the details under Engineering, Needs details.");
+        }
+        $lines = $request->validate(['lines' => 'required|array'] + self::recordRules(), self::RECORD_MESSAGES)['lines'];
+
+        DB::transaction(function () use ($purchaseOrder, $lines) {
+            foreach ($purchaseOrder->lines()->with('item')->get() as $line) {
+                if ($line->item->keeps_record && isset($lines[$line->id])) {
+                    $line->update(self::recordFields($lines[$line->id]));
+                }
+            }
+        });
+
+        return redirect()->route('admin.inventory.purchase-orders.show', $purchaseOrder)->with('success', 'Machine details saved.');
     }
 
     public function edit(InvPurchaseOrder $purchaseOrder)
@@ -215,6 +239,31 @@ class PurchaseOrderController extends InventoryController
 
     /* ---------- helpers ---------- */
 
+    private const RECORD_MESSAGES = ['lines.*.eng_warranty_months.integer' => 'Give the warranty in whole months.'];
+
+    private static function recordRules(): array
+    {
+        return [
+            'lines.*.eng_make' => 'nullable|string|max:120', 'lines.*.eng_model' => 'nullable|string|max:120',
+            'lines.*.eng_warranty_months' => 'nullable|integer|min:0|max:600',
+        ];
+    }
+
+    private static function recordFields(array $line): array
+    {
+        $months = $line['eng_warranty_months'] ?? null;
+
+        return [
+            'eng_make' => ($line['eng_make'] ?? null) ?: null, 'eng_model' => ($line['eng_model'] ?? null) ?: null,
+            'eng_warranty_months' => $months === null || $months === '' ? null : (int) $months,
+        ];
+    }
+
+    private function mayRecordDetails(): bool
+    {
+        return $this->can('inventory_purchases', 'edit') || $this->can('inventory_purchases', 'po_approve');
+    }
+
     private function form(InvPurchaseOrder $po)
     {
         return view('admin.inventory.purchase-orders.form', [
@@ -241,7 +290,7 @@ class PurchaseOrderController extends InventoryController
                     $fail('Choose one of the tax rates set in Inventory Setup → Rules.');
                 }
             }],
-        ], ['lines.required' => 'Add at least one item.', 'lines.*.qty_entered.gt' => 'Quantities must be more than zero.']);
+        ] + self::recordRules(), ['lines.required' => 'Add at least one item.', 'lines.*.qty_entered.gt' => 'Quantities must be more than zero.'] + self::RECORD_MESSAGES);
 
         return [
             // Prices with or without VAT: as chosen on the form; left as it is when not posted.
@@ -264,6 +313,7 @@ class PurchaseOrderController extends InventoryController
                 'tax_rate' => $rate = (float) ($l['tax_rate'] ?? 0),
                 ...array_combine(['amount', 'tax_amount'], InvPurchaseOrder::lineAmounts(
                     (float) $l['qty_entered'], (float) $l['unit_price'], $disc, $rate, (bool) $po->prices_include_tax)),
+                ...self::recordFields($item->keeps_record ? $l : []),
             ]);
         }
         $po->recalculateTotal();

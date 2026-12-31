@@ -3,7 +3,8 @@
     $line = ['item_id','qty_entered','unit','unit_price','reason','note','expiry_date'], $items = itemOptions() (only the
     items already on the form's lines: other items are found by typing in the item box, a Select2 search),
     flags: $priced, $reasons (list of reason keys or null), $expiry; $departments (locations) adds a "For" column;
-    $taxRates (list of %) adds Discount % and Tax columns after the price (the amount is then the line total with tax).
+    $taxRates (list of %) adds Discount % and Tax columns after the price (the amount is then the line total with tax);
+    $records (purchase orders) adds make / model / warranty under an item that keeps a warranty record per piece.
 --}}
 @php $line = (array) $line; @endphp
 <tr data-line>
@@ -13,6 +14,16 @@
             @foreach($items as $it)<option value="{{ $it['id'] }}" @selected(($line['item_id'] ?? null) == $it['id'])>{{ $it['name'] }}</option>@endforeach
         </select>
         <div class="warn" data-warn></div>
+        @if(!empty($records))
+            <div data-record-fields hidden>
+                <div class="muted mt-2">Machine details: optional here, also at approval or after delivery.</div>
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                    <input class="form-control form-control-sm" style="width:120px" name="lines[{{ $n }}][eng_make]" value="{{ $line['eng_make'] ?? '' }}" maxlength="120" placeholder="Make" aria-label="Make">
+                    <input class="form-control form-control-sm" style="width:120px" name="lines[{{ $n }}][eng_model]" value="{{ $line['eng_model'] ?? '' }}" maxlength="120" placeholder="Model" aria-label="Model">
+                    <input class="form-control form-control-sm" style="width:150px" type="number" min="0" max="600" name="lines[{{ $n }}][eng_warranty_months]" value="{{ $line['eng_warranty_months'] ?? '' }}" placeholder="Warranty (months)" aria-label="Warranty (months)">
+                </div>
+            </div>
+        @endif
     </td>
     @if(!empty($departments))
     <td><select class="form-select form-select-sm" name="lines[{{ $n }}][department_id]" aria-label="For department" style="min-width:130px">

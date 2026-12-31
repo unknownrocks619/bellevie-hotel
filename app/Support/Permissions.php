@@ -194,7 +194,15 @@ class Permissions
         'inventory_reports' => [
             'export' => ['label' => 'Export reports', 'hint' => 'Download inventory reports as CSV.'],
         ],
+        'engineering' => [
+            'report'    => ['label' => 'Report a problem', 'hint' => 'Send Engineering a problem, with photos. This tick works on its own: it does not open the work list or the machines and shows no costs. For the front desk. Not given to anyone until ticked (the super admin always can).'],
+            'see_costs' => ['label' => 'See costs',        'hint' => 'What machines and parts cost, and what repairs cost.'],
+            'setup'     => ['label' => 'Engineering setup', 'hint' => 'The list of faults, and how early warranties and regular checks are warned about.'],
+        ],
     ];
+
+    /** Extras that work without the module's View: ticking one does not tick View with it. */
+    public const STANDALONE = ['engineering.report'];
 
     /** Extras that only count together with a permission of another row: "module.extra" => [module, action]. */
     public const EXTRA_NEEDS = [
@@ -304,6 +312,10 @@ class Permissions
             'inventory_wastage'   => ['label' => 'Wastage & complimentary',  'actions' => self::CRUD, 'routes' => ['admin.inventory.wastage.']],
             'inventory_counts'    => ['label' => 'Counts & bar sheets',      'actions' => self::CRUD, 'routes' => ['admin.inventory.counts.', 'admin.inventory.bar-sheet.']],
             'inventory_setup'     => ['label' => 'Inventory setup',          'hint' => 'Locations, categories, outlet sales, rules, currencies and exchange rates, opening stock', 'actions' => ['view', 'edit'], 'routes' => ['admin.inventory.setup.', 'admin.inventory.opening.']],
+        ],
+        'Engineering' => [
+            // work.index first: it is the section's page (start page, History's way back)
+            'engineering' => ['label' => 'Engineering', 'hint' => 'Machines in rooms and other places: problems, repairs, parts and warranties. View = the work list and machines; Create = add a machine; Edit = finish jobs, move machines, fill in details, regular checks; Delete = retire a machine or cancel a report', 'actions' => self::CRUD, 'routes' => ['admin.engineering.work.index', 'admin.engineering.']],
         ],
         'System' => [
             'page_builder'    => ['label' => 'Page Builder (Home & Contact)', 'actions' => ['view', 'edit'], 'routes' => ['admin.builder.editHome', 'admin.builder.saveHome', 'admin.builder.editContact', 'admin.builder.saveContact']],
@@ -533,6 +545,7 @@ class Permissions
         'admin.inventory.purchase-orders.receive'       => 'receive',
         'admin.inventory.purchase-orders.receive-store' => 'receive',
         'admin.inventory.purchase-orders.print'         => 'view',
+        'admin.inventory.purchase-orders.record-details' => 'view', // the controller asks for Edit or "Approve purchase orders"
         'admin.inventory.purchases.create'              => 'direct_purchase',
         'admin.inventory.purchases.store'               => 'direct_purchase',
         'admin.inventory.purchases.post'                => 'receive',
@@ -560,6 +573,22 @@ class Permissions
         'admin.bulk-upload.template'                    => 'view',
         'admin.bulk-upload.read'                        => 'create',
         'admin.bulk-upload.preview'                     => 'create',
+        // Engineering: reporting and setup are their own ticks; finishing, moving, checks and details are Edit; cancel and retire are Delete
+        'admin.engineering.report.create'   => 'report',
+        'admin.engineering.report.store'    => 'report',
+        'admin.engineering.report.machines' => 'report',
+        'admin.engineering.setup.index'     => 'setup',
+        'admin.engineering.setup.update'    => 'setup',
+        'admin.engineering.jobs.finish'     => 'edit',
+        'admin.engineering.jobs.cancel'     => 'delete',
+        'admin.engineering.machines.move'   => 'edit',
+        'admin.engineering.machines.check'  => 'edit',
+        'admin.engineering.machines.install' => 'edit',
+        'admin.engineering.machines.undo-fitting' => 'edit',
+        'admin.engineering.machines.retire' => 'delete',
+        'admin.engineering.details.index'   => 'edit',
+        'admin.engineering.details.edit'    => 'edit',
+        'admin.engineering.details.update'  => 'edit',
     ];
 
     private const SUFFIX_ACTIONS = [

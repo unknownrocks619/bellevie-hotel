@@ -94,7 +94,7 @@ The table, for all locations together:
 | **= Consumption** | Opening + purchases − closing: what was used up. |
 | **of which wastage / variance** | Wastage, every complimentary entry (kitchen use too) and count differences. |
 
-For all locations together, consumption is what has left the hotel's stock: sales, wastage, complimentary entries and count differences. Issuing or transferring stock does not count by itself: stock issued to the kitchen counts once it is recorded as used (a complimentary entry with the reason **Kitchen use (cooking)**), wasted or found missing. The note under the table on screen says "issued"; go by what is written here.
+For all locations together, consumption is what has left the hotel's stock: sales, wastage, complimentary entries, count differences and pieces put into use by Engineering. Issuing or transferring stock does not count by itself: stock issued to the kitchen counts once it is recorded as used (a complimentary entry with the reason **Kitchen use (cooking)**), wasted or found missing. The note under the table on screen says "issued"; go by what is written here.
 
 The cards:
 
@@ -206,7 +206,7 @@ What each department ordered, received and used in the month.
 | **Pending on orders** | What is still to arrive on open orders. |
 | **In stock now** | What it holds today. |
 
-"For a department" means order lines marked with that department, or lines without one that are delivered to it. A kitchen, banquet or housekeeping uses what it receives. Elsewhere, stock is used when it is sold, wasted, given away or found missing.
+"For a department" means order lines marked with that department, or lines without one that are delivered to it. A kitchen, banquet or housekeeping uses what it receives. Elsewhere, stock is used when it is sold, wasted, given away, found missing or put into use by Engineering.
 
 Click a department's name (or choose it in the location picker) to see its items and its orders.
 

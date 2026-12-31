@@ -56,6 +56,7 @@ abstract class InventoryController extends Controller
             'sku' => $i->sku,
             'category' => $i->category?->name,
             'units' => $i->unitChoices(),
+            'keeps_record' => (bool) $i->keeps_record,
             'available' => $locationId ? (float) ($balances[$i->id] ?? 0) : null,
             'price' => $withCosts ? round($i->last_cost * ($i->purchase_unit_factor ?: 1), 2) : null,
             'cost' => $withCosts ? (float) $i->avg_cost : null,

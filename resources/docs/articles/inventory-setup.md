@@ -36,7 +36,7 @@ To add one, fill in the last row and click **Add**. To change one, edit its row 
 | Column | Meaning |
 |---|---|
 | **Name** | The name shown everywhere. No two locations can share one. |
-| **Type** | **Store**, **Kitchen**, **Bar**, **Banquet**, **Minibar** or **Housekeeping**. See below. |
+| **Type** | **Store**, **Kitchen**, **Bar**, **Banquet**, **Minibar**, **Housekeeping** or **Engineering**. See below. |
 | **Order** | The position in lists and in the columns of Stock on hand. |
 | **Main store** | The store that receives deliveries and feeds the others. Only one location can be the main store. |
 | **May go below zero** | Lets entries be posted from this location even when the system shows too little stock. |
@@ -50,6 +50,7 @@ A location cannot be deleted. Untick **Active** to retire it.
 - **Bar**, **Minibar** and **Banquet** get a [bar closing sheet](doc:bar-sheet).
 - For **Kitchen**, **Banquet** and **Housekeeping**, the usage reports (**Usage forecast**, **Loss watch**, **Departments**, and **Consumption & cost %** with that location picked) count stock as used as soon as it arrives there, because these places do not keep counted stock. The whole-hotel consumption table does not.
 - **Store** is a normal stock room.
+- **Engineering** is the stock room of [Engineering](doc:engineering). Items with a warranty record get one record per unit there, and only pieces in such a location can be put into use.
 
 ### What the main store does
 

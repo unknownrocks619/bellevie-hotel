@@ -29,6 +29,11 @@
                         <label class="iv-check"><input type="hidden" name="is_key_item" value="0"><input type="checkbox" name="is_key_item" value="1" @checked($v('is_key_item'))> Key item</label>
                         <label class="iv-check"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" @checked($v('is_active', true))> Active</label>
                     </div>
+                    <div style="grid-column:1/-1">
+                        <label class="iv-check"><input type="hidden" name="keeps_record" value="0"><input type="checkbox" name="keeps_record" value="1" @checked($v('keeps_record'))> Keep a warranty record for each piece</label>
+                        <div class="hint">For things Engineering installs, such as a fan motor or a television: each piece gets its own serial number and warranty. Only for items counted in pieces (pcs).</div>
+                        @error('keeps_record')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                    </div>
                 </div></div>
 
                 <div class="iv-card"><div class="iv-card-h">Units <span class="muted">stock is kept in the base unit; the others convert to it</span></div><div class="iv-card-b iv-grid">

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Inventory;
 
+use App\Models\Eng\Asset;
 use App\Models\InvDocument;
 use App\Models\InvItem;
 use App\Models\InvLocation;
@@ -187,6 +188,14 @@ class DocumentController extends InventoryController
             $doc = $poster->post($doc, $this->user());
         } catch (StockException|LogicException $e) {
             return redirect()->route("admin.inventory.{$group}.edit", $doc)->with('error', $e->getMessage());
+        }
+        // goods issued or moved into Engineering by hand: its pieces need their details before they can be used
+        if ($group === 'issues' && $waiting = Asset::needsDetails()->where('document_id', $doc->id)->count()) {
+            $text = "{$doc->number} posted. {$waiting} " . ($waiting === 1 ? 'piece needs details before it' : 'pieces need details before they') . ' can be put into use.';
+
+            return $this->user()->canRoute('admin.engineering.details.index')
+                ? redirect()->route('admin.engineering.details.index')->with('success', $text)
+                : $this->redirectTo($group, $doc)->with('success', $text);
         }
         return $this->redirectTo($group, $doc)->with('success', "{$doc->number} posted.");
     }

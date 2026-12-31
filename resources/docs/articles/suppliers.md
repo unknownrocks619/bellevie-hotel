@@ -133,7 +133,7 @@ Click **Merge** on the list. This window opens:
 
 What happens:
 
-- All purchase orders, stock entries (posted ones too) and items of the first move to the second.
+- All purchase orders, stock entries (posted ones too) and items of the first move to the second, and so do the machines and parts [Engineering](doc:engineering) bought from it.
 - A contact person, phone, email, tax number, address or notes that the kept one is missing are copied over. Its name and buying currency do not change.
 - The removed record no longer shows in lists or pickers. If either of the two was active, the kept one is active.
 - A file import or a new name typed in a supplier box that uses the old name finds the kept supplier.
