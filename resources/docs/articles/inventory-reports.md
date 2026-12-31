@@ -48,6 +48,38 @@ On **Purchase orders**, searching by order number or bill number looks at all da
 
 Click an item's name to see every price paid for it, with a chart. **All items** takes you back.
 
+### Purchase history
+
+![The Purchase history report with one line for each delivered item](shot:inventory-reports-purchases)
+
+1. The filters: **Item or SKU**, the supplier, the location, **From** and **to**, then **Show**.
+2. The entry number. Click it to open the delivery or direct purchase.
+3. The item. Click it to see every price paid for it.
+
+### Purchase orders
+
+![The Purchase orders report with one line for each order](shot:inventory-reports-orders)
+
+1. The filters: **PO or bill number**, the supplier, the status, the location and the dates, then **Show**.
+2. The order number. Click it to open the order, if you may see purchase orders.
+3. **Received**: the value of the goods booked into stock against the order.
+
+### Items purchased
+
+![The Items purchased report with one line for each item](shot:inventory-reports-purchased)
+
+1. The filters: **Item or SKU**, the supplier, the location and the dates.
+2. The item. Click it to see every price paid for it.
+3. **Spent**: what was paid for the item in the period. The biggest comes first.
+
+### Price changes
+
+![The Price changes report showing all items bought](shot:inventory-reports-prices)
+
+1. **Only prices that moved** or **All items bought**, which is chosen in this picture.
+2. The item. Click it to see every price paid for it.
+3. **Change**: the latest price against the first one in the period.
+
 ## Consumption & cost %
 
 What the hotel used up in the month, per group: Food, Liquor, Beverage, Minibar, Housekeeping and Other. The group of an item comes from its category ([Inventory setup](doc:inventory-setup)).
@@ -189,7 +221,7 @@ The file holds the table of the report you are looking at, for the chosen locati
 
 ## Who can do it
 
-Permissions are ticked per person under **System → Staffs**, in the **Inventory** group, row **Inventory reports**.
+Permissions are ticked per person under **System → Staffs**, in the **Report and Analytics** group, row **Inventory reports**.
 
 | Action | Permission on the Staffs form |
 |---|---|

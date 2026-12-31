@@ -4,6 +4,19 @@
 
 ---
 
+## Rule: Help & docs move with the feature
+
+Every admin screen has a staff guide at `/admin/docs` (`resources/docs/articles/*.md`, pictures in `resources/docs/screenshots/`). **A new feature, function, page, button, permission or setting, and any change to what staff see or do, is not finished until the guide matches it, in the same piece of work.**
+
+1. **Text.** Update the article for that screen (press **Help** on the screen, or search the `pages:` lines for its route name). A new screen gets a new article. An action with its own permission gets its own `::: if` block and a row under "Who can do it". A new, moved or renamed permission is also listed in `staff.md`, under the group the Staffs form shows it in.
+2. **Screenshots.** Retake every picture whose screen changed, and add one for a new screen or window, with each red mark explained. A change to the sidebar or top bar changes every picture that shows it. Use the made-up demo hotel only, never the real database (`tools/docs-screenshots/README.md`), and look at each picture before keeping it.
+3. **References.** Fix what points at the changed thing: `(doc:…)` links, menu paths such as **Report and Analytics → Inventory reports**, button and permission names quoted in other articles, and the "Problems and fixes" answers. Search all the articles for the old name.
+4. **Check.** Run `tests/Feature/Admin/DocsTest.php`. It fails for a menu page with no help, a missing or unused picture and a broken link or permission gate. It does **not** notice wording or pictures that are out of date: check those yourself.
+
+How to write an article: `resources/docs/README.md` (for hotel staff, not developers). A feature that is built but held back goes into the guide in the commit that releases it.
+
+---
+
 ## Project Overview
 
 **Bellevie** is a full-stack hotel management CMS built with **Laravel 11**. It covers:

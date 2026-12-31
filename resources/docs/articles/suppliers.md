@@ -123,10 +123,13 @@ Open the supplier, click **Delete** and confirm.
 
 Use this when the same supplier was entered twice. **It cannot be undone.**
 
-1. Click **Merge** on the list.
-2. Under **Remove this supplier**, choose the record that should go.
-3. Under **Keep this supplier**, choose the one that stays.
-4. Click **Merge** and confirm.
+Click **Merge** on the list. This window opens:
+
+![The Merge two suppliers window](shot:suppliers-merge)
+
+1. Under **Remove this supplier**, choose the record that should go.
+2. Under **Keep this supplier**, choose the one that stays.
+3. Click **Merge** and confirm.
 
 What happens:
 

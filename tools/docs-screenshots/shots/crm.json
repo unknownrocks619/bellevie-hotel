@@ -257,7 +257,7 @@
         "wait": "#dxSendLink.show"
       },
       {
-        "sleep": 1800
+        "sleep": 5000
       }
     ],
     "clip": "#dxSendLink .modal-content",

@@ -155,6 +155,7 @@ Extra ticks of **Excel Data**: **Load the Excel sheet**, **Remove loaded Excel d
 | **Visitor Sessions** | **View** the list of visits and each visit's pages. |
 | **Lead Report** | **View** the report on leads. |
 | **Daily Sheet report** | **View** the report on Daily Sheet guests. Not given to anyone until ticked. Extra tick: **Download CSV**. |
+| **Inventory reports** | **View** the reports on purchases, price changes, use, wastage and stock value. Extra tick: **Export reports**. |
 | **Bulk upload** | **View** the page; **Create** to import a file. Importing also needs the rights to add what is in the file. |
 
 ### CRM
@@ -198,7 +199,6 @@ Each row has View, Create, Edit and Delete for one part of the public website: *
 | **Issues & transfers** | View, Create, Edit, Delete. Extra tick: **Post issues**; without it they stay drafts for the store to post. |
 | **Wastage & complimentary** | View, Create, Edit, Delete. Extra ticks: **Post wastage** (up to the approval limit) and **Approve wastage** (above it). |
 | **Counts & bar sheets** | View, Create, Edit, Delete. Extra ticks: **Post counts** and **See expected quantities**; without the second, count sheets do not show what the system expects. |
-| **Inventory reports** | **View**. Extra tick: **Export reports**. |
 | **Inventory setup** | **View** and **Edit** locations, categories, outlet sales, rules, currencies and opening stock. |
 
 ### System

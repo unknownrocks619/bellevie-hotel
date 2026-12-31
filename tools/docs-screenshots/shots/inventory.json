@@ -410,6 +410,81 @@
     ]
   },
   {
+    "id": "inventory-reports-purchases",
+    "url": "/admin/inventory/reports?report=purchases",
+    "width": 1440,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1200,
+    "marks": [
+      ".iv-filters",
+      "table.iv-t tbody tr:first-child td:nth-child(2) a",
+      "table.iv-t tbody tr:first-child td:nth-child(3) a"
+    ]
+  },
+  {
+    "id": "inventory-reports-orders",
+    "url": "/admin/inventory/reports?report=orders",
+    "width": 1440,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1200,
+    "marks": [
+      ".iv-filters",
+      "table.iv-t tbody tr:first-child td:nth-child(1)",
+      "table.iv-t thead th:nth-child(9)"
+    ]
+  },
+  {
+    "id": "inventory-reports-purchased",
+    "url": "/admin/inventory/reports?report=purchased",
+    "width": 1440,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1200,
+    "marks": [
+      ".iv-filters",
+      "table.iv-t tbody tr:first-child td:nth-child(1) a",
+      "table.iv-t thead th:nth-child(4)"
+    ]
+  },
+  {
+    "id": "inventory-reports-prices",
+    "url": "/admin/inventory/reports?report=prices&show=all",
+    "width": 1440,
+    "height": 900,
+    "full": true,
+    "maxHeight": 1200,
+    "marks": [
+      ".iv-filters select[name=show]",
+      "table.iv-t tbody tr:first-child td:nth-child(1) a",
+      "table.iv-t thead th:nth-child(4)"
+    ]
+  },
+  {
+    "id": "suppliers-merge",
+    "url": "/admin/inventory/suppliers",
+    "width": 1440,
+    "height": 700,
+    "do": [
+      {
+        "click": "text=Merge"
+      },
+      {
+        "wait": "#mergeSuppliers.show"
+      },
+      {
+        "sleep": 500
+      }
+    ],
+    "marks": [
+      "#merge_from",
+      "#merge_into",
+      "#mergeSuppliers.show button[type=submit]"
+    ],
+    "clip": "#mergeSuppliers.show .modal-content"
+  },
+  {
     "id": "inventory-setup-locations",
     "url": "/admin/inventory/setup",
     "width": 1440,
