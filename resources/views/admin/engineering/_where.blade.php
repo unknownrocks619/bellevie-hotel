@@ -5,6 +5,13 @@
     <label class="l" for="{{ $id ?? 'where' }}">{{ $label ?? 'Room or place' }}@if(!empty($optional)) (optional)@endif</label>
     <select class="form-select @error('where') is-invalid @enderror" id="{{ $id ?? 'where' }}" name="where" data-eng-where @if(empty($optional)) required @endif>
         <option value="">{{ empty($optional) ? 'Choose…' : 'No room or place' }}</option>
+        {{-- what is not a room comes first: the rooms make a long list. "Somewhere else…" is in no group, or a search would hide it --}}
+        <option value="new" @selected($where === 'new')>Somewhere else…</option>
+        @if($places)
+            <optgroup label="Not in a room">
+                @foreach($places as $p)<option value="place:{{ $p }}" @selected($where === "place:{$p}")>{{ $p }}</option>@endforeach
+            </optgroup>
+        @endif
         @if(!empty($intoMachines) && $intoMachines->isNotEmpty())
             <optgroup label="Into a machine">
                 @foreach($intoMachines as $m)<option value="machine:{{ $m->id }}" @selected($where === "machine:{$m->id}")>{{ $m->type }}, {{ $m->whereLabel() }}{{ $m->serial ? ' (' . $m->serial . ')' : '' }}</option>@endforeach
@@ -15,12 +22,6 @@
                 @foreach($rooms as $r)<option value="room:{{ $r->id }}" @selected($where === "room:{$r->id}")>Room {{ $r->number }}</option>@endforeach
             </optgroup>
         @endforeach
-        @if($places)
-            <optgroup label="Other places">
-                @foreach($places as $p)<option value="place:{{ $p }}" @selected($where === "place:{$p}")>{{ $p }}</option>@endforeach
-            </optgroup>
-        @endif
-        <option value="new" @selected($where === 'new')>Somewhere else…</option>
     </select>
     @error('where')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
     <div class="mt-2" data-eng-newplace @if($where !== 'new') hidden @endif>

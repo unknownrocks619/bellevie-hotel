@@ -33,6 +33,25 @@
     ]
   },
   {
+    "id": "engineering-report-popup",
+    "url": "/admin/sheet",
+    "width": 1366,
+    "height": 900,
+    "user": "frontdesk",
+    "do": [
+      {
+        "click": ".ph-report"
+      },
+      {
+        "sleep": 2500
+      }
+    ],
+    "marks": [
+      "#phReport iframe",
+      "#phReport .btn-close"
+    ]
+  },
+  {
     "id": "engineering-report",
     "url": "/admin/engineering/report?asset=4",
     "width": 1366,

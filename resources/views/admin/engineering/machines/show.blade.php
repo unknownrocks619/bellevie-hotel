@@ -27,7 +27,7 @@
 @section('page-actions')
 <div class="ph-scope iv">
     @if($canRetire)<button type="button" class="iv-btn iv-btn-danger" data-bs-toggle="modal" data-bs-target="#engRetire">Retire</button>@endif
-    @if($state === 'installed')@canroute('admin.engineering.report.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.engineering.report.create', ['asset' => $asset->id]) }}"><i class="bi bi-plus-lg"></i> Report a problem</a>@endcanroute @endif
+    @if($state === 'installed')@canroute('admin.engineering.report.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.engineering.report.create', ['asset' => $asset->id]) }}" data-report-src="{{ route('admin.engineering.report.create', ['embed' => 1, 'asset' => $asset->id]) }}"><i class="bi bi-plus-lg"></i> Report a problem</a>@endcanroute @endif
     @if($canFinish && $openJobs->isNotEmpty())<a class="iv-btn" href="{{ route('admin.engineering.jobs.finish', $openJobs->first()) }}">Finish the job</a>@endif
 </div>
 @endsection

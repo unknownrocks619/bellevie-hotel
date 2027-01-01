@@ -177,6 +177,85 @@ class EngineeringScreensTest extends InventoryTestCase
         $this->as($this->tech)->get(route('admin.engineering.report.create'))->assertOk()->assertDontSee('class="ph-report"', false);
     }
 
+    public function test_somewhere_else_and_the_other_places_come_before_the_rooms(): void
+    {
+        $room = $this->room();
+        $this->machine(['type' => 'Generator', 'place' => 'Roof']);
+
+        $html = $this->as($this->tech)->get(route('admin.engineering.report.create'))->assertOk()
+            ->assertSeeInOrder(['value="new"', 'Somewhere else…', '<optgroup label="Not in a room">', 'value="place:Roof"', "value=\"room:{$room->id}\""], false)
+            ->getContent();
+        // directly under "Choose…" and in no group, so it stays on the list whatever is typed to search
+        $this->assertMatchesRegularExpression('~<option value="">Choose…</option>\s*<option value="new"[^>]*>Somewhere else…</option>~u', $html);
+    }
+
+    public function test_the_header_button_opens_the_report_in_a_popup(): void
+    {
+        $page = route('admin.profile.edit');
+        $src = 'data-report-src="' . e(route('admin.engineering.report.create', ['embed' => 1])) . '"';
+
+        $html = $this->as($this->staff(['engineering.report']))->get($page)->assertOk()
+            ->assertSee('id="phReport"', false)->assertSee($src, false)->getContent();
+        $this->assertDoesNotMatchRegularExpression('/class="ph-report"[^>]*target=/', $html, 'a plain click stays on the page');
+        $this->as($this->staff([]))->get($page)->assertOk()->assertDontSee('id="phReport"', false);
+    }
+
+    public function test_the_other_report_a_problem_buttons_open_the_popup_too(): void
+    {
+        $room = $this->room();
+        $ac = $this->machine(['room_id' => $room->id]);
+        $stay = Stay::create(['room_id' => $room->id, 'guest_name' => 'Guest', 'arrival_date' => '2026-12-29', 'rate' => 95, 'status' => 'in_house']);
+        $src = fn (array $with = []) => 'data-report-src="' . e(route('admin.engineering.report.create', ['embed' => 1] + $with)) . '"';
+        $html = fn (string $url) => $this->as($this->tech)->get($url)->assertOk()->getContent();
+
+        foreach (['admin.engineering.work.index', 'admin.engineering.machines.index'] as $list) {
+            $this->assertSame(2, substr_count($html(route($list)), $src()), $list . ': the page\'s own button and the header\'s');
+        }
+        $this->assertStringContainsString($src(['asset' => $ac->id]), $html(route('admin.engineering.machines.show', $ac)));
+        $this->assertStringContainsString($src(['room' => $room->id]), $html(route('admin.sheet.stays.show', $stay)));
+    }
+
+    public function test_only_a_page_the_new_job_shows_on_is_loaded_again_after_the_popup(): void
+    {
+        $ac = $this->machine(['room_id' => $this->room()->id]);
+        $again = fn (string $url) => str_contains($this->as($this->tech)->get($url)->assertOk()->getContent(), 'data-report-reload');
+
+        foreach ([route('admin.engineering.work.index'), route('admin.engineering.machines.index'), route('admin.engineering.machines.show', $ac)] as $url) {
+            $this->assertTrue($again($url), $url);
+        }
+        // elsewhere something half-filled may be on the page
+        foreach ([route('admin.engineering.machines.create'), route('admin.engineering.setup.index'), route('admin.profile.edit')] as $url) {
+            $this->assertFalse($again($url), $url);
+        }
+    }
+
+    public function test_the_popup_shows_the_form_alone_and_says_when_it_is_sent(): void
+    {
+        $room = $this->room();
+        $desk = $this->staff(['engineering.report']);
+        $popup = route('admin.engineering.report.create', ['embed' => 1]);
+
+        // it sends in the background (no page load in the frame, so Back is left alone) and tells the page underneath
+        $this->as($desk)->get($popup)->assertOk()
+            ->assertSee('data-eng-popup', false)->assertSee('data-eng-close', false)->assertSee('eng:reported', false)->assertSee('Send to Engineering')
+            ->assertDontSee('id="sidebar"', false)->assertDontSee('class="ph-nav"', false);
+        $this->as($desk)->get(route('admin.engineering.report.create'))->assertOk()->assertDontSee('eng:reported', false);
+
+        $send = fn (array $data) => $this->as($desk)->postJson(route('admin.engineering.report.store'), $data + ['where' => "room:{$room->id}", 'noticed_by' => 'guest']);
+        $send([])->assertStatus(422)->assertJsonValidationErrors(['fault' => 'Choose what kind of problem it is.']);
+        $send(['fault' => 'Broken'])->assertOk()->assertExactJson(['message' => 'Problem reported. Sent to Engineering.', 'trouble' => null]);
+        $this->assertSame(1, Job::where('room_id', $room->id)->count());
+    }
+
+    public function test_the_popup_passes_on_what_did_not_work(): void
+    {
+        $room = $this->room();
+        Stay::create(['room_id' => $room->id, 'guest_name' => 'Guest', 'arrival_date' => '2026-12-29', 'rate' => 95, 'status' => 'in_house']);
+
+        $this->as($this->tech)->postJson(route('admin.engineering.report.store'), ['where' => "room:{$room->id}", 'fault' => 'Broken', 'noticed_by' => 'guest', 'block_room' => 1])
+            ->assertOk()->assertExactJson(['message' => 'Problem reported. Sent to Engineering.', 'trouble' => 'Room 204 was not blocked: a guest is staying in it.']);
+    }
+
     public function test_the_daily_sheet_room_panel_links_to_the_report_form(): void
     {
         $room = $this->room();

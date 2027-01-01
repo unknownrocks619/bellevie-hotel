@@ -24,6 +24,8 @@
     $__help = $__user ? App\Support\Docs::forPage($__user, $__route) : null;   // the article about this screen, if they may read it
     // "Report a problem" (Engineering) beside Help on every screen, for whoever holds that tick; not on the form itself.
     $__report = $__user?->canRoute('admin.engineering.report.create') && !request()->routeIs('admin.engineering.report.*');
+    // the pages a new job shows on are loaded again after reporting from the popup; no other page is, to keep what is typed
+    $__reportAgain = request()->routeIs('admin.engineering.work.index', 'admin.engineering.machines.index', 'admin.engineering.machines.show');
     $__hasActions = trim(strip_tags($__actions, '<a><button><input><select><form><span><img>')) !== '';
 @endphp
 <style>
@@ -90,9 +92,9 @@
         <span class="here" aria-current="page">{!! $__here !!}</span>
     </nav>
     @if($__report || $__help)
-        {{-- Both open in a new tab, so a half-filled form on this page isn't lost. --}}
+        {{-- Neither leaves the page, so a half-filled form on it isn't lost: the report opens in a popup, help in a new tab. --}}
         <div class="ph-tools">
-            @if($__report)<a href="{{ route('admin.engineering.report.create') }}" class="ph-report" target="_blank" rel="noopener" title="Tell Engineering about a problem (opens in a new tab)" aria-label="Report a problem"><i class="bi bi-tools" aria-hidden="true"></i><span>Report a problem</span></a>@endif
+            @if($__report)<a href="{{ route('admin.engineering.report.create') }}" class="ph-report" data-report-src="{{ route('admin.engineering.report.create', ['embed' => 1]) }}" title="Tell Engineering about a problem" aria-label="Report a problem"><i class="bi bi-tools" aria-hidden="true"></i><span>Report a problem</span></a>@endif
             @if($__help)<a href="{{ route('admin.docs.show', $__help['slug']) }}" class="ph-help" target="_blank" rel="noopener" title="Help: {{ $__help['title'] }} (opens in a new tab)" aria-label="Help for this page"><i class="bi bi-question-circle" aria-hidden="true"></i><span>Help</span></a>@endif
         </div>
     @endif
@@ -104,3 +106,57 @@
     </div>
     @if($__hasActions)<div class="ph-actions">{!! $__actions !!}</div>@endif
 </div>
+@if($__report)
+    @push('modals')
+    <style>
+        #phReport iframe { display:block; width:100%; height:min(76vh, 820px); border:0; }
+        @media (max-width: 575.98px) { #phReport iframe { flex:1 1 auto; height:auto; } }
+    </style>
+    <div class="modal fade" id="phReport" tabindex="-1" aria-labelledby="phReportTitle" aria-hidden="true" data-bs-backdrop="static" @if($__reportAgain) data-report-reload @endif>
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-fullscreen-sm-down">
+            <div class="modal-content overflow-hidden">
+                <div class="modal-header py-2">
+                    <h2 class="modal-title fs-5" id="phReportTitle">Report a problem</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+    // Every "Report a problem" (a[data-report-src]) opens over the page. The form is a page of its own in a frame, which says
+    // when it has been sent or cancelled. The frame is made anew each time and removed, so the Back button is left alone.
+    (function () {
+        var modal = document.getElementById('phReport'), frame = null;
+        var box = function () { return bootstrap.Modal.getOrCreateInstance(modal); };
+        var say = function (data) {
+            if (data.trouble) appPopup({ icon: 'warning', title: data.message, text: data.trouble });
+            else appToast(data.message);
+        };
+        // the page was loaded again to show the new job: the notice is given now
+        var kept = sessionStorage.getItem('phReported');
+        if (kept) { sessionStorage.removeItem('phReported'); say(JSON.parse(kept)); }
+        document.addEventListener('click', function (e) {
+            var link = e.target.closest('a[data-report-src]');
+            if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // "open in a new tab" still works
+            e.preventDefault();
+            if (frame) frame.remove();
+            frame = document.createElement('iframe');
+            frame.title = 'Report a problem';
+            frame.src = link.dataset.reportSrc;
+            modal.querySelector('.modal-content').appendChild(frame);
+            box().show();
+        });
+        modal.addEventListener('hidden.bs.modal', function () { if (frame) { frame.remove(); frame = null; } });
+        window.addEventListener('message', function (e) {
+            if (!frame || e.source !== frame.contentWindow || e.origin !== window.location.origin || !e.data) return;
+            if (e.data.type !== 'eng:reported' && e.data.type !== 'eng:close') return;
+            box().hide();
+            if (e.data.type === 'eng:close') return;
+            if (modal.dataset.reportReload === undefined) return say(e.data);
+            sessionStorage.setItem('phReported', JSON.stringify({ message: e.data.message, trouble: e.data.trouble }));
+            location.reload();
+        });
+    })();
+    </script>
+    @endpush
+@endif

@@ -185,13 +185,17 @@
                 left: 0;
             }
         }
+        /* $bare: the page's content alone, shown inside a popup (Report a problem) */
+        body.is-bare { background: #fff; }
+        body.is-bare .main-content, html.sb-collapsed body.is-bare .main-content { margin: 0; padding: 14px; min-height: 0; }
     </style>
     @include('partials.swal')
     @stack('page_styles')
 </head>
 
-<body>
+<body @class(['is-bare' => $bare ?? false])>
 @include('partials.protect')
+    @unless($bare ?? false)
     @include('admin._sidebar')
 
     <div class="topbar">
@@ -200,10 +204,13 @@
         </button>
         @include('admin._topnav')
     </div>
+    @endunless
 
     <div class="main-content">
+        @unless($bare ?? false)
         @include('admin._page-header')
         @include('admin.history._section-tabs')
+        @endunless
         @yield('content')
     </div>
 
@@ -226,7 +233,7 @@
             this.title = hidden ? 'Show the menu' : 'Hide the menu';
             setTimeout(function() { window.dispatchEvent(new Event('resize')); }, 260);   // tables and charts re-measure
         });
-        if (document.documentElement.classList.contains('sb-collapsed')) document.getElementById('toggleSidebar').title = 'Show the menu';
+        if (document.documentElement.classList.contains('sb-collapsed')) $('#toggleSidebar').attr('title', 'Show the menu');
 
         flatpickr(".datepicker", {
             dateFormat: "Y-m-d"

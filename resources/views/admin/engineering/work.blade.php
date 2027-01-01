@@ -15,7 +15,7 @@
 @endphp
 @section('page-actions')
 <div class="ph-scope iv">
-    @canroute('admin.engineering.report.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.engineering.report.create') }}"><i class="bi bi-plus-lg"></i> Report a problem</a>@endcanroute
+    @canroute('admin.engineering.report.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.engineering.report.create') }}" data-report-src="{{ route('admin.engineering.report.create', ['embed' => 1]) }}"><i class="bi bi-plus-lg"></i> Report a problem</a>@endcanroute
 </div>
 @endsection
 <div class="iv eng">

@@ -33,7 +33,14 @@ Open **Report a problem**. The quickest way is the button at the top of every sc
 
 ![The Report a problem button beside Help at the top of the Daily Sheet](shot:engineering-report-button)
 
-1. **Report a problem**. It opens the form in a new tab, so what you were doing is not lost. On a narrower window the button shows the tools picture only.
+1. **Report a problem**. It opens the form in a window over the page you are on, so what you were doing is not lost. On a narrower window the button shows the tools picture only.
+
+![The Report a problem window open over the Daily Sheet](shot:engineering-report-popup)
+
+1. The form, the same as the one described below.
+2. The cross closes the window without sending, and so does **Cancel**.
+
+When you press **Send to Engineering** the window closes and **Problem reported. Sent to Engineering.** shows. You stay on the page you were on.
 
 The other ways in:
 
@@ -42,10 +49,12 @@ The other ways in:
 - **Report a problem** on a machine's page, which fills in the room and the machine for you;
 - **Report a problem** at the top of the [guest panel](doc:sheet-guest-panel) on the Daily Sheet, which fills in the room.
 
+The buttons open the same window over the page; the sidebar entry opens the form as a page. On the **Work list**, **Machines** and a machine's page, the page is loaded again after you send, so the new job shows.
+
 ![The Report a problem form filled in, with two photos added](shot:engineering-report)
 
 1. The sidebar entry somebody sees who may only report problems, such as the front desk.
-2. **Room or place**: click it and type a room number or the name of a place to search. Rooms are listed by building, then the other places used before. Choose **Somewhere else…** to type a new one.
+2. **Room or place**: click it and type a room number or the name of a place to search. The list starts with what is not a room: **Somewhere else…** to type a new place, then the places used before. The rooms follow, by building.
 3. **Machine**: the machines in that room or place, then the machines with no room or place set, marked **no place set**. Choose **Something not listed** when the thing is not there.
 4. **Kind of problem**: pick one from the list.
 5. **What is wrong?**: what you see or what the guest said. You must fill it in when the kind is **Other**.

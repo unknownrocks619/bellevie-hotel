@@ -23,7 +23,10 @@ use function Illuminate\Support\defer;
  */
 class ReportController extends EngineeringController
 {
-    /** ?room=12 (from the Daily Sheet) or ?asset=5 (from a machine page) fill the form in. */
+    /**
+     * ?room=12 (from the Daily Sheet) or ?asset=5 (from a machine page) fill the form in. ?embed=1: the form alone, for the
+     * popup the header button opens (_page-header).
+     */
     public function create(Request $request)
     {
         $asset = $request->integer('asset') ? Asset::installed()->find($request->integer('asset')) : null;
@@ -38,6 +41,7 @@ class ReportController extends EngineeringController
             'where' => $where,
             'assetId' => (int) old('asset_id', $asset?->id),
             'machines' => $this->machinesAt($roomId, $place),
+            'bare' => $request->boolean('embed'),
         ]);
     }
 
@@ -77,7 +81,9 @@ class ReportController extends EngineeringController
                 'block_room' => $request->boolean('block_room'),
             ], $this->user());
         } catch (EngineeringException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return $request->expectsJson()
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : back()->withInput()->with('error', $e->getMessage());
         }
 
         $trouble = array_filter([
@@ -85,6 +91,10 @@ class ReportController extends EngineeringController
             $this->attachPhotos($request, $job, $store, 'report'),
         ]);
         defer(fn () => ReportAlert::send($job));   // after the answer: nobody waits for the mail server
+        // the popup sends in the background; the page underneath shows this
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Problem reported. Sent to Engineering.', 'trouble' => $trouble ? implode(' ', $trouble) : null]);
+        }
         $next = match (true) {
             $assetId && $this->user()->canRoute('admin.engineering.machines.show') => redirect()->route('admin.engineering.machines.show', $assetId),
             $this->user()->canRoute('admin.engineering.work.index') => redirect()->route('admin.engineering.work.index'),

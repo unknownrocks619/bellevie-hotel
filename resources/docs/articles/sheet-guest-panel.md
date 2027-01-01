@@ -37,7 +37,7 @@ Nothing in the panel makes you leave the sheet: when you save, the panel refresh
 An amber or red notice can sit between the chips and the stay line: see "How to read the notices".
 
 ::: if route:admin.engineering.report.create "Report a problem"
-**Report a problem**, at the top of the panel, tells Engineering that something in this room is broken. The form opens with the room already chosen: see [Engineering](doc:engineering).
+**Report a problem**, at the top of the panel, tells Engineering that something in this room is broken. The form opens in a window over the panel, with the room already chosen: see [Engineering](doc:engineering).
 :::
 
 ## How to read the top of the panel

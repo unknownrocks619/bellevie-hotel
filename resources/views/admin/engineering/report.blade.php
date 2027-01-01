@@ -3,7 +3,7 @@
 @section('content')
 @include('admin.engineering._assets')
 <div class="iv eng">
-    <form method="POST" action="{{ route('admin.engineering.report.store') }}" enctype="multipart/form-data" class="iv-card eng-form" data-eng-once>
+    <form method="POST" action="{{ route('admin.engineering.report.store') }}" enctype="multipart/form-data" class="iv-card eng-form" data-eng-once @if($bare) data-eng-popup @endif>
         @csrf
         <div class="iv-card-b d-flex flex-column gap-3">
             @include('admin.engineering._where', ['where' => $where])
@@ -41,9 +41,44 @@
             </label>
         </div>
         <div class="iv-sticky">
-            <a class="iv-btn" href="{{ auth()->user()->canRoute('admin.engineering.work.index') ? route('admin.engineering.work.index') : auth()->user()->homeUrl() }}">Cancel</a>
+            @if($bare)
+                <button class="iv-btn" type="button" data-eng-close>Cancel</button>
+            @else
+                <a class="iv-btn" href="{{ auth()->user()->canRoute('admin.engineering.work.index') ? route('admin.engineering.work.index') : auth()->user()->homeUrl() }}">Cancel</a>
+            @endif
             <button class="iv-btn iv-btn-gold" type="submit">Send to Engineering</button>
         </div>
     </form>
 </div>
+@if($bare)
+@push('page_script')
+<script>
+/* In the popup (_page-header) the form is sent without reloading the frame, so the browser's Back button stays the page's
+   own and the photos are kept if something has to be put right. */
+(function () {
+    var form = document.querySelector('form[data-eng-popup]');
+    var tell = function (message) { window.parent.postMessage(message, window.location.origin); };
+    form.querySelector('[data-eng-close]').addEventListener('click', function () { tell({ type: 'eng:close' }); });
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (form.dataset.sent) return;   // on its way already: the forms' own guard (_assets) marks it
+        var failed = function (text) {
+            delete form.dataset.sent;
+            form.querySelector('button[type="submit"]').classList.remove('disabled');
+            appPopup({ icon: 'error', title: 'Not sent', text: text });
+        };
+        fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (r) {
+                return r.json().then(function (data) {
+                    if (r.ok) return tell({ type: 'eng:reported', message: data.message, trouble: data.trouble });
+                    failed(r.status !== 422 ? 'It could not be sent. Close this, reload the page and try again.'
+                        : (data.errors ? Object.values(data.errors).flat().join('\n') : data.message));
+                });
+            })
+            .catch(function () { failed('It could not be sent. Check the connection and try again. Very large photos can also be the reason.'); });
+    });
+})();
+</script>
+@endpush
+@endif
 @endsection
