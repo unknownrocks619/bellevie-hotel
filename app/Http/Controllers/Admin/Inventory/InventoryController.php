@@ -7,6 +7,8 @@ use App\Models\InvBalance;
 use App\Models\InvCategory;
 use App\Models\InvItem;
 use App\Models\User;
+use App\Support\DepartmentLimit;
+use Illuminate\Validation\ValidationException;
 
 /** Shared helpers for the inventory admin controllers. */
 abstract class InventoryController extends Controller
@@ -14,6 +16,46 @@ abstract class InventoryController extends Controller
     protected function user(): User
     {
         return auth()->user();
+    }
+
+    protected const DEPARTMENT_MESSAGES = [
+        'lines.*.department_id.required' => 'Choose which department each item is for.',
+        'lines.*.department_id.in' => 'You can only order or enter stock for your own departments.',
+    ];
+
+    /** A line's "For department": free for everyone; one of their own, and required, for someone limited. */
+    protected function departmentRules(DepartmentLimit $limit): array
+    {
+        return $limit->active()
+            ? ['required', 'integer', \Illuminate\Validation\Rule::in($limit->ids())]
+            : ['nullable', 'exists:inv_locations,id'];
+    }
+
+    /** What "Only their own departments" lets this person see and change. */
+    protected function limit(): DepartmentLimit
+    {
+        return DepartmentLimit::for($this->user());
+    }
+
+    /** The limit for a form that writes: someone with no department can't order or enter anything. */
+    protected function limitForWriting(): DepartmentLimit
+    {
+        $limit = $this->limit();
+        if ($limit->active() && !$limit->ids()) {
+            throw ValidationException::withMessages(['lines' => 'You have not been given a department yet, so you cannot order or enter stock. Ask your administrator.']);
+        }
+
+        return $limit;
+    }
+
+    /** Validation rule for a location field of a limited person: theirs, or also a store when goods may come from or go to one. */
+    protected function locationRule(DepartmentLimit $limit, bool $storeToo): \Closure
+    {
+        return function (string $attribute, $value, \Closure $fail) use ($limit, $storeToo) {
+            if (!($storeToo ? $limit->mayUse((int) $value) : $limit->has((int) $value))) {
+                $fail($storeToo ? 'Choose a store or one of your own departments.' : 'Choose one of your own departments.');
+            }
+        };
     }
 
     protected function can(string $module, string $action): bool
@@ -49,6 +91,9 @@ abstract class InventoryController extends Controller
     /** id, name, sku, category, unit choices, stock available at $locationId (null = not shown), last price and cost. */
     protected function itemPayloads($items, ?int $locationId, bool $withCosts): array
     {
+        if ($locationId && !$this->limit()->has($locationId)) {
+            $locationId = null;   // what another location holds is not theirs to see
+        }
         $balances = $locationId ? InvBalance::where('location_id', $locationId)->whereIn('item_id', $items->pluck('id'))->pluck('qty', 'item_id') : collect();
         return $items->map(fn (InvItem $i) => [
             'id' => $i->id,

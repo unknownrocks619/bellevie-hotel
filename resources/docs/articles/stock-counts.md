@@ -120,6 +120,10 @@ A common set-up: the person who counts gets **Edit** without **See expected quan
 
 ## Problems and fixes
 
+### Why do I see only my own departments?
+
+Your account has **Only their own departments** switched on: in Inventory you see and enter stock only for the departments chosen for you. You can count your own departments only, not the store. To see more, ask a super admin to add the department or to switch it off.
+
 ### Why can't I see the System column?
 
 You do not have **See expected quantities**. The sheet tells you it is a blind count. This is on purpose.

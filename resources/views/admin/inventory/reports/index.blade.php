@@ -22,13 +22,13 @@
     {{ ReportController::REPORTS[$report] }}
 @endsection
 @section('page-sub')
-    {{ $location ? $location->name : 'All locations' }} · {{ $dated ? \Carbon\Carbon::parse($data['filters']['from'])->format('j M Y') . ' to ' . \Carbon\Carbon::parse($data['filters']['to'])->format('j M Y') : (in_array($report, ReportController::CURRENT_ONLY, true) ? 'today' : $start->format('F Y')) }}
+    {{ $location ? $location->name : ($limited ? 'Your departments' : 'All locations') }} · {{ $dated ? \Carbon\Carbon::parse($data['filters']['from'])->format('j M Y') . ' to ' . \Carbon\Carbon::parse($data['filters']['to'])->format('j M Y') : (in_array($report, ReportController::CURRENT_ONLY, true) ? 'today' : $start->format('F Y')) }}
 @endsection
 @section('page-actions')
 <div class="ph-scope iv">
     @unless($dated || $report === 'item_costs')<form method="GET" class="d-flex gap-2"><input type="hidden" name="report" value="{{ $report }}">
         <select class="iv-in" name="location" aria-label="Location" data-autosubmit>
-            <option value="">All locations</option>
+            <option value="">{{ $limited ? 'All your departments' : 'All locations' }}</option>
             @foreach($locations as $l)<option value="{{ $l->id }}" @selected($location?->id === $l->id)>{{ $l->name }}</option>@endforeach
         </select>
         @unless(in_array($report, ReportController::CURRENT_ONLY, true))<input class="iv-in" type="month" name="month" value="{{ $m }}" max="{{ now()->format('Y-m') }}" aria-label="Month" data-autosubmit>@endunless</form>@endunless
@@ -44,13 +44,13 @@
     @elseif($report === 'consumption')
         <div class="iv-kpis">
             <div class="iv-kpi"><span class="iv-kpi-i " aria-hidden="true"><i class="bi bi-egg-fried"></i></span><div class="l">Food consumption</div><div class="v">{{ $cur }}{{ $money($data['food']) }}</div></div>
-            @unless($location)<div class="iv-kpi"><span class="iv-kpi-i navy" aria-hidden="true"><i class="bi bi-percent"></i></span><div class="l">Food cost %</div><div class="v">{{ $data['pct']['food'] !== null ? $data['pct']['food'] . '%' : '—' }}</div><div class="h">{{ $data['sales'] ? 'of ' . $cur . $money($data['sales']->food_sales) . ' food sales' : 'add outlet sales in Setup' }}</div></div>
+            @unless($location || $limited)<div class="iv-kpi"><span class="iv-kpi-i navy" aria-hidden="true"><i class="bi bi-percent"></i></span><div class="l">Food cost %</div><div class="v">{{ $data['pct']['food'] !== null ? $data['pct']['food'] . '%' : '—' }}</div><div class="h">{{ $data['sales'] ? 'of ' . $cur . $money($data['sales']->food_sales) . ' food sales' : 'add outlet sales in Setup' }}</div></div>
             <div class="iv-kpi"><span class="iv-kpi-i " aria-hidden="true"><i class="bi bi-cup-straw"></i></span><div class="l">Beverage consumption</div><div class="v">{{ $cur }}{{ $money($data['bev']) }}</div></div>
             <div class="iv-kpi"><span class="iv-kpi-i navy" aria-hidden="true"><i class="bi bi-percent"></i></span><div class="l">Beverage cost %</div><div class="v">{{ $data['pct']['beverage'] !== null ? $data['pct']['beverage'] . '%' : '—' }}</div><div class="h">{{ $data['sales'] ? 'of ' . $cur . $money($data['sales']->beverage_sales) . ' beverage sales' : 'add outlet sales in Setup' }}</div></div>@endunless
         </div>
         @include('admin.inventory.reports._chart', ['chart' => $data['charts']['monthly'], 'title' => 'Usage by category', 'sub' => 'last 6 months, this month and next projected at the current pace', 'tall' => true, 'emptyText' => 'No stock has been used yet.'])
         <div class="iv-card iv-scroll"><table class="iv-t">
-            <thead><tr><th>Group</th><th class="n">Opening value</th><th class="n">+ {{ $location ? 'Arrivals' : 'Purchases' }}</th><th class="n">− Closing value</th><th class="n">{{ $isPoint ? 'Used' : '= Consumption' }}</th><th class="n">of which wastage / variance</th></tr></thead>
+            <thead><tr><th>Group</th><th class="n">Opening value</th><th class="n">+ {{ $location || $limited ? 'Arrivals' : 'Purchases' }}</th><th class="n">− Closing value</th><th class="n">{{ $isPoint ? 'Used' : '= Consumption' }}</th><th class="n">of which wastage / variance</th></tr></thead>
             <tbody>
             @forelse($data['rows'] as $r)
                 <tr><td style="font-weight:600">{{ $r['label'] }}</td><td class="n">{{ $money($r['opening']) }}</td><td class="n">{{ $money($r['in']) }}</td><td class="n">{{ $money($r['closing']) }}</td>
@@ -63,8 +63,8 @@
         </table></div>
         @if($isPoint)
             <p class="muted">{{ $location->name }} doesn't keep counted stock: what arrives there (from the store or bought for it) counts as used when it arrives. Cost % is shown for the whole hotel only.</p>
-        @elseif($location)
-            <p class="muted">At {{ $location->name }}: arrivals = purchases plus stock moved in from other locations (less stock moved out). Used = sold, wasted, given away or found missing there. Cost % is shown for the whole hotel only.</p>
+        @elseif($location || $limited)
+            <p class="muted">At {{ $location?->name ?? 'your departments' }}: arrivals = purchases plus stock moved in from other locations (less stock moved out). Used = sold, wasted, given away or found missing there. Cost % is shown for the whole hotel only.</p>
         @else
             <p class="muted">Consumption = what was used up: issued and sold, plus wastage, complimentary and count differences. Transfers between locations don't count.</p>
         @endif

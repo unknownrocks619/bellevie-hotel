@@ -89,6 +89,10 @@ Permissions are ticked per person under **System → Staffs**, in the **Inventor
 
 ## Problems and fixes
 
+### Why can I not open the Reorder list?
+
+The list reckons with the whole store, so it is not shown to people whose account is limited to their departments (**Only their own departments**).
+
 ### Why is an item that ran out not on the list?
 
 It has no reorder level, or it is inactive. Open the item and fill in **Reorder at** and **Order up to (par)**.

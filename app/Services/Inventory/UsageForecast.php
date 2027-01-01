@@ -46,20 +46,20 @@ class UsageForecast
 
     /**
      * Movements joined with their location, item and category, between two dates (inclusive),
-     * optionally at one location only.
+     * optionally at one location or several (an empty list is no location at all).
      */
-    public static function movements(CarbonInterface $from, CarbonInterface $to, ?int $location = null)
+    public static function movements(CarbonInterface $from, CarbonInterface $to, int|array|null $location = null)
     {
         return DB::table('inv_movements as m')
             ->join('inv_locations as l', 'l.id', '=', 'm.location_id')
             ->join('inv_items as i', 'i.id', '=', 'm.item_id')
             ->join('inv_categories as c', 'c.id', '=', 'i.category_id')
             ->whereBetween('m.moved_on', [$from->toDateString(), $to->toDateString()])
-            ->when($location, fn ($q) => $q->where('m.location_id', $location));
+            ->when($location !== null, fn ($q) => $q->whereIn('m.location_id', (array) $location));
     }
 
     /** Used quantity (base) per item id between two dates, optionally at one location. */
-    public function usedByItem(CarbonInterface $from, CarbonInterface $to, bool $withCounts = true, ?int $location = null): array
+    public function usedByItem(CarbonInterface $from, CarbonInterface $to, bool $withCounts = true, int|array|null $location = null): array
     {
         return self::movements($from, $to, $location)
             ->groupBy('m.item_id')
@@ -157,7 +157,7 @@ class UsageForecast
      *
      * @return array{labels: string[], groups: array, actual: array<string, float[]>, projected: array<string, float[]>, next_label: string, next: array<string, float>}
      */
-    public function monthlyUsage(int $months = 6, ?int $location = null): array
+    public function monthlyUsage(int $months = 6, int|array|null $location = null): array
     {
         $today = Carbon::today();
         $first = $today->copy()->startOfMonth()->subMonths($months - 1);

@@ -21,28 +21,31 @@ class CountController extends InventoryController
 {
     public function index(Request $request)
     {
-        $counts = InvDocument::where('type', 'count')
+        $limit = $this->limit();
+        $counts = $limit->documents(InvDocument::query())->where('type', 'count')
             ->when($request->filled('location'), fn ($q) => $q->where('from_location_id', $request->location))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
             ->with(['fromLocation', 'creator', 'poster'])->withCount('lines')
             ->orderByDesc('doc_date')->orderByDesc('id')->paginate(30)->withQueryString();
 
         return view('admin.inventory.counts.index', [
-            'counts' => $counts, 'locations' => InvLocation::active()->ordered()->get(), 'seeCosts' => $this->seeCosts(),
+            'counts' => $counts, 'locations' => $limit->locations(InvLocation::active()->ordered()->get()), 'seeCosts' => $this->seeCosts(),
         ]);
     }
 
     public function create()
     {
         return view('admin.inventory.counts.create', [
-            'locations' => InvLocation::active()->ordered()->get(), 'categories' => $this->categories(),
+            'locations' => $this->limit()->locations(InvLocation::active()->ordered()->get()), 'categories' => $this->categories(),
         ]);
     }
 
     public function store(Request $request)
     {
+        $limit = $this->limit();
         $data = $request->validate([
-            'location_id' => 'required|exists:inv_locations,id', 'doc_date' => 'required|date|before_or_equal:today',
+            'location_id' => array_merge(['required', 'exists:inv_locations,id'], $limit->active() ? [$this->locationRule($limit, false)] : []),
+            'doc_date' => 'required|date|before_or_equal:today',
             'scope' => 'required|in:all,category,key', 'category_id' => 'nullable|required_if:scope,category|exists:inv_categories,id',
             'notes' => 'nullable|string|max:2000',
         ]);

@@ -4,6 +4,7 @@ namespace App\Services\Inventory;
 
 use App\Models\InvDocumentLine;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What was bought, from posted goods-received entries. A "rate" is the cost of one "bought in" unit in the hotel
@@ -15,26 +16,28 @@ class PurchaseReport
     private const MOVED = 0.005;
 
     /** The newest posted purchase of each item, by item id: unit_cost (per base unit), doc_date and the supplier's name. */
-    public function newest(Collection $items): Collection
+    public function newest(Collection $items, ?array $departments = null): Collection
     {
         return InvDocumentLine::query()
             ->join('inv_documents as d', 'd.id', '=', 'inv_document_lines.document_id')
             ->leftJoin('inv_suppliers as s', 's.id', '=', 'd.supplier_id')
             ->where('d.type', 'purchase')->where('d.status', 'posted')->whereIn('inv_document_lines.item_id', $items)
             ->where('inv_document_lines.unit_cost', '>', 0)   // goods given free say nothing about the price
+            ->when($departments !== null, fn ($q) => $q->whereIn(DB::raw('COALESCE(inv_document_lines.department_id, d.to_location_id)'), $departments))
             ->orderBy('d.doc_date')->orderBy('d.id')->orderBy('inv_document_lines.id')
             ->get(['inv_document_lines.item_id', 'inv_document_lines.unit_cost', 'd.doc_date', 's.name as supplier'])
             ->keyBy('item_id');   // the last of each stays
     }
 
-    /** One row per purchase line, oldest first. */
-    public function lines(string $from, string $to, ?int $location = null, ?int $supplier = null, string $search = '', ?int $item = null): Collection
+    /** One row per purchase line, oldest first. $departments: only lines bought for these (see DepartmentLimit). */
+    public function lines(string $from, string $to, ?int $location = null, ?int $supplier = null, string $search = '', ?int $item = null, ?array $departments = null): Collection
     {
         return InvDocumentLine::query()->select('inv_document_lines.*')
             ->join('inv_documents as d', 'd.id', '=', 'inv_document_lines.document_id')
             ->join('inv_items as i', 'i.id', '=', 'inv_document_lines.item_id')
             ->where('d.type', 'purchase')->where('d.status', 'posted')->whereBetween('d.doc_date', [$from, $to])
             ->when($location, fn ($q) => $q->where('d.to_location_id', $location))
+            ->when($departments !== null, fn ($q) => $q->whereIn(DB::raw('COALESCE(inv_document_lines.department_id, d.to_location_id)'), $departments))
             ->when($supplier, fn ($q) => $q->where('d.supplier_id', $supplier))
             ->when($item, fn ($q) => $q->where('i.id', $item))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('i.name', 'like', "%{$search}%")->orWhere('i.sku', 'like', "%{$search}%")))

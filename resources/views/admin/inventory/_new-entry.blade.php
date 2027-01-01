@@ -1,6 +1,8 @@
 {{-- "New entry" dropdown: only the kinds this user may create. --}}
 @php
     $__u = auth()->user();
+    $__limit = App\Support\DepartmentLimit::for($__u);
+    $__bar = \App\Models\InvLocation::where('type', 'bar')->pluck('id')->first(fn ($id) => $__limit->has((int) $id));
     $__kinds = collect([
         ['admin.inventory.issues.create', ['type' => 'issue'], 'bi-box-arrow-right', 'Issue to a department'],
         ['admin.inventory.issues.create', ['type' => 'transfer'], 'bi-arrow-left-right', 'Transfer between locations'],
@@ -10,9 +12,12 @@
         ['admin.inventory.purchases.create', ['type' => 'purchase'], 'bi-bag-check', 'Direct purchase (no PO)'],
         ['admin.inventory.purchases.create', ['type' => 'purchase_return'], 'bi-arrow-return-left', 'Return to supplier'],
         ['admin.inventory.counts.create', [], 'bi-clipboard-check', 'Stock count'],
-        ['admin.inventory.bar-sheet.show', ['location' => \App\Models\InvLocation::where('type', 'bar')->value('id') ?? 0, 'date' => now()->toDateString()], 'bi-cup-straw', 'Bar closing sheet'],
+        ['admin.inventory.bar-sheet.show', ['location' => $__bar ?? 0, 'date' => now()->toDateString()], 'bi-cup-straw', 'Bar closing sheet'],
         ['admin.inventory.opening.create', [], 'bi-box2', 'Opening stock'],
-    ])->filter(function ($k) use ($__u) {
+    ])->filter(function ($k) use ($__u, $__limit, $__bar) {
+        if ($k[0] === 'admin.inventory.bar-sheet.show' && !$__bar && $__limit->active()) {
+            return false;
+        }
         // One tick per option under Stock entries (the typed routes serve two options each).
         $type = $k[1]['type'] ?? null;
         $tick = $type ? App\Support\Permissions::ENTRY_TICKS[$type] : ['admin.inventory.purchase-orders.create' => 'new_po',

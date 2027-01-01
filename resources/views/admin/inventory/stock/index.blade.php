@@ -27,7 +27,7 @@
         <div class="iv-kpi"><span class="iv-kpi-i " aria-hidden="true"><i class="bi bi-cash-stack"></i></span><div class="l">Stock value (at cost)</div><div class="v">{{ $cur }}{{ number_format($kpi['value'], 2) }}</div>
             <div class="h">@foreach($locations->take(2) as $l){{ $l->name }} {{ $kpi['value'] > 0 ? round(($kpi['value_by_location'][$l->id] ?? 0) / $kpi['value'] * 100) : 0 }}%@if(!$loop->last) · @endif @endforeach</div></div>
         @endif
-        <a class="iv-kpi" href="{{ route('admin.inventory.reorder.index') }}"><span class="iv-kpi-i red" aria-hidden="true"><i class="bi bi-arrow-repeat"></i></span><div class="l">Below reorder level</div><div class="v {{ $kpi['low'] ? 'iv-neg' : '' }}">{{ $kpi['low'] }} {{ Str::plural('item', $kpi['low']) }}</div><div class="h">Open the reorder list</div></a>
+        @if($kpi['low'] !== null)<a class="iv-kpi" href="{{ route('admin.inventory.reorder.index') }}"><span class="iv-kpi-i red" aria-hidden="true"><i class="bi bi-arrow-repeat"></i></span><div class="l">Below reorder level</div><div class="v {{ $kpi['low'] ? 'iv-neg' : '' }}">{{ $kpi['low'] }} {{ Str::plural('item', $kpi['low']) }}</div><div class="h">Open the reorder list</div></a>@endif
         <div class="iv-kpi"><span class="iv-kpi-i red" aria-hidden="true"><i class="bi bi-trash3"></i></span><div class="l">Wastage this month</div><div class="v">{{ $seeCosts ? $cur . number_format($kpi['wastage'], 2) : $kpi['wastage_entries'] . ' ' . Str::plural('entry', $kpi['wastage_entries']) }}</div><div class="h">{{ $kpi['wastage_entries'] }} posted {{ Str::plural('entry', $kpi['wastage_entries']) }}</div></div>
         <div class="iv-kpi"><span class="iv-kpi-i navy" aria-hidden="true"><i class="bi bi-clipboard-check"></i></span><div class="l">Last count</div>
             @if($kpi['last_count'])
@@ -51,7 +51,7 @@
             <option value="">All categories</option>
             @foreach(\App\Models\InvCategory::ordered()->get() as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ $c->name }}</option>@endforeach
         </select>
-        <label class="iv-check"><input type="checkbox" name="low" value="1" @checked(request()->boolean('low')) data-autosubmit> Below reorder only</label>
+        @unless($limited)<label class="iv-check"><input type="checkbox" name="low" value="1" @checked(request()->boolean('low')) data-autosubmit> Below reorder only</label>@endunless
         <label class="iv-check"><input type="checkbox" name="key" value="1" @checked(request()->boolean('key')) data-autosubmit> Key items</label>
         <button class="iv-btn" type="submit">Filter</button>
         @if(request()->hasAny(['q', 'category', 'low', 'key']))<a href="{{ route('admin.inventory.stock.index', $location ? ['location' => $location->id] : []) }}">Clear</a>@endif
@@ -63,9 +63,9 @@
                 <th>Item</th><th>Category</th>
                 @foreach($cols as $l)<th class="n">{{ $l->name }}</th>@endforeach
                 @if(!$location)<th class="n">Total</th>@endif
-                <th class="n">Reorder at</th>
+                @unless($limited)<th class="n">Reorder at</th>@endunless
                 @if($seeCosts)<th class="n">Avg cost</th><th class="n">Value</th>@endif
-                <th>Status</th>
+                @unless($limited)<th>Status</th>@endunless
             </tr></thead>
             <tbody>
             @forelse($items as $item)
@@ -85,12 +85,12 @@
                         <td class="n {{ $q < 0 ? 'iv-neg' : '' }}">{{ $q ? $item->formatQty($q) : '—' }}</td>
                     @endforeach
                     @if(!$location)<td class="n" style="font-weight:600">{{ $item->formatQty($total) }}</td>@endif
-                    <td class="n muted">{{ $reorder ? $item->formatQty($reorder) : '—' }}</td>
+                    @unless($limited)<td class="n muted">{{ $reorder ? $item->formatQty($reorder) : '—' }}</td>@endunless
                     @if($seeCosts)
                         <td class="n">{{ number_format($item->avg_cost * ($item->count_unit_factor ?: 1), 2) }}<div class="muted">per {{ $item->count_unit_name ?: $item->base_unit }}</div></td>
                         <td class="n">{{ number_format($value, 2) }}</td>
                     @endif
-                    <td><span class="iv-pill {{ $status[1] }}">{{ $status[0] }}</span></td>
+                    @unless($limited)<td><span class="iv-pill {{ $status[1] }}">{{ $status[0] }}</span></td>@endunless
                 </tr>
             @empty
                 <tr><td colspan="20" class="iv-empty">No items match. @canroute('admin.inventory.items.create')<a href="{{ route('admin.inventory.items.create') }}">Add an item</a>@endcanroute</td></tr>

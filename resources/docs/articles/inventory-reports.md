@@ -262,6 +262,10 @@ Permissions are ticked per person under **System → Staffs**, in the **Report a
 
 ## Problems and fixes
 
+### Why do I see only my own departments?
+
+Your account has **Only their own departments** switched on: in Inventory you see and enter stock only for the departments chosen for you. Every report and download covers your departments only, and there is no **Usage forecast**, because it reckons with what the stores hold. To see more, ask a super admin to add the department or to switch it off.
+
 ### Why does Food cost % show a dash?
 
 No food sales are typed for that month. Ask someone who may edit Inventory setup to enter the month under **Outlet sales**. (With a single location picked, the cost % cards are not shown at all.)

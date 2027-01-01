@@ -125,6 +125,10 @@ Permissions are ticked per person under **System → Staffs**, in the **Inventor
 
 ## Problems and fixes
 
+### Why do I see only my own departments?
+
+Your account has **Only their own departments** switched on: in Inventory you see and enter stock only for the departments chosen for you. The store and other departments are left out of the table, the totals and the export, and the figures about reordering are hidden because they reckon with the whole store. To see more, ask a super admin to add the department or to switch it off.
+
 ### Why does an item with no stock show OK?
 
 The status only warns for items that have a reorder level. Open the item and fill in **Reorder at**.

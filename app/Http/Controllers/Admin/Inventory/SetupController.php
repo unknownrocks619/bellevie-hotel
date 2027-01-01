@@ -59,15 +59,20 @@ class SetupController extends InventoryController
     public function index(Request $request)
     {
         $tab = in_array($request->query('tab'), ['locations', 'categories', 'sales', 'rules', 'currencies'], true) ? $request->query('tab') : 'locations';
+        // Limited: the settings are the hotel's, but how much another location holds is not theirs to see.
+        $limit = $this->limit();
+        $locations = InvLocation::ordered()->withCount('balances as items_count')->get();
+        $locations->each(fn (InvLocation $l) => $limit->has($l->id) ?: $l->items_count = null);
+
         return view('admin.inventory.setup.index', [
             'tab' => $tab,
-            'locations' => InvLocation::ordered()->withCount('balances as items_count')->get(),
+            'locations' => $locations,
             'categories' => InvCategory::ordered()->withCount('items')->get(),
             'sales' => InvOutletSale::orderByDesc('month')->take(12)->get(),
             'rules' => collect(self::RULES)->map(fn ($r, $k) => ['label' => $r[0], 'value' => Setting::get($k, $r[1])]),
             'taxRates' => \App\Models\InvPurchaseOrder::taxRates(),
             'vatChoices' => collect(self::VAT_CHOICES)->map(fn ($c, $k) => self::withTaxLabel($c) + ['value' => (int) (float) Setting::get($k, 0)]),
-            'openings' => InvDocument::where('type', 'opening')->latest('id')->take(10)->with('toLocation')->get(),
+            'openings' => $limit->documents(InvDocument::query())->where('type', 'opening')->latest('id')->take(10)->with('toLocation')->get(),
             'canEdit' => $this->can('inventory_setup', 'edit'),
             'rates' => $tab === 'currencies' ? $this->latestRates() : collect(),
             'rateSync' => [

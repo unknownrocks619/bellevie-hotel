@@ -358,6 +358,7 @@ class BulkItemUpload
         }
 
         // Purchases of the ticked items.
+        $limit = \App\Support\DepartmentLimit::for($by);
         $buys = [];
         $store = InvLocation::defaultStore();
         $today = now()->toDateString();
@@ -401,6 +402,10 @@ class BulkItemUpload
                 }
             } else {
                 $newLocs[$locNorm] ??= $loc;
+            }
+            if ($limit->active() && !(isset($locations[$locNorm]) && $limit->has($locations[$locNorm]->id))) {
+                $errors[] = "{$at}: you can only add stock to your own departments.";
+                continue;
             }
 
             // The quantity is in the workbook's "bought in" unit; find the same unit on the item.
@@ -516,6 +521,9 @@ class BulkItemUpload
                 $qty = round($b['qty'] * $item->unitFactor($unit), 3);
                 $done = InvDocumentLine::where('item_id', $item->id)->whereBetween('qty', [$qty - 0.001, $qty + 0.001])
                     ->whereNotIn('id', $claimed)
+                    // Limited: only their department's goods count, so another's purchase is neither skipped nor revealed.
+                    ->when(\App\Support\DepartmentLimit::for($by)->active(), fn ($q) => $q->where(fn ($w) => $w->where('department_id', $location->id)
+                        ->orWhere(fn ($o) => $o->whereNull('department_id')->whereIn('document_id', InvDocument::where('to_location_id', $location->id)->select('id')))))
                     ->whereIn('document_id', InvDocument::where('type', 'purchase')->where('status', 'posted')
                         ->where('supplier_id', $supplier->id)->whereDate('doc_date', $date)->select('id'))
                     ->value('id');

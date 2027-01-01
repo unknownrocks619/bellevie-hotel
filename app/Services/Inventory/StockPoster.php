@@ -276,6 +276,7 @@ class StockPoster
 
         $problems = [];
         $locations = InvLocation::whereIn('id', array_column($net, 'location_id'))->get()->keyBy('id');
+        $limit = \App\Support\DepartmentLimit::for($by);
         foreach ($net as $n) {
             $loc = $locations[$n['location_id']];
             if ($loc->allows_negative || $n['delta'] >= 0) {
@@ -283,7 +284,10 @@ class StockPoster
             }
             $have = (float) InvBalance::where('item_id', $n['item']->id)->where('location_id', $loc->id)->lockForUpdate()->value('qty');
             if ($have + $n['delta'] < -0.0005) {
-                $problems[] = "{$n['item']->name} at {$loc->name}: {$n['item']->formatQty($have)} available, {$n['item']->formatQty($n['out'])} requested";
+                // Someone limited isn't told what a store or another department holds.
+                $problems[] = $limit->has($loc->id)
+                    ? "{$n['item']->name} at {$loc->name}: {$n['item']->formatQty($have)} available, {$n['item']->formatQty($n['out'])} requested"
+                    : "{$n['item']->name} at {$loc->name}: there isn't enough for the {$n['item']->formatQty($n['out'])} requested";
             }
         }
         if ($problems) {

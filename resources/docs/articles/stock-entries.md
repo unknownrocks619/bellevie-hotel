@@ -162,7 +162,7 @@ Use this for goods bought without a purchase order. When you can, use a purchase
 4. Add the items: **Item**, **For department**, **Quantity**, **Unit**, **Price per unit**, an **Expiry** date if you want, and a **Note**.
 5. Click **Save draft** or **Save & post**.
 
-**For department**: leave it on **Store** to keep the goods in the receiving location. If you pick a department, the goods are received and then handed on at once: an issue to that department is made and posted automatically.
+**For department**: leave it on **Store** to keep the goods in the receiving location. If you pick a department, the goods are received and then handed on at once: an issue to that department is made and posted automatically. If your account is limited to your own departments there is no **Store** choice: pick one of yours (it is filled in when you have only one).
 
 Posting adds the stock and updates the item's average cost and last price. See [Stock on hand](doc:stock-on-hand) for the calculation. A price in another currency is converted at the latest official rate on or before the entry's date. If there is no such rate, posting is refused until one is added in **Inventory Setup → Currencies**.
 
@@ -286,6 +286,10 @@ Permissions are ticked per person under **System → Staffs**, in the **Inventor
 | **Reverse** | Super admin only |
 
 ## Problems and fixes
+
+### Why do I see only my own departments?
+
+Your account has **Only their own departments** switched on: in Inventory you see and enter stock only for the departments chosen for you. On an issue or a transfer, at least one end must be one of yours. On an entry that also has another department's items you see only your own lines, and cannot change or reverse it or see its bills. To see more, ask a super admin to add the department or to switch it off.
 
 ### Why is posting refused with "… available, … requested"?
 

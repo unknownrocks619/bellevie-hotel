@@ -5,7 +5,9 @@ namespace App\Services\Inventory;
 use App\Models\InvItem;
 use App\Models\InvPurchaseOrder;
 use App\Models\InvSupplier;
+use App\Support\DepartmentLimit;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,6 +26,17 @@ class SupplierInsights
         'orders' => 'supplier_orders',
     ];
 
+    private ?DepartmentLimit $limit = null;
+
+    /** The same cards counting only what was ordered and bought for a limited person's departments. */
+    public function within(DepartmentLimit $limit): static
+    {
+        $copy = clone $this;
+        $copy->limit = $limit->active() ? $limit : null;
+
+        return $copy;
+    }
+
     /** Purchases minus returns: this month, last 12 months, per month (hotel currency) and open orders. */
     public function spend(InvSupplier $supplier): array
     {
@@ -31,11 +44,15 @@ class SupplierInsights
         $first = $today->copy()->startOfMonth()->subMonths(11);
 
         // Hotel-currency value per entry from its movements; the bill amount = that value ÷ the entry's rate.
-        $docs = DB::table('inv_documents as d')->join('inv_movements as m', 'm.document_id', '=', 'd.id')
+        // Limited: the movements are at the delivery location, so their own lines are summed instead.
+        $docs = DB::table('inv_documents as d')
             ->where('d.supplier_id', $supplier->id)->where('d.status', 'posted')->whereIn('d.type', ['purchase', 'purchase_return'])
             ->where('d.doc_date', '>=', $first->toDateString())
-            ->groupBy('d.id', 'd.doc_date', 'd.exchange_rate')
-            ->selectRaw('d.doc_date, d.exchange_rate, SUM(m.value) as home')->get();
+            ->groupBy('d.id', 'd.doc_date', 'd.exchange_rate');
+        $docs = $this->limit
+            ? $this->ownLines($docs->join('inv_document_lines as l', 'l.document_id', '=', 'd.id'))
+                ->selectRaw("d.doc_date, d.exchange_rate, SUM(CASE WHEN d.type = 'purchase_return' THEN -l.amount ELSE l.amount END) as home")->get()
+            : $docs->join('inv_movements as m', 'm.document_id', '=', 'd.id')->selectRaw('d.doc_date, d.exchange_rate, SUM(m.value) as home')->get();
 
         $monthKeys = [];
         $labels = [];
@@ -59,8 +76,8 @@ class SupplierInsights
             }
         }
 
-        $open = InvPurchaseOrder::where('supplier_id', $supplier->id)->whereIn('status', ['pending_approval', 'ordered', 'partial'])
-            ->with('lines')->get();
+        $open = $this->orders($supplier)->whereIn('status', ['pending_approval', 'ordered', 'partial'])->with('lines')->get();
+        $this->limit?->trimEach($open);
         $openValue = $open->sum(fn ($po) => $po->lines->sum(fn ($l) => max(0, $l->qty - $l->received_qty - $l->rejected_qty)
             / ($l->unit_factor ?: 1) * $l->unit_price));
 
@@ -77,8 +94,9 @@ class SupplierInsights
     /** Orders placed in the last 12 months: lead time, on time, fill rate, rejected share. */
     public function delivery(InvSupplier $supplier): array
     {
-        $pos = InvPurchaseOrder::where('supplier_id', $supplier->id)->whereNotIn('status', ['draft', 'cancelled'])
+        $pos = $this->orders($supplier)->whereNotIn('status', ['draft', 'cancelled'])
             ->where('order_date', '>=', Carbon::today()->subYear()->toDateString())->with('lines')->get();
+        $this->limit?->trimEach($pos);
         $firstReceipt = DB::table('inv_documents')->whereIn('purchase_order_id', $pos->pluck('id'))
             ->where('status', 'posted')->where('type', 'purchase')
             ->groupBy('purchase_order_id')->selectRaw('purchase_order_id, MIN(doc_date) as first')->pluck('first', 'purchase_order_id');
@@ -118,7 +136,7 @@ class SupplierInsights
      */
     public function prices(InvSupplier $supplier, int $limit = 6): array
     {
-        $lines = DB::table('inv_document_lines as l')->join('inv_documents as d', 'd.id', '=', 'l.document_id')
+        $lines = $this->ownLines(DB::table('inv_document_lines as l')->join('inv_documents as d', 'd.id', '=', 'l.document_id'))
             ->where('d.supplier_id', $supplier->id)->where('d.status', 'posted')->where('d.type', 'purchase')
             ->whereNotNull('l.unit_price')->where('l.unit_factor', '>', 0)
             ->orderByDesc('d.doc_date')->orderByDesc('d.id')
@@ -151,7 +169,24 @@ class SupplierInsights
 
     public function recentOrders(InvSupplier $supplier, int $limit = 5)
     {
-        return InvPurchaseOrder::where('supplier_id', $supplier->id)->latest('order_date')->latest('id')->take($limit)->get();
+        $orders = $this->orders($supplier)->latest('order_date')->latest('id')->take($limit)->get();
+        $this->limit?->trimEach($orders);
+
+        return $orders;
+    }
+
+    /** The supplier's orders this person may see. */
+    private function orders(InvSupplier $supplier): Builder
+    {
+        $q = InvPurchaseOrder::where('supplier_id', $supplier->id);
+
+        return $this->limit ? $this->limit->orders($q) : $q;
+    }
+
+    /** Lines joined as `l` with their document `d`: for someone limited, only those for their departments. */
+    private function ownLines(\Illuminate\Database\Query\Builder $q): \Illuminate\Database\Query\Builder
+    {
+        return $this->limit ? $q->whereIn(DB::raw('COALESCE(l.department_id, d.to_location_id, d.from_location_id)'), $this->limit->ids()) : $q;
     }
 
     public function currency(InvSupplier $supplier): string

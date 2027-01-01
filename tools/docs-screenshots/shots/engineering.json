@@ -278,7 +278,13 @@
     "url": "/admin/staff/2/edit",
     "width": 1366,
     "height": 900,
-    "clip": ".pm-group:has([data-module=engineering])",
+    "clip": ".pm-area[data-area=Engineering]",
+    "do": [
+      { "click": "[data-area-button=Engineering]" },
+      { "click": "[data-module=engineering] .pm-more" },
+      { "js": "document.querySelector('.pm-save').hidden = true" },
+      { "sleep": 300 }
+    ],
     "marks": [
       "[data-module=engineering] .pm-acts",
       ".pm-extra:has(input[value=\"engineering.report\"])",

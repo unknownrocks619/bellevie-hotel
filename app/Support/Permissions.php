@@ -157,6 +157,7 @@ class Permissions
         ],
         'inventory_stock' => [
             'see_costs' => ['label' => 'See costs', 'hint' => 'Average cost, stock value and cost % everywhere in Inventory, including exports.'],
+            'own_departments' => ['label' => 'Only their own departments', 'hint' => 'Ticked: in Inventory this person sees only the records of the departments chosen below, and can order or enter stock only for them. Not ticked: they see every department. A super admin is never limited.'],
             'negative'  => ['label' => 'Post below zero', 'hint' => 'Post entries even when a location doesn\'t have enough stock. Ticked explicitly, even for a super admin.'],
         ],
         'inventory_entries' => [
@@ -206,7 +207,10 @@ class Permissions
     ];
 
     /** Extras that work without the module's View: ticking one does not tick View with it. */
-    public const STANDALONE = ['engineering.report'];
+    public const STANDALONE = ['engineering.report', DepartmentLimit::PERMISSION];
+
+    /** Extras (by name) that take something away rather than give it: "Everything", "View only" and "Full" leave them as they are. */
+    public const RESTRICTIONS = ['payment_proof_required', 'own_departments'];
 
     /** Extras that only count together with a permission of another row: "module.extra" => [module, action]. */
     public const EXTRA_NEEDS = [

@@ -473,7 +473,7 @@ class DashboardInsights
         }
 
         if ($this->can('admin.inventory.reports.index')) {
-            $c = count(app(LossWatch::class)->flagged($today->copy()->subDays(29), $today));
+            $c = count(app(LossWatch::class)->flagged($today->copy()->subDays(29), $today, \App\Support\DepartmentLimit::for($this->user)->ids()));
             $add('warn', $c, $n($c, 'Item with stock-loss signals', 'Items with stock-loss signals'), 'Last 30 days: signals to check, not proof', 'admin.inventory.reports.index', 'Inventory reports', ['report' => 'loss']);
         }
         if ($this->can('admin.inventory.reorder.index')) {
@@ -540,7 +540,7 @@ class DashboardInsights
             }
         };
         if ($this->can('admin.inventory.purchase-orders.approve')) {
-            $add('Purchase orders to approve', 'admin.inventory.purchase-orders.index', fn () => InvPurchaseOrder::where('status', 'pending_approval')->count(), ['status' => 'pending_approval']);
+            $add('Purchase orders to approve', 'admin.inventory.purchase-orders.index', fn () => \App\Support\DepartmentLimit::for($this->user)->ownedOrders(InvPurchaseOrder::where('status', 'pending_approval'))->count(), ['status' => 'pending_approval']);
         }
         $add('Items at or below reorder level', 'admin.inventory.reorder.index', fn () => $this->reorderCount());
         $add('Documents sent, not signed', 'admin.documents.index', fn () => Document::where('status', 'sent')->count(), ['status' => 'sent']);
@@ -558,7 +558,8 @@ class DashboardInsights
             return null;
         }
 
-        return ActivityLog::when($modules !== null, fn ($q) => $q->whereIn('module', $modules))->latest('id')->limit($limit)->get()
+        return \App\Support\DepartmentLimit::for($this->user)->history(ActivityLog::query())
+            ->when($modules !== null, fn ($q) => $q->whereIn('module', $modules))->latest('id')->limit($limit)->get()
             ->map(fn (ActivityLog $a) => ['at' => $a->created_at, 'who' => $a->user_name ?: 'System', 'what' => Contact::text($a->description, $this->user)]);
     }
 

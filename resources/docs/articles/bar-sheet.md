@@ -131,6 +131,10 @@ Permissions are ticked per person under **System → Staffs**, in the **Inventor
 
 ## Problems and fixes
 
+### Why do I see only my own departments?
+
+Your account has **Only their own departments** switched on: in Inventory you see and enter stock only for the departments chosen for you. Only the bars of your own departments are offered. To see more, ask a super admin to add the department or to switch it off.
+
 ### Why is a drink not on the sheet?
 
 The sheet lists active items of the liquor and beverage groups that have stock or a level at this bar. Issue the item to the bar, or give it a level for the bar on its form. Also check that its category is in a liquor or beverage report group ([Inventory setup](doc:inventory-setup)).

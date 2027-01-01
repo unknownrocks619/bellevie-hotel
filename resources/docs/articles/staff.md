@@ -3,7 +3,7 @@ title: Staff and permissions
 group: System
 order: 60
 icon: bi-person-badge
-summary: Who can sign in and what each person may do: add, edit, deactivate and remove accounts, every permission tick explained, passwords, username accounts and their codes.
+summary: Who can sign in and what each person may do: add, edit, deactivate and remove accounts, every permission tick explained, limiting someone to their own departments, passwords, username accounts and their codes.
 access: super
 pages: admin.staff.*
 ---
@@ -34,10 +34,10 @@ The other columns: **Staff member** (name, then email or username and job title)
 ## How to add a staff member
 
 1. Click **Add Staff**.
-2. Fill in the **Account** card (see the picture and list below).
-3. Choose the **Role**: **Staff** or **Super Admin**.
+2. On the **Account & sign-in** tab, fill in the **Account** card (see the picture and list below).
+3. Open the **Role & permissions** tab and choose the **Role**: **Staff** or **Super Admin**.
 4. For **Staff**, tick the **Permissions**. See "How to set permissions".
-5. Click **Create Staff Account**.
+5. Click **Create Staff Account**. The button stays at the bottom of the screen on both tabs. If something is missing on the other tab, that tab opens and points at it.
 
 You read that the person was added. Give them the password in a safe way, by voice rather than in writing; they can change it under **My Account**. For a username account, also read out their 6-digit code, which you find on their edit page.
 
@@ -53,21 +53,26 @@ Also on the card: **Full name** (required), **Phone**, **Job title**, and on a n
 
 ## How to set permissions
 
-![The Role and Permissions cards of the staff form](shot:staff-permissions)
+![The Role and permissions tab](shot:staff-permissions)
 
-1. **Role**. Choosing **Super Admin** hides the permissions: a super admin has them all.
-2. The shortcuts: **View only, everywhere** ticks View on every row, **Everything** ticks all, **Clear** unticks all.
-3. The meaning of the five standard ticks: **View** opens the list and the records, **Create** adds new ones, **Edit** changes them, **Delete** removes them, **History** shows who changed what.
-4. A group of the menu, with **Select all in this group**.
-5. One row is one page of the menu. Tick what the person may do there. **Full** ticks the whole row, extra ticks included.
-6. The extra ticks of that row: actions that have a permission of their own, each with a line explaining it.
+1. The two tabs: **Account & sign-in** and **Role & permissions**.
+2. **Role**. Choosing **Super Admin** hides the permissions: a super admin has them all.
+3. The search box: type a word, such as *refund*, and only the sections and ticks that mention it are shown, with the word marked.
+4. **Show only what is ticked** hides every section with nothing ticked.
+5. The shortcuts: **View only, everywhere** ticks View on every section, **Everything** ticks all, **Clear** unticks all.
+6. The areas, one for each group of the menu. The number beside a name, such as **3 / 5**, is how many of its sections have something ticked. Click a name to see it.
+7. One section is one page of the menu. Tick what the person may do there: **View** opens the list and the records, **Create** adds new ones, **Edit** changes them, **Delete** removes them, **History** shows who changed what. **Full** ticks the whole section.
+8. **more options** opens the extra ticks of that section: actions that have a permission of their own, each with a line explaining it. The number already ticked is written on it.
+9. **Save Changes** is always at the bottom, with how many sections have something ticked.
 
 Rules the form applies for you:
 
-- A row with nothing ticked is hidden from the person's menu.
-- Ticking **Create**, **Edit**, **Delete** or an extra tick also ticks **View**. Unticking **View** clears the row, except **History**. One extra tick stands on its own: **Report a problem** in **Engineering** does not tick **View**, and unticking **View** leaves it.
+- A section with nothing ticked is hidden from the person's menu.
+- Ticking **Create**, **Edit**, **Delete** or an extra tick also ticks **View**. Unticking **View** clears the section, except **History**. Two extra ticks stand on their own: **Report a problem** in **Engineering** and **Only their own departments** in **Inventory** do not tick **View**, and unticking **View** leaves them.
 - **History** stands alone: it lets someone read who changed what in that section, with or without access to the section itself.
-- Not every row has all five ticks. A read-only page only has **View**.
+- Not every section has all five ticks. A read-only page only has **View**.
+- **Select all in …**, at the top of an area, ticks the whole area; click it again to untick.
+- **View only, everywhere**, **Everything**, **Full** and **Select all** never switch on a tick that takes something away: **Require proof of payment** and **Only their own departments** stay as you left them. **Clear** unticks those too.
 - A tick described as "not given to anyone until ticked" is never switched on by itself, not even when new features arrive.
 - Changes work from the person's next click. They do not need to sign out.
 
@@ -193,6 +198,8 @@ Each row has View, Create, Edit and Delete for one part of the public website: *
 
 ### Inventory
 
+The box at the top of **Inventory**, **Only their own departments**, is explained under "How to limit someone to their own departments" below.
+
 | Row | What the ticks allow |
 |---|---|
 | **Stock on hand & entries** | **View** balances and item cards. Extra ticks: **See costs** (cost, stock value and cost % everywhere in Inventory, exports included) and **Post below zero** (post entries even when a location does not have enough stock; this one tick a super admin does not have automatically either). |
@@ -227,10 +234,32 @@ The rows under **Settings** depend on each other: ticking a lower row ticks what
 
 **History** itself has no row. It appears in the menu of anyone who has the **History** tick on at least one row. **Staffs**, **Device approvals** and **Amount Changes** have no row either: they are for super admins only.
 
+## How to limit someone to their own departments
+
+Use this when, for example, the person who orders for the Kitchen should not see what the Bar bought.
+
+![Only their own departments, at the top of Inventory](shot:staff-departments)
+
+1. **Only their own departments**: switch it on.
+2. The departments: click each one the person works for. They can have several. These are the places under **Inventory → Setup** that are not stores.
+3. The line under them. With the switch on and no department chosen, the account cannot be saved.
+
+Tick what they may do in **Inventory** as usual, then click **Save Changes**. The switch decides **whose** records they work with, not **what** they may do.
+
+With the switch on, in Inventory this person:
+
+- sees only the records of their departments: stock on hand, item cards, purchase orders, goods received, issues, transfers, wastage, counts, bar sheets, reports and downloads, the numbers on the menu and the Dashboard, and History. A direct link to anything else answers **Permission denied**.
+- can order or enter stock only for their departments. With one department it is filled in for them; with several they must choose, line by line on a purchase order.
+- on an issue or a transfer can pick the store or their own departments, and at least one end must be one of theirs. They can draft an issue from the store without seeing what the store holds.
+- on an order or entry that also has another department's items, sees only their own lines and total. They can receive their own lines, but cannot change, approve, print or cancel it, and do not see its history or its bills.
+- does not see what was bought for no department and stays in the store, the **Reorder** list, or the **Usage forecast**, because those reckon with the whole store.
+
+Names of items and suppliers are the same for everyone. Hotel-wide settings and Engineering are not affected. With the switch off, they see every department. A super admin is never limited.
+
 ## How to edit an account
 
-1. On the list, click the pencil on the person's line.
-2. Change the **Account** card, the **Role** or the **Permissions**.
+1. On the list, click the pencil on the person's line. The page opens on **Role & permissions**.
+2. Change the **Role** or the **Permissions** there, or open **Account & sign-in** to change the account itself.
 3. Click **Save Changes**. You read that the account and permissions were updated.
 
 Switching **Sign in with** changes how the person gets in:
@@ -242,7 +271,7 @@ On your own account you cannot change the role or switch **Account active** off.
 
 ## How to set a new password for someone
 
-1. Open the person's edit page.
+1. Open the person's edit page, then the **Account & sign-in** tab.
 2. In the **Reset Password** card, type the **New password** twice, or click the magic-wand button (**Generate**).
 3. Save the card. You read that the password was reset.
 4. Give the person the new password in a safe way.
@@ -253,7 +282,7 @@ The old password stops working at once and the person's "remember me" sign-ins a
 
 When a colleague with an email account has lost their phone and their recovery codes:
 
-1. Open their edit page.
+1. Open their edit page, then the **Account & sign-in** tab.
 2. In the **Two-factor sign-in** card, click **Reset two-factor**.
 
 At their next sign-in they set up the authenticator app again and receive new recovery codes. The card reads **Not set up yet** until they have done so.
@@ -278,7 +307,7 @@ The account is gone and cannot sign in. Their leads stay, with nobody assigned. 
 
 A username account suits colleagues who have no email address or who share a desk computer. It is protected by three things: the password, a 6-digit code only you can see, and your approval of each computer.
 
-The edit page of such an account has an extra card:
+The **Account & sign-in** tab of such an account has an extra card:
 
 ![The Sign-in code and devices card](shot:staff-username)
 
@@ -302,7 +331,7 @@ A username account never uses the authenticator app, and the **Reset Password** 
 | Action | Who |
 |---|---|
 | Open **Staffs**, add, edit, deactivate and remove accounts | Super admin only |
-| Set permissions, reset a password, reset two-factor sign-in | Super admin only |
+| Set permissions, limit someone to their own departments, reset a password, reset two-factor sign-in | Super admin only |
 | See or renew a 6-digit code, revoke a computer, unblock an account | Super admin only |
 | Change your own name, email and password | Everyone, under **My Account** |
 
@@ -331,6 +360,14 @@ Check that **View** is ticked on the row, that you clicked **Save Changes**, and
 ### Why does a colleague see a section but no button to add or change?
 
 They have **View** only. Tick **Create**, **Edit** or the extra tick that names the action. When they try an action they lack, the **Permission denied** page names the tick that is missing.
+
+### Why does it say "Choose at least one department for "Only their own departments"."?
+
+**Only their own departments** is switched on and no department is chosen. Choose one, or switch it off.
+
+### Why does a colleague see no stock or orders in Inventory?
+
+If **Only their own departments** is on, check that the right departments are chosen: a department with nothing in it yet shows nothing. A department switched off in Inventory setup reads **(off)** here.
 
 ### Why can a colleague not copy text or print?
 

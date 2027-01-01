@@ -9,6 +9,7 @@
     $isDoc = in_array($group, ['purchases', 'issues', 'wastage', 'opening'], true) && !($doc->type === 'purchase' && $doc->purchase_order_id);
     $isBar = $doc->type === 'bar_sheet';
     $isCount = $doc->type === 'count';
+    $mayChange = $mayChange ?? true;   // false: other departments have a part in this entry
 @endphp
 <div class="iv">
 @section('page-badges')
@@ -22,6 +23,7 @@
 @endsection
 @section('page-actions')
 <div class="ph-scope iv">
+    @if($mayChange)
     @if($doc->isEditable() && $doc->editUrl())
         <a class="iv-btn" href="{{ $doc->editUrl() }}"><i class="bi bi-pencil"></i> {{ $isBar || $isCount ? 'Open sheet' : 'Edit' }}</a>
     @endif
@@ -40,9 +42,13 @@
     @if($doc->status === 'posted' && !in_array($doc->type, ['reversal', 'fitted'], true) && $u->canRoute('admin.inventory.entries.reverse'))
         <button class="iv-btn iv-btn-danger" type="button" data-bs-toggle="modal" data-bs-target="#reverseModal"><i class="bi bi-arrow-counterclockwise"></i> Reverse</button>
     @endif
+    @endif
 </div>
 @endsection
 
+    @unless($mayChange)
+        <div class="iv-notice iv-notice-info">Other departments also have a part in this entry. You see only yours.</div>
+    @endunless
     @if($doc->reverses)
         <div class="iv-notice iv-notice-info">This entry reverses <a href="{{ route('admin.inventory.entries.show', $doc->reverses) }}">{{ $doc->reverses->number }}</a>@if($doc->notes): “{{ $doc->notes }}”@endif</div>
     @endif
@@ -146,14 +152,14 @@
                 </dl>
                 @if($doc->notes && !$doc->reverses)<hr><div style="white-space:pre-line">{{ $doc->notes }}</div>@endif
             </div></div>
-            @if(in_array($doc->type, App\Http\Controllers\Admin\Inventory\AttachmentController::TYPES, true) && $u->canRoute('admin.inventory.purchases.attachments.show'))
+            @if($mayChange && in_array($doc->type, App\Http\Controllers\Admin\Inventory\AttachmentController::TYPES, true) && $u->canRoute('admin.inventory.purchases.attachments.show'))
                 @include('admin.inventory.entries._receipts')
             @endif
         </div>
     </div>
 </div>
 
-@if($doc->status === 'posted' && $doc->type !== 'fitted' && $u->canRoute('admin.inventory.entries.reverse'))
+@if($mayChange && $doc->status === 'posted' && $doc->type !== 'fitted' && $u->canRoute('admin.inventory.entries.reverse'))
 @push('modals')
 <div class="modal fade" id="reverseModal" tabindex="-1" aria-labelledby="reverseTitle" aria-hidden="true">
     <div class="modal-dialog"><form class="modal-content" method="POST" action="{{ route('admin.inventory.entries.reverse', $doc) }}">@csrf

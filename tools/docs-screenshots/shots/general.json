@@ -186,39 +186,59 @@
     "url": "/admin/staff/2/edit",
     "width": 1366,
     "height": 900,
+    "do": [
+      { "click": "[data-tab=account]" },
+      { "js": "document.querySelector('.pm-save').hidden = true" }
+    ],
     "marks": [
       "#loginTypeBox",
       "#emailBox",
       "#mailAccount",
       "#homeRoute",
-      ".form-check.form-switch"
+      "[data-pane=account] .form-check.form-switch"
     ],
-    "do": [
-      {
-        "js": "(() => { [...document.querySelectorAll('.col-lg-4 > .card')].forEach((el, i) => el.dataset.doc = 'left' + i); return true; })()"
-      }
-    ],
-    "clip": "[data-doc=left0]"
+    "clip": "[data-pane=account] .card:has(#loginTypeBox)"
   },
   {
     "id": "staff-permissions",
     "url": "/admin/staff/2/edit",
     "width": 1366,
-    "height": 900,
+    "height": 1040,
     "do": [
-      {
-        "js": "(() => { const r = document.querySelector('.pm-row[data-module=bookings]'); r.dataset.doc = 'row'; const role = [...document.querySelectorAll('.col-lg-8 .card')][0]; role.dataset.doc = 'role'; const a = role.getBoundingClientRect(), b = r.getBoundingClientRect(); const d = document.createElement('div'); d.dataset.doc = 'area'; d.style.cssText = 'position:absolute;pointer-events:none;left:' + (a.left + scrollX) + 'px;top:' + (a.top + scrollY) + 'px;width:' + a.width + 'px;height:' + (b.bottom - a.top) + 'px'; document.body.appendChild(d); return true; })()"
-      }
+      { "click": "[data-area-button=Reservations]" },
+      { "scroll": ".pm-tabs", "offset": 130 },
+      { "sleep": 300 }
     ],
     "marks": [
-      "[data-doc=role] .card-body",
-      "#permCard .card-header .d-flex",
-      ".pm-legend",
-      ".pm-group-h",
-      "[data-doc=row] .pm-acts",
-      "[data-doc=row] .pm-extras"
+      ".pm-tabs",
+      "[data-pane=permissions] .card:has(input[name=role])",
+      ".pm-search",
+      ".pm-onlybox",
+      ".pm-presets",
+      ".pm-areas-in",
+      "[data-module=bookings] .pm-acts",
+      "[data-module=bookings] .pm-more",
+      ".pm-save .btn"
+    ]
+  },
+  {
+    "id": "staff-departments",
+    "url": "/admin/staff/3/edit",
+    "width": 1366,
+    "height": 900,
+    "do": [
+      { "click": "[data-area-button=Inventory]" },
+      { "click": "label[for=ownDepts]" },
+      { "click": ".pm-depts label:nth-child(1)" },
+      { "click": ".pm-depts label:nth-child(2)" },
+      { "sleep": 300 }
     ],
-    "clip": "[data-doc=area]"
+    "marks": [
+      "#deptBox .form-switch",
+      "#deptBox .pm-depts",
+      "#deptBox .pm-deptnote"
+    ],
+    "clip": "#deptBox"
   },
   {
     "id": "staff-username",
@@ -233,8 +253,10 @@
       "[data-doc=code] .border.rounded.p-2"
     ],
     "do": [
+      { "click": "[data-tab=account]" },
+      { "js": "document.querySelector('.pm-save').hidden = true" },
       {
-        "js": "(() => { const c = [...document.querySelectorAll('.col-lg-4 > .card')].find((el) => el.textContent.includes('Sign-in code and devices')); c.dataset.doc = 'code'; return true; })()"
+        "js": "(() => { const c = [...document.querySelectorAll('[data-pane=account] .card')].find((el) => el.textContent.includes('Sign-in code and devices')); c.dataset.doc = 'code'; return true; })()"
       }
     ],
     "clip": "[data-doc=code]"

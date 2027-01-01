@@ -57,13 +57,13 @@
             <div><label class="l" for="from_location_id">{{ in_array($type, ['wastage', 'complimentary']) ? 'Location' : 'From' }}</label>
                 <select class="form-select" id="from_location_id" name="from_location_id" required @unless($doc->exists) data-reload="{{ route("admin.inventory.{$group}.create", ['type' => $type]) }}" @endunless>
                     <option value="">Choose…</option>
-                    @foreach($locations as $l)<option value="{{ $l->id }}" @selected(old('from_location_id', $doc->from_location_id) == $l->id)>{{ $l->name }}</option>@endforeach</select>
+                    @foreach($fromLocations as $l)<option value="{{ $l->id }}" @selected(old('from_location_id', $doc->from_location_id) == $l->id)>{{ $l->name }}</option>@endforeach</select>
                 <div class="hint">Available stock shown for this location.</div></div>
             @endif
             @if(in_array($type, $needsTo, true))
             <div><label class="l" for="to_location_id">{{ in_array($type, ['purchase', 'opening']) ? 'Into' : 'To' }}</label>
                 <select class="form-select" id="to_location_id" name="to_location_id" required><option value="">Choose…</option>
-                    @foreach($locations as $l)<option value="{{ $l->id }}" @selected(old('to_location_id', $doc->to_location_id) == $l->id)>{{ $l->name }}</option>@endforeach</select></div>
+                    @foreach($toLocations as $l)<option value="{{ $l->id }}" @selected(old('to_location_id', $doc->to_location_id) == $l->id)>{{ $l->name }}</option>@endforeach</select></div>
             @endif
             @if(in_array($type, ['purchase', 'purchase_return'], true))
             <div><label class="l" for="supplier_id">Supplier</label>

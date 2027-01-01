@@ -20,7 +20,7 @@
 @endsection
 
     <div class="iv-kpis">
-        <div class="iv-kpi"><span class="iv-kpi-i " aria-hidden="true"><i class="bi bi-box-seam"></i></span><div class="l">On hand (all locations)</div><div class="v">{{ $item->formatQty($total) }}</div></div>
+        <div class="iv-kpi"><span class="iv-kpi-i " aria-hidden="true"><i class="bi bi-box-seam"></i></span><div class="l">On hand ({{ ($limited ?? false) ? 'your departments' : 'all locations' }})</div><div class="v">{{ $item->formatQty($total) }}</div></div>
         <div class="iv-kpi"><span class="iv-kpi-i blue" aria-hidden="true"><i class="bi bi-graph-down-arrow"></i></span><div class="l">Used last 30 days</div><div class="v">{{ $item->formatQty($used30) }}</div><div class="h">issued, sold, wasted{{ $item->keeps_record ? ', fitted' : '' }}</div></div>
         <div class="iv-kpi"><span class="iv-kpi-i blue" aria-hidden="true"><i class="bi bi-cart3"></i></span><div class="l">On order</div><div class="v">{{ $item->formatQty($onOrder->sum(fn ($l) => $l->pendingQty())) }}</div><div class="h">{{ $onOrder->count() }} open {{ Str::plural('order', $onOrder->count()) }}</div></div>
         @if($seeCosts)

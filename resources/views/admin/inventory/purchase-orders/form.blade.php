@@ -51,7 +51,7 @@
             </div>
             <template data-line-template>@include('admin.inventory._line', ['n' => '__N__', 'line' => [], 'items' => $items, 'priced' => true, 'reasons' => null, 'note' => false, 'departments' => $departments, 'taxRates' => $taxRates, 'records' => true])</template>
             <div class="iv-add-row"><button class="iv-btn iv-btn-sm" type="button" data-add-line><i class="bi bi-plus-lg"></i> Add item</button></div>
-            <div class="muted px-3 pb-2">"For department" = who the goods are for. When they arrive they go into the delivery location and are handed straight on to that department. The same item can be on two lines for two departments. "Store" keeps them in the delivery location.</div>
+            <div class="muted px-3 pb-2">"For department" = who the goods are for. When they arrive they go into the delivery location and are handed straight on to that department. The same item can be on two lines for two departments.@if(empty($mustChoose)) "Store" keeps them in the delivery location.@else You can order only for your own departments.@endif</div>
             <div class="iv-total-bar" id="poBreakdown" style="flex-direction:column;align-items:flex-end;gap:2px">
                 <div class="muted">Subtotal <span data-sum="gross" style="display:inline-block;min-width:110px">0.00</span></div>
                 <div class="muted">Discount <span data-sum="disc" style="display:inline-block;min-width:110px">0.00</span></div>

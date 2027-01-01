@@ -2,15 +2,19 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\InvLocation;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Services\UsernameLogin;
+use App\Support\DepartmentLimit;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 /** Super-admin only (enforced by CheckPermission via Permissions::SUPER_ADMIN_ONLY). */
 class StaffController extends Controller
@@ -33,17 +37,19 @@ class StaffController extends Controller
     public function create()
     {
         return view('admin.staff.create', [
-            'staff'   => new User(['role' => 'staff', 'is_active' => true, 'permissions' => []]),
-            'modules' => Permissions::MODULES,
+            'staff'       => new User(['role' => 'staff', 'is_active' => true, 'permissions' => []]),
+            'departments' => $this->departmentChoices(),
         ]);
     }
 
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        $departments = Arr::pull($data, 'departments', []);
         $data['password'] = Hash::make($request->password);
 
         $user = User::create($data);
+        $user->departments()->sync($departments);
 
         if ($user->isUsernameAccount()) {
             $login = app(UsernameLogin::class);
@@ -59,8 +65,8 @@ class StaffController extends Controller
     public function edit(User $staff)
     {
         return view('admin.staff.edit', [
-            'staff'   => $staff,
-            'modules' => Permissions::MODULES,
+            'staff'       => $staff,
+            'departments' => $this->departmentChoices($staff),
         ]);
     }
 
@@ -69,8 +75,10 @@ class StaffController extends Controller
         $data = $this->validated($request, $staff);
         $this->guardSelfAndLastAdmin($request, $staff, $data['role'], $data['is_active']);
 
+        $departments = Arr::pull($data, 'departments', []);
         $from = $staff->login_type;
         $staff->update($data);
+        $this->syncDepartments($staff, $departments);
         $this->afterTypeChange($request, $staff, $from);
 
         return redirect()->route('admin.staff.index')->with('success', "{$staff->name}'s account and permissions were updated.");
@@ -169,6 +177,26 @@ class StaffController extends Controller
 
     // ── Internals ───────────────────────────────────────────────
 
+    /** Every department in use, plus any this person already has that was switched off since (saving must not drop it unseen). */
+    private function departmentChoices(?User $staff = null)
+    {
+        return InvLocation::where('type', '!=', 'store')
+            ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $staff?->departments->modelKeys() ?? []))
+            ->ordered()->get();
+    }
+
+    /** The pivot fires no model events, so History is told in words when the departments change. */
+    private function syncDepartments(User $staff, array $ids): void
+    {
+        $changed = $staff->departments()->sync($ids);
+        if (!array_filter($changed)) {
+            return;
+        }
+        $names = $staff->departments()->orderBy('sort_order')->orderBy('name')->pluck('name')->implode(', ');
+        app(\App\Services\HistoryRecorder::class)->describeAs(\Illuminate\Support\Str::limit(
+            "Updated {$staff->name}: departments " . ($names === '' ? 'none' : $names), 240));
+    }
+
     /** Switching "Sign in with": to username = new code and no authenticator app; to email = no code and no devices. */
     private function afterTypeChange(Request $request, User $staff, string $from): void
     {
@@ -215,6 +243,8 @@ class StaffController extends Controller
             'is_active'     => 'nullable|boolean',
             'permissions'   => 'nullable|array',
             'permissions.*' => ['string', Rule::in(Permissions::all())],
+            'departments'   => 'nullable|array',
+            'departments.*' => ['integer', Rule::exists('inv_locations', 'id')->where(fn ($q) => $q->where('type', '!=', 'store'))],
             'mail_account_id' => 'nullable|exists:mail_accounts,id',
             'home_route'    => ['nullable', Rule::in(array_keys(Permissions::landingPages()))],
         ];
@@ -222,7 +252,17 @@ class StaffController extends Controller
             $rules['password'] = ['required', 'confirmed', Password::min(8)->letters()->numbers()];
         }
 
-        $data = $request->validate($rules, ['username.regex' => 'Use 3 to 30 letters, numbers, dots, dashes or underscores (no spaces).']);
+        // The form sends an empty value first, so that "no department" arrives too.
+        $request->merge(['departments' => array_values(array_filter((array) $request->input('departments')))]);
+
+        $data = $request->validate($rules, [
+            'username.regex' => 'Use 3 to 30 letters, numbers, dots, dashes or underscores (no spaces).',
+            'departments.*.exists' => 'Choose a department, not a store.',
+        ]);
+        $data['departments'] = $data['role'] === 'super_admin' ? [] : array_map('intval', $data['departments'] ?? []);
+        if ($data['role'] !== 'super_admin' && !$data['departments'] && in_array(DepartmentLimit::PERMISSION, $data['permissions'] ?? [], true)) {
+            throw ValidationException::withMessages(['departments' => 'Choose at least one department for "Only their own departments".']);
+        }
         $data['is_active'] = $request->boolean('is_active');
         $data['mail_account_id'] = $data['mail_account_id'] ?? null;
         $data['username'] = $byUsername ? ($data['username'] ?? null) : null;

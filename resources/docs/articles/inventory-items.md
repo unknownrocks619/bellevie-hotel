@@ -200,6 +200,10 @@ Permissions are ticked per person under **System → Staffs**, in the **Inventor
 
 ## Problems and fixes
 
+### Why do I see only my own departments?
+
+Your account has **Only their own departments** switched on: in Inventory you see and enter stock only for the departments chosen for you. An item's card shows the stock, movements and orders of your departments only. To see more, ask a super admin to add the department or to switch it off.
+
 ### Why can't I change the base unit?
 
 The item already has stock movements. Only units of the same size are offered, because changing grams to pieces would make the recorded quantities meaningless. If you need grams to kilograms or millilitres to litres, ask a super admin to convert the item. For anything else, make a new item and retire the old one.

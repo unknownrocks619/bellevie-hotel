@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Services\Inventory\PurchaseReceiver;
 use App\Services\Inventory\ReceiptStore;
 use App\Services\Inventory\StockException;
+use App\Support\DepartmentLimit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -33,7 +34,8 @@ class PurchaseOrderController extends InventoryController
     public function index(Request $request)
     {
         $tab = array_key_exists($request->query('tab'), self::TABS) ? $request->query('tab') : 'open';
-        $base = InvPurchaseOrder::query()
+        $limit = $this->limit();
+        $base = $limit->orders(InvPurchaseOrder::query())
             ->when($request->filled('supplier'), fn ($q) => $q->where('supplier_id', $request->supplier))
             ->when($request->filled('q'), fn ($q) => $q->where('number', 'like', '%' . $request->q . '%'));
         $byStatus = (clone $base)->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
@@ -42,12 +44,16 @@ class PurchaseOrderController extends InventoryController
         $orders = (clone $base)->when(self::TABS[$tab][1], fn ($q, $s) => $q->whereIn('status', $s))
             ->with(['supplier', 'location', 'lines', 'creator'])->orderByDesc('order_date')->orderByDesc('id')
             ->paginate(30)->withQueryString();
+        $limit->trimEach($orders->getCollection());
 
+        $waiting = fn () => $limit->orders(InvPurchaseOrder::query())->whereIn('status', ['ordered', 'partial']);
         $kpi = [
-            'awaiting_value' => (float) InvPurchaseOrder::whereIn('status', ['ordered', 'partial'])->sum('total'),
-            'overdue' => InvPurchaseOrder::whereIn('status', ['ordered', 'partial'])->whereDate('expected_date', '<', now()->toDateString())->count(),
+            'awaiting_value' => $limit->active()
+                ? (float) $limit->trimEach($waiting()->with('lines')->get())->sum('total')
+                : (float) $waiting()->sum('total'),
+            'overdue' => $waiting()->whereDate('expected_date', '<', now()->toDateString())->count(),
             'approval' => (int) ($byStatus['pending_approval'] ?? 0),
-            'received_month' => InvPurchaseOrder::where('status', 'received')->where('closed_at', '>=', now()->startOfMonth())->count(),
+            'received_month' => $limit->orders(InvPurchaseOrder::query())->where('status', 'received')->where('closed_at', '>=', now()->startOfMonth())->count(),
         ];
 
         return view('admin.inventory.purchase-orders.index', [
@@ -81,11 +87,18 @@ class PurchaseOrderController extends InventoryController
 
     public function show(InvPurchaseOrder $purchaseOrder)
     {
+        $limit = $this->limit();
+        $mayChange = $limit->owns($purchaseOrder);
         $purchaseOrder->load(['lines.item', 'lines.department', 'supplier', 'location', 'creator', 'approver', 'receipts.creator', 'receipts.lines']);
+        if ($limit->active()) {
+            $limit->trim($purchaseOrder);
+            $purchaseOrder->setRelation('receipts', $limit->trimEach($purchaseOrder->receipts->filter(fn ($r) => $limit->sees($r))->values()));
+        }
+
         return view('admin.inventory.purchase-orders.show', [
-            'po' => $purchaseOrder, 'seeCosts' => $this->seeCosts(), 'limit' => InvPurchaseOrder::approvalLimit(),
-            'canRecordDetails' => $this->mayRecordDetails() && in_array($purchaseOrder->status, InvPurchaseOrder::OPEN, true),
-        ]);
+            'po' => $purchaseOrder, 'seeCosts' => $this->seeCosts(), 'limit' => InvPurchaseOrder::approvalLimit(), 'mayChange' => $mayChange,
+            'canRecordDetails' => $mayChange && $this->mayRecordDetails() && in_array($purchaseOrder->status, InvPurchaseOrder::OPEN, true),
+        ] + ($mayChange ? [] : ['historyRecord' => false]));
     }
 
     /**
@@ -191,10 +204,15 @@ class PurchaseOrderController extends InventoryController
         if (!$purchaseOrder->isReceivable()) {
             return redirect()->route('admin.inventory.purchase-orders.show', $purchaseOrder)->with('error', "{$purchaseOrder->number} is {$purchaseOrder->status_label} — goods can't be received on it.");
         }
+        $limit = $this->limit();
+        $mayChange = $limit->owns($purchaseOrder);
         $purchaseOrder->load(['lines.item', 'lines.department', 'supplier', 'location']);
+        $limit->trim($purchaseOrder);
+
         return view('admin.inventory.purchase-orders.receive', [
             'po' => $purchaseOrder, 'seeCosts' => $this->seeCosts(), 'priceAlertPct' => (float) Setting::get('inventory_price_alert_pct', 15),
-        ]);
+            'mayChange' => $mayChange,
+        ] + ($mayChange ? [] : ['historyRecord' => false]));
     }
 
     public function receiveStore(Request $request, InvPurchaseOrder $purchaseOrder, PurchaseReceiver $receiver)
@@ -209,6 +227,14 @@ class PurchaseOrderController extends InventoryController
         ] + ReceiptStore::rules(), ReceiptStore::messages());
         $header = collect($header)->except(['receipts'])->all();
         $lines = $request->input('lines', []);
+        // Limited: only their own lines are received, and an order with others' items can't be closed short by them.
+        $limit = $this->limit();
+        $closeShort = $request->boolean('close_short') && $limit->owns($purchaseOrder);
+        if ($limit->active()) {
+            $mine = $purchaseOrder->lines()->get()
+                ->filter(fn ($l) => $limit->has((int) ($l->department_id ?: $purchaseOrder->location_id)))->pluck('id')->all();
+            $lines = array_intersect_key($lines, array_flip($mine));
+        }
         if (!$this->seeCosts()) {
             foreach ($lines as &$l) {
                 unset($l['unit_price']); // staff who can't see costs receive at the ordered price
@@ -216,7 +242,7 @@ class PurchaseOrderController extends InventoryController
             unset($l);
         }
         try {
-            $doc = $receiver->receive($purchaseOrder, $header, $lines, $this->user(), post: true, closeShort: $request->boolean('close_short'));
+            $doc = $receiver->receive($purchaseOrder, $header, $lines, $this->user(), post: true, closeShort: $closeShort);
         } catch (StockException|LogicException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
@@ -266,23 +292,38 @@ class PurchaseOrderController extends InventoryController
 
     private function form(InvPurchaseOrder $po)
     {
+        $limit = $this->limit();
+
         return view('admin.inventory.purchase-orders.form', [
             'po' => $po, 'suppliers' => InvSupplier::active()->orderBy('name')->get(),
-            'locations' => InvLocation::active()->ordered()->get(), 'items' => $this->itemOptions(null, null, true, $this->lineItemIds($po->exists ? $po->lines : [])),
-            'limit' => InvPurchaseOrder::approvalLimit(), 'departments' => InvLocation::departments(),
-            'taxRates' => InvPurchaseOrder::taxRates(),
+            'locations' => $limit->places(InvLocation::active()->ordered()->get()), 'items' => $this->itemOptions(null, null, true, $this->lineItemIds($po->exists ? $po->lines : [])),
+            'limit' => InvPurchaseOrder::approvalLimit(), 'departments' => $limit->locations(InvLocation::departments()),
+            'mustChoose' => $limit->active(), 'taxRates' => InvPurchaseOrder::taxRates(),
         ]);
+    }
+
+    /** With exactly one department, a limited person's lines are for it without choosing. */
+    private function fillOnlyDepartment(Request $request, DepartmentLimit $limit): void
+    {
+        if ($only = $limit->only()) {
+            $request->merge(['lines' => array_map(fn ($l) => is_array($l) && empty($l['department_id']) ? ['department_id' => $only] + $l : $l,
+                (array) $request->input('lines'))]);
+        }
     }
 
     private function validated(Request $request): array
     {
+        $limit = $this->limitForWriting();
+        $this->fillOnlyDepartment($request, $limit);
+
         $v = $request->validate([
-            'supplier_id' => 'required|exists:inv_suppliers,id', 'location_id' => 'required|exists:inv_locations,id',
+            'supplier_id' => 'required|exists:inv_suppliers,id',
+            'location_id' => array_merge(['required', 'exists:inv_locations,id'], $limit->active() ? [$this->locationRule($limit, true)] : []),
             'order_date' => 'required|date', 'expected_date' => 'nullable|date|after_or_equal:order_date', 'notes' => 'nullable|string|max:2000',
             'lines' => 'required|array|min:1', 'lines.*.item_id' => 'required|exists:inv_items,id',
             'lines.*.qty_entered' => 'required|numeric|gt:0', 'lines.*.unit' => 'required|in:base,count,purchase',
             'lines.*.unit_price' => 'required|numeric|min:0',
-            'lines.*.department_id' => 'nullable|exists:inv_locations,id',
+            'lines.*.department_id' => $this->departmentRules($limit),
             'prices_include_tax' => 'nullable|boolean',
             'lines.*.discount_pct' => 'nullable|numeric|min:0|max:100',
             'lines.*.tax_rate' => ['nullable', 'numeric', function ($attr, $value, $fail) {
@@ -290,7 +331,8 @@ class PurchaseOrderController extends InventoryController
                     $fail('Choose one of the tax rates set in Inventory Setup → Rules.');
                 }
             }],
-        ] + self::recordRules(), ['lines.required' => 'Add at least one item.', 'lines.*.qty_entered.gt' => 'Quantities must be more than zero.'] + self::RECORD_MESSAGES);
+        ] + self::recordRules(), ['lines.required' => 'Add at least one item.', 'lines.*.qty_entered.gt' => 'Quantities must be more than zero.']
+            + self::DEPARTMENT_MESSAGES + self::RECORD_MESSAGES);
 
         return [
             // Prices with or without VAT: as chosen on the form; left as it is when not posted.

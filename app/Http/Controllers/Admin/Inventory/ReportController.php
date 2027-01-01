@@ -18,6 +18,7 @@ use App\Services\Inventory\DepartmentReport;
 use App\Services\Inventory\LossWatch;
 use App\Services\Inventory\PurchaseReport;
 use App\Services\Inventory\UsageForecast;
+use App\Support\DepartmentLimit;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -72,9 +73,29 @@ class ReportController extends InventoryController
     public const NEGATIVE = '#ec4647';
     public const NEUTRAL = '#c2c2c2';
 
+    /** Reports this person can open: the usage forecast reckons with what the stores hold, so not a limited one. */
+    private function reports(): array
+    {
+        return $this->limit()->active() ? array_diff_key(self::REPORTS, ['forecast' => 1]) : self::REPORTS;
+    }
+
+    /** The locations a report's stock figures cover: the chosen one, else a limited person's departments, else all (null). */
+    private function at(?InvLocation $location): ?array
+    {
+        return $location ? [$location->id] : $this->limit()->ids();
+    }
+
+    /** What their orders are filtered and totalled by: the limit, narrowed to the department chosen. */
+    private function within(?InvLocation $location): DepartmentLimit
+    {
+        $limit = $this->limit();
+
+        return $location && $limit->active() ? $limit->narrowedTo($location->id) : $limit;
+    }
+
     public function index(Request $request)
     {
-        if (!array_key_exists((string) $request->query('report'), self::REPORTS)) {
+        if (!array_key_exists((string) $request->query('report'), $this->reports())) {
             return $this->menu($request);
         }
         [$report, $start, $end, $location] = $this->params($request);
@@ -84,7 +105,7 @@ class ReportController extends InventoryController
         }
         return view('admin.inventory.reports.index', [
             'report' => $report, 'start' => $start, 'end' => $end, 'data' => $data,
-            'location' => $location, 'locations' => InvLocation::ordered()->get(),
+            'location' => $location, 'locations' => $this->limit()->locations(InvLocation::ordered()->get()), 'limited' => $this->limit()->active(),
             'canExport' => $this->can('inventory_reports', 'export'),
         ]);
     }
@@ -94,7 +115,7 @@ class ReportController extends InventoryController
     {
         $saved = (array) UserPreference::read($request->user(), 'admin.inventory.reports.index');
         $cards = [];
-        foreach (self::REPORTS as $key => $label) {
+        foreach ($this->reports() as $key => $label) {
             $keeps = in_array($key, self::DATED, true) ? ['from', 'to', 'supplier', 'location']
                 : (in_array($key, self::CURRENT_ONLY, true) ? ['location'] : ['month', 'location']);
             [$icon, $about] = self::CARDS[$key];
@@ -107,6 +128,8 @@ class ReportController extends InventoryController
 
     public function export(Request $request)
     {
+        abort_if($request->query('report') === 'forecast' && $this->limit()->active(), 403,
+            'The usage forecast is not shown to people limited to their departments.');
         [$report, $start, $end, $location] = $this->params($request);
         $data = $this->{$report}($start, $end, $location);
         $slug = $location ? '-' . \Illuminate\Support\Str::slug($location->name) : '';
@@ -126,6 +149,9 @@ class ReportController extends InventoryController
         $month = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month')) ? $request->query('month') : now()->format('Y-m');
         $start = Carbon::createFromFormat('Y-m-d', $month . '-01')->startOfDay();
         $location = $request->filled('location') ? InvLocation::find((int) $request->query('location')) : null;
+        if ($location && !$this->limit()->has($location->id)) {
+            $location = null;
+        }
         return [$report, $start, $start->copy()->endOfMonth(), $location];
     }
 
@@ -137,9 +163,10 @@ class ReportController extends InventoryController
             ->when($filters['category'], fn ($q) => $q->where('category_id', $filters['category']))
             ->when($filters['q'] !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$filters['q']}%")->orWhere('sku', 'like', "%{$filters['q']}%")))
             ->orderBy('name')->get();
-        $stock = InvBalance::whereIn('item_id', $items->pluck('id'))->when($location, fn ($q) => $q->where('location_id', $location->id))
+        $at = $this->at($location);
+        $stock = InvBalance::whereIn('item_id', $items->pluck('id'))->when($at !== null, fn ($q) => $q->whereIn('location_id', $at))
             ->selectRaw('item_id, sum(qty) as q')->groupBy('item_id')->pluck('q', 'item_id');
-        $newest = app(PurchaseReport::class)->newest($items->pluck('id'));
+        $newest = app(PurchaseReport::class)->newest($items->pluck('id'), $this->limit()->ids());
 
         $rows = $items->map(function (InvItem $item) use ($stock, $newest) {
             // Stock is kept in grams or millilitres; a price for one of those is too small to read, so it is given per kg or litre.
@@ -200,22 +227,28 @@ class ReportController extends InventoryController
         $status = (string) request()->query('status');
         $filters['status'] = array_key_exists($status, InvPurchaseOrder::STATUSES) ? $status : '';
 
-        $orders = InvPurchaseOrder::with(['supplier', 'location'])->withCount('lines')
+        $limit = $this->within($location);
+        $orders = $limit->orders(InvPurchaseOrder::with(['supplier', 'location'])->withCount('lines'))
             // A number that is searched for is found whatever its date.
             ->when($filters['q'] === '', fn ($q) => $q->whereBetween('order_date', [$filters['from'], $filters['to'] . ' 23:59:59']))
             ->when($filters['supplier'], fn ($q) => $q->where('supplier_id', $filters['supplier']))
             ->when($filters['status'], fn ($q) => $q->where('status', $filters['status']))
-            ->when($location, fn ($q) => $q->where('location_id', $location->id))
+            // Limited: the department chosen is whom the goods are for (done above), not where they are delivered.
+            ->when($location && !$limit->active(), fn ($q) => $q->where('location_id', $location->id))
             ->when($filters['q'] !== '', fn ($q) => $q->where(fn ($w) => $w->where('number', 'like', "%{$filters['q']}%")
-                ->orWhereIn('id', InvDocument::where('type', 'purchase')->where('status', 'posted')->whereNotNull('purchase_order_id')
+                ->orWhereIn('id', $this->limit()->ownedDocuments(InvDocument::where('type', 'purchase'))->where('status', 'posted')->whereNotNull('purchase_order_id')
                     ->where('bill_number', 'like', "%{$filters['q']}%")->select('purchase_order_id'))))
             ->orderByDesc('order_date')->orderByDesc('id')->get();
+        // Orders others have a part in: only their own lines are totalled, and no bill numbers are shown.
+        $shared = $orders->mapWithKeys(fn (InvPurchaseOrder $po) => [$po->id => $limit->trim($po)]);
         $received = InvDocument::where('type', 'purchase')->where('status', 'posted')->whereIn('purchase_order_id', $orders->pluck('id'))
-            ->orderBy('id')->get(['purchase_order_id', 'total_value', 'bill_number'])->groupBy('purchase_order_id');
+            ->when($limit->active(), fn ($q) => $q->with('lines'))->orderBy('id')
+            ->get($limit->active() ? ['*'] : ['purchase_order_id', 'total_value', 'bill_number']);
+        $received = $limit->trimEach($received)->groupBy('purchase_order_id');
 
         $rows = $orders->map(fn (InvPurchaseOrder $po) => [
             'po' => $po, 'total' => $po->homeTotal() ?? ($po->isForeign() ? null : (float) $po->total), 'received' => (float) ($received[$po->id] ?? collect())->sum('total_value'),
-            'bills' => ($received[$po->id] ?? collect())->pluck('bill_number')->filter()->unique()->implode(', '),
+            'bills' => $shared[$po->id] ? '' : ($received[$po->id] ?? collect())->pluck('bill_number')->filter()->unique()->implode(', '),
         ]);
         $live = $rows->where('po.status', '!=', 'cancelled');
 
@@ -268,9 +301,12 @@ class ReportController extends InventoryController
         $request = request();
         [$filters, $suppliers] = $this->dateFilters();
         $item = $request->filled('item') ? InvItem::find((int) $request->query('item')) : null;
+        // Limited: a department chosen is whom the goods were bought for, not where they were delivered.
+        $limited = $this->limit()->active();
 
         return [
-            'lines' => app(PurchaseReport::class)->lines($filters['from'], $filters['to'], $location?->id, $filters['supplier'], $item ? '' : $filters['q'], $item?->id),
+            'lines' => app(PurchaseReport::class)->lines($filters['from'], $filters['to'], $limited ? null : $location?->id,
+                $filters['supplier'], $item ? '' : $filters['q'], $item?->id, $limited ? $this->at($location) : null),
             'filters' => $filters, 'item' => $item, 'suppliers' => $suppliers,
         ];
     }
@@ -288,9 +324,9 @@ class ReportController extends InventoryController
     }
 
     /** Signed movement value per category group, optionally filtered. */
-    private function valueByGroup(callable $filter, ?InvLocation $location = null)
+    private function valueByGroup(callable $filter, ?array $at = null)
     {
-        $q = InvMovement::query()->when($location, fn ($w) => $w->where('inv_movements.location_id', $location->id))->join('inv_items as i', 'i.id', '=', 'inv_movements.item_id')
+        $q = InvMovement::query()->when($at !== null, fn ($w) => $w->whereIn('inv_movements.location_id', $at))->join('inv_items as i', 'i.id', '=', 'inv_movements.item_id')
             ->join('inv_categories as c', 'c.id', '=', 'i.category_id')
             ->selectRaw('c.`group` as grp, sum(inv_movements.value) as v')->groupBy('c.group');
         $filter($q);
@@ -301,18 +337,19 @@ class ReportController extends InventoryController
     {
         $from = $start->toDateString();
         $to = $end->toDateString();
-        // At one location, stock moved in from other locations counts as arriving too.
-        $inKinds = $location ? ['purchase', 'opening', 'purchase_return', 'issue_in', 'issue_out', 'transfer_in', 'transfer_out']
+        // At one location (or a limited person's), stock moved in from other locations counts as arriving too.
+        $at = $this->at($location);
+        $inKinds = $at !== null ? ['purchase', 'opening', 'purchase_return', 'issue_in', 'issue_out', 'transfer_in', 'transfer_out']
             : ['purchase', 'opening', 'purchase_return'];
-        $opening = $this->valueByGroup(fn ($q) => $q->where('moved_on', '<', $from), $location);
-        $closing = $this->valueByGroup(fn ($q) => $q->where('moved_on', '<=', $to), $location);
+        $opening = $this->valueByGroup(fn ($q) => $q->where('moved_on', '<', $from), $at);
+        $closing = $this->valueByGroup(fn ($q) => $q->where('moved_on', '<=', $to), $at);
         $in = $this->valueByGroup(fn ($q) => $q->whereBetween('moved_on', [$from, $to])->where(fn ($k) => $k->whereIn('kind', $inKinds)
-            ->orWhere(fn ($w) => $w->where('kind', 'reversal')->whereIn('inv_movements.reason', $inKinds))), $location);
-        $waste = $this->valueByGroup(fn ($q) => $q->whereBetween('moved_on', [$from, $to])->whereIn('kind', ['wastage', 'complimentary', 'count_variance']), $location);
+            ->orWhere(fn ($w) => $w->where('kind', 'reversal')->whereIn('inv_movements.reason', $inKinds))), $at);
+        $waste = $this->valueByGroup(fn ($q) => $q->whereBetween('moved_on', [$from, $to])->whereIn('kind', ['wastage', 'complimentary', 'count_variance']), $at);
         // Usage at one location follows the forecast rule (a kitchen uses what it receives).
-        $usedAt = $location ? UsageForecast::movements($start, $end, $location->id)->groupBy('c.group')
+        $usedAt = $at !== null ? UsageForecast::movements($start, $end, $at)->groupBy('c.group')
             ->selectRaw('c.`group` as grp, SUM(' . UsageForecast::usedSql('m.value') . ') as v')->pluck('v', 'grp')->map(fn ($v) => (float) $v) : null;
-        $sales = $location ? null : InvOutletSale::whereDate('month', $start->toDateString())->first();
+        $sales = $at !== null ? null : InvOutletSale::whereDate('month', $start->toDateString())->first();
 
         $rows = [];
         foreach (InvCategory::GROUPS as $key => $label) {
@@ -334,16 +371,17 @@ class ReportController extends InventoryController
 
         return [
             'rows' => $rows, 'sales' => $sales, 'pct' => $pct, 'food' => $food, 'bev' => $bev,
-            'charts' => ['monthly' => $this->monthlyByGroupChart($location)],
-            'columns' => ['Group', 'Opening value', $location ? 'Arrivals' : 'Purchases', 'Closing value', 'Consumption', 'Of which wastage / variance'],
+            'charts' => ['monthly' => $this->monthlyByGroupChart($at)],
+            'columns' => ['Group', 'Opening value', $at !== null ? 'Arrivals' : 'Purchases', 'Closing value', 'Consumption', 'Of which wastage / variance'],
             'csv' => collect($rows)->map(fn ($r) => [$r['label'], $r['opening'], $r['in'], $r['closing'], $r['used'], $r['loss']])->values()->all(),
         ];
     }
 
     private function wastage(Carbon $start, Carbon $end, ?InvLocation $location = null): array
     {
+        $at = $this->at($location);
         $moves = InvMovement::whereBetween('moved_on', [$start->toDateString(), $end->toDateString()])
-            ->when($location, fn ($q) => $q->where('location_id', $location->id))
+            ->when($at !== null, fn ($q) => $q->whereIn('location_id', $at))
             ->whereIn('kind', ['wastage', 'complimentary', 'count_variance'])->with(['item', 'location'])->get();
 
         $byReason = $moves->groupBy(fn ($m) => $m->kind === 'count_variance' ? 'count_variance' : ($m->reason ?: 'other'))
@@ -380,8 +418,9 @@ class ReportController extends InventoryController
 
     private function bar_yield(Carbon $start, Carbon $end, ?InvLocation $location = null): array
     {
+        $at = $this->at($location);
         $lines = InvDocumentLine::whereHas('document', fn ($q) => $q->where('type', 'bar_sheet')->where('status', 'posted')
-            ->when($location, fn ($w) => $w->where('from_location_id', $location->id))
+            ->when($at !== null, fn ($w) => $w->whereIn('from_location_id', $at))
             ->whereBetween('doc_date', [$start->toDateString(), $end->toDateString()]))->with('item')->get();
 
         $rows = $lines->groupBy('item_id')->map(function ($g) {
@@ -413,8 +452,9 @@ class ReportController extends InventoryController
 
     private function valuation(Carbon $start, Carbon $end, ?InvLocation $location = null): array
     {
-        $locations = $location ? collect([$location]) : InvLocation::ordered()->get();
-        $rows = InvBalance::when($location, fn ($q) => $q->where('inv_balances.location_id', $location->id))->join('inv_items as i', 'i.id', '=', 'inv_balances.item_id')
+        $at = $this->at($location);
+        $locations = $location ? collect([$location]) : $this->limit()->locations(InvLocation::ordered()->get());
+        $rows = InvBalance::when($at !== null, fn ($q) => $q->whereIn('inv_balances.location_id', $at))->join('inv_items as i', 'i.id', '=', 'inv_balances.item_id')
             ->join('inv_categories as c', 'c.id', '=', 'i.category_id')
             ->selectRaw('c.`group` as grp, inv_balances.location_id, sum(inv_balances.value) as v')
             ->groupBy('c.group', 'inv_balances.location_id')->get();
@@ -424,8 +464,8 @@ class ReportController extends InventoryController
         }
         return [
             'locations' => $locations, 'grid' => $grid,
-            'total' => (float) InvBalance::when($location, fn ($q) => $q->where('location_id', $location->id))->sum('value'),
-            'charts' => ['trend' => $this->valueTrendChart(90, $location)],
+            'total' => (float) InvBalance::when($at !== null, fn ($q) => $q->whereIn('location_id', $at))->sum('value'),
+            'charts' => ['trend' => $this->valueTrendChart(90, $at)],
             'columns' => array_merge(['Group'], $locations->pluck('name')->all(), ['Total']),
             'csv' => collect($grid)->map(fn ($byLoc, $g) => array_merge([InvCategory::GROUPS[$g] ?? $g],
                 $locations->map(fn ($l) => $byLoc[$l->id] ?? 0)->all(), [array_sum($byLoc)]))->values()->all(),
@@ -481,14 +521,15 @@ class ReportController extends InventoryController
     {
         $to = $end->isFuture() ? Carbon::today() : $end->copy()->startOfDay();
         $watch = app(LossWatch::class);
-        $flagged = collect($watch->flagged($start, $to, $location?->id));
-        $staff = $watch->byStaff($start, $to, $location?->id);
-        $weekly = $watch->weeklyShortage(12, $to, $location?->id);
+        $at = $this->at($location);
+        $flagged = collect($watch->flagged($start, $to, $at));
+        $staff = $watch->byStaff($start, $to, $at);
+        $weekly = $watch->weeklyShortage(12, $to, $at);
 
         return [
             'flagged' => $flagged, 'staff' => $staff, 'to' => $to,
             'high' => $flagged->filter(fn ($r) => collect($r['signals'])->contains('level', 'high'))->count(),
-            'missing' => $watch->shortageValue($start, $to, $location?->id),
+            'missing' => $watch->shortageValue($start, $to, $at),
             'writeoffs' => round(collect($staff)->sum('value'), 2),
             'charts' => ['weekly' => ['type' => 'bar', 'unit' => 'money', 'labels' => $weekly['labels'],
                 'series' => [['label' => 'Found missing', 'data' => $weekly['values'], 'color' => self::SERIES]]]],
@@ -505,7 +546,7 @@ class ReportController extends InventoryController
     private function departments(Carbon $start, Carbon $end, ?InvLocation $location = null): array
     {
         $report = app(DepartmentReport::class);
-        $rows = collect($report->summary($start, $end));
+        $rows = collect($report->summary($start, $end))->filter(fn ($r) => $this->limit()->has($r['location']->id))->values();
         $chartRows = $rows->filter(fn ($r) => $r['used'] > 0)->sortByDesc('used')->values();
         $charts = $chartRows->isEmpty() ? [] : ['used' => ['type' => 'bar', 'horizontal' => true, 'unit' => 'money',
             'labels' => $chartRows->pluck('name')->all(),
@@ -532,9 +573,9 @@ class ReportController extends InventoryController
     }
 
     /** Value used per category group: last 6 months, the rest of this month and next month projected. */
-    private function monthlyByGroupChart(?InvLocation $location = null): array
+    private function monthlyByGroupChart(?array $at = null): array
     {
-        $m = app(UsageForecast::class)->monthlyUsage(6, $location?->id);
+        $m = app(UsageForecast::class)->monthlyUsage(6, $at);
         $n = count($m['labels']);
         $labels = $m['labels'];
         $labels[$n - 1] .= ' (so far)';
@@ -563,16 +604,16 @@ class ReportController extends InventoryController
     }
 
     /** Total stock value at the end of each of the last $days days, worked back from today's balances. */
-    private function valueTrendChart(int $days, ?InvLocation $location = null): array
+    private function valueTrendChart(int $days, ?array $at = null): array
     {
         $today = Carbon::today();
         $since = $today->copy()->subDays($days - 1);
         $net = InvMovement::where('moved_on', '>', $since->toDateString())
-            ->when($location, fn ($q) => $q->where('location_id', $location->id))
+            ->when($at !== null, fn ($q) => $q->whereIn('location_id', $at))
             ->groupBy('moved_on')->selectRaw('moved_on, sum(value) as v')->pluck('v', 'moved_on')
             ->mapWithKeys(fn ($v, $d) => [Carbon::parse($d)->toDateString() => (float) $v]);
 
-        $value = (float) InvBalance::when($location, fn ($q) => $q->where('location_id', $location->id))->sum('value') - $net->filter(fn ($v, $d) => $d > $today->toDateString())->sum();
+        $value = (float) InvBalance::when($at !== null, fn ($q) => $q->whereIn('location_id', $at))->sum('value') - $net->filter(fn ($v, $d) => $d > $today->toDateString())->sum();
         $points = [];
         for ($d = $today->copy(); $d >= $since; $d->subDay()) {
             $points[$d->format('j M')] = round($value, 2);

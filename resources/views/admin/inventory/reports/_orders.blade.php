@@ -12,7 +12,7 @@
         @foreach(\App\Models\InvPurchaseOrder::STATUSES as $k => $s)<option value="{{ $k }}" @selected($data['filters']['status'] === $k)>{{ $s[0] }}</option>@endforeach
     </select>
     <select class="iv-in" name="location" aria-label="Deliver to" data-autosubmit>
-        <option value="">All locations</option>
+        <option value="">{{ $limited ? 'All your departments' : 'All locations' }}</option>
         @foreach($locations as $l)<option value="{{ $l->id }}" @selected($location?->id === $l->id)>{{ $l->name }}</option>@endforeach
     </select>
     <label class="muted">From <input class="iv-in" type="date" name="from" value="{{ $data['filters']['from'] }}"></label>

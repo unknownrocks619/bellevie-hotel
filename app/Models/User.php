@@ -212,6 +212,10 @@ class User extends Authenticatable
         if ($ticks && !collect($ticks)->contains(fn ($t) => $this->hasPermission('inventory_entries', $t))) {
             return false;
         }
+        // The reorder list is about what the Main Store holds: not for someone limited to their departments.
+        if (str_starts_with($routeName, 'admin.inventory.reorder.') && \App\Support\DepartmentLimit::for($this)->active()) {
+            return false;
+        }
         // Saving Settings, mail accounts and rate types also need the section they belong to (a View tick of Settings sections).
         $section = Permissions::settingsSectionFor($routeName);
 
@@ -226,6 +230,12 @@ class User extends Authenticatable
     public function getInitialsAttribute(): string
     {
         return collect(preg_split('/\s+/', trim($this->name)))->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->join('');
+    }
+
+    /** The inventory locations this person works in (see App\Support\DepartmentLimit). */
+    public function departments(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(InvLocation::class, 'inv_location_user', 'user_id', 'location_id');
     }
 
     public function blogPosts()

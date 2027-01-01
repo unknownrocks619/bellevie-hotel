@@ -11,7 +11,7 @@
         @foreach($data['categories'] as $id => $name)<option value="{{ $id }}" @selected($data['filters']['category'] === $id)>{{ $name }}</option>@endforeach
     </select>
     <select class="iv-in" name="location" aria-label="Location" data-autosubmit>
-        <option value="">All locations</option>
+        <option value="">{{ $limited ? 'All your departments' : 'All locations' }}</option>
         @foreach($locations as $l)<option value="{{ $l->id }}" @selected($location?->id === $l->id)>{{ $l->name }}</option>@endforeach
     </select>
     <button class="iv-btn">Show</button>

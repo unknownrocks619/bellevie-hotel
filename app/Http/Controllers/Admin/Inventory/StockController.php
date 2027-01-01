@@ -15,29 +15,35 @@ class StockController extends InventoryController
 {
     public function index(Request $request)
     {
-        $locations = InvLocation::active()->ordered()->get();
+        $limit = $this->limit();
+        $locations = $limit->locations(InvLocation::active()->ordered()->get());
         $location = $locations->firstWhere('id', (int) $request->query('location'));
-        $store = InvLocation::defaultStore();
+        // Reorder levels and "Low" are about what the Main Store holds.
+        $limited = $limit->active();
+        $store = $limited ? null : InvLocation::defaultStore();
         $items = $this->query($request, $location)->paginate(50)->withQueryString();
         $seeCosts = $this->seeCosts();
 
-        $counts = InvBalance::where('qty', '!=', 0)->selectRaw('location_id, count(*) as c')->groupBy('location_id')->pluck('c', 'location_id');
+        $balances = fn () => InvBalance::query()->when($limited, fn ($q) => $q->whereIn('location_id', $limit->ids()));
+        $counts = $balances()->where('qty', '!=', 0)->selectRaw('location_id, count(*) as c')->groupBy('location_id')->pluck('c', 'location_id');
         $monthStart = now()->startOfMonth()->toDateString();
+        $entries = fn (string $type) => $limit->documents(InvDocument::query())->where('type', $type)->where('status', 'posted');
         $kpi = [
-            'value' => $seeCosts ? (float) InvBalance::sum('value') : null,
-            'value_by_location' => $seeCosts ? InvBalance::selectRaw('location_id, sum(value) as v')->groupBy('location_id')->pluck('v', 'location_id') : collect(),
-            'low' => InvItem::belowReorderCount(),
-            'wastage' => -(float) InvMovement::whereIn('kind', ['wastage'])->where('moved_on', '>=', $monthStart)->sum('value'),
-            'wastage_entries' => InvDocument::where('type', 'wastage')->where('status', 'posted')->where('doc_date', '>=', $monthStart)->count(),
-            'last_count' => InvDocument::where('type', 'count')->where('status', 'posted')->with('fromLocation')->latest('posted_at')->first(),
+            'value' => $seeCosts ? (float) $balances()->sum('value') : null,
+            'value_by_location' => $seeCosts ? $balances()->selectRaw('location_id, sum(value) as v')->groupBy('location_id')->pluck('v', 'location_id') : collect(),
+            'low' => $limited ? null : InvItem::belowReorderCount(),
+            'wastage' => -(float) InvMovement::whereIn('kind', ['wastage'])->where('moved_on', '>=', $monthStart)
+                ->when($limited, fn ($q) => $q->whereIn('location_id', $limit->ids()))->sum('value'),
+            'wastage_entries' => $entries('wastage')->where('doc_date', '>=', $monthStart)->count(),
+            'last_count' => $entries('count')->with('fromLocation')->latest('posted_at')->first(),
         ];
 
-        return view('admin.inventory.stock.index', compact('locations', 'location', 'store', 'items', 'seeCosts', 'counts', 'kpi'));
+        return view('admin.inventory.stock.index', compact('locations', 'location', 'store', 'items', 'seeCosts', 'counts', 'kpi', 'limited'));
     }
 
     public function export(Request $request): StreamedResponse
     {
-        $locations = InvLocation::active()->ordered()->get();
+        $locations = $this->limit()->locations(InvLocation::active()->ordered()->get());
         $location = $locations->firstWhere('id', (int) $request->query('location'));
         $items = $this->query($request, $location)->get();
         $seeCosts = $this->seeCosts();
@@ -75,13 +81,18 @@ class StockController extends InventoryController
     private function query(Request $request, ?InvLocation $location)
     {
         $store = InvLocation::defaultStore();
+        $limit = $this->limit();
         return InvItem::query()->with(['category', 'balances', 'levels'])
             ->where('is_active', true)
+            // Limited: only what their own departments hold or keep a level of.
+            ->when($limit->active(), fn ($q) => $q->where(fn ($w) => $w
+                ->whereHas('balances', fn ($b) => $b->whereIn('location_id', $limit->ids())->where('qty', '!=', 0))
+                ->orWhereHas('levels', fn ($l) => $l->whereIn('location_id', $limit->ids()))))
             ->when($location, fn ($q) => $q->whereHas('balances', fn ($b) => $b->where('location_id', $location->id)))
             ->when($request->filled('q'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%' . $request->q . '%')->orWhere('sku', 'like', '%' . $request->q . '%')))
             ->when($request->filled('category'), fn ($q) => $q->where('category_id', $request->category))
             ->when($request->boolean('key'), fn ($q) => $q->where('is_key_item', true))
-            ->when($request->boolean('low') && $store, fn ($q) => $q->where('reorder_level', '>', 0)
+            ->when($request->boolean('low') && $store && !$limit->active(), fn ($q) => $q->where('reorder_level', '>', 0)
                 ->whereRaw('coalesce((select qty from inv_balances b where b.item_id = inv_items.id and b.location_id = ?), 0) <= inv_items.reorder_level * inv_items.count_unit_factor', [$store->id]))
             ->orderBy('name');
     }

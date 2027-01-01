@@ -33,7 +33,7 @@
                     <td><input type="checkbox" name="is_default_store" value="1" @checked($l->is_default_store) @disabled(!$canEdit) aria-label="Main store"></td>
                     <td><input type="checkbox" name="allows_negative" value="1" @checked($l->allows_negative) @disabled(!$canEdit) aria-label="May go below zero"></td>
                     <td><input type="checkbox" name="is_active" value="1" @checked($l->is_active) @disabled(!$canEdit) aria-label="Active"></td>
-                    <td class="n">{{ $l->items_count }}</td>
+                    <td class="n">{{ $l->items_count ?? '—' }}</td>
                     <td>@if($canEdit)<button class="iv-btn iv-btn-sm">Save</button>@endif</td>
                 </form></tr>
             @endforeach

@@ -65,7 +65,8 @@
         </div>
 
         <div class="iv-sticky">
-            <label class="iv-check me-auto"><input type="checkbox" name="close_short" value="1"> Nothing else is coming — close the order short</label>
+            @if($mayChange ?? true)<label class="iv-check me-auto"><input type="checkbox" name="close_short" value="1"> Nothing else is coming — close the order short</label>
+            @else<span class="muted me-auto">Other departments also have items on this order: you receive only yours.</span>@endif
             <a class="iv-btn" href="{{ route('admin.inventory.purchase-orders.show', $po) }}">Cancel</a>
             <button class="iv-btn iv-btn-gold" type="submit" data-confirm="Post this delivery? Stock is added at once.">Receive &amp; post</button>
         </div>

@@ -43,7 +43,7 @@ class InventoryNav
                 [$badge, $title, $color] = [$n, 'Items at or below their reorder level', '#dc3545'];
             }
             if ($route === 'admin.inventory.purchase-orders.index' && $user->canRoute('admin.inventory.purchase-orders.approve')
-                && ($n = InvPurchaseOrder::where('status', 'pending_approval')->count())) {
+                && ($n = DepartmentLimit::for($user)->ownedOrders(InvPurchaseOrder::where('status', 'pending_approval'))->count())) {
                 [$badge, $title, $color] = [$n, 'Awaiting your approval', '#C9A227'];
             }
             $out[] = [

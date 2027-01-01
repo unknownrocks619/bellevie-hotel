@@ -90,6 +90,7 @@ class ItemImporter
     private function check(array $rows, User $by): array
     {
         $errors = [];
+        $limit = \App\Support\DepartmentLimit::for($by);
         $canSetup = $by->hasPermission('inventory_setup', 'edit');
         $canSupplier = $by->hasPermission('inventory_purchases', 'create');
 
@@ -245,6 +246,10 @@ class ItemImporter
                 }
             } else {
                 $newLocs[$locNorm] ??= $loc;
+            }
+            if ($limit->active() && !(isset($locations[$locNorm]) && $limit->has($locations[$locNorm]->id))) {
+                $err('you can only add stock to your own departments.');
+                continue;
             }
             $stock[] = ['item' => $key, 'loc' => $locNorm, 'qty' => $qty, 'cost' => $cost, 'row' => $n];
         }

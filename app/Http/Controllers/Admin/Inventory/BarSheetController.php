@@ -26,7 +26,7 @@ class BarSheetController extends InventoryController
     public function index(Request $request)
     {
         $bars = $this->barLocations();
-        $sheets = InvDocument::where('type', 'bar_sheet')->with(['fromLocation', 'poster'])->withCount('lines')
+        $sheets = $this->limit()->documents(InvDocument::query())->where('type', 'bar_sheet')->with(['fromLocation', 'poster'])->withCount('lines')
             ->when($request->filled('location'), fn ($q) => $q->where('from_location_id', $request->location))
             ->orderByDesc('doc_date')->orderByDesc('id')->paginate(30)->withQueryString();
         return view('admin.inventory.bar-sheet.index', ['bars' => $bars, 'sheets' => $sheets, 'seeCosts' => $this->seeCosts()]);
@@ -167,7 +167,7 @@ class BarSheetController extends InventoryController
 
     private function barLocations()
     {
-        return InvLocation::active()->ordered()->get()->filter(fn ($l) => in_array($l->type, ['bar', 'minibar', 'banquet'], true))->values();
+        return $this->limit()->locations(InvLocation::active()->ordered()->get())->filter(fn ($l) => in_array($l->type, ['bar', 'minibar', 'banquet'], true))->values();
     }
 
     private function day(string $date): Carbon

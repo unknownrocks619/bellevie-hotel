@@ -4,6 +4,7 @@
 @include('admin.inventory._assets')
 @php
     $u = auth()->user();
+    $mayChange = $mayChange ?? true;   // false: other departments also have items on this order
 @endphp
 <div class="iv">
 @section('page-badges')
@@ -17,6 +18,7 @@
 @endsection
 @section('page-actions')
 <div class="ph-scope iv">
+    @if($mayChange)
     <a class="iv-btn" href="{{ route('admin.inventory.purchase-orders.print', $po) }}" target="_blank"><i class="bi bi-printer"></i> Print</a>
     @if($po->status !== 'draft' && $po->isEditable())
         @canroute('admin.inventory.purchase-orders.edit')<a class="iv-btn" href="{{ route('admin.inventory.purchase-orders.edit', $po) }}" title="Saving changes puts the order back to draft"><i class="bi bi-pencil"></i> Edit</a>@endcanroute
@@ -38,25 +40,33 @@
         <form method="POST" action="{{ route('admin.inventory.purchase-orders.send', $po) }}">@csrf<button class="iv-btn">Mark as sent</button></form>
         @endcanroute @endif
         @canroute('admin.inventory.purchase-orders.close')<button class="iv-btn" type="button" data-bs-toggle="modal" data-bs-target="#closeModal">Close short</button>@endcanroute
+    @endif
+    @endif
+    @if($po->isReceivable())
         @canroute('admin.inventory.purchase-orders.receive')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.purchase-orders.receive', $po) }}"><i class="bi bi-box-arrow-in-down"></i> Receive goods</a>@endcanroute
     @endif
+    @if($mayChange)
     @if(in_array($po->status, ['draft', 'pending_approval', 'ordered'], true) && $po->receivedPercent() === 0)
         @canroute('admin.inventory.purchase-orders.cancel')
         <form method="POST" action="{{ route('admin.inventory.purchase-orders.cancel', $po) }}" data-confirm="Cancel {{ $po->number }}?">@csrf<button class="iv-btn iv-btn-danger">Cancel order</button></form>
         @endcanroute
     @endif
+    @endif
 </div>
 @endsection
 
+    @unless($mayChange)
+        <div class="iv-notice iv-notice-info">Other departments also have items on this order. You see only yours. Only someone who can see the whole order can change, approve or print it.</div>
+    @endunless
     {{-- What actually happened, in order: no fixed list of steps (see InvPurchaseOrder::timeline()). --}}
-    <ol class="iv-timeline" aria-label="Order history">
+    @if($mayChange)<ol class="iv-timeline" aria-label="Order history">
         @foreach($po->timeline() as $e)
             <li class="{{ $e['state'] }}" @if($e['state'] === 'now') aria-current="step" @endif>
                 <i class="bi {{ $e['icon'] }}" aria-hidden="true"></i>
                 <div><div class="t">{{ $e['label'] }}@if($e['state'] === 'next')<span class="visually-hidden"> (next)</span>@endif</div><small>{{ $e['sub'] }}</small></div>
             </li>
         @endforeach
-    </ol>
+    </ol>@endif
     @if($po->rejected_note && $po->status === 'draft')<div class="iv-notice iv-notice-red"><strong>Sent back:</strong> {{ $po->rejected_note }}</div>@endif
     @if($po->closed_note)<div class="iv-notice iv-notice-warn"><strong>Closed short:</strong> {{ $po->closed_note }}</div>@endif
 
@@ -138,7 +148,7 @@
             </dl>
             @if($po->notes)<hr><div style="white-space:pre-line">{{ $po->notes }}</div>@endif
             </div></div>
-            @if($po->status === 'draft')
+            @if($po->status === 'draft' && $mayChange)
                 @canroute('admin.inventory.purchase-orders.destroy')
                 <form method="POST" action="{{ route('admin.inventory.purchase-orders.destroy', $po) }}" data-confirm="Delete draft {{ $po->number }}?">@csrf @method('DELETE')
                     <button class="iv-link-btn iv-neg"><i class="bi bi-trash"></i> Delete draft</button></form>
@@ -149,6 +159,7 @@
 </div>
 
 @push('modals')
+@if($mayChange)
 @foreach(['reject' => ['Send back to draft', 'admin.inventory.purchase-orders.reject', 'What needs to change?', 'Send back'], 'close' => ['Close short', 'admin.inventory.purchase-orders.close', "Why won't the rest arrive?", 'Close order']] as $k => [$title, $route, $q, $btn])
 <div class="modal fade" id="{{ $k }}Modal" tabindex="-1" aria-labelledby="{{ $k }}Title" aria-hidden="true">
     <div class="modal-dialog"><form class="modal-content" method="POST" action="{{ route($route, $po) }}">@csrf
@@ -159,5 +170,6 @@
     </form></div>
 </div>
 @endforeach
+@endif
 @endpush
 @endsection

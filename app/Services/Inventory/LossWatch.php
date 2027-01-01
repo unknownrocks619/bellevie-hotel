@@ -32,7 +32,7 @@ class LossWatch
      * Items with at least one signal, highest score first:
      * [item, signals: [[code, level, text]], score, at_risk (hotel currency)].
      */
-    public function flagged(CarbonInterface $from, CarbonInterface $to, ?int $location = null): array
+    public function flagged(CarbonInterface $from, CarbonInterface $to, int|array|null $location = null): array
     {
         $alert = (float) Setting::get('inventory_variance_alert_value', 2000);
         $writeoffPct = (float) Setting::get('inventory_writeoff_alert_pct', 10);
@@ -58,7 +58,7 @@ class LossWatch
         // 2. Short again and again (last 5 counts / bar sheets in the last 90 days).
         $lines = DB::table('inv_document_lines as dl')->join('inv_documents as d', 'd.id', '=', 'dl.document_id')
             ->where('d.status', 'posted')->whereIn('d.type', ['count', 'bar_sheet'])->whereNotNull('dl.variance_qty')
-            ->when($location, fn ($q) => $q->where('d.from_location_id', $location))
+            ->when($location !== null, fn ($q) => $q->whereIn('d.from_location_id', (array) $location))
             ->whereBetween('d.doc_date', [$to->copy()->subDays(90)->toDateString(), $to->toDateString()])
             ->orderByDesc('d.doc_date')->orderByDesc('d.id')
             ->get(['dl.item_id', 'dl.variance_qty'])->groupBy('item_id');
@@ -73,7 +73,7 @@ class LossWatch
         // 3. Bar sheet shortages beyond the spillage allowance.
         $bar = DB::table('inv_document_lines as dl')->join('inv_documents as d', 'd.id', '=', 'dl.document_id')
             ->where('d.status', 'posted')->where('d.type', 'bar_sheet')->whereNotNull('dl.variance_qty')
-            ->when($location, fn ($q) => $q->where('d.from_location_id', $location))
+            ->when($location !== null, fn ($q) => $q->whereIn('d.from_location_id', (array) $location))
             ->whereBetween('d.doc_date', [$from->toDateString(), $to->toDateString()])
             ->get(['dl.item_id', 'dl.qty', 'dl.variance_qty'])->groupBy('item_id');
         $barItems = InvItem::whereIn('id', $bar->keys())->get()->keyBy('id');
@@ -129,13 +129,13 @@ class LossWatch
     }
 
     /** Wastage and complimentary entries per person who posted them: [user, entries, value]. */
-    public function byStaff(CarbonInterface $from, CarbonInterface $to, ?int $location = null): array
+    public function byStaff(CarbonInterface $from, CarbonInterface $to, int|array|null $location = null): array
     {
         return DB::table('inv_movements as m')->join('inv_documents as d', 'd.id', '=', 'm.document_id')
             ->leftJoin('users as u', 'u.id', '=', 'd.posted_by')
             ->where('d.status', 'posted')->whereIn('d.type', ['wastage', 'complimentary'])
             ->whereBetween('m.moved_on', [$from->toDateString(), $to->toDateString()])
-            ->when($location, fn ($q) => $q->where('m.location_id', $location))
+            ->when($location !== null, fn ($q) => $q->whereIn('m.location_id', (array) $location))
             ->groupBy('d.posted_by', 'u.name')
             ->selectRaw('u.name as user, COUNT(DISTINCT d.id) as entries, -SUM(m.value) as value')
             ->orderByDesc('value')->get()
@@ -144,13 +144,13 @@ class LossWatch
     }
 
     /** Total value found missing at counts and bar sheets between two dates. */
-    public function shortageValue(CarbonInterface $from, CarbonInterface $to, ?int $location = null): float
+    public function shortageValue(CarbonInterface $from, CarbonInterface $to, int|array|null $location = null): float
     {
         return round(-(float) $this->postedMovements($from, $to, $location)->where('m.kind', 'count_variance')->where('m.value', '<', 0)->sum('m.value'), 2);
     }
 
     /** Value found missing at counts and bar sheets per week, for the last $weeks weeks. */
-    public function weeklyShortage(int $weeks = 12, ?CarbonInterface $to = null, ?int $location = null): array
+    public function weeklyShortage(int $weeks = 12, ?CarbonInterface $to = null, int|array|null $location = null): array
     {
         $end = ($to ?? Carbon::today())->copy()->endOfWeek();
         $start = $end->copy()->subWeeks($weeks)->addDay()->startOfDay();
@@ -171,12 +171,12 @@ class LossWatch
         return ['labels' => $labels, 'values' => $values];
     }
 
-    private function postedMovements(CarbonInterface $from, CarbonInterface $to, ?int $location = null)
+    private function postedMovements(CarbonInterface $from, CarbonInterface $to, int|array|null $location = null)
     {
         return DB::table('inv_movements as m')->join('inv_documents as d', 'd.id', '=', 'm.document_id')
             ->where('d.status', 'posted')
             ->whereBetween('m.moved_on', [$from->toDateString(), $to->toDateString()])
-            ->when($location, fn ($q) => $q->where('m.location_id', $location));
+            ->when($location !== null, fn ($q) => $q->whereIn('m.location_id', (array) $location));
     }
 
     private function cur(): string

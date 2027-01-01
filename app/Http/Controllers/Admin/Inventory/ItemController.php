@@ -170,19 +170,25 @@ class ItemController extends InventoryController
 
     public function show(InvItem $item)
     {
+        $limit = $this->limit();
         $item->load(['category', 'supplier', 'balances', 'levels']);
-        $locations = InvLocation::ordered()->get();
-        $movements = InvMovement::where('item_id', $item->id)->with(['location', 'document'])->orderByDesc('id')->paginate(25);
+        if ($limit->active()) {
+            $item->setRelation('balances', $item->balances->filter(fn ($b) => $limit->has((int) $b->location_id))->values());
+        }
+        $locations = $limit->locations(InvLocation::ordered()->get());
+        $here = fn ($q) => $q->when($limit->active(), fn ($w) => $w->whereIn('location_id', $limit->ids()));
+        $movements = $here(InvMovement::where('item_id', $item->id))->with(['location', 'document'])->orderByDesc('id')->paginate(25);
         $onOrder = InvPurchaseOrderLine::where('item_id', $item->id)
             ->whereHas('order', fn ($q) => $q->whereIn('status', ['pending_approval', 'ordered', 'partial']))
-            ->with('order.supplier')->get();
+            ->with('order.supplier')->get()
+            ->filter(fn ($l) => $limit->has((int) ($l->department_id ?: $l->order->location_id)))->values();
         $monthStart = now()->startOfMonth()->toDateString();
-        $used = -(float) InvMovement::where('item_id', $item->id)->whereIn('kind', ['issue_in', 'sold', 'wastage', 'complimentary', 'fitted'])
+        $used = -(float) $here(InvMovement::where('item_id', $item->id))->whereIn('kind', ['issue_in', 'sold', 'wastage', 'complimentary', 'fitted'])
             ->where('moved_on', '>=', now()->subDays(30)->toDateString())->where('qty', '<', 0)->sum('qty');
 
         return view('admin.inventory.items.show', [
             'item' => $item, 'locations' => $locations, 'movements' => $movements, 'onOrder' => $onOrder,
-            'seeCosts' => $this->seeCosts(), 'used30' => $used, 'monthStart' => $monthStart,
+            'seeCosts' => $this->seeCosts(), 'used30' => $used, 'monthStart' => $monthStart, 'limited' => $limit->active(),
         ]);
     }
 
@@ -214,7 +220,7 @@ class ItemController extends InventoryController
     {
         return view('admin.inventory.items.form', [
             'item' => $item, 'categories' => $this->categories(), 'suppliers' => InvSupplier::active()->orderBy('name')->get(),
-            'locations' => InvLocation::active()->ordered()->get(),
+            'locations' => $this->limit()->locations(InvLocation::active()->ordered()->get()),
             'hasMovements' => $item->exists && $item->movements()->exists(),
         ]);
     }
@@ -277,7 +283,11 @@ class ItemController extends InventoryController
     /** levels[location_id][reorder|par|bin]; blank reorder and par = use the item's own levels. */
     private function saveLevels(InvItem $item, Request $request): void
     {
+        $limit = $this->limit();
         foreach ((array) $request->input('levels', []) as $locationId => $row) {
+            if (!$limit->has((int) $locationId)) {
+                continue;   // another department's levels are left as they are
+            }
             $reorder = ($row['reorder'] ?? '') === '' ? null : (float) $row['reorder'];
             $par = ($row['par'] ?? '') === '' ? null : (float) $row['par'];
             $bin = trim((string) ($row['bin'] ?? '')) ?: null;

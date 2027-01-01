@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\User;
+use App\Support\DepartmentLimit;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -27,7 +28,8 @@ class HistoryController extends Controller
             return response()->view('admin.errors.permission-denied', ['needed' => "History — {$label}"], 403);
         }
 
-        $logs = ActivityLog::query()
+        $limit = DepartmentLimit::for($user);
+        $logs = $limit->history(ActivityLog::query())
             ->when($allowed !== null, fn ($q) => $q->whereIn('module', $allowed))
             ->when($module, fn ($q, $v) => $q->where('module', $v))
             ->when($request->query('user'), fn ($q, $v) => $q->where('user_id', $v))
@@ -45,6 +47,7 @@ class HistoryController extends Controller
             ->latest('id')
             ->paginate(30)
             ->withQueryString();
+        $logs->getCollection()->each(fn (ActivityLog $log) => $log->changes = $limit->historyChanges($log->changes)); // shown only, never saved
 
         // Module filter options: the matrix modules (in sidebar order) plus history-only ones for super admins.
         $modules = collect(Permissions::modules())->map(fn ($d) => $d['label']);

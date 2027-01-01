@@ -32,11 +32,16 @@ class SupplierController extends InventoryController
         $suppliers = InvSupplier::query()->notMerged()
             ->when($request->filled('q'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%' . $request->q . '%')->orWhere('contact_person', 'like', '%' . $request->q . '%')->orWhere('phone', 'like', '%' . $request->q . '%')))
             ->when($request->query('status') === 'inactive', fn ($q) => $q->where('is_active', false), fn ($q) => $q->where('is_active', true))
-            ->withCount(['items', 'purchaseOrders as open_orders_count' => fn ($q) => $q->whereIn('status', InvPurchaseOrder::OPEN)])
+            ->withCount(['items', 'purchaseOrders as open_orders_count' => fn ($q) => $this->limit()->orders($q->whereIn('status', InvPurchaseOrder::OPEN))])
             ->orderBy('name')->paginate(50)->withQueryString();
 
-        $spend = InvDocument::where('type', 'purchase')->where('status', 'posted')->where('doc_date', '>=', now()->subDays(90)->toDateString())
-            ->selectRaw('supplier_id, sum(total_value) as v, max(doc_date) as last')->groupBy('supplier_id')->get()->keyBy('supplier_id');
+        $limit = $this->limit();
+        $recent = InvDocument::where('type', 'purchase')->where('status', 'posted')->where('doc_date', '>=', now()->subDays(90)->toDateString());
+        // Limited: what was bought for their departments only.
+        $spend = $limit->active()
+            ? $limit->trimEach($limit->documents($recent)->with('lines')->get())
+                ->groupBy('supplier_id')->map(fn ($g) => (object) ['v' => $g->sum('total_value'), 'last' => $g->max('doc_date')])
+            : $recent->selectRaw('supplier_id, sum(total_value) as v, max(doc_date) as last')->groupBy('supplier_id')->get()->keyBy('supplier_id');
 
         return view('admin.inventory.suppliers.index', ['suppliers' => $suppliers, 'spend' => $spend, 'seeCosts' => $this->seeCosts(),
             'mergeable' => InvSupplier::notMerged()->orderBy('name')->get(['id', 'name', 'is_active'])]);
@@ -95,7 +100,7 @@ class SupplierController extends InventoryController
 
     public function edit(InvSupplier $supplier)
     {
-        $insights = app(SupplierInsights::class);
+        $insights = app(SupplierInsights::class)->within($this->limit());
         $show = collect(SupplierInsights::SECTIONS)->filter(fn ($extra) => $this->can('inventory_purchases', $extra));
         return view('admin.inventory.suppliers.form', [
             'supplier' => $supplier, 'currencies' => ExchangeRates::CURRENCIES, 'home' => app(ExchangeRates::class)->home(),
