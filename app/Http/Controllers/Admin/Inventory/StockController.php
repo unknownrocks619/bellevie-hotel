@@ -25,7 +25,8 @@ class StockController extends InventoryController
         $seeCosts = $this->seeCosts();
 
         $balances = fn () => InvBalance::query()->when($limited, fn ($q) => $q->whereIn('location_id', $limit->ids()));
-        $counts = $balances()->where('qty', '!=', 0)->selectRaw('location_id, count(*) as c')->groupBy('location_id')->pluck('c', 'location_id');
+        // Items are counted as the list shows them; money totals below cover everything their departments hold.
+        $counts = $limit->items($balances(), 'inv_balances.item_id')->where('qty', '!=', 0)->selectRaw('location_id, count(*) as c')->groupBy('location_id')->pluck('c', 'location_id');
         $monthStart = now()->startOfMonth()->toDateString();
         $entries = fn (string $type) => $limit->documents(InvDocument::query())->where('type', $type)->where('status', 'posted');
         $kpi = [
@@ -82,7 +83,7 @@ class StockController extends InventoryController
     {
         $store = InvLocation::defaultStore();
         $limit = $this->limit();
-        return InvItem::query()->with(['category', 'balances', 'levels'])
+        return $limit->items(InvItem::query())->with(['category', 'balances', 'levels'])
             ->where('is_active', true)
             // Limited: only what their own departments hold or keep a level of.
             ->when($limit->active(), fn ($q) => $q->where(fn ($w) => $w

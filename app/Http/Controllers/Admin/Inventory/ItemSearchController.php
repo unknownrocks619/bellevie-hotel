@@ -26,11 +26,14 @@ class ItemSearchController extends InventoryController
     {
         $user = $this->user();
         abort_unless(collect(self::FORMS)->contains(fn ($name) => Route::has($name) && $user->canRoute($name)), 403);
-        $data = $request->validate(['q' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1', 'location' => 'nullable|integer|exists:inv_locations,id']);
+        $data = $request->validate(['q' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1', 'location' => 'nullable|integer|exists:inv_locations,id',
+            'department' => 'nullable|integer|exists:inv_locations,id']);
 
         $term = trim((string) ($data['q'] ?? ''));
         $page = (int) ($data['page'] ?? 1);
-        $items = InvItem::active()->with('category')
+        $items = $this->limit()->items(InvItem::active())->with('category')
+            // The order form narrows the search to the line's department.
+            ->when($data['department'] ?? null, fn ($q, $id) => $q->whereHas('departments', fn ($d) => $d->where('inv_locations.id', $id)))
             ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%' . addcslashes($term, '%_\\') . '%')
                 ->orWhere('sku', 'like', '%' . addcslashes($term, '%_\\') . '%')))
             // Names starting with the term first, then alphabetical.

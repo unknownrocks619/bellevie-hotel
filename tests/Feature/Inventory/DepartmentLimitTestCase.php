@@ -4,6 +4,7 @@ namespace Tests\Feature\Inventory;
 
 use App\Models\InvDocument;
 use App\Models\InvItem;
+use App\Models\InvLocation;
 use App\Models\InvPurchaseOrder;
 use App\Models\InvSupplier;
 use App\Models\User;
@@ -25,10 +26,23 @@ abstract class DepartmentLimitTestCase extends InventoryTestCase
         return $user;
     }
 
-    /** One item per name, so a page can be checked for another department's item. */
+    /**
+     * One item per name, so a page can be checked for another department's item. It belongs to every department,
+     * so what hides a record from a limited person in these tests is the record's own department.
+     */
     protected function thing(string $name): InvItem
     {
-        return $this->items[$name] ??= $this->food(['name' => $name]);
+        return $this->items[$name] ??= tap($this->food(['name' => $name]),
+            fn (InvItem $i) => $i->departments()->sync(InvLocation::departments()->modelKeys()));
+    }
+
+    /** thing() with these departments only ([] = none). */
+    protected function tagged(string $name, array $departments): InvItem
+    {
+        $item = $this->thing($name);
+        $item->departments()->sync(array_map(fn ($d) => $this->loc($d)->id, $departments));
+
+        return $item;
     }
 
     protected function supplier(): InvSupplier

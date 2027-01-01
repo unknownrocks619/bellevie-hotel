@@ -2,12 +2,16 @@
     One row of the line editor (public/js/inventory.js). $n = row key (or __N__ in the template),
     $line = ['item_id','qty_entered','unit','unit_price','reason','note','expiry_date'], $items = itemOptions() (only the
     items already on the form's lines: other items are found by typing in the item box, a Select2 search),
-    flags: $priced, $reasons (list of reason keys or null), $expiry; $departments (locations) adds a "For" column;
+    flags: $priced, $reasons (list of reason keys or null), $expiry; $departments (locations) adds a "For" column
+    ($departmentFirst puts it before the item, which it then narrows);
     $taxRates (list of %) adds Discount % and Tax columns after the price (the amount is then the line total with tax);
     $records (purchase orders) adds make / model / warranty under an item that keeps a warranty record per piece.
 --}}
 @php $line = (array) $line; @endphp
 <tr data-line>
+    @if(!empty($departments) && !empty($departmentFirst))
+        @include('admin.inventory._line-department')
+    @endif
     <td style="min-width:220px">
         <select class="form-select form-select-sm" name="lines[{{ $n }}][item_id]" data-item data-placeholder="Search item or SKU…" required aria-label="Item">
             <option value="">Choose item…</option>
@@ -25,13 +29,8 @@
             </div>
         @endif
     </td>
-    @if(!empty($departments))
-    {{-- $mustChoose: someone limited to their departments. No "Store": a line is always for one of theirs. --}}
-    <td><select class="form-select form-select-sm" name="lines[{{ $n }}][department_id]" aria-label="For department" style="min-width:{{ !empty($mustChoose) ? 170 : 130 }}px" @if(!empty($mustChoose)) required @endif>
-        @if(empty($mustChoose))<option value="">Store</option>
-        @elseif(count($departments) > 1)<option value="">Choose department</option>@endif
-        @foreach($departments as $d)<option value="{{ $d->id }}" @selected(($line['department_id'] ?? null) == $d->id)>{{ $d->name }}</option>@endforeach
-    </select></td>
+    @if(!empty($departments) && empty($departmentFirst))
+        @include('admin.inventory._line-department')
     @endif
     <td class="text-nowrap">
         <input class="form-control form-control-sm d-inline-block q" type="number" step="0.001" min="0.001" name="lines[{{ $n }}][qty_entered]" value="{{ $line['qty_entered'] ?? '' }}" data-qty required aria-label="Quantity">

@@ -32,7 +32,7 @@ class SupplierController extends InventoryController
         $suppliers = InvSupplier::query()->notMerged()
             ->when($request->filled('q'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%' . $request->q . '%')->orWhere('contact_person', 'like', '%' . $request->q . '%')->orWhere('phone', 'like', '%' . $request->q . '%')))
             ->when($request->query('status') === 'inactive', fn ($q) => $q->where('is_active', false), fn ($q) => $q->where('is_active', true))
-            ->withCount(['items', 'purchaseOrders as open_orders_count' => fn ($q) => $this->limit()->orders($q->whereIn('status', InvPurchaseOrder::OPEN))])
+            ->withCount(['items' => fn ($q) => $this->limit()->items($q), 'purchaseOrders as open_orders_count' => fn ($q) => $this->limit()->orders($q->whereIn('status', InvPurchaseOrder::OPEN))])
             ->orderBy('name')->paginate(50)->withQueryString();
 
         $limit = $this->limit();

@@ -45,7 +45,7 @@
                 <tr data-i="{{ $it['i'] }}" data-sheet="{{ $it['sheet'] }}" data-exists="{{ $old ? 1 : 0 }}" data-check="{{ $it['to_check'] !== '' ? 1 : 0 }}" data-group="{{ $it['category_group'] }}">
                     <td><input type="checkbox" data-f="include" @checked($it['include'] ?? true) aria-label="Import {{ $it['name'] }}"></td>
                     <td class="bu-name"><strong>{{ $it['name'] }}</strong>
-                        @if($old)<div><span class="iv-pill iv-pill-low">Already in system ({{ $it['exists'] }}): kept as it is</span></div>@endif
+                        @if($old)<div><span class="iv-pill iv-pill-low">{{ !empty($it['hidden']) ? 'Already in the system, not set up for your department: untick it' : 'Already in system (' . $it['exists'] . '): kept as it is' }}</span></div>@endif
                         @if($it['to_check'] !== '')<div class="bu-note"><i class="bi bi-exclamation-triangle"></i> {{ $it['to_check'] }}</div>@endif</td>
                     <td><input class="iv-in bu-sku" data-f="sku" value="{{ $it['sku'] }}" placeholder="{{ $it['suggested_sku'] }}" title="Leave blank to use the suggested code" @disabled($old) aria-label="SKU"></td>
                     <td><input class="iv-in bu-cat" data-f="category" data-req list="buCats" value="{{ $it['category'] }}" @disabled($old) aria-label="Category"></td>

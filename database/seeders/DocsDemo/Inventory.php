@@ -117,6 +117,19 @@ class Inventory
             'category_id' => $categories['Mixers & soft drinks']->id, 'name' => 'Old brand juice (discontinued)', 'sku' => 'DEMO-999', 'base_unit' => 'pcs',
             'count_unit_name' => 'pcs', 'count_unit_factor' => 1, 'purchase_unit_name' => 'Case of 12', 'purchase_unit_factor' => 12, 'is_active' => false,
         ]);
+        // Which departments use what; coffee and the retired juice are left with none on purpose.
+        $uses = [
+            'kitchen' => ['chicken', 'beef', 'fish', 'tomato', 'onion', 'potato', 'milk', 'cheese', 'eggs', 'rice', 'oil', 'flour', 'bread'],
+            'bar' => ['gin', 'vodka', 'whisky', 'lager', 'stout', 'wine', 'tonic', 'cola', 'water', 'nuts'],
+            'banquet' => ['rice', 'bread', 'wine', 'cola', 'water'],
+            'minibar' => ['choc', 'nuts', 'cola', 'water'],
+            'housekeeping' => ['towel', 'sheet', 'soap', 'paper'],
+        ];
+        foreach ($uses as $department => $keys) {
+            foreach ($keys as $key) {
+                $this->items[$key]->departments()->attach($this->locations[$department]->id);
+            }
+        }
         foreach ([['water', 'minibar', 12, 24], ['choc', 'minibar', 6, 18], ['towel', 'housekeeping', 10, 30]] as [$item, $location, $reorder, $par]) {
             InvItemLocation::create(['item_id' => $this->items[$item]->id, 'location_id' => $this->locations[$location]->id, 'reorder_level' => $reorder, 'par_level' => $par]);
         }

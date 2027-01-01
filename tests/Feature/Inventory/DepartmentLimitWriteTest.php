@@ -274,6 +274,8 @@ class DepartmentLimitWriteTest extends DepartmentLimitTestCase
             return [$done['lines'], $done['skipped']];
         };
         $this->assertSame([1, 0], $upload('Kitchen', $this->superAdmin()));
+        // The bar uses it too, or they could not see the item at all.
+        \App\Models\InvItem::where('name', 'Bulk rice')->firstOrFail()->departments()->sync([$this->loc('Bar')->id]);
         $cook = $this->signIn(['Bar']);
 
         $this->assertSame([1, 0], $upload('Bar', $cook));

@@ -154,4 +154,58 @@ class DepartmentReportTest extends InventoryTestCase
         $this->assertStringContainsString('Kitchen', $csv);
         $this->assertStringContainsString('Ordered', $csv);
     }
+
+    /* ---------- damaged and wasted ---------- */
+
+    private function waste(string $location, float $grams): InvDocument
+    {
+        return $this->entry('wastage', $this->rice, $grams, 0, $location, null, ['reason' => 'damaged']);
+    }
+
+    public function test_damaged_stock_has_its_own_figure_and_is_not_counted_as_used(): void
+    {
+        $this->entry('transfer', $this->rice, 4000, 0, 'Main Store', 'Bar');
+        $this->waste('Bar', 1000);
+
+        $bar = $this->riceRow('Bar');
+        $this->assertEqualsWithDelta(1000, $bar['wasted'], 0.001);
+        $this->assertEqualsWithDelta(0, $bar['used'], 0.001);
+        $this->assertEqualsWithDelta(3000, $bar['on_hand'], 0.001);
+        $this->assertEqualsWithDelta(36.67, $this->row('Bar')['wasted'], 0.05);
+        $this->assertEqualsWithDelta(0, $this->row('Bar')['used'], 0.001);
+    }
+
+    public function test_a_kitchen_still_counts_what_arrives_as_used_and_shows_what_was_thrown_away(): void
+    {
+        $this->waste('Kitchen', 2000);
+
+        $k = $this->riceRow('Kitchen');
+        $this->assertEqualsWithDelta(2000, $k['wasted'], 0.001);
+        $this->assertEqualsWithDelta(55000, $k['used'], 0.001);
+        $this->assertEqualsWithDelta(53000, $k['on_hand'], 0.001);
+    }
+
+    public function test_an_item_that_was_only_thrown_away_is_still_listed_and_reversing_takes_it_off(): void
+    {
+        // Arrived two months ago: this month the only thing that happened to it is the wastage, and none is left.
+        $this->entry('transfer', $this->rice, 1000, 65, 'Main Store', 'Bar');
+        $doc = $this->waste('Bar', 1000);
+
+        $this->assertEqualsWithDelta(1000, $this->riceRow('Bar')['wasted'], 0.001);
+
+        $this->reverse($doc);
+        $this->assertEqualsWithDelta(0, $this->row('Bar')['wasted'], 0.001);
+    }
+
+    public function test_the_page_and_download_show_the_damaged_column(): void
+    {
+        $this->waste('Kitchen', 2000);
+        $this->actingAs($this->admin);
+
+        foreach ([[], ['location' => $this->loc('Kitchen')->id]] as $where) {
+            $this->get(route('admin.inventory.reports.index', ['report' => 'departments'] + $where))->assertOk()->assertSee('Damaged / wasted');
+            $this->assertStringContainsString('Damaged / wasted',
+                $this->get(route('admin.inventory.reports.export', ['report' => 'departments'] + $where))->assertOk()->streamedContent());
+        }
+    }
 }

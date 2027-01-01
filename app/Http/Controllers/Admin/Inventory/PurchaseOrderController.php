@@ -137,7 +137,7 @@ class PurchaseOrderController extends InventoryController
         if (!$purchaseOrder->isEditable()) {
             return back()->with('error', "{$purchaseOrder->number} is {$purchaseOrder->status_label} and can't be edited.");
         }
-        $data = $this->validated($request);
+        $data = $this->validated($request, $purchaseOrder->lines);
         $wasStatus = $purchaseOrder->status_label;
         $reopened = $purchaseOrder->status !== 'draft';
         DB::transaction(function () use ($purchaseOrder, $data) {
@@ -311,7 +311,7 @@ class PurchaseOrderController extends InventoryController
         }
     }
 
-    private function validated(Request $request): array
+    private function validated(Request $request, $savedLines = []): array
     {
         $limit = $this->limitForWriting();
         $this->fillOnlyDepartment($request, $limit);
@@ -320,7 +320,7 @@ class PurchaseOrderController extends InventoryController
             'supplier_id' => 'required|exists:inv_suppliers,id',
             'location_id' => array_merge(['required', 'exists:inv_locations,id'], $limit->active() ? [$this->locationRule($limit, true)] : []),
             'order_date' => 'required|date', 'expected_date' => 'nullable|date|after_or_equal:order_date', 'notes' => 'nullable|string|max:2000',
-            'lines' => 'required|array|min:1', 'lines.*.item_id' => 'required|exists:inv_items,id',
+            'lines' => 'required|array|min:1', 'lines.*.item_id' => $this->itemRules($limit, $savedLines),
             'lines.*.qty_entered' => 'required|numeric|gt:0', 'lines.*.unit' => 'required|in:base,count,purchase',
             'lines.*.unit_price' => 'required|numeric|min:0',
             'lines.*.department_id' => $this->departmentRules($limit),

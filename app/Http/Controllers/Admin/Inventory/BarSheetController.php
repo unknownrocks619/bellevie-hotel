@@ -121,7 +121,11 @@ class BarSheetController extends InventoryController
                 'type' => 'bar_sheet', 'number' => InvDocument::nextNumber('bar_sheet'), 'status' => 'draft',
                 'doc_date' => $day->toDateString(), 'from_location_id' => $location->id, 'created_by' => $this->user()->id,
             ]);
-            $items = InvItem::whereIn('id', array_keys($input))->get()->keyBy('id');
+            $limit = $this->limit();
+            $items = InvItem::whereIn('id', array_keys($input))
+                // Limited: their departments' items, and any already on the sheet.
+                ->when($limit->active(), fn ($q) => $q->where(fn ($w) => $limit->items($w)->orWhereIn('id', $doc->lines()->pluck('item_id'))))
+                ->get()->keyBy('id');
             $num = fn ($v) => $v === null || $v === '' ? null : (float) $v;
             foreach ($input as $itemId => $row) {
                 $item = $items[$itemId] ?? null;
@@ -157,7 +161,7 @@ class BarSheetController extends InventoryController
     {
         $onSheet = $doc ? $doc->lines->pluck('item_id')->all() : [];
         return InvItem::with('category')
-            ->where(fn ($q) => $q->where(fn ($w) => $w->where('is_active', true)
+            ->where(fn ($q) => $q->where(fn ($w) => $this->limit()->items($w->where('is_active', true))
                 ->whereHas('category', fn ($c) => $c->whereIn('group', InvCategory::BAR_GROUPS))
                 ->where(fn ($s) => $s->whereHas('balances', fn ($b) => $b->where('location_id', $location->id))
                     ->orWhereHas('levels', fn ($l) => $l->where('location_id', $location->id))))

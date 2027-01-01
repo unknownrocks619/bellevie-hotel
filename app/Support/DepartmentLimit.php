@@ -24,6 +24,9 @@ use Illuminate\Support\Facades\DB;
  * issue or transfer the other end may be a store). Not limited (super admin, or not ticked) = everything is theirs.
  * An empty department list means nothing at all, so filters are applied whenever a limit is active, even then.
  *
+ * ITEMS carry their own departments (none by default). They SEE an item when any of them is theirs, and CHANGE it
+ * only when all are. Records already made keep every line, whatever the item's departments.
+ *
  * Not a global scope: document numbering and stock posting must still see every record.
  */
 final class DepartmentLimit
@@ -146,12 +149,12 @@ final class DepartmentLimit
             ->orWhere(fn ($o) => $o->where('subject_type', InvPurchaseOrder::class)
                 ->whereIn('subject_id', $this->ownedOrders(InvPurchaseOrder::query())->select('inv_purchase_orders.id')))
             ->orWhere(fn ($l) => $l->where('subject_type', InvLocation::class)->whereIn('subject_id', $this->ids))
-            ->orWhere(fn ($m) => $m->whereIn('subject_type', [InvItem::class, InvSupplier::class, InvCategory::class])
-                ->where(fn ($c) => $c->whereNull('changes')->orWhere(fn ($n) => $n
-                    ->where('changes', 'not like', '%Inv Document%')->where('changes', 'not like', '%Inv Purchase Order%')))));
+            ->orWhere(fn ($i) => $i->where('subject_type', InvItem::class)
+                ->whereIn('subject_id', $this->items(InvItem::query())->select('inv_items.id'))->where($this->namesNoRecord()))
+            ->orWhere(fn ($m) => $m->whereIn('subject_type', [InvSupplier::class, InvCategory::class])->where($this->namesNoRecord())));
     }
 
-    /** A history row's changes without other departments' levels (reorder point, par, shelf) for an item. */
+    /** A history row's changes without other departments' items, or their levels (reorder point, par, shelf). */
     public function historyChanges(?array $changes): ?array
     {
         if ($this->ids === null || !$changes) {
@@ -160,8 +163,40 @@ final class DepartmentLimit
         $levels = collect($changes)->where('model', 'Inv Item Location')->pluck('id');
         $mine = $levels->isEmpty() ? [] : InvItemLocation::whereIn('id', $levels)->whereIn('location_id', $this->ids)->pluck('id')->all();
 
-        // A level that was since removed no longer says whose it was, so it is left out too.
-        return array_values(array_filter($changes, fn ($c) => ($c['model'] ?? '') !== 'Inv Item Location' || in_array($c['id'] ?? null, $mine)));
+        $items = collect($changes)->where('model', 'Inv Item')->pluck('id');
+        $seen = $items->isEmpty() ? [] : $this->items(InvItem::query())->whereIn('inv_items.id', $items)->pluck('id')->all();
+
+        // A level or item that was since removed no longer says whose it was, so it is left out too.
+        return array_values(array_filter($changes, fn ($c) => match ($c['model'] ?? '') {
+            'Inv Item Location' => in_array($c['id'] ?? null, $mine),
+            'Inv Item' => in_array($c['id'] ?? null, $seen),
+            default => true,
+        }));
+    }
+
+    /* ---------- items ---------- */
+
+    /** Items of their departments. $column is the item id in $q. */
+    public function items($q, string $column = 'inv_items.id')
+    {
+        return $this->ids === null ? $q : $q->whereIn($column, fn ($d) => $d->select('item_id')->from('inv_item_department')->whereIn('location_id', $this->ids));
+    }
+
+    /** Items they may change: none of its departments is somebody else's. */
+    public function ownedItems($q, string $column = 'inv_items.id')
+    {
+        return $this->ids === null ? $q : $this->items($q, $column)
+            ->whereNotIn($column, fn ($d) => $d->select('item_id')->from('inv_item_department')->whereNotIn('location_id', $this->ids));
+    }
+
+    public function seesItem(InvItem $item): bool
+    {
+        return $this->ids === null || $item->departments->contains(fn ($d) => $this->has($d->id));
+    }
+
+    public function ownsItem(InvItem $item): bool
+    {
+        return $this->ids === null || ($item->departments->isNotEmpty() && $item->departments->every(fn ($d) => $this->has($d->id)));
     }
 
     /* ---------- one record ---------- */
@@ -230,6 +265,10 @@ final class DepartmentLimit
                 if (in_array($route, self::PART_IS_ENOUGH, true) ? !$this->sees($record) : !$this->owns($record)) {
                     return false;
                 }
+            } elseif ($record instanceof InvItem) {
+                if ($route === 'admin.inventory.items.show' ? !$this->seesItem($record) : !$this->ownsItem($record)) {
+                    return false;
+                }
             } elseif ($record instanceof InvLocation && str_starts_with($route, 'admin.inventory.bar-sheet.') && !$this->has($record->id)) {
                 return false;
             }
@@ -239,6 +278,13 @@ final class DepartmentLimit
     }
 
     /* ---------- internals ---------- */
+
+    /** An item, supplier or category change that names no entry or order (those are filtered by their own rows). */
+    private function namesNoRecord(): \Closure
+    {
+        return fn ($c) => $c->whereNull('changes')->orWhere(fn ($n) => $n
+            ->where('changes', 'not like', '%Inv Document%')->where('changes', 'not like', '%Inv Purchase Order%'));
+    }
 
     private function matches(InvDocument|InvPurchaseOrder $record, bool $all): bool
     {

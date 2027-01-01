@@ -34,9 +34,10 @@
         if ($__onRecord && !$__tabRecord && is_subclass_of((string) request('subject_type'), \Illuminate\Database\Eloquent\Model::class)) {
             $__tabRecord = request('subject_type')::query()->find(request('subject_id'));
         }
-        if (($__tabRecord instanceof \App\Models\InvDocument || $__tabRecord instanceof \App\Models\InvPurchaseOrder)
-            && !\App\Support\DepartmentLimit::for($__tabUser)->sees($__tabRecord)) {
-            $__tabRecord = null; // another department's: not even its number
+        if ((($__tabRecord instanceof \App\Models\InvDocument || $__tabRecord instanceof \App\Models\InvPurchaseOrder)
+                && !\App\Support\DepartmentLimit::for($__tabUser)->sees($__tabRecord))
+            || ($__tabRecord instanceof \App\Models\InvItem && !\App\Support\DepartmentLimit::for($__tabUser)->seesItem($__tabRecord))) {
+            $__tabRecord = null; // another department's: not even its number or name
         }
         // Link to the record: the current page when on it; otherwise the record's own link (historyLink()), else the
         // section's ".show" route (only for a record of the kind that route takes, so it can't open the wrong page).

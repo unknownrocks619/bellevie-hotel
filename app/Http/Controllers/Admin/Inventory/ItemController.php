@@ -25,10 +25,10 @@ class ItemController extends InventoryController
             'what' => 'items', 'singular' => 'item', 'title' => 'Import items', 'columns' => \App\Services\Inventory\ItemImporter::COLUMNS,
             'withDate' => true,
             'examples' => [
-                ['Basmati rice', 'RICE-25', 'Dry store', 'food', 'g', 'kg', '1000', 'Bag 25 kg', '25000', '10', '40', 'Grain Co', '30', '2.40', 'Main Store'],
-                ['Basmati rice', 'RICE-25', '', '', '', '', '', '', '', '', '', '', '5', '2.40', 'Kitchen'],
-                ['Black Label 750 ml', 'JW-BL', 'Whisky', 'liquor', 'ml', 'Bottle', '750', 'Case of 12', '9000', '6', '18', 'Spirits Ltd', '12', '28', 'Pool Bar'],
-                ['Hand soap', '', 'Guest supplies', 'housekeeping', 'pcs', '', '', 'Box of 50', '50', '', '', '', '', '', ''],
+                ['Basmati rice', 'RICE-25', 'Dry store', 'food', 'g', 'kg', '1000', 'Bag 25 kg', '25000', '', '10', '40', 'Grain Co', '30', '2.40', 'Main Store', 'Kitchen'],
+                ['Basmati rice', 'RICE-25', '', '', '', '', '', '', '', '', '', '', '', '5', '2.40', 'Kitchen', ''],
+                ['Black Label 750 ml', 'JW-BL', 'Whisky', 'liquor', 'ml', 'Bottle', '750', 'Case of 12', '9000', '750', '6', '18', 'Spirits Ltd', '12', '28', 'Pool Bar', ''],
+                ['Hand soap', '', 'Guest supplies', 'housekeeping', 'pcs', '', '', 'Box of 50', '50', '', '', '', '', '', '', '', ''],
             ],
             'runner' => fn (string $path, Request $r) => app(\App\Services\Inventory\ItemImporter::class)
                 ->import($path, $r->user(), $r->input('date'), $r->file('file')->getClientOriginalName()),
@@ -37,24 +37,68 @@ class ItemController extends InventoryController
 
     public function index(Request $request)
     {
-        $missingCount = InvItem::active()->missingUnit()->count();
+        $limit = $this->limit();
+        // Units are about changing: someone limited gets only the items that are wholly theirs.
+        $missingCount = $limit->ownedItems(InvItem::active()->missingUnit())->count();
         // "missing": only items without a unit. "all": every item, to edit units in one go.
         if (in_array($mode = $request->query('units'), ['missing', 'all'], true)) {
             abort_unless($mode === 'missing' || $request->user()->canRoute('admin.inventory.items.units'), 403);
             return view('admin.inventory.items.units', [
-                'items' => InvItem::active()->when($mode === 'missing', fn ($q) => $q->missingUnit())->with('category')->withExists('movements')->orderBy('name')->get(),
+                'items' => $limit->ownedItems(InvItem::active())->when($mode === 'missing', fn ($q) => $q->missingUnit())->with('category')->withExists('movements')->orderBy('name')->get(),
                 'missingCount' => $missingCount,
                 'all' => $mode === 'all',
             ]);
         }
 
-        $items = InvItem::query()->with(['category', 'supplier'])->withExists('movements')
+        $departments = $this->departmentChoices();
+        // A department that isn't offered to them is ignored; "none" finds what still has to be given one.
+        $department = $request->query('department');
+        $department = ($department === 'none' && !$limit->active()) || $departments->contains('id', (int) $department) ? $department : null;
+
+        $items = $limit->items(InvItem::query())->with(['category', 'supplier', 'departments'])->withExists('movements')
+            ->when($department === 'none', fn ($q) => $q->doesntHave('departments'))
+            ->when((int) $department, fn ($q, $id) => $q->whereHas('departments', fn ($d) => $d->where('inv_locations.id', $id)))
             ->when($request->filled('q'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%' . $request->q . '%')->orWhere('sku', 'like', '%' . $request->q . '%')))
             ->when($request->filled('category'), fn ($q) => $q->where('category_id', $request->category))
             ->when($request->query('status') === 'inactive', fn ($q) => $q->where('is_active', false), fn ($q) => $q->where('is_active', true))
             ->orderBy('name')->paginate(50)->withQueryString();
 
-        return view('admin.inventory.items.index', ['items' => $items, 'missingCount' => $missingCount, 'categories' => $this->categories(), 'seeCosts' => $this->seeCosts()]);
+        return view('admin.inventory.items.index', [
+            'items' => $items, 'missingCount' => $missingCount, 'categories' => $this->categories(), 'seeCosts' => $this->seeCosts(),
+            'departments' => $departments, 'department' => $department, 'limit' => $limit,
+        ]);
+    }
+
+    /** Departments of several items at once, from the item list: what is ticked replaces what each item had. */
+    public function saveDepartments(Request $request)
+    {
+        $limit = $this->limitForWriting();
+        $choices = $this->departmentChoices();
+        $data = $request->validate([
+            'item_ids' => 'required|array', 'item_ids.*' => 'integer',
+        ] + $this->departmentFieldRules($choices), ['departments.*.in' => 'Choose one of the departments listed.']);
+        $departments = $this->departmentIds($data['departments'] ?? []);
+        if ($limit->active() && !$departments) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['departments' => 'Tick at least one of your departments.']);
+        }
+
+        // Someone limited changes only what is wholly theirs; a shared or foreign item is left as it is.
+        $items = $limit->ownedItems(InvItem::query())->with('departments')->whereKey($data['item_ids'])->get();
+        // A department that isn't offered here (switched off) was never unticked, so the item keeps it.
+        $changed = DB::transaction(fn () => $items->filter(fn (InvItem $i) => array_filter($i->departments()
+            ->sync(array_merge($departments, array_diff($i->departments->modelKeys(), $choices->modelKeys())))))->count());
+        $left = count(array_unique($data['item_ids'])) - $items->count();
+
+        $words = fn (int $n) => $n . ' ' . \Illuminate\Support\Str::plural('item', $n);
+        if ($changed) {
+            $names = InvLocation::whereIn('id', $departments)->ordered()->pluck('name')->implode(', ');
+            app(\App\Services\HistoryRecorder::class)->describeAs(\Illuminate\Support\Str::limit(
+                'Set the departments of ' . $words($changed) . ': ' . ($names ?: 'none'), 240));
+        }
+
+        return redirect()->back(302, [], route('admin.inventory.items.index'))->with('success',
+            ($changed ? $words($changed) . ' updated.' : 'Nothing was changed.')
+            . ($left ? ' ' . $words($left) . ' shared with another department left as ' . ($left === 1 ? 'it was.' : 'they were.') : ''));
     }
 
     /** Units edited in the items lists, several items at once. All rows are saved, or none. */
@@ -80,7 +124,7 @@ class ItemController extends InventoryController
         $converted = [];
         $saved = DB::transaction(function () use ($rows, $converter, $mayConvert, &$converted) {
             $saved = 0;
-            foreach (InvItem::withExists('movements')->findMany(array_keys($rows)) as $item) {
+            foreach ($this->limit()->ownedItems(InvItem::withExists('movements'))->whereKey(array_keys($rows))->get() as $item) {
                 $row = $rows[$item->id];
                 $hasMovements = (bool) $item->movements_exists;
                 unset($item->movements_exists);
@@ -157,12 +201,13 @@ class ItemController extends InventoryController
     public function store(Request $request)
     {
         $item = DB::transaction(function () use ($request) {
-            $data = $this->validated($request, null);
+            [$data, $departments] = $this->validated($request, null);
             if (($data['sku'] ?? '') === '') {
                 $data['sku'] = app(\App\Services\Inventory\BulkItemUpload::class)->newSku((string) InvCategory::find($data['category_id'])?->name);
             }
             $item = InvItem::create($data);
             $this->saveLevels($item, $request);
+            $this->syncDepartments($item, $departments, 'Created');
             return $item;
         });
         return redirect()->route('admin.inventory.items.show', $item)->with('success', "{$item->name} added.");
@@ -171,7 +216,7 @@ class ItemController extends InventoryController
     public function show(InvItem $item)
     {
         $limit = $this->limit();
-        $item->load(['category', 'supplier', 'balances', 'levels']);
+        $item->load(['category', 'supplier', 'balances', 'levels', 'departments']);
         if ($limit->active()) {
             $item->setRelation('balances', $item->balances->filter(fn ($b) => $limit->has((int) $b->location_id))->values());
         }
@@ -189,6 +234,7 @@ class ItemController extends InventoryController
         return view('admin.inventory.items.show', [
             'item' => $item, 'locations' => $locations, 'movements' => $movements, 'onOrder' => $onOrder,
             'seeCosts' => $this->seeCosts(), 'used30' => $used, 'monthStart' => $monthStart, 'limited' => $limit->active(),
+            'mayChange' => $limit->ownsItem($item),
         ]);
     }
 
@@ -200,8 +246,10 @@ class ItemController extends InventoryController
     public function update(Request $request, InvItem $item)
     {
         DB::transaction(function () use ($request, $item) {
-            $item->update($this->validated($request, $item));
+            [$data, $departments] = $this->validated($request, $item);
+            $item->update($data);
             $this->saveLevels($item, $request);
+            $this->syncDepartments($item, $departments, 'Updated');
         });
         return redirect()->route('admin.inventory.items.show', $item)->with('success', "{$item->name} saved.");
     }
@@ -222,12 +270,69 @@ class ItemController extends InventoryController
             'item' => $item, 'categories' => $this->categories(), 'suppliers' => InvSupplier::active()->orderBy('name')->get(),
             'locations' => $this->limit()->locations(InvLocation::active()->ordered()->get()),
             'hasMovements' => $item->exists && $item->movements()->exists(),
+            'departments' => $this->departmentChoices($item), 'mustChoose' => $this->limit()->active(),
+            'ticked' => array_map('intval', array_filter((array) old('departments',
+                $item->exists ? $item->departments->modelKeys() : array_filter([$this->limit()->only()])))),
         ]);
     }
 
+    /** Departments to offer: those in use, plus any the item already has (saving must not drop it unseen); theirs only when limited. */
+    private function departmentChoices(?InvItem $item = null)
+    {
+        $has = $item?->exists ? $item->departments->modelKeys() : [];
+
+        return $this->limit()->locations(InvLocation::where('type', '!=', 'store')
+            ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $has))->ordered()->get());
+    }
+
+    private function departmentFieldRules($choices): array
+    {
+        return ['departments' => 'nullable|array', 'departments.*' => ['nullable', 'integer', Rule::in($choices->modelKeys())]];
+    }
+
+    /** The ticked ids of a submitted list; the form's blank marker is dropped. */
+    private function departmentIds(array $values): array
+    {
+        return array_values(array_unique(array_map('intval', array_filter($values))));
+    }
+
+    /** The departments an item form sets (null = leave them). Someone limited always keeps one of theirs. */
+    private function formDepartments(Request $request, array $values, ?InvItem $item): ?array
+    {
+        $limit = $this->limit();
+        $departments = $request->has('departments') ? $this->departmentIds($values) : null;
+        if (!$limit->active()) {
+            return $departments;
+        }
+        $refuse = fn (string $why) => throw \Illuminate\Validation\ValidationException::withMessages(['departments' => $why]);
+        if (!$limit->ids()) {
+            $refuse('You have not been given a department yet, so you cannot add or change items. Ask your administrator.');
+        }
+        if (!$item && !$departments && $limit->only()) {
+            return [$limit->only()];
+        }
+        if (!$departments && ($departments !== null || !$item)) {
+            $refuse('Tick at least one of your departments.');
+        }
+
+        return $departments;
+    }
+
+    /** The pivot fires no model events, so History is told in words when the departments change. */
+    private function syncDepartments(InvItem $item, ?array $ids, string $verb): void
+    {
+        if ($ids === null || !array_filter($item->departments()->sync($ids))) {
+            return;
+        }
+        app(\App\Services\HistoryRecorder::class)->describeAs(\Illuminate\Support\Str::limit(
+            "{$verb} {$item->name}: departments " . ($item->departments()->pluck('name')->implode(', ') ?: 'none'), 240));
+    }
+
+    /** @return array{0: array, 1: ?array} the item's own fields, and its departments */
     private function validated(Request $request, ?InvItem $item): array
     {
-        $data = $request->validate([
+        $choices = $this->departmentChoices($item);
+        $data = $request->validate($this->departmentFieldRules($choices) + [
             'name' => 'required|string|max:255',
             'sku' => ['nullable', 'string', 'max:60', Rule::unique('inv_items', 'sku')->ignore($item?->id)],
             'category_id' => 'required|exists:inv_categories,id',
@@ -253,7 +358,10 @@ class ItemController extends InventoryController
         ], [
             'par_level.gte' => 'Par level should be at least the reorder level.',
             'bottle_full_g.gt' => 'A full bottle must weigh more than an empty one.',
+            'departments.*.in' => 'Choose one of the departments listed.',
         ]);
+        $departments = $this->formDepartments($request, $data['departments'] ?? [], $item);
+        unset($data['departments']);
 
         foreach (['is_liquor', 'is_key_item', 'is_active'] as $flag) {
             $data[$flag] = $request->boolean($flag);
@@ -277,7 +385,7 @@ class ItemController extends InventoryController
         if ($item && $item->base_unit !== $data['base_unit'] && !isset($item->baseUnitChoices($item->movements()->exists())[$data['base_unit']])) {
             throw \Illuminate\Validation\ValidationException::withMessages(['base_unit' => "{$item->name} has stock movements, so its base unit can only change to a unit of the same size."]);
         }
-        return $data;
+        return [$data, $departments];
     }
 
     /** levels[location_id][reorder|par|bin]; blank reorder and par = use the item's own levels. */

@@ -53,8 +53,8 @@ A total in another currency than the hotel's is shown with its currency code.
    - **Expected delivery**: cannot be before the order date. It is pre-filled two days ahead.
    - **Notes for the supplier**: printed on the order.
 2. One line per item:
+   - **For department**: who the goods are for. Choose it first: the item box then offers only the items that department uses (see [Items](doc:inventory-items)). When the goods arrive they go into the delivery location and are handed straight on to that department. **Store** keeps them in the delivery location and offers every item. A new line starts with the department of the line above. The same item can be on two lines for two departments. If your account is limited to your own departments there is no **Store** choice: pick one of yours (it is filled in when you have only one).
    - **Item**: type part of the name or SKU.
-   - **For department**: who the goods are for. When they arrive they go into the delivery location and are handed straight on to that department. **Store** keeps them in the delivery location. The same item can be on two lines for two departments. If your account is limited to your own departments there is no **Store** choice: pick one of yours (it is filled in when you have only one).
    - **Quantity** and **Unit**: order in the unit the item is bought in (a case, a sack), the unit it is counted in, or the base unit. The small grey line shows what it comes to in the base unit.
    - **Price per unit** (required), **Discount %** (0 to 100) and **Tax** (the rates set in **Inventory Setup → Rules**).
    - **Line total**. The cross at the end removes the line.
@@ -207,6 +207,10 @@ Permissions are ticked per person under **System → Staffs**, in the **Inventor
 ### Why do I see only my own departments?
 
 Your account has **Only their own departments** switched on: in Inventory you see and enter stock only for the departments chosen for you. On an order that also has another department's items you see only your own lines and total: you can receive your lines, but not change, approve, print or cancel the order. To see more, ask a super admin to add the department or to switch it off.
+
+### Why does the item box find nothing?
+
+The line has a **For department** and no item ticked for that department matches. Tick the department on the item ([Items](doc:inventory-items)), or choose **Store** on the line to see every item.
 
 ### Why did my order go to Awaiting approval?
 

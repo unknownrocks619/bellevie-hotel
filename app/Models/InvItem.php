@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -61,6 +62,12 @@ class InvItem extends Model
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(InvSupplier::class, 'default_supplier_id');
+    }
+
+    /** The departments that use it (none by default): what someone limited to theirs may see (DepartmentLimit). */
+    public function departments(): BelongsToMany
+    {
+        return $this->belongsToMany(InvLocation::class, 'inv_item_department', 'item_id', 'location_id')->orderBy('sort_order')->orderBy('name');
     }
 
     public function balances(): HasMany

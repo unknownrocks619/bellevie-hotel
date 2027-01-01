@@ -224,7 +224,13 @@ The limits ("Flag a count variance above" and "Flag an item when wastage and giv
 
 ## Departments
 
-What each department ordered, received and used in the month.
+What each department ordered, received, used and damaged in the month.
+
+![The Departments report with a line for each department](shot:inventory-reports-departments)
+
+1. The month and the location picker. Choose a department to see its items and orders.
+2. **Damaged / wasted**, next to **Used**.
+3. **In stock now**: what each department holds today.
 
 | Column | Meaning |
 |---|---|
@@ -232,10 +238,11 @@ What each department ordered, received and used in the month.
 | **Received from orders** | What arrived for it in the month from purchase orders, at the price paid. |
 | **Issued from stores** | What was issued or transferred to it. Goods that went straight on to it from a delivery are not counted here. |
 | **Used** | What it used, at average cost. |
+| **Damaged / wasted** | What was recorded as damaged, spoilt or thrown away with a wastage entry, at average cost. A reversed entry is taken off again. |
 | **Pending on orders** | What is still to arrive on open orders. |
 | **In stock now** | What it holds today. |
 
-"For a department" means order lines marked with that department, or lines without one that are delivered to it. A kitchen, banquet or housekeeping uses what it receives. Elsewhere, stock is used when it is sold, wasted, given away, found missing or put into use by Engineering.
+"For a department" means order lines marked with that department, or lines without one that are delivered to it. A kitchen, banquet or housekeeping uses what it receives, so what it damaged or wasted is part of its **Used** figure as well as having its own column. Elsewhere, stock is used when it is sold, given away, found missing or put into use by Engineering, and damaged stock is not counted as used.
 
 Reversing a delivery takes it off **Received from orders** again, in the month you reverse it. If the delivery was in an earlier month, this month can show a minus.
 

@@ -159,7 +159,7 @@ class ReportController extends InventoryController
     private function item_costs(Carbon $start, Carbon $end, ?InvLocation $location = null): array
     {
         $filters = ['q' => trim((string) request()->query('q')), 'category' => (int) request()->query('category') ?: null];
-        $items = InvItem::with('category')->where('is_active', true)
+        $items = $this->limit()->items(InvItem::with('category')->where('is_active', true))
             ->when($filters['category'], fn ($q) => $q->where('category_id', $filters['category']))
             ->when($filters['q'] !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$filters['q']}%")->orWhere('sku', 'like', "%{$filters['q']}%")))
             ->orderBy('name')->get();
@@ -300,9 +300,14 @@ class ReportController extends InventoryController
     {
         $request = request();
         [$filters, $suppliers] = $this->dateFilters();
-        $item = $request->filled('item') ? InvItem::find((int) $request->query('item')) : null;
         // Limited: a department chosen is whom the goods were bought for, not where they were delivered.
-        $limited = $this->limit()->active();
+        $limit = $this->limit();
+        $limited = $limit->active();
+        // An item is named only when it is one of theirs, or one bought for them.
+        $item = $request->filled('item') ? InvItem::query()
+            ->when($limited, fn ($q) => $q->where(fn ($w) => $limit->items($w)->orWhereIn('id', InvDocumentLine::select('item_id')
+                ->whereIn('document_id', $limit->documents(InvDocument::query())->select('inv_documents.id')))))
+            ->find((int) $request->query('item')) : null;
 
         return [
             'lines' => app(PurchaseReport::class)->lines($filters['from'], $filters['to'], $limited ? null : $location?->id,
@@ -555,20 +560,26 @@ class ReportController extends InventoryController
         if (!$location) {
             return [
                 'rows' => $rows, 'charts' => $charts,
-                'totals' => collect(['ordered', 'from_orders', 'issued', 'used', 'pending', 'on_hand'])->mapWithKeys(fn ($k) => [$k => round($rows->sum($k), 2)])->all(),
-                'columns' => ['Department', 'Type', 'Ordered', 'Received from orders', 'Issued from stores', 'Used', 'Pending on orders', 'In stock now'],
-                'csv' => $rows->map(fn ($r) => [$r['name'], $r['type'], $r['ordered'], $r['from_orders'], $r['issued'], $r['used'], $r['pending'], $r['on_hand']])->all(),
+                'totals' => collect(['ordered', 'from_orders', 'issued', 'used', 'wasted', 'pending', 'on_hand'])->mapWithKeys(fn ($k) => [$k => round($rows->sum($k), 2)])->all(),
+                'columns' => ['Department', 'Type', 'Ordered', 'Received from orders', 'Issued from stores', 'Used', 'Damaged / wasted', 'Pending on orders', 'In stock now'],
+                'csv' => $rows->map(fn ($r) => [$r['name'], $r['type'], $r['ordered'], $r['from_orders'], $r['issued'], $r['used'], $r['wasted'], $r['pending'], $r['on_hand']])->all(),
             ];
         }
 
         $items = collect($report->items($location, $start, $end));
+        // Limited: an item that is only sitting in stock, with nothing recorded, follows the item rule like Stock on hand.
+        if ($this->limit()->active()) {
+            $seen = $this->limit()->items(InvItem::query())->pluck('id')->flip();
+            $items = $items->filter(fn ($r) => isset($seen[$r['item']->id])
+                || $r['ordered'] || $r['from_orders'] || $r['issued'] || $r['used'] || $r['wasted'] || $r['pending'])->values();
+        }
         return [
             'row' => $rows->firstWhere('location.id', $location->id),
             'items' => $items, 'orders' => $report->orders($location, $start, $end), 'charts' => [],
             'columns' => ['Item', 'Category', 'Base unit', 'Ordered', 'Received from orders', 'Issued from stores', 'Used', 'Used value',
-                'Pending on orders', 'In stock now', 'Stock value'],
+                'Damaged / wasted', 'Damaged / wasted value', 'Pending on orders', 'In stock now', 'Stock value'],
             'csv' => $items->map(fn ($r) => [$r['item']->name, $r['item']->category?->name, $r['item']->base_unit, $r['ordered'], $r['from_orders'],
-                $r['issued'], $r['used'], $r['used_value'], $r['pending'], $r['on_hand'], $r['on_hand_value']])->all(),
+                $r['issued'], $r['used'], $r['used_value'], $r['wasted'], $r['wasted_value'], $r['pending'], $r['on_hand'], $r['on_hand_value']])->all(),
         ];
     }
 

@@ -27,6 +27,8 @@ use Illuminate\Support\Str;
  *   hotel currency (the price the workbook already converted at the rate of the day). A purchase
  *   already recorded (same supplier, date, item and quantity) is skipped, so a second upload of the
  *   same file adds nothing.
+ * - A new item is used by no department, unless the uploader is limited to theirs: then by the row's location when
+ *   that is one of theirs, else their only department. They cannot upload against an item that isn't theirs.
  * - Everything or nothing: one transaction.
  */
 class BulkItemUpload
@@ -146,9 +148,12 @@ class BulkItemUpload
     /* ---------- preview ---------- */
 
     /** What the preview screen shows: each item with its suggested SKU, whether it exists, and its purchases. */
-    public function preview(array $data): array
+    public function preview(array $data, ?User $by = null): array
     {
         $existing = InvItem::get(['id', 'name', 'sku']);
+        // Someone limited to their departments is told an item exists, not what another department's item is.
+        $limit = \App\Support\DepartmentLimit::for($by ?? auth()->user());
+        $visible = $limit->active() ? $limit->items(InvItem::query())->pluck('id')->flip() : null;
         $bySku = $existing->filter(fn ($i) => $i->sku)->keyBy(fn ($i) => CsvReader::norm($i->sku));
         $byName = $existing->keyBy(fn ($i) => CsvReader::norm($i->name));
 
@@ -172,8 +177,10 @@ class BulkItemUpload
         foreach ($data['items'] as $i => $item) {
             $match = ($item['sku'] !== '' ? $bySku[CsvReader::norm($item['sku'])] ?? null : null) ?? $byName[CsvReader::norm($item['name'])] ?? null;
             $b = $bought[CsvReader::norm($item['name'])] ?? null;
+            $hidden = $match && $visible && !isset($visible[$match->id]);
             $items[] = ['i' => $i] + $item + [
-                'exists' => $match ? ($match->sku ?: $match->name) : null,
+                'exists' => !$match ? null : ($hidden ? $item['name'] : ($match->sku ?: $match->name)),
+                'hidden' => $hidden,
                 'suggested_sku' => $match || $item['sku'] !== '' ? null : $this->nextSku($item['category'], $next),
                 'purchases' => $b ? $b['count'] : 0,
                 'qty_bought' => $b ? round($b['qty'], 3) : 0,
@@ -266,6 +273,8 @@ class BulkItemUpload
         $categories = InvCategory::get()->keyBy(fn ($c) => CsvReader::norm($c->name));
         $suppliers = InvSupplier::byName(fn ($name) => CsvReader::norm($name));
         $locations = InvLocation::get()->keyBy(fn ($l) => CsvReader::norm($l->name));
+        $limit = \App\Support\DepartmentLimit::for($by);
+        $visible = $limit->active() ? $limit->items(InvItem::query())->pluck('id')->flip() : null;
 
         $newCats = [];
         $newSups = [];
@@ -298,6 +307,11 @@ class BulkItemUpload
                     continue 2;
                 }
                 $size[$f] = $v ?? 1.0;
+            }
+
+            if ($match && $visible && !isset($visible[$match->id])) {
+                $bad('is already in the system but is not set up for your department. Untick it.');
+                continue;
             }
 
             if ($match) {
@@ -345,7 +359,19 @@ class BulkItemUpload
                 $newSups[CsvReader::norm($sup)] ??= $sup;
             }
 
+            $departments = [];
+            if ($limit->active()) {
+                $at = $locations[CsvReader::norm($row['location'] ?? '')] ?? null;
+                $mine = $at && $at->type !== 'store' && $limit->has($at->id) ? $at->id : $limit->only();
+                if (!$mine) {
+                    $bad('say which of your departments uses it (the location column).');
+                    continue;
+                }
+                $departments = [$mine];
+            }
+
             $planned[$norm] = [
+                'departments' => $departments,
                 'id' => null, 'name' => $name, 'category' => $catNorm, 'supplier' => $sup !== '' ? CsvReader::norm($sup) : null,
                 'size' => $size['bought_in_size'], 'base' => $base,
                 'data' => [
@@ -358,7 +384,6 @@ class BulkItemUpload
         }
 
         // Purchases of the ticked items.
-        $limit = \App\Support\DepartmentLimit::for($by);
         $buys = [];
         $store = InvLocation::defaultStore();
         $today = now()->toDateString();
@@ -496,6 +521,9 @@ class BulkItemUpload
                 'default_supplier_id' => $plan['supplier'] ? $suppliers[$plan['supplier']]->id : null,
                 'reorder_level' => 0, 'par_level' => 0, 'is_active' => true,
             ]);
+            if ($plan['departments']) {
+                $items[$key]->departments()->sync($plan['departments']);
+            }
             $created++;
         }
 

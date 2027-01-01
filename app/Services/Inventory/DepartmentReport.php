@@ -18,8 +18,10 @@ use Illuminate\Support\Facades\DB;
  *  - ordered      order lines for L on orders dated in the month (not drafts or cancelled), before VAT;
  *  - from_orders  goods received for L in the month (net of reversals);
  *  - issued       stock issued or transferred into L in the month by hand (automatic hand-overs from orders excluded);
- *  - used         what L used in the month (UsageForecast rule: a kitchen / banquet / housekeeping uses what arrives,
- *                 elsewhere stock is used when sold, wasted, given away or found missing);
+ *  - used         what L used in the month (a kitchen / banquet / housekeeping uses what arrives, elsewhere stock is used
+ *                 when sold, given away or found missing). Unlike UsageForecast, damaged stock is not part of it here;
+ *  - wasted       stock of L recorded as damaged or wasted in the month (reversals taken off). At a kitchen, banquet or
+ *                 housekeeping that stock had already been counted as used when it arrived;
  *  - pending      still to arrive for L on open orders (today);
  *  - on_hand      L's stock now.
  * Values are in the hotel currency; quantities (items view) in the item's base unit.
@@ -29,7 +31,7 @@ class DepartmentReport
     private const OPEN = ['pending_approval', 'ordered', 'partial'];
     private const NOT_ORDERED = ['draft', 'cancelled'];
 
-    /** One row per location: name, type, location, ordered, from_orders, issued, used, pending, on_hand (values). */
+    /** One row per location: name, type, location, ordered, from_orders, issued, used, wasted, pending, on_hand (values). */
     public function summary(CarbonInterface $start, CarbonInterface $end): array
     {
         $ordered = $this->orderLines(null)->whereNotIn('po.status', self::NOT_ORDERED)
@@ -37,7 +39,8 @@ class DepartmentReport
         $pending = $this->orderLines(null)->whereIn('po.status', self::OPEN)->get();
         $fromOrders = $this->fromOrders($start, $end)->selectRaw('COALESCE(dl.department_id, m.location_id) as loc, SUM(m.value) as v')->groupBy('loc')->pluck('v', 'loc');
         $issued = $this->issued($start, $end)->selectRaw('m.location_id as loc, SUM(m.value) as v')->groupBy('loc')->pluck('v', 'loc');
-        $used = UsageForecast::movements($start, $end)->selectRaw('m.location_id as loc, SUM(' . UsageForecast::usedSql('m.value') . ') as v')->groupBy('loc')->pluck('v', 'loc');
+        $used = UsageForecast::movements($start, $end)->groupBy('loc')
+            ->selectRaw('m.location_id as loc, SUM(' . $this->usedSql('m.value') . ') as v, SUM(' . $this->wastedSql('m.value') . ') as w')->get()->keyBy('loc');
         $onHand = InvBalance::groupBy('location_id')->selectRaw('location_id, SUM(value) as v')->pluck('v', 'location_id');
 
         $rows = [];
@@ -47,7 +50,8 @@ class DepartmentReport
                 'ordered' => round($ordered->where('for_loc', $l->id)->sum(fn ($r) => $this->lineValue($r, (float) $r->qty)), 2),
                 'from_orders' => round((float) ($fromOrders[$l->id] ?? 0), 2),
                 'issued' => round((float) ($issued[$l->id] ?? 0), 2),
-                'used' => round((float) ($used[$l->id] ?? 0), 2),
+                'used' => round((float) ($used[$l->id]->v ?? 0), 2),
+                'wasted' => round((float) ($used[$l->id]->w ?? 0), 2),
                 'pending' => round($pending->where('for_loc', $l->id)->sum(fn ($r) => $this->lineValue($r, $this->pendingQty($r))), 2),
                 'on_hand' => round((float) ($onHand[$l->id] ?? 0), 2),
             ];
@@ -60,7 +64,7 @@ class DepartmentReport
         return $rows;
     }
 
-    /** One row per item for $location: item, ordered, from_orders, issued, used, pending, on_hand (base qty), used_value, on_hand_value. */
+    /** One row per item for $location: item, ordered, from_orders, issued, used, wasted, pending, on_hand (base qty), and the *_value of the last three. */
     public function items(InvLocation $location, CarbonInterface $start, CarbonInterface $end): array
     {
         $id = $location->id;
@@ -73,7 +77,8 @@ class DepartmentReport
             ->groupBy('m.item_id')->selectRaw('m.item_id, SUM(m.qty) as q')->pluck('q', 'item_id');
         $issued = $this->issued($start, $end)->where('m.location_id', $id)->groupBy('m.item_id')->selectRaw('m.item_id, SUM(m.qty) as q')->pluck('q', 'item_id');
         $used = UsageForecast::movements($start, $end, $id)->groupBy('m.item_id')
-            ->selectRaw('m.item_id, SUM(' . UsageForecast::usedSql('m.qty') . ') as q, SUM(' . UsageForecast::usedSql('m.value') . ') as v')->get()->keyBy('item_id');
+            ->selectRaw('m.item_id, SUM(' . $this->usedSql('m.qty') . ') as q, SUM(' . $this->usedSql('m.value') . ') as v, '
+                . 'SUM(' . $this->wastedSql('m.qty') . ') as wq, SUM(' . $this->wastedSql('m.value') . ') as wv')->get()->keyBy('item_id');
         $balances = InvBalance::where('location_id', $id)->get()->keyBy('item_id');
 
         $ids = collect([$ordered, $pending, $fromOrders, $issued])->flatMap(fn ($c) => $c->keys())
@@ -87,10 +92,12 @@ class DepartmentReport
             'issued' => round((float) ($issued[$i->id] ?? 0), 3),
             'used' => round((float) ($used[$i->id]->q ?? 0), 3),
             'used_value' => round((float) ($used[$i->id]->v ?? 0), 2),
+            'wasted' => round((float) ($used[$i->id]->wq ?? 0), 3),
+            'wasted_value' => round((float) ($used[$i->id]->wv ?? 0), 2),
             'pending' => round((float) ($pending[$i->id] ?? 0), 3),
             'on_hand' => round((float) ($balances[$i->id]->qty ?? 0), 3),
             'on_hand_value' => round((float) ($balances[$i->id]->value ?? 0), 2),
-        ])->filter(fn ($r) => $r['ordered'] || $r['from_orders'] || $r['issued'] || $r['used'] || $r['pending'] || $r['on_hand'])->values()->all();
+        ])->filter(fn ($r) => $r['ordered'] || $r['from_orders'] || $r['issued'] || $r['used'] || $r['wasted'] || $r['pending'] || $r['on_hand'])->values()->all();
     }
 
     /**
@@ -114,6 +121,20 @@ class DepartmentReport
     }
 
     /* ---------- queries ---------- */
+
+    /** Signed wasted quantity / value per movement, as SQL (positive = thrown away). */
+    private function wastedSql(string $column): string
+    {
+        return "(CASE WHEN (CASE WHEN m.kind = 'reversal' THEN m.reason ELSE m.kind END) = 'wastage' THEN -$column ELSE 0 END)";
+    }
+
+    /** UsageForecast's "used", without the wastage it counts outside kitchens: that has its own column here. */
+    private function usedSql(string $column): string
+    {
+        $points = "'" . implode("','", UsageForecast::CONSUMPTION_TYPES) . "'";
+
+        return '(' . UsageForecast::usedSql($column) . " - (CASE WHEN l.type NOT IN ($points) THEN " . $this->wastedSql($column) . ' ELSE 0 END))';
+    }
 
     /** PO lines with their order and the location they are for (`for_loc`), optionally for one location only. */
     private function orderLines(?int $location): Builder

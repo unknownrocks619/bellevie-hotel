@@ -293,12 +293,40 @@
     "marks": [
       ".ph-actions",
       ".iv-filters",
-      ".iv-units tbody tr:first-child td:nth-child(2)",
       ".iv-units tbody tr:first-child td:nth-child(3)",
       ".iv-units tbody tr:first-child td:nth-child(4)",
       ".iv-units tbody tr:first-child td:nth-child(5)",
-      ".iv-units tbody tr:first-child td:last-child"
+      ".iv-units tbody tr:first-child td:nth-child(6)",
+      ".iv-units tbody tr:first-child td:last-child",
+      ".iv-units tbody tr:first-child td:nth-child(2) .d-flex",
+      ".iv-units thead th:first-child"
     ]
+  },
+  {
+    "id": "inventory-items-departments",
+    "url": "/admin/inventory/items",
+    "width": 1440,
+    "height": 900,
+    "do": [
+      {
+        "click": ".iv-units tbody tr:nth-child(1) [data-pick]"
+      },
+      {
+        "click": ".iv-units tbody tr:nth-child(2) [data-pick]"
+      },
+      {
+        "click": "#pickBar .iv-check:nth-of-type(1)"
+      },
+      {
+        "sleep": 300
+      }
+    ],
+    "marks": [
+      "#pickCount",
+      "#pickBar .iv-check",
+      "#pickBar button"
+    ],
+    "clip": "#pickBar"
   },
   {
     "id": "inventory-items-form",
@@ -386,6 +414,27 @@
       "table.iv-t thead th:nth-child(4)",
       "table.iv-t thead th:nth-child(5)",
       "table.iv-t thead th:nth-child(7)"
+    ]
+  },
+  {
+    "id": "inventory-reports-departments",
+    "url": "/admin/inventory/reports?report=departments",
+    "width": 1440,
+    "height": 1000,
+    "full": true,
+    "maxHeight": 1500,
+    "marks": [
+      ".ph-actions form",
+      "table.iv-t thead th:nth-child(6)",
+      "table.iv-t thead th:nth-child(8)"
+    ],
+    "do": [
+      {
+        "js": "if (!location.search.includes('month=')) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); location.search = '?report=departments&month=' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); } true"
+      },
+      {
+        "sleep": 1500
+      }
     ]
   },
   {

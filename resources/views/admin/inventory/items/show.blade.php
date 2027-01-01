@@ -10,11 +10,11 @@
 </div>
 @endsection
 @section('page-sub')
-    {{ $item->category?->name }}@if($item->sku) · {{ $item->sku }}@endif · counted in {{ $unit }}@if($item->purchase_unit_name) · bought in {{ $item->purchase_unit_name }}@endif
+    {{ $item->category?->name }}@if($item->sku) · {{ $item->sku }}@endif · counted in {{ $unit }}@if($item->purchase_unit_name) · bought in {{ $item->purchase_unit_name }}@endif · {{ $item->departments->isNotEmpty() ? 'for ' . $item->departments->pluck('name')->implode(', ') : 'no department' }}
 @endsection
 @section('page-actions')
 <div class="ph-scope iv">
-    @canroute('admin.inventory.items.edit')<a class="iv-btn" href="{{ route('admin.inventory.items.edit', $item) }}"><i class="bi bi-pencil"></i> Edit</a>@endcanroute
+    @if($mayChange) @canroute('admin.inventory.items.edit')<a class="iv-btn" href="{{ route('admin.inventory.items.edit', $item) }}"><i class="bi bi-pencil"></i> Edit</a>@endcanroute @endif
     @canroute('admin.inventory.purchase-orders.create')<a class="iv-btn iv-btn-gold" href="{{ route('admin.inventory.purchase-orders.create', ['supplier' => $item->default_supplier_id]) }}"><i class="bi bi-cart3"></i> Order</a>@endcanroute
 </div>
 @endsection

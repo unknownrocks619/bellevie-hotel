@@ -30,6 +30,21 @@
                         <label class="iv-check"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" @checked($v('is_active', true))> Active</label>
                     </div>
                     <div style="grid-column:1/-1">
+                        <span class="l">Departments</span>
+                        {{-- The blank first says "the boxes were on the form", so unticking them all is saved too. --}}
+                        <input type="hidden" name="departments[]" value="">
+                        <div class="d-flex flex-wrap gap-2">
+                            @forelse($departments as $d)
+                                <label class="iv-check"><input type="checkbox" name="departments[]" value="{{ $d->id }}" @checked(in_array($d->id, $ticked))> {{ $d->name }}</label>
+                            @empty
+                                <span class="muted">No departments yet.</span>
+                            @endforelse
+                        </div>
+                        <div class="hint">{{ $mustChoose ? 'Tick at least one of your departments, or the item would disappear for you.'
+                            : 'Who uses this item. Staff limited to their departments see only the items ticked for one of theirs; with nothing ticked they do not see it.' }}</div>
+                        @if($errors->has('departments') || $errors->has('departments.*'))<div class="invalid-feedback d-block">{{ $errors->first('departments') ?: $errors->first('departments.*') }}</div>@endif
+                    </div>
+                    <div style="grid-column:1/-1">
                         <label class="iv-check"><input type="hidden" name="keeps_record" value="0"><input type="checkbox" name="keeps_record" value="1" @checked($v('keeps_record'))> Keep a warranty record for each piece</label>
                         <div class="hint">For things Engineering installs, such as a fan motor or a television: each piece gets its own serial number and warranty. Only for items counted in pieces (pcs).</div>
                         @error('keeps_record')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror

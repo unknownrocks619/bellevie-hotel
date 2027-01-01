@@ -16,17 +16,21 @@ You find it in the sidebar under **Inventory → Items**.
 
 Quantities are not changed here. Stock only moves through [Stock entries](doc:stock-entries).
 
+Each item can also be given the **departments** that use it. No item has one to begin with. Staff limited to their own departments see only the items of theirs.
+
 ## The screen at a glance
 
 ![The item list with its buttons, filters and the unit columns](shot:inventory-items-list)
 
 1. **Edit units** opens all items for quick unit editing. **Import** loads items from a file. **Add item** opens an empty form.
-2. The filters: **Search item or SKU**, the category, and **Active** or **Inactive**. Click **Filter**.
+2. The filters: **Search item or SKU**, the category, the department (or **No department**), and **Active** or **Inactive**. Click **Filter**.
 3. **Base unit**: the unit the stock is kept in.
 4. **Bought in · size**: the unit the supplier delivers, and how many base units are in one.
 5. **Counted in · size**: the unit you count and issue in, and how many base units are in one.
 6. **Reorder / par**: the two levels, in the counting unit.
 7. The pencil opens the item's form. Click the item's name to open its card.
+8. The departments that use the item, or **No department**.
+9. Tick items to set the departments of several at once (see below).
 
 The list also shows the usual **Supplier** and the **Last cost** (the price last paid for one purchase unit, with the **See costs** permission).
 
@@ -62,6 +66,7 @@ A wrong size makes every quantity and cost of the item wrong by the same factor.
    - **Usual supplier**: used by the [Reorder list](doc:reorder-list) to group items.
    - **Key item**: marks the items you watch most closely. You can filter and count key items only.
    - **Active**: untick it to retire an item. It disappears from the lists and can no longer be picked.
+   - **Departments**: who uses the item. You can tick more than one, or none. See "Which departments use an item" below.
    - **Keep a warranty record for each piece**: for things Engineering installs, such as a fan motor or a television. Each piece received into Engineering gets its own serial number and warranty. See below.
 2. **Units**: **Base unit**, **Bought in** with "= how many base units", and **Counted in** with "= how many base units".
 3. **Liquor sold by the peg**: tick it for spirits poured by the measure. See below.
@@ -105,6 +110,31 @@ The table under them has one row per location, with **Reorder**, **Par** and **B
 Click the pencil on the list, or **Edit** on the item's card. Change what you need and click **Save item**.
 
 Once an item has stock movements, the **Base unit** can only be swapped for a unit of the same size. The form tells you so. This protects the quantities already recorded.
+:::
+
+::: if route:admin.inventory.items.departments "Give items their departments"
+## Which departments use an item
+
+Departments are the places under **Inventory → Setup** that are not stores. Tick them on the item's form (**Item** card, **Departments**), or for many items at once on the list:
+
+1. Filter the list, for example on **No department**.
+2. Tick the items, or the box at the top of that column for every item on the page.
+3. In the bar at the bottom tick the departments and click **Set departments**.
+
+![The bar for setting the departments of the ticked items](shot:inventory-items-departments)
+
+1. How many items are ticked.
+2. The departments. What you tick **replaces** what each item had (a department switched off in Setup stays, as it is not offered here). With nothing ticked you are asked first, and the items are left with no department.
+3. **Set departments** saves them.
+
+**Give items their departments before you switch Only their own departments on for someone** (see [Staffs](doc:staff)). An item with no department is hidden from that person.
+
+For someone limited to their own departments:
+
+- They see only the items of their departments: on this list and the item's card, in the item search on orders and entries, on Stock on hand and its download, on new count sheets and bar sheets, in the Item report and in the imports.
+- An item that another department uses too they can see, order and enter, but not change: no form, units, reorder levels or departments.
+- A new item they add gets their department. With several departments they must tick one of them.
+- Orders and entries already made keep all their lines, and the reports built from them still count every line. Money totals, such as stock value, cover everything their departments hold. In the Departments report, an item that is only sitting in stock, with nothing recorded that month, is listed only when it is ticked for their department.
 :::
 
 ::: if route:admin.inventory.items.units "Edit units for many items"
@@ -169,13 +199,14 @@ Use this to load many items at once, with their opening stock if you like.
 2. Download the template and fill it in. Keep the column names of the first row.
 3. Choose your file (CSV, up to 5 MB), set the **Opening stock date** and start the import.
 
-The columns: name, sku, category, category_group, base_unit, count_unit, count_unit_size, purchase_unit, purchase_unit_size, bottle_ml, reorder_level, par_level, supplier, opening_qty, unit_cost and location.
+The columns: name, sku, category, category_group, base_unit, count_unit, count_unit_size, purchase_unit, purchase_unit_size, bottle_ml, reorder_level, par_level, supplier, opening_qty, unit_cost, location and used_by.
 
 Rules:
 
 - The whole file is checked first. If any line has an error, nothing is imported and the errors are listed.
 - An item that already exists (same SKU, or same name) is never changed.
 - Several lines for the same item with different locations put stock in several locations.
+- **used_by** names the departments of a new item, separated by a semicolon (Kitchen; Bar). Leave it empty for none. Someone limited to their own departments can name only theirs, and with one department it is filled in. (A column headed **department** still means the location of the stock.)
 - Opening stock is only added where the item has none, so importing the same file twice does not double the stock.
 - New locations, categories and opening stock need the right to edit Inventory setup. New suppliers need the right to create suppliers.
 
@@ -193,6 +224,7 @@ Permissions are ticked per person under **System → Staffs**, in the **Inventor
 | Open the form and **Save item** | Items → **Edit** |
 | **Delete** | Items → **Delete** |
 | **Edit units**, and changing units in the list | **Edit units** |
+| **Set departments** on the list | Items → **Edit** |
 | Convert g and kg, or ml and l, on an item with stock | Super admin only |
 | See **Last cost**, **Average cost**, **Stock value** | **See costs** (row Stock on hand & entries) |
 | Add a category from the item form | Inventory setup → **Edit** |
@@ -202,7 +234,15 @@ Permissions are ticked per person under **System → Staffs**, in the **Inventor
 
 ### Why do I see only my own departments?
 
-Your account has **Only their own departments** switched on: in Inventory you see and enter stock only for the departments chosen for you. An item's card shows the stock, movements and orders of your departments only. To see more, ask a super admin to add the department or to switch it off.
+Your account has **Only their own departments** switched on: in Inventory you see and enter stock only for the departments chosen for you, and only the items those departments use. An item's card shows the stock, movements and orders of your departments only. To see more, ask a super admin to add the department or to switch it off.
+
+### Why can't a staff member find an item?
+
+They are limited to their own departments and none of theirs is ticked on the item. Open the item and tick the department.
+
+### Why can I see an item but not change it?
+
+Another department uses it too, and your account is limited to your own. Ask someone who is not limited.
 
 ### Why can't I change the base unit?
 
@@ -230,7 +270,7 @@ A draft entry, an entry awaiting approval or an open purchase order still holds 
 
 ### Why can't I find an item when making an entry?
 
-It is inactive. Filter the list on **Inactive**, open the item and tick **Active**.
+It is inactive: filter the list on **Inactive**, open the item and tick **Active**. Or, on a purchase order, the line has a **For department** chosen and the item is not ticked for that department.
 
 ### Why was nothing imported?
 

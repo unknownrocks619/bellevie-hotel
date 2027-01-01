@@ -101,7 +101,7 @@ class DocumentController extends InventoryController
         }
         $request->validate(ReceiptStore::rules(), ReceiptStore::messages());
         $request->merge(['type' => $document->type]); // checked as what it is, whatever the request calls it
-        $data = $this->validated($request, $group);
+        $data = $this->validated($request, $group, $document->lines);
         DB::transaction(function () use ($document, $data) {
             unset($data['header']['type']); // the type (and number) never change
             $document->update($data['header']);
@@ -314,7 +314,7 @@ class DocumentController extends InventoryController
         ]);
     }
 
-    private function validated(Request $request, string $group): array
+    private function validated(Request $request, string $group, $savedLines = []): array
     {
         $types = self::GROUPS[$group]['types'];
         $type = $request->input('type');
@@ -336,7 +336,7 @@ class DocumentController extends InventoryController
             'bill_number' => 'nullable|string|max:60', 'bill_amount' => 'nullable|numeric|min:0',
             'reason' => 'nullable|string|max:40', 'notes' => 'nullable|string|max:2000',
             'lines' => 'required|array|min:1',
-            'lines.*.item_id' => 'required|exists:inv_items,id',
+            'lines.*.item_id' => $this->itemRules($limit, $savedLines),
             'lines.*.qty_entered' => 'required|numeric|gt:0',
             'lines.*.unit' => 'required|in:base,count,purchase',
             'lines.*.unit_price' => [$priced && $type !== 'purchase_return' ? 'required' : 'nullable', 'numeric', 'min:0'],

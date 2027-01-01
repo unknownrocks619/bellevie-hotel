@@ -19,6 +19,7 @@ abstract class InventoryController extends Controller
     }
 
     protected const DEPARTMENT_MESSAGES = [
+        'lines.*.item_id.in' => 'That item is not set up for your department.',
         'lines.*.department_id.required' => 'Choose which department each item is for.',
         'lines.*.department_id.in' => 'You can only order or enter stock for your own departments.',
     ];
@@ -29,6 +30,20 @@ abstract class InventoryController extends Controller
         return $limit->active()
             ? ['required', 'integer', \Illuminate\Validation\Rule::in($limit->ids())]
             : ['nullable', 'exists:inv_locations,id'];
+    }
+
+    /** A line's item for someone limited: one of their departments', or one the record being changed already has. */
+    protected function itemRules(DepartmentLimit $limit, $savedLines = []): array
+    {
+        $rules = ['required', 'exists:inv_items,id'];
+
+        return $limit->active() ? [...$rules, \Illuminate\Validation\Rule::in($this->usableItemIds($limit, $savedLines))] : $rules;
+    }
+
+    private function usableItemIds(DepartmentLimit $limit, $savedLines): array
+    {
+        return $limit->items(InvItem::query())->pluck('id')->merge(collect($savedLines)->pluck('item_id'))
+            ->map(fn ($id) => (int) $id)->all();
     }
 
     /** What "Only their own departments" lets this person see and change. */
@@ -81,7 +96,7 @@ abstract class InventoryController extends Controller
             return [];
         }
         $items = InvItem::with('category')->orderBy('name')
-            ->when($ids === null, fn ($q) => $q->active())
+            ->when($ids === null, fn ($q) => $this->limit()->items($q->active()))
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
             ->when($groups, fn ($q) => $q->whereHas('category', fn ($c) => $c->whereIn('group', $groups)))
             ->get();
@@ -113,7 +128,11 @@ abstract class InventoryController extends Controller
     {
         $old = old('lines');
         $ids = is_array($old) ? array_column($old, 'item_id') : collect($savedLines)->pluck('item_id')->all();
-        return array_values(array_unique(array_filter(array_map('intval', $ids))));
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+
+        // A refused form comes back with what was sent: never name an item that isn't theirs.
+        return is_array($old) && $this->limit()->active()
+            ? array_values(array_intersect($ids, $this->usableItemIds($this->limit(), $savedLines))) : $ids;
     }
 
     protected function categories()

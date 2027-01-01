@@ -9,6 +9,9 @@
  *   - the remove button (button[data-remove-line]) drops the row
  *
  * Items JSON (per item): {id, name, units: {key: {label, factor}}, available: base qty|null, price: per purchase unit|null}
+ * With data-narrow-by-department the item search asks only for the items of the line's department, and a new line
+ * starts with the department of the line above.
+ *
  * data-items holds only the items already on the lines. With data-search-url the item box is a Select2 search that
  * asks the server (ItemSearchController: ?q, ?page, ?location = data-location) and adds each result to the item map.
  */
@@ -69,9 +72,16 @@
         var holder = document.createElement('tbody');
         holder.innerHTML = html.trim();
         var row = holder.firstElementChild;
+        var before = this.department(this.body.querySelector('tr[data-line]:last-of-type'));
         this.body.appendChild(row);
+        if (before && before.value) { this.department(row).value = before.value; }
         var sel = row.querySelector('[data-item]');
         if (this.search(row)) { window.jQuery(sel).select2('open'); } else if (sel) { sel.focus(); }
+    };
+
+    /** The row's "For department" box, where it narrows the item search. */
+    Lines.prototype.department = function (row) {
+        return row && this.table.hasAttribute('data-narrow-by-department') ? row.querySelector('[data-department]') : null;
     };
 
     /** Turn the row's item <select> into a server-side search (Select2). False when Select2 isn't available. */
@@ -84,9 +94,22 @@
             placeholder: sel.getAttribute('data-placeholder') || 'Search item…',
             dropdownCssClass: 'iv-s2-drop',
             selectionCssClass: 'iv-s2',
+            language: {
+                noResults: function () {
+                    var d = self.department(row);
+                    if (!d || !d.value) { return 'No results found'; }
+                    var store = d.options[0] && d.options[0].value === '';
+                    return 'Nothing set up for ' + d.options[d.selectedIndex].text + ' matches. Departments are ticked on each item'
+                        + (store ? ', or choose Store to see every item.' : '.');
+                }
+            },
             ajax: {
                 url: url, dataType: 'json', delay: 250,
-                data: function (p) { return { q: p.term || '', page: p.page || 1, location: self.table.getAttribute('data-location') || undefined }; },
+                data: function (p) {
+                    var d = self.department(row);
+                    return { q: p.term || '', page: p.page || 1, location: self.table.getAttribute('data-location') || undefined,
+                        department: (d && d.value) || undefined };
+                },
                 processResults: function (data) {
                     (data.results || []).forEach(function (it) { self.items[it.id] = it; });
                     return {

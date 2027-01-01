@@ -139,7 +139,7 @@ class CountController extends InventoryController
 
     private function itemsFor(int $locationId, string $scope, ?int $categoryId)
     {
-        return InvItem::active()
+        return $this->limit()->items(InvItem::active())
             ->where(fn ($q) => $q->whereHas('balances', fn ($b) => $b->where('location_id', $locationId))
                 ->orWhereHas('levels', fn ($l) => $l->where('location_id', $locationId)))
             ->when($scope === 'category', fn ($q) => $q->where('category_id', $categoryId))

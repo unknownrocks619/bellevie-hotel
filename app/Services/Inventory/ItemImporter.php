@@ -25,6 +25,8 @@ use Illuminate\Support\Facades\DB;
  * - opening_qty is in the count unit (base unit when there is none), unit_cost per that unit in the
  *   hotel currency. Stock rows become one posted Opening stock entry per location, dated $date.
  *   A row with stock and no location goes to the default store.
+ * - used_by names the departments of a new item (never stores). Someone limited to their departments may only
+ *   name theirs, gets their only one when it is blank, and cannot import against an item that isn't theirs.
  * - Everything is checked first: any error and nothing is imported (ImportException lists them all).
  *   Stock and new locations need Inventory setup → Edit; new categories too; new suppliers need
  *   Purchase orders & suppliers → Create.
@@ -48,13 +50,14 @@ class ItemImporter
         'opening_qty' => 'Stock you hold now, in count units (blank = none)',
         'unit_cost' => 'Cost of one count unit (needed with opening_qty; 0 if unknown)',
         'location' => 'Where that stock is; created if new (blank = default store)',
+        'used_by' => 'Departments that use a new item, separated by ; (blank = none; limited to one department = yours)',
     ];
 
     private const ALIASES = [
         'item' => 'name', 'item_name' => 'name', 'code' => 'sku', 'item_code' => 'sku', 'group' => 'category_group',
         'unit' => 'base_unit', 'stock' => 'opening_qty', 'qty' => 'opening_qty', 'quantity' => 'opening_qty', 'opening_stock' => 'opening_qty',
         'cost' => 'unit_cost', 'price' => 'unit_cost', 'store' => 'location', 'department' => 'location',
-        'reorder' => 'reorder_level', 'par' => 'par_level', 'default_supplier' => 'supplier',
+        'reorder' => 'reorder_level', 'par' => 'par_level', 'default_supplier' => 'supplier', 'departments' => 'used_by',
     ];
 
     private const BASE_ALIASES = [
@@ -95,6 +98,7 @@ class ItemImporter
         $canSupplier = $by->hasPermission('inventory_purchases', 'create');
 
         $existingItems = InvItem::get(['id', 'name', 'sku']);
+        $visible = $limit->active() ? $limit->items(InvItem::query())->pluck('id')->flip() : null;
         $bySku = $existingItems->filter(fn ($i) => $i->sku)->keyBy(fn ($i) => CsvReader::norm($i->sku));
         $byName = $existingItems->keyBy(fn ($i) => CsvReader::norm($i->name));
         $categories = InvCategory::get()->keyBy(fn ($c) => CsvReader::norm($c->name));
@@ -206,7 +210,12 @@ class ItemImporter
                     }
                     $item['supplier'] = $supNorm;
                 }
+                $item['used_by'] = array_values(array_filter(array_map(fn ($v) => CsvReader::clean($v), preg_split('/[;,|]/', (string) ($r['used_by'] ?? '')))));
                 $items[$key] = $item;
+            } elseif ($existing && $visible && !isset($visible[$existing->id])) {
+                // Said with what was typed: the stored name and details are another department's.
+                $err('"' . ($name ?: $sku) . '" is already in the system but is not set up for your department. Ask your administrator.');
+                continue;
             } elseif (!isset($items[$key])) {
                 $items[$key] = ['norm' => CsvReader::norm($existing->name), 'row' => $n, 'id' => $existing->id, 'name' => $existing->name];
                 $skipped[] = "Row {$n}: {$existing->name} is already in the system, so it was left as it is.";
@@ -254,6 +263,37 @@ class ItemImporter
             $stock[] = ['item' => $key, 'loc' => $locNorm, 'qty' => $qty, 'cost' => $cost, 'row' => $n];
         }
 
+        // Who uses each new item: a department already set up, or one this file creates as a location.
+        foreach ($items as $key => $item) {
+            if ($item['id']) {
+                continue;
+            }
+            $err = function (string $m) use (&$errors, $item) { $errors[] = "Row {$item['row']}: {$m}"; };
+            $uses = [];
+            foreach ($item['used_by'] as $dept) {
+                $norm = CsvReader::norm($dept);
+                $loc = $locations[$norm] ?? null;
+                if ($limit->active() && !($loc && $limit->has($loc->id))) {
+                    $err("used_by \"{$dept}\": you can only choose your own departments.");
+                } elseif ($loc && ($loc->type === 'store' || !$loc->is_active)) {
+                    $err("used_by \"{$loc->name}\" is " . ($loc->type === 'store' ? 'a store, not a department.' : 'switched off in Inventory Setup.'));
+                } elseif (!$loc && !(isset($newLocs[$norm]) && self::guessType($newLocs[$norm]) !== 'store')) {
+                    $err("used_by \"{$dept}\" is not one of your departments in Inventory Setup.");
+                } else {
+                    $uses[] = $norm;
+                }
+            }
+            if ($limit->active() && !$item['used_by']) {
+                if ($limit->only() && ($mine = $locations->first(fn ($l) => $l->id === $limit->only()))) {
+                    $uses[] = CsvReader::norm($mine->name);
+                } else {
+                    $err($limit->ids() ? 'used_by is needed: say which of your departments uses this item.'
+                        : 'you have not been given a department yet, so you cannot add items. Ask your administrator.');
+                }
+            }
+            $items[$key]['used_by'] = array_values(array_unique($uses));
+        }
+
         // The same item twice at one location in the file.
         foreach (collect($stock)->groupBy(fn ($s) => $s['item'] . '|' . $s['loc']) as $group) {
             if ($group->count() > 1) {
@@ -295,6 +335,7 @@ class ItemImporter
                 'default_supplier_id' => isset($plan['supplier']) ? $suppliers[$plan['supplier']]->id : null,
                 'is_active' => true,
             ]);
+            $items[$key]->departments()->sync(array_map(fn ($norm) => $locations[$norm]->id, $plan['used_by']));
             $created++;
         }
 
