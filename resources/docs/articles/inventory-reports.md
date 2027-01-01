@@ -237,6 +237,8 @@ What each department ordered, received and used in the month.
 
 "For a department" means order lines marked with that department, or lines without one that are delivered to it. A kitchen, banquet or housekeeping uses what it receives. Elsewhere, stock is used when it is sold, wasted, given away, found missing or put into use by Engineering.
 
+Reversing a delivery takes it off **Received from orders** again, in the month you reverse it. If the delivery was in an earlier month, this month can show a minus.
+
 Click a department's name (or choose it in the location picker) to see its items and its orders.
 
 ::: if route:admin.inventory.reports.export "Export a report"

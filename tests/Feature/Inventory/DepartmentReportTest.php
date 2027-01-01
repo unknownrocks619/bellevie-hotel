@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Inventory;
 
+use App\Models\InvDocument;
 use App\Models\InvItem;
 use App\Models\InvPurchaseOrder;
 use App\Models\InvSupplier;
 use App\Models\User;
 use App\Services\Inventory\DepartmentReport;
 use App\Services\Inventory\PurchaseReceiver;
+use App\Services\Inventory\StockPoster;
 use Carbon\Carbon;
 
 /**
@@ -89,6 +91,56 @@ class DepartmentReportTest extends InventoryTestCase
         $this->assertCount(1, $orders);
         $this->assertSame($this->po->number, $orders[0]['po']->number);
         $this->assertEqualsWithDelta(25000, $orders[0]['pending'], 0.001);
+    }
+
+    private function row(string $location): array
+    {
+        return collect(app(DepartmentReport::class)->summary(...$this->month()))->keyBy('name')[$location];
+    }
+
+    private function riceRow(string $location): array
+    {
+        return collect(app(DepartmentReport::class)->items($this->loc($location), ...$this->month()))
+            ->first(fn ($row) => $row['item']->id === $this->rice->id);
+    }
+
+    private function reverse(InvDocument $doc): void
+    {
+        app(StockPoster::class)->reverse($doc->fresh(), $this->admin, 'Entered by mistake');
+    }
+
+    public function test_a_reversed_delivery_is_no_longer_received_or_issued(): void
+    {
+        $this->reverse(InvDocument::where('purchase_order_id', $this->po->id)->firstOrFail());
+
+        $this->assertEqualsWithDelta(0, $this->row('Kitchen')['from_orders'], 0.001);
+        // Its automatic hand-over went back with it; only the issue made by hand is left.
+        $this->assertEqualsWithDelta(183.33, $this->row('Kitchen')['issued'], 0.01);
+        $this->assertEqualsWithDelta(0, $this->riceRow('Kitchen')['from_orders'], 0.001);
+        $this->assertEqualsWithDelta(5000, $this->riceRow('Kitchen')['issued'], 0.001);
+    }
+
+    public function test_a_reversed_delivery_for_no_department_is_no_longer_received(): void
+    {
+        $this->po->lines()->create(['item_id' => $this->rice->id, 'qty_entered' => 1, 'unit' => 'purchase',
+            'unit_name' => 'Bag 25 kg', 'unit_factor' => 25000, 'qty' => 25000, 'unit_price' => 100, 'amount' => 100]);
+        $line = $this->po->lines()->whereNull('department_id')->first();
+        $grn = app(PurchaseReceiver::class)->receive($this->po->fresh(), ['doc_date' => now()->toDateString()],
+            [$line->id => ['arrived' => 1, 'unit' => 'purchase', 'unit_price' => 100]], $this->admin);
+        $this->assertEqualsWithDelta(100, $this->row('Main Store')['from_orders'], 0.01);
+
+        $this->reverse($grn);
+
+        $this->assertEqualsWithDelta(0, $this->row('Main Store')['from_orders'], 0.001);
+        $this->assertEqualsWithDelta(200, $this->row('Kitchen')['from_orders'], 0.01);   // the other delivery stays
+    }
+
+    public function test_a_reversed_hand_issue_is_no_longer_issued(): void
+    {
+        $this->reverse(InvDocument::where('type', 'issue')->whereNull('parent_id')->latest('id')->firstOrFail());
+
+        $this->assertEqualsWithDelta(0, $this->row('Kitchen')['issued'], 0.001);
+        $this->assertEqualsWithDelta(200, $this->row('Kitchen')['from_orders'], 0.01);
     }
 
     public function test_report_page_and_export(): void

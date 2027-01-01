@@ -140,7 +140,8 @@ class DepartmentReport
     {
         return DB::table('inv_movements as m')
             ->join('inv_documents as d', 'd.id', '=', 'm.document_id')
-            ->whereNull('d.parent_id')
+            ->leftJoin('inv_documents as undone', 'undone.id', '=', 'd.reverses_id')
+            ->whereNull('d.parent_id')->whereNull('undone.parent_id')   // nor the reversal of a hand-over
             ->whereRaw("(CASE WHEN m.kind = 'reversal' THEN m.reason ELSE m.kind END) IN ('issue_in', 'transfer_in')")
             ->whereBetween('m.moved_on', [$start->toDateString(), $end->toDateString()]);
     }

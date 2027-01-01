@@ -107,7 +107,9 @@ class StockPoster
             $lineMap = [];
             foreach ($doc->lines as $line) {
                 $lineMap[$line->id] = $rev->lines()->create([
-                    'item_id' => $line->item_id, 'qty_entered' => $line->qty, 'unit' => 'base', 'unit_factor' => 1,
+                    // the order line and department go along, so reports take it off where it was counted
+                    'item_id' => $line->item_id, 'po_line_id' => $line->po_line_id, 'department_id' => $line->department_id,
+                    'qty_entered' => $line->qty, 'unit' => 'base', 'unit_factor' => 1,
                     'qty' => $line->qty, 'unit_cost' => $line->unit_cost, 'amount' => $line->amount, 'reason' => $line->reason,
                 ])->id;
             }
