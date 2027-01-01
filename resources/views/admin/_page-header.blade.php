@@ -22,6 +22,8 @@
     }
     $__actions = $__s('page-actions');
     $__help = $__user ? App\Support\Docs::forPage($__user, $__route) : null;   // the article about this screen, if they may read it
+    // "Report a problem" (Engineering) beside Help on every screen, for whoever holds that tick; not on the form itself.
+    $__report = $__user?->canRoute('admin.engineering.report.create') && !request()->routeIs('admin.engineering.report.*');
     $__hasActions = trim(strip_tags($__actions, '<a><button><input><select><form><span><img>')) !== '';
 @endphp
 <style>
@@ -37,9 +39,10 @@
     .ph-crumbs a:hover { color:#0D1B2A; }
     .ph-crumbs i { font-size:11px; color:#9CA3AF; }
     .ph-crumbs .here { color:#111827; font-weight:600; overflow:hidden; text-overflow:ellipsis; }
-    .ph-help { display:inline-flex; align-items:center; gap:7px; height:36px; margin-left:auto; padding:0 13px; border-radius:18px; border:1.5px solid #CBD2DA; color:#4B5563; font-size:13.5px; font-weight:600; text-decoration:none; white-space:nowrap; flex:none; }
-    .ph-help i { font-size:16px; color:var(--admin-gold); }
-    .ph-help:hover, .ph-help:focus-visible { border-color:var(--admin-gold); color:#0D1B2A; }
+    .ph-tools { display:flex; align-items:center; gap:10px; margin-left:auto; flex:none; }
+    .ph-help, .ph-report { display:inline-flex; align-items:center; gap:7px; height:36px; padding:0 13px; border-radius:18px; border:1.5px solid #CBD2DA; color:#4B5563; font-size:13.5px; font-weight:600; text-decoration:none; white-space:nowrap; flex:none; }
+    .ph-help i, .ph-report i { font-size:16px; color:var(--admin-gold); }
+    .ph-help:hover, .ph-help:focus-visible, .ph-report:hover, .ph-report:focus-visible { border-color:var(--admin-gold); color:#0D1B2A; }
     .ph-head { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px 32px; padding:24px 0 22px; }
     .ph-head-t { flex:1 1 360px; min-width:0; }
     .ph-title { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:0; font-family:'Playfair Display', Georgia, serif; font-size:30px; font-weight:700; line-height:1.2; color:#0D1B2A; overflow-wrap:anywhere; }
@@ -55,6 +58,10 @@
     .ph-actions .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
     .ph-scope { display:contents; }
     .ph-sub .ph-scope { font-size:inherit; color:inherit; }
+    @media (max-width: 1199px) {   /* the icon alone: the words would push the breadcrumb off the row */
+        .ph-report span { display:none; }
+        .ph-report { padding:0 10px; }
+    }
     @media (max-width: 768px) {
         .ph-nav { gap:12px; padding:0 14px; }
     }
@@ -67,7 +74,7 @@
         .ph-head-t { flex-basis:100%; }
         .ph-actions { margin-left:0; width:100%; justify-content:flex-start; }
     }
-    @media print { .ph-nav, .ph-actions, .ph-help { display:none !important; } .ph-head { padding-top:0; } }
+    @media print { .ph-nav, .ph-actions, .ph-tools { display:none !important; } .ph-head { padding-top:0; } }
 </style>
 <div class="ph-nav">
     @if($__back)
@@ -82,9 +89,12 @@
         @endforeach
         <span class="here" aria-current="page">{!! $__here !!}</span>
     </nav>
-    @if($__help)
-        {{-- A new tab, so a half-filled form on this page isn't lost. --}}
-        <a href="{{ route('admin.docs.show', $__help['slug']) }}" class="ph-help" target="_blank" rel="noopener" title="Help: {{ $__help['title'] }} (opens in a new tab)" aria-label="Help for this page"><i class="bi bi-question-circle" aria-hidden="true"></i><span>Help</span></a>
+    @if($__report || $__help)
+        {{-- Both open in a new tab, so a half-filled form on this page isn't lost. --}}
+        <div class="ph-tools">
+            @if($__report)<a href="{{ route('admin.engineering.report.create') }}" class="ph-report" target="_blank" rel="noopener" title="Tell Engineering about a problem (opens in a new tab)" aria-label="Report a problem"><i class="bi bi-tools" aria-hidden="true"></i><span>Report a problem</span></a>@endif
+            @if($__help)<a href="{{ route('admin.docs.show', $__help['slug']) }}" class="ph-help" target="_blank" rel="noopener" title="Help: {{ $__help['title'] }} (opens in a new tab)" aria-label="Help for this page"><i class="bi bi-question-circle" aria-hidden="true"></i><span>Help</span></a>@endif
+        </div>
     @endif
 </div>
 <div class="ph-head">

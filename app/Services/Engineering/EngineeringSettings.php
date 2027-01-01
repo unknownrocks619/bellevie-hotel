@@ -6,7 +6,7 @@ use App\Models\Setting;
 use App\Services\Sheet\DayCloser;
 use Illuminate\Support\Carbon;
 
-/** The fault list and the two notice periods (Engineering setup), stored in the settings table, group "engineering". */
+/** The fault list, the two notice periods and who is emailed (Engineering setup): the settings table, group "engineering". */
 class EngineeringSettings
 {
     public const GROUP = 'engineering';
@@ -16,6 +16,7 @@ class EngineeringSettings
     public const FAULTS = 'engineering_faults';
     public const WARRANTY_NOTICE = 'engineering_warranty_notice_days';
     public const CHECK_NOTICE = 'engineering_check_notice_days';
+    public const REPORT_EMAIL = 'engineering_report_email';
 
     /** @return array<int, string> */
     public static function faults(): array
@@ -36,6 +37,14 @@ class EngineeringSettings
     public static function checkNoticeDays(): int
     {
         return self::days(self::CHECK_NOTICE, 7);
+    }
+
+    /** Who is emailed about each new problem; null = nobody (left empty, or not an email address). */
+    public static function reportEmail(): ?string
+    {
+        $email = trim((string) Setting::get(self::REPORT_EMAIL));
+
+        return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
     }
 
     /** Today on the hotel's clock, at midnight: what warranties and check dates are compared with. */

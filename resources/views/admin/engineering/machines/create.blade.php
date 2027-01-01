@@ -6,7 +6,7 @@
     <form method="POST" action="{{ route('admin.engineering.machines.store') }}" class="iv-card eng-form" data-eng-once>
         @csrf
         <div class="iv-card-h"><span>Where it is</span></div>
-        <div class="iv-card-b">@include('admin.engineering._where', ['where' => $where])</div>
+        <div class="iv-card-b">@include('admin.engineering._where', ['where' => $where, 'optional' => true])</div>
         <div class="iv-card-h" style="border-top:1px solid var(--iv-line-2)"><span>About this machine</span></div>
         <div class="iv-card-b">@include('admin.engineering.machines._about-fields', ['asset' => null])</div>
         <div class="iv-card-h" style="border-top:1px solid var(--iv-line-2)"><span>Regular check<span class="iv-card-sub">For machines that must be looked at without anyone reporting, such as a water filter.</span></span></div>

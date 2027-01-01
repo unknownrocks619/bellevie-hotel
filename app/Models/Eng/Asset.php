@@ -92,13 +92,16 @@ class Asset extends Model
 
     /* ---------- helpers ---------- */
 
-    /** retired | fitted (a part in a machine) | installed (in a room or place) | stock */
+    /**
+     * retired | fitted (a part in a machine) | installed (in use) | stock. Only a piece of a stock item (item_id) can be in
+     * stock: a machine added by hand is in use even when nobody has said which room or place it is in.
+     */
     public function state(): string
     {
         return match (true) {
             $this->retired_at !== null => 'retired',
             $this->parent_id !== null => 'fitted',
-            $this->room_id !== null || filled($this->place) => 'installed',
+            $this->room_id !== null || filled($this->place) || $this->item_id === null => 'installed',
             default => 'stock',
         };
     }
@@ -123,7 +126,7 @@ class Asset extends Model
         return filled($this->make) && $this->warranty_months !== null && (filled($this->serial) || $this->no_serial);
     }
 
-    /** "Room 204" or the place; a fitted part is where its machine is; a piece in stock is in its stock location. */
+    /** "Room 204", the place or "No place set"; a fitted part is where its machine is; a piece in stock is in its location. */
     public function whereLabel(): string
     {
         if ($this->parent_id && $this->parent) {
@@ -133,7 +136,7 @@ class Asset extends Model
             return 'Room ' . $this->room->number;
         }
 
-        return filled($this->place) ? $this->place : ($this->location?->name ?? 'In stock');
+        return filled($this->place) ? $this->place : ($this->location?->name ?? ($this->item_id ? 'In stock' : 'No place set'));
     }
 
     /** How History names the record. */
@@ -156,17 +159,23 @@ class Asset extends Model
         return $q->whereNull('retired_at')->whereIn('room_id', collect($roomIds)->all());
     }
 
-    /** Machines in a room or a place. */
+    /** Machines in use: in a room or a place, or added by hand with neither. */
     public function scopeInstalled(Builder $q): Builder
     {
         return $q->whereNull('retired_at')->whereNull('parent_id')
-            ->where(fn ($w) => $w->whereNotNull('room_id')->orWhere('place', '!=', ''));
+            ->where(fn ($w) => $w->whereNotNull('room_id')->orWhere('place', '!=', '')->orWhereNull('item_id'));
     }
 
-    /** Not in a room, a place or a machine. */
+    /** Machines in use that nobody has given a room or a place. */
+    public function scopeUnplaced(Builder $q): Builder
+    {
+        return $q->installed()->whereNull('room_id')->where(fn ($w) => $w->whereNull('place')->orWhere('place', ''));
+    }
+
+    /** Pieces of a stock item that are not in a room, a place or a machine. */
     public function scopeInStock(Builder $q): Builder
     {
-        return $q->whereNull('retired_at')->whereNull('parent_id')->whereNull('room_id')
+        return $q->whereNull('retired_at')->whereNotNull('item_id')->whereNull('parent_id')->whereNull('room_id')
             ->where(fn ($w) => $w->whereNull('place')->orWhere('place', ''));
     }
 
@@ -187,7 +196,7 @@ class Asset extends Model
     public function scopeWarrantyEndingWithin(Builder $q, int $days): Builder
     {
         return $q->whereNull('retired_at')
-            ->where(fn ($w) => $w->whereNotNull('parent_id')->orWhereNotNull('room_id')->orWhere('place', '!=', ''))
+            ->where(fn ($w) => $w->whereNotNull('parent_id')->orWhereNotNull('room_id')->orWhere('place', '!=', '')->orWhereNull('item_id'))
             ->whereDoesntHave('parent', fn ($p) => $p->whereNotNull('retired_at'))
             ->where('warranty_ends_on', '>=', EngineeringSettings::today()->toDateString())
             ->where('warranty_ends_on', '<=', EngineeringSettings::today()->addDays($days)->toDateString());

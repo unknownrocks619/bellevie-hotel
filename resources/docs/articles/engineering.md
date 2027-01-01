@@ -21,7 +21,7 @@ It is in the sidebar under **Engineering**: **Work list**, **Machines**, **Needs
 
 | Word | What it means |
 |---|---|
-| **Machine** | One thing in a room or a named place. Its history stays with it when it is moved. |
+| **Machine** | One thing the hotel looks after, usually in a room or a named place. Its history stays with it when it is moved. |
 | **Part** | Something fitted inside a machine, such as a fan motor. |
 | **Piece** | One unit bought for Engineering that is still in stock. |
 | **Job** | One reported problem, or one regular check. |
@@ -29,7 +29,13 @@ It is in the sidebar under **Engineering**: **Work list**, **Machines**, **Needs
 ::: if route:admin.engineering.report.create "Report a problem"
 ## How to report a problem
 
-Open **Report a problem**. There are four ways in:
+Open **Report a problem**. The quickest way is the button at the top of every screen, beside **Help**:
+
+![The Report a problem button beside Help at the top of the Daily Sheet](shot:engineering-report-button)
+
+1. **Report a problem**. It opens the form in a new tab, so what you were doing is not lost. On a narrower window the button shows the tools picture only.
+
+The other ways in:
 
 - the sidebar entry **Report a problem** (when you may only report);
 - the gold **Report a problem** button on the **Work list** and on **Machines**;
@@ -39,8 +45,8 @@ Open **Report a problem**. There are four ways in:
 ![The Report a problem form filled in, with two photos added](shot:engineering-report)
 
 1. The sidebar entry somebody sees who may only report problems, such as the front desk.
-2. **Room or place**: rooms are listed by building, then the other places used before. Choose **Somewhere else…** to type a new one.
-3. **Machine**: the machines in that room or place. Choose **Something not listed** when the thing is not there.
+2. **Room or place**: click it and type a room number or the name of a place to search. Rooms are listed by building, then the other places used before. Choose **Somewhere else…** to type a new one.
+3. **Machine**: the machines in that room or place, then the machines with no room or place set, marked **no place set**. Choose **Something not listed** when the thing is not there.
 4. **Kind of problem**: pick one from the list.
 5. **What is wrong?**: what you see or what the guest said. You must fill it in when the kind is **Other**.
 6. **Who noticed it?**: **A guest told the front desk** or **Staff**.
@@ -48,7 +54,7 @@ Open **Report a problem**. There are four ways in:
 8. **The room cannot be sold until this is fixed**: only shown when you chose a room.
 9. **Send to Engineering**.
 
-The message **Sent to Engineering.** tells you it worked. The job is now on the Work list.
+The message **Sent to Engineering.** tells you it worked. The job is now on the Work list. If the hotel has set an email address for new problems, it is emailed there too.
 
 ### What the "cannot be sold" box does
 
@@ -156,7 +162,7 @@ The report stays in the history, marked **cancelled**. A room it blocked is free
 1. Warnings: the same problem as before, or a warranty about to end.
 2. **About this machine**: where it is, type, make and model, serial number, where and when it was bought, warranty. With **See costs** you also see the price.
 3. **Edit** changes these details.
-4. **Move** puts it in another room or place.
+4. **Move** puts it in another room or place, or gives it one for the first time.
 5. **History**: everything done to it, open problems first, then the newest. Photos are marked **reported** or **after**.
 6. **Finish** (or **Cancel report**) for an open problem.
 7. **Parts fitted**, with the serial number, the day it was fitted and its warranty. **Undo fitting** takes back a part recorded by mistake.
@@ -172,13 +178,13 @@ When the machine was bought through purchasing and you may see bills, the bill i
 ::: if route:admin.engineering.machines.create "Add a machine"
 ## How to add a machine
 
-Use this for machines that are already in a room or a place. Things you buy come in through purchasing (see below).
+Use this for machines the hotel already has. Things you buy come in through purchasing (see below).
 
 Press **Add a machine** on the Machines page.
 
 ![The Add a machine form](shot:engineering-add-machine)
 
-1. **Room or place**: where it is.
+1. **Room or place (optional)**: where it is. Click it and type to search. Leave it on **No room or place** for equipment that is not in one place, or when you do not know yet. It then shows as **No place set**, can be chosen on a report from any room, and can be given a place later with **Move**.
 2. **Type**, such as Air conditioner or Water filter. You must fill it in.
 3. **Serial number**, or tick **No serial number**.
 4. **Price**. Only shown with **See costs**.
@@ -191,7 +197,7 @@ Press **Add a machine** on the Machines page.
 ## How to change a machine or its regular check
 
 - To change the details, press **Edit** on the machine's page, change the boxes and press **Save**.
-- To set or change the regular check, choose **Check every** and **Next check** in the **Regular check** box and press **Save**. Only a machine in a room or a place has a regular check.
+- To set or change the regular check, choose **Check every** and **Next check** in the **Regular check** box and press **Save**. Every machine in use can have one, with or without a place; a piece still in stock cannot.
 :::
 
 ::: if route:admin.engineering.machines.check "Mark a regular check as done"
@@ -291,7 +297,10 @@ You can save what you have now and add the rest later. The pieces stay on the li
 1. **Kinds of problem**: the list people choose from when they report. One per line. Keep at least one.
 2. **Warranty ending (days before)**: how early a warranty is warned about, 0 to 365. It starts at 30.
 3. **Regular check due (days before)**: how early a check shows on the list, 0 to 90. It starts at 7.
-4. **Save**.
+4. **Email each new problem to**: the address of whoever is responsible for repairs. Leave it empty to send nothing. It starts empty.
+5. **Save**.
+
+The email says where the problem is, which machine, what is wrong, who reported it and when, and how many photos there are, with a button that opens the Work list. It shows no costs. It goes out through the hotel's usual email account, and you can see what it looks like under **System → Email Design**. A regular check falling due sends nothing. If the email cannot be sent, the problem is still saved.
 :::
 
 ## Stock, rooms and suppliers
@@ -308,7 +317,7 @@ Permissions are ticked on the [Staffs](doc:staff) form, in the **Engineering** g
 ![The Engineering row of the permissions on the Staffs form](shot:engineering-permissions)
 
 1. **View**, **Create**, **Edit**, **Delete** and **History**.
-2. **Report a problem**: this tick works on its own. It does not open the work list or the machines and shows no costs. It is the one for the front desk.
+2. **Report a problem**: this tick works on its own. It puts the **Report a problem** button at the top of every screen, does not open the work list or the machines and shows no costs. It is the one for the front desk.
 3. **See costs**.
 4. **Engineering setup**.
 
@@ -322,9 +331,13 @@ Permissions are ticked on the [Staffs](doc:staff) form, in the **Engineering** g
 | Fill in details under **Needs details** | **Edit** |
 | Retire a machine, cancel a report | **Delete** |
 | See prices and repair costs, type the cost of a repair, see bills (bills also need the right to open purchase attachments) | **See costs** |
-| Change the kinds of problem and the warning days | **Engineering setup** |
+| Change the kinds of problem, the warning days and the email address | **Engineering setup** |
 
 ## Problems and fixes
+
+### Why did no email arrive about a new problem?
+
+Check the address in **Engineering setup**, and look in the junk or spam folder. Only new reports are emailed, not regular checks. If it still does not arrive, the hotel's email account needs checking by whoever looks after the settings.
 
 ### Why could a photo not be uploaded?
 
@@ -352,4 +365,4 @@ The piece was moved, reported or checked since it was put into use, or parts wer
 
 ### Why does the number of pieces differ from the stock count?
 
-A count changes the quantity only. It cannot know which piece is missing. Retire a piece that is gone once it is in a room or a place; for a piece still in stock use a **Wastage** entry.
+A count changes the quantity only. It cannot know which piece is missing. Retire a piece that is gone once it has been put into use; for a piece still in stock use a **Wastage** entry.

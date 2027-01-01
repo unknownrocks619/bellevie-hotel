@@ -185,7 +185,7 @@ class Jobs
                 $fresh->room_id === $roomId && $fresh->place === $place => throw new EngineeringException('It is there already.'),
                 default => null,
             };
-            $from = $fresh->state() === 'installed' ? $fresh->whereLabel() : null;
+            $from = $fresh->room_id || filled($fresh->place) ? $fresh->whereLabel() : null;   // nothing to say it moved from
             $fresh->update(['room_id' => $roomId, 'place' => $place]);
             $fresh->unsetRelation('room');
             $to = $fresh->whereLabel();

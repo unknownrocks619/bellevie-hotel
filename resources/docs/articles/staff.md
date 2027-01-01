@@ -208,7 +208,7 @@ Each row has View, Create, Edit and Delete for one part of the public website: *
 
 | Row | What the ticks allow |
 |---|---|
-| **Engineering** | **View** the work list, the machines, their history and photos; **Create** adds a machine; **Edit** finishes jobs, moves machines, fills in details and marks regular checks; **Delete** retires a machine or cancels a report. Extra ticks: **Report a problem** (only sends problems to Engineering, for the front desk), **See costs** (what machines, parts and repairs cost) and **Engineering setup**. See [Engineering](doc:engineering). |
+| **Engineering** | **View** the work list, the machines, their history and photos; **Create** adds a machine; **Edit** finishes jobs, moves machines, fills in details and marks regular checks; **Delete** retires a machine or cancels a report. Extra ticks: **Report a problem** (only sends problems to Engineering, from a button at the top of every screen; for the front desk), **See costs** (what machines, parts and repairs cost) and **Engineering setup**. See [Engineering](doc:engineering). |
 
 ### System
 

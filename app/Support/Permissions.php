@@ -201,7 +201,7 @@ class Permissions
         'engineering' => [
             'report'    => ['label' => 'Report a problem', 'hint' => 'Send Engineering a problem, with photos. This tick works on its own: it does not open the work list or the machines and shows no costs. For the front desk. Not given to anyone until ticked (the super admin always can).'],
             'see_costs' => ['label' => 'See costs',        'hint' => 'What machines and parts cost, and what repairs cost.'],
-            'setup'     => ['label' => 'Engineering setup', 'hint' => 'The list of faults, and how early warranties and regular checks are warned about.'],
+            'setup'     => ['label' => 'Engineering setup', 'hint' => 'The list of faults, how early warranties and regular checks are warned about, and who is emailed about new problems.'],
         ],
     ];
 

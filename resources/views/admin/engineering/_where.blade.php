@@ -1,9 +1,10 @@
 {{-- The "Room or place" picker: rooms by building, places used before, or a new one. Posts where + place_new. $where: the chosen value.
-     $intoMachines (putting a piece into use) adds "Into a machine" choices: "machine:5". --}}
+     $intoMachines (putting a piece into use) adds "Into a machine" choices: "machine:5". $optional: it may be left empty.
+     The box is made searchable by Select2 (_assets). --}}
 <div>
-    <label class="l" for="{{ $id ?? 'where' }}">{{ $label ?? 'Room or place' }}</label>
-    <select class="form-select @error('where') is-invalid @enderror" id="{{ $id ?? 'where' }}" name="where" data-eng-where required>
-        <option value="">Choose…</option>
+    <label class="l" for="{{ $id ?? 'where' }}">{{ $label ?? 'Room or place' }}@if(!empty($optional)) (optional)@endif</label>
+    <select class="form-select @error('where') is-invalid @enderror" id="{{ $id ?? 'where' }}" name="where" data-eng-where @if(empty($optional)) required @endif>
+        <option value="">{{ empty($optional) ? 'Choose…' : 'No room or place' }}</option>
         @if(!empty($intoMachines) && $intoMachines->isNotEmpty())
             <optgroup label="Into a machine">
                 @foreach($intoMachines as $m)<option value="machine:{{ $m->id }}" @selected($where === "machine:{$m->id}")>{{ $m->type }}, {{ $m->whereLabel() }}{{ $m->serial ? ' (' . $m->serial . ')' : '' }}</option>@endforeach

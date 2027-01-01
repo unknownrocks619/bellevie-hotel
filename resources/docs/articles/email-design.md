@@ -54,10 +54,10 @@ The line is shown under the contact details in booking emails and document email
 
 ## How to preview an email
 
-1. Click one of the emails above the preview: **Booking confirmation**, **Thank you & review**, **No-show apology**, **Reply to an enquiry**, **Lead alert**, **Website booking enquiry**, **Document signing link**, **Document signing code**, **Document by email (PDF)** or **Signed document copy**. The line under each name says who receives it and when.
+1. Click one of the emails above the preview: **Booking confirmation**, **Thank you & review**, **No-show apology**, **Reply to an enquiry**, **Lead alert**, **Website booking enquiry**, **Problem reported**, **Document signing link**, **Document signing code**, **Document by email (PDF)** or **Signed document copy**. The line under each name says who receives it and when.
 2. Click **Phone** to check how it reads on a phone, and **Desktop** to go back.
 
-The preview shows the saved logo and footer line, and for booking and document emails the saved wording of the template. **Reply to an enquiry**, **Lead alert** and **Website booking enquiry** show a fixed sample text. Invoice emails have no preview here. Nothing is sent to anyone.
+The preview shows the saved logo and footer line, and for booking and document emails the saved wording of the template. **Reply to an enquiry**, **Lead alert**, **Website booking enquiry** and **Problem reported** show a fixed sample text. Invoice emails have no preview here. Nothing is sent to anyone.
 
 ## Who can do it
 

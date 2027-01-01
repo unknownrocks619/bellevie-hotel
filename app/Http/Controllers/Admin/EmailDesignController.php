@@ -4,13 +4,17 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Mail\BookingConfirmationMail;
 use App\Mail\BookingEnquiryMail;
+use App\Mail\EngineeringReportMail;
 use App\Mail\LeadAlertMail;
 use App\Models\Booking;
 use App\Models\Document;
 use App\Models\EmailTemplate;
+use App\Models\Eng\Asset;
+use App\Models\Eng\Job;
 use App\Models\Image;
 use App\Models\Lead;
 use App\Models\Room;
+use App\Models\Sheet\Room as SheetRoom;
 use App\Models\Setting;
 use App\Services\Documents\DocumentMailer;
 use App\Services\ImageService;
@@ -33,6 +37,7 @@ class EmailDesignController extends Controller
         'lead_reply'      => ['Reply to an enquiry', 'Client · sent from a lead', 'bi-reply'],
         'lead_alert'      => ['Lead alert', 'Staff · new, confirmed, lost, daily reminder', 'bi-bell'],
         'booking_enquiry' => ['Website booking enquiry', 'Staff · a guest booked on the website', 'bi-globe'],
+        'engineering_report' => ['Problem reported', 'Staff · a new report for Engineering', 'bi-tools'],
         'doc_sign_link'   => ['Document signing link', 'Signer · sent from a document', 'bi-pen'],
         'doc_sign_code'   => ['Document signing code', 'Signer · sent with the signing link', 'bi-key'],
         'doc_attachment'  => ['Document by email (PDF)', 'Signer · print, sign and return', 'bi-paperclip'],
@@ -87,6 +92,7 @@ class EmailDesignController extends Controller
                 collect([$this->sampleLead()]),
             ))->render(),
             'booking_enquiry'           => (new BookingEnquiryMail($this->sampleBooking(), route('admin.email-design.index')))->render(),
+            'engineering_report'        => $this->engineeringEmail(),
             'doc_sign_link', 'doc_sign_code', 'doc_attachment', 'doc_signed' => $this->documentEmail(substr($design, 4)),
         };
 
@@ -178,6 +184,20 @@ class EmailDesignController extends Controller
         $booking->setRelation('room', (new Room)->forceFill(['name' => Room::where('is_active', true)->value('name') ?? 'Deluxe King']));
 
         return $booking;
+    }
+
+    /** An unsaved problem report with sample details. */
+    private function engineeringEmail(): string
+    {
+        $job = (new Job)->forceFill([
+            'kind' => 'problem', 'fault' => 'Not cooling', 'details' => 'It blows warm air and drips onto the floor.',
+            'noticed_by' => 'guest', 'reported_at' => now(), 'blocked_room' => true,
+        ]);
+        $job->setRelation('room', (new SheetRoom)->forceFill(['number' => '204']));
+        $job->setRelation('asset', (new Asset)->forceFill(['type' => 'Air conditioner', 'make' => 'Frostline', 'model' => 'S12']));
+        $job->setRelation('reporter', auth()->user());
+
+        return (new EngineeringReportMail($job, 2))->render();
     }
 
     /** An unsaved lead with sample client details. */

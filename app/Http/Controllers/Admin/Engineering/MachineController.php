@@ -60,7 +60,8 @@ class MachineController extends EngineeringController
 
     public function store(Request $request)
     {
-        [$roomId, $place] = $this->spot($request);
+        // the room or place is optional here: with none chosen there is nothing to check
+        [$roomId, $place] = filled($request->input('where')) ? $this->spot($request) : [null, null];
         $data = $this->validatedAbout($request) + $this->validatedCheck($request);
         $asset = new Asset(['created_by' => $this->user()->id]);
         $this->fillAbout($asset, $data);
@@ -68,7 +69,9 @@ class MachineController extends EngineeringController
 
         DB::transaction(function () use ($asset, $roomId, $place) {
             $asset->save();
-            Jobs::move($asset, $roomId, $place, $this->user()); // the first line of its history: "Put in Room 204"
+            if ($roomId || $place !== null) {
+                Jobs::move($asset, $roomId, $place, $this->user()); // the first line of its history: "Put in Room 204"
+            }
         });
 
         return redirect()->route('admin.engineering.machines.show', $asset)->with('success', 'Machine added.');

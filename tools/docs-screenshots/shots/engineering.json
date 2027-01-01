@@ -22,6 +22,17 @@
     ]
   },
   {
+    "id": "engineering-report-button",
+    "url": "/admin/sheet",
+    "width": 1366,
+    "height": 700,
+    "user": "frontdesk",
+    "clip": ".ph-nav",
+    "marks": [
+      ".ph-report"
+    ]
+  },
+  {
     "id": "engineering-report",
     "url": "/admin/engineering/report?asset=4",
     "width": 1366,
@@ -192,7 +203,7 @@
     ],
     "clip": "#engInstall .modal-content",
     "marks": [
-      "#installWhere",
+      "#installWhere + .select2-container",
       "#engInstall .hint",
       "#engInstall .iv-btn-gold"
     ]
@@ -232,13 +243,14 @@
     "id": "engineering-setup",
     "url": "/admin/engineering/setup",
     "width": 1366,
-    "height": 900,
+    "height": 1200,
     "full": true,
     "maxHeight": 1400,
     "marks": [
       "textarea[name=faults]",
       "div:has(> #warranty_notice_days)",
       "div:has(> #check_notice_days)",
+      "div:has(> #report_email)",
       ".iv-sticky .iv-btn-gold"
     ]
   },

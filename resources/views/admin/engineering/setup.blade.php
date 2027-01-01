@@ -26,6 +26,17 @@
                 </div>
             </div>
         </div>
+        <div class="iv-card-h" style="border-top:1px solid var(--iv-line-2)"><span>Email about new problems</span></div>
+        <div class="iv-card-b">
+            <div class="iv-grid">
+                <div>
+                    <label class="l" for="report_email">Email each new problem to</label>
+                    <input class="form-control @error('report_email') is-invalid @enderror" type="email" maxlength="190" id="report_email" name="report_email" value="{{ old('report_email', $reportEmail) }}" autocomplete="off">
+                    @error('report_email')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                </div>
+            </div>
+            <div class="hint">For whoever is responsible for repairs. Leave it empty to send nothing.</div>
+        </div>
         <div class="iv-sticky"><button class="iv-btn iv-btn-gold" type="submit">Save</button></div>
     </form>
 </div>

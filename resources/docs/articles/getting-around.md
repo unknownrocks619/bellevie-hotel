@@ -94,6 +94,10 @@ Your browser's own back arrow still works and returns to the page you were on be
 
 Most pages have a **Help** button at the top right of the row with **Back**. It opens the help article about that page in a new tab, so a form you are filling in is not lost.
 
+::: if route:admin.engineering.report.create "Report a problem"
+Beside **Help** is **Report a problem**, for something broken in the hotel. It is on every screen and opens in a new tab too: see [Engineering](doc:engineering). On a narrower window it shows the tools picture only.
+:::
+
 The **Help & docs** button (the book at the top of the sidebar) opens the list of all articles. You only see the articles, parts and pictures of what you are allowed to use. A part you are not allowed to use shows as a locked line with the name of the permission it needs.
 
 ## Tabs on a record: Record and History

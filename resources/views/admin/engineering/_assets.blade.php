@@ -4,6 +4,11 @@
 @push('page_styles')
 <style>
     .eng .iv-card-h .iv-card-sub { display:block; margin-top:2px; }
+    /* the searchable "Room or place" box is as tall as the other boxes of these forms */
+    .eng .select2-container--default .select2-selection--single.iv-s2 { height:38px; }
+    .eng .select2-container--default .iv-s2 .select2-selection__rendered { line-height:36px; }
+    .eng .select2-container--default .iv-s2 .select2-selection__arrow { height:36px; }
+    .eng .is-invalid + .select2-container .iv-s2 { border-color:#DC2626 !important; }
     .eng-two { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap:0 18px; align-items:start; }
     .eng-two > * { min-width:0; }
     .eng-two > .eng-wide { grid-column:1 / -1; }
@@ -94,15 +99,17 @@
         if (block) { block.hidden = select.value.indexOf('room:') !== 0; }
         var machine = form.querySelector('select[data-eng-machines]');
         if (!machine || !refill) { return; }
-        var wanted = select.value;
+        var wanted = select.value, had = machine.value;
         for (var i = machine.options.length - 1; i >= 0; i--) { if (machine.options[i].value !== '') { machine.remove(i); } }   // "Something not listed" stays
-        if (!wanted || wanted === 'new') { return; }
+        if (!wanted) { return; }
         fetch(machine.dataset.engMachines + '?where=' + encodeURIComponent(wanted), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.json() : []; })
             .then(function (list) {
                 if (select.value !== wanted) { return; }
                 list.forEach(function (m) { machine.add(new Option(m.label, m.id), machine.options[machine.length - 1]); });
-                machine.selectedIndex = 0;
+                // a machine with no place stays chosen (they came from its page, or picked it) but is never picked for them
+                if (list.some(function (m) { return m.anywhere && String(m.id) === had; })) { machine.value = had; return; }
+                machine.selectedIndex = list.some(function (m) { return !m.anywhere; }) ? 0 : machine.length - 1;
             })
             .catch(function () {});
     }
@@ -112,6 +119,23 @@
         if (e.target.matches('select[data-eng-part]')) { e.target.form.querySelector('[data-eng-partfields]').hidden = e.target.value !== 'other'; }
     });
     document.querySelectorAll('select[data-eng-where]').forEach(function (s) { placeBox(s); reportFields(s, false); });
+
+    // "Room or place" is searchable. Select2 fires jQuery events only, so the choice is passed on as a normal change.
+    var $ = window.jQuery;
+    if ($ && $.fn && $.fn.select2) {
+        var match = $.fn.select2.defaults.defaults.matcher;
+        $('select[data-eng-where]').each(function () {
+            var select = this, modal = $(select).closest('.modal-content');
+            $(select).select2({
+                width: '100%',
+                selectionCssClass: 'iv-s2',
+                dropdownCssClass: 'iv-s2-drop',
+                dropdownParent: modal.length ? modal : $(document.body),   // inside a dialog the search box must be in it
+                // "Somewhere else…" stays on the list whatever is typed
+                matcher: function (params, data) { return data.id === 'new' ? data : match(params, data); }
+            }).on('select2:select', function () { select.dispatchEvent(new Event('change', { bubbles: true })); });
+        });
+    }
     document.querySelectorAll('select[data-eng-part]').forEach(function (s) { s.form.querySelector('[data-eng-partfields]').hidden = s.value !== 'other'; });
 
     // uploading takes a moment: one click is enough

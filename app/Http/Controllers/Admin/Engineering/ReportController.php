@@ -9,11 +9,13 @@ use App\Services\Engineering\EngineeringException;
 use App\Services\Engineering\EngineeringSettings;
 use App\Services\Engineering\Jobs;
 use App\Services\Engineering\PhotoStore;
+use App\Services\Engineering\ReportAlert;
 use App\Support\EngineeringUi;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use function Illuminate\Support\defer;
 
 /**
  * "Report a problem". Open to people who only have that tick (the front desk), so nothing here may show prices, costs or
@@ -39,12 +41,15 @@ class ReportController extends EngineeringController
         ]);
     }
 
-    /** The machines of a room or place, for the picker: [{id, label}]. */
+    /** The machines to pick from, for a room or place: [{id, label, anywhere?}]. "anywhere": no place recorded. */
     public function machines(Request $request)
     {
         [$roomId, $place] = $this->parseWhere((string) $request->query('where', ''));
 
-        return response()->json($this->machinesAt($roomId, $place)->map(fn ($label, $id) => ['id' => $id, 'label' => $label])->values());
+        $anywhere = Asset::unplaced()->pluck('id')->flip();
+
+        return response()->json($this->machinesAt($roomId, $place)
+            ->map(fn ($label, $id) => ['id' => $id, 'label' => $label] + ($anywhere->has($id) ? ['anywhere' => true] : []))->values());
     }
 
     public function store(Request $request, PhotoStore $store)
@@ -79,6 +84,7 @@ class ReportController extends EngineeringController
             $notBlocked ? $this->whyNotBlocked($roomId) : null,
             $this->attachPhotos($request, $job, $store, 'report'),
         ]);
+        defer(fn () => ReportAlert::send($job));   // after the answer: nobody waits for the mail server
         $next = match (true) {
             $assetId && $this->user()->canRoute('admin.engineering.machines.show') => redirect()->route('admin.engineering.machines.show', $assetId),
             $this->user()->canRoute('admin.engineering.work.index') => redirect()->route('admin.engineering.work.index'),
@@ -99,21 +105,23 @@ class ReportController extends EngineeringController
             : "Room {$room->number} was not blocked here: it is already blocked" . ($room->block_reason ? " ({$room->block_reason})" : '') . '.';
     }
 
-    /** id => "Air conditioner (Frostline S12)"; the serial number only tells two of the same apart. */
+    /**
+     * id => "Air conditioner (Frostline S12)": the machines of the room or place, then those with no place recorded, which
+     * can be reported from anywhere. The serial number only tells two of the same apart.
+     */
     private function machinesAt(?int $roomId, ?string $place): Collection
     {
-        if (!$roomId && $place === null) {
-            return collect();
-        }
-        $machines = Asset::installed()
+        $here = !$roomId && $place === null ? collect() : Asset::installed()
             ->when($roomId, fn ($q) => $q->where('room_id', $roomId), fn ($q) => $q->whereNull('room_id')->where('place', $place))
             ->orderBy('type')->orderBy('id')->get();
-        $names = $machines->countBy(fn (Asset $a) => EngineeringUi::machineName($a));
+        $anywhere = Asset::unplaced()->orderBy('type')->orderBy('id')->get();
+        $name = fn (Asset $a) => EngineeringUi::machineName($a)
+            . (!$a->room_id && blank($a->place) ? ' · no place set' : '');
+        $machines = $here->concat($anywhere);
+        $names = $machines->countBy($name);
 
-        return $machines->mapWithKeys(function (Asset $a) use ($names) {
-            $name = EngineeringUi::machineName($a);
-
-            return [$a->id => $names[$name] > 1 ? $name . ', ' . ($a->serial ?: '#' . $a->id) : $name];
-        });
+        return $machines->mapWithKeys(fn (Asset $a) => [
+            $a->id => $names[$name($a)] > 1 ? $name($a) . ', ' . ($a->serial ?: '#' . $a->id) : $name($a),
+        ]);
     }
 }

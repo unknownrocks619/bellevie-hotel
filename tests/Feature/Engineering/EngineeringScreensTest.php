@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Engineering;
 
+use App\Mail\EngineeringReportMail;
 use App\Models\ActivityLog;
 use App\Models\Eng\Asset;
 use App\Models\Eng\Job;
@@ -22,9 +23,11 @@ use App\Services\Engineering\PhotoStore;
 use App\Services\Inventory\ExchangeRates;
 use App\Services\Sheet\SheetSeeder;
 use App\Services\TwoFactor;
+use Database\Seeders\EngineeringEquipmentSeeder;
 use App\Support\AdminNav;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Mail;
 use Tests\Feature\Inventory\InventoryTestCase;
 
 /** Engineering pages: what they show, who may open them, and what their forms save. Photo storage is faked. */
@@ -155,6 +158,23 @@ class EngineeringScreensTest extends InventoryTestCase
         // the menu offers the report page to them only
         $this->assertSame(['Report a problem'], array_column(AdminNav::menu($desk)['Engineering'], 'label'));
         $this->assertNotContains('Report a problem', array_column(AdminNav::menu($this->tech)['Engineering'], 'label'));
+    }
+
+    /** Beside Help on every admin screen, so nobody has to go looking for the form. */
+    public function test_the_header_offers_report_a_problem_to_those_who_may_report(): void
+    {
+        $href = 'href="' . route('admin.engineering.report.create') . '" class="ph-report"';
+        $page = route('admin.profile.edit'); // anybody signed in may open it
+
+        foreach ([$this->tech, $this->staff(['engineering.report'])] as $may) {
+            $this->as($may)->get($page)->assertOk()->assertSee($href, false)->assertSee('<span>Report a problem</span>', false);
+        }
+        // viewing Engineering is not the same tick as reporting
+        foreach ([$this->staff([]), $this->staff(['engineering.view'])] as $mayNot) {
+            $this->as($mayNot)->get($page)->assertOk()->assertDontSee('class="ph-report"', false);
+        }
+        // the form itself needs no button to the form
+        $this->as($this->tech)->get(route('admin.engineering.report.create'))->assertOk()->assertDontSee('class="ph-report"', false);
     }
 
     public function test_the_daily_sheet_room_panel_links_to_the_report_form(): void
@@ -327,7 +347,7 @@ class EngineeringScreensTest extends InventoryTestCase
         $room = $this->room();
         $post = fn (array $data) => $this->as($this->tech)->post(route('admin.engineering.machines.store'), $data);
 
-        $post(['type' => 'Television'])->assertSessionHasErrors('where');
+        $post(['where' => "room:{$room->id}"])->assertSessionHasErrors('type');
         $post([
             'where' => "room:{$room->id}", 'type' => 'Television', 'make' => 'Vista', 'model' => '43', 'serial' => 'V-9', 'bought_on' => '2026-01-11',
             'price' => '300', 'warranty_months' => '12', 'check_every_months' => '3',
@@ -425,6 +445,180 @@ class EngineeringScreensTest extends InventoryTestCase
 
         $this->assertSame([['Smoke', 'Other'], 14, 3], [EngineeringSettings::faults(), EngineeringSettings::warrantyNoticeDays(), EngineeringSettings::checkNoticeDays()]);
         $this->assertSame('engineering', Setting::where('key', EngineeringSettings::FAULTS)->value('group'));
+    }
+
+    // ── email about a new problem ───────────────────────────────
+
+    private function alertTo(string $address): void
+    {
+        Setting::set(EngineeringSettings::REPORT_EMAIL, $address, EngineeringSettings::GROUP);
+    }
+
+    public function test_the_address_for_new_reports_is_kept_in_engineering_setup(): void
+    {
+        $form = ['faults' => 'Noise', 'warranty_notice_days' => 30, 'check_notice_days' => 7];
+        $save = fn (string $email) => $this->as($this->tech)->put(route('admin.engineering.setup.update'), $form + ['report_email' => $email]);
+
+        $save('not an address')->assertSessionHasErrors('report_email');
+        $this->assertNull(EngineeringSettings::reportEmail());
+
+        $save(' maintenance@example.test ')->assertSessionHasNoErrors();
+        $this->assertSame('maintenance@example.test', EngineeringSettings::reportEmail());
+        $this->as($this->tech)->get(route('admin.engineering.setup.index'))->assertOk()
+            ->assertSee('name="report_email" value="maintenance@example.test"', false);
+
+        $save('')->assertSessionHasNoErrors();
+        $this->assertNull(EngineeringSettings::reportEmail());
+    }
+
+    public function test_a_new_report_is_emailed_to_that_address(): void
+    {
+        Mail::fake();
+        $room = $this->room();
+        $ac = $this->machine(['room_id' => $room->id, 'make' => 'Frostline', 'price' => 98765, 'serial' => 'FL-SERIAL-1']);
+        $this->alertTo('maintenance@example.test');
+
+        $this->as($this->tech)->post(route('admin.engineering.report.store'), $this->reportForm($room, ['asset_id' => $ac->id, 'photos' => [$this->photo()]]))
+            ->assertSessionHas('success', 'Sent to Engineering.');
+
+        Mail::assertSent(EngineeringReportMail::class, 1);
+        Mail::assertSent(EngineeringReportMail::class, function (EngineeringReportMail $mail) {
+            $html = $mail->render();
+            foreach (['Room 204', 'Air conditioner (Frostline)', 'Not cooling', 'Blows warm air', 'for a guest', '1 photo', route('admin.engineering.work.index')] as $part) {
+                $this->assertStringContainsString($part, $html);
+            }
+            $this->assertStringNotContainsString('98765', $html, 'no costs by email');
+            $this->assertStringNotContainsString('FL-SERIAL-1', $html);
+
+            return $mail->hasTo('maintenance@example.test') && $mail->hasSubject('Problem reported: Room 204, Not cooling');
+        });
+    }
+
+    public function test_nothing_is_emailed_without_a_proper_address(): void
+    {
+        Mail::fake();
+        $room = $this->room();
+        foreach (['', 'not an address'] as $address) {
+            $this->alertTo($address);
+            $this->as($this->tech)->post(route('admin.engineering.report.store'), $this->reportForm($room))->assertSessionHas('success');
+        }
+
+        Mail::assertNothingSent();
+        $this->assertSame(2, Job::where('room_id', $room->id)->count());
+    }
+
+    public function test_a_dead_mail_server_does_not_stop_a_report(): void
+    {
+        $this->alertTo('maintenance@example.test');
+        Mail::shouldReceive('to')->once()->andThrow(new \RuntimeException('mail server down'));
+        $room = $this->room();
+
+        $this->as($this->tech)->post(route('admin.engineering.report.store'), $this->reportForm($room))->assertSessionHas('success', 'Sent to Engineering.');
+
+        $this->assertSame(1, Job::where('room_id', $room->id)->count());
+    }
+
+    public function test_the_report_email_can_be_previewed_with_the_other_email_designs(): void
+    {
+        $this->as($this->tech)->get(route('admin.email-design.preview', 'engineering_report'))->assertOk()->assertSee('Not cooling');
+    }
+
+    // ── machines with no room or place ──────────────────────────
+
+    public function test_a_machine_can_be_added_without_a_room_or_a_place(): void
+    {
+        $this->as($this->tech)->get(route('admin.engineering.machines.create'))->assertOk()
+            ->assertSee('Room or place (optional)')->assertDontSee('data-eng-where required', false);
+
+        $this->as($this->tech)->post(route('admin.engineering.machines.store'), ['type' => 'Generator', 'where' => ''])->assertSessionHasNoErrors();
+        $gen = Asset::where('type', 'Generator')->latest('id')->firstOrFail();
+
+        $this->assertSame([null, null, 'installed', 'No place set'], [$gen->room_id, $gen->place, $gen->state(), $gen->whereLabel()]);
+        $this->assertSame(0, Job::where('asset_id', $gen->id)->count(), 'it was not put anywhere');
+        $this->as($this->tech)->get(route('admin.engineering.machines.index', ['q' => 'Generator']))->assertSee('No place set');
+        $this->as($this->tech)->get(route('admin.engineering.machines.index', ['show' => 'stock', 'q' => 'Generator']))->assertDontSee('No place set');
+
+        // given a place later, its history starts there
+        $this->as($this->tech)->post(route('admin.engineering.machines.move', $gen), ['where' => 'new', 'place_new' => 'Yard'])->assertSessionHas('success');
+        $this->assertSame('Put in Yard', Job::where('asset_id', $gen->id)->value('done_note'));
+    }
+
+    public function test_a_place_that_is_chosen_for_a_new_machine_must_be_a_real_one(): void
+    {
+        $store = fn (array $where) => $this->as($this->tech)->post(route('admin.engineering.machines.store'), ['type' => 'Generator'] + $where);
+
+        $store(['where' => 'room:999999'])->assertSessionHasErrors('where');
+        $store(['where' => 'new', 'place_new' => ''])->assertSessionHasErrors('place_new');
+        $this->assertSame(0, Asset::where('type', 'Generator')->count());
+    }
+
+    public function test_a_machine_with_no_place_can_be_picked_on_a_report_from_anywhere(): void
+    {
+        $room = $this->room();
+        $tv = $this->machine(['type' => 'TV']);
+        $ac = $this->machine(['room_id' => $room->id]);
+        $list = fn (string $where) => $this->as($this->tech)->getJson(route('admin.engineering.report.machines', ['where' => $where]))->assertOk();
+
+        $list("room:{$room->id}")->assertExactJson([['id' => $ac->id, 'label' => 'Air conditioner'], ['id' => $tv->id, 'label' => 'TV · no place set', 'anywhere' => true]]);
+        $list('new')->assertExactJson([['id' => $tv->id, 'label' => 'TV · no place set', 'anywhere' => true]]);
+
+        $this->as($this->tech)->post(route('admin.engineering.report.store'), $this->reportForm($room, ['asset_id' => $tv->id]))->assertSessionHas('success');
+        $job = Job::latest('id')->first();
+        $this->assertSame([$tv->id, $room->id, null], [$job->asset_id, $job->room_id, $tv->fresh()->room_id]);
+
+        // from its own page the form opens with it chosen
+        $this->as($this->tech)->get(route('admin.engineering.report.create', ['asset' => $tv->id]))->assertOk()
+            ->assertSee('<option value="' . $tv->id . '" selected', false);
+    }
+
+    public function test_the_warranty_of_a_machine_with_no_place_is_still_warned_about(): void
+    {
+        $gen = $this->machine(['type' => 'Generator']);
+        $gen->setWarranty(12, Carbon::parse('2026-01-11'));
+        $gen->save();
+
+        $this->assertTrue(Asset::warrantyEndingWithin(30)->whereKey($gen->id)->exists());
+    }
+
+    public function test_a_regular_check_works_on_a_machine_with_no_place(): void
+    {
+        $gen = $this->machine(['type' => 'Generator', 'check_every_months' => 1, 'next_check_on' => '2026-01-01']);
+
+        $this->as($this->tech)->get(route('admin.engineering.work.index'))->assertOk()->assertSee('No place set');
+        $this->as($this->tech)->post(route('admin.engineering.machines.check', $gen), [])->assertSessionHas('success');
+        $this->assertSame([null, null], [Job::where('asset_id', $gen->id)->value('room_id'), Job::where('asset_id', $gen->id)->value('place')]);
+        $this->as($this->tech)->get(route('admin.engineering.machines.show', $gen))->assertOk()->assertSee('Generator, No place set');
+    }
+
+    public function test_the_hotels_equipment_list_is_seeded_once(): void
+    {
+        $names = collect(EngineeringEquipmentSeeder::EQUIPMENT)->flatten();
+        $this->assertSame([31, 31], [$names->count(), $names->map(fn ($n) => mb_strtolower($n))->unique()->count()]);
+        $room = $this->room();
+        $this->machine(['type' => 'TV', 'room_id' => $room->id]); // one the hotel has already entered
+        Setting::where('key', EngineeringSettings::FAULTS)->delete();
+
+        $this->seed(EngineeringEquipmentSeeder::class);
+        $this->seed(EngineeringEquipmentSeeder::class);
+
+        $this->assertSame(31, Asset::whereIn('type', $names)->count());
+        $this->assertSame(1, Asset::where('type', 'TV')->count());
+        $this->assertSame(30, Asset::installed()->whereNull('room_id')->whereIn('type', $names)->count(), 'the rest have no room or place');
+        $this->assertSame(0, Asset::whereIn('type', ['Drainage smell', 'Humidity', 'Water leakage'])->count(), 'these are problems, not machines');
+        $this->assertSame(
+            ['Not cooling', 'Leaking', 'No power', 'Noise', 'No picture', 'No internet', 'Broken', 'Drainage smell', 'Humidity', 'Other'],
+            EngineeringSettings::faults()
+        );
+    }
+
+    public function test_the_equipment_seeder_keeps_the_hotels_own_kinds_of_problem(): void
+    {
+        Setting::set(EngineeringSettings::FAULTS, json_encode(['Door stuck', 'humidity']), EngineeringSettings::GROUP);
+
+        $this->seed(EngineeringEquipmentSeeder::class);
+        $this->seed(EngineeringEquipmentSeeder::class);
+
+        $this->assertSame(['Door stuck', 'humidity', 'Drainage smell'], EngineeringSettings::faults());
     }
 
     // ── rooms with machines ─────────────────────────────────────
